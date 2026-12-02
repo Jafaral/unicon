@@ -68,6 +68,8 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#sec-tests">7.2 Content test vs. tag test
 </a></li>
+<li class="toc-l2"><a href="#sec-csets">7.3 Character sets
+</a></li>
 <li class="toc-l1"><a href="#sec-examples">8. Examples
 </a></li>
 <li class="toc-l2"><a href="#sec-ex-size">8.1 Length and subscript
@@ -83,6 +85,8 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#sec-ex-tag">8.6 Content vs. tag
 </a></li>
+<li class="toc-l2"><a href="#sec-ex-cset">8.7 Character sets
+</a></li>
 <li class="toc-l1"><a href="#sec-status">9. Status and future work
 </a></li>
 <li class="toc-l1"><a href="#sec-perf">10. Performance
@@ -91,7 +95,9 @@ placeholder="Search..." aria-label="Filter section list">
 <code>tests/bench</code>
  suite
 </a></li>
-<li class="toc-l2"><a href="#sec-ascii-bench">10.2 ASCII string operations
+<li class="toc-l2"><a href="#sec-ascii-bench">10.2 ASCII string and cset operations
+</a></li>
+<li class="toc-l2"><a href="#sec-utf8-bench">10.3 UTF-8 text: tagged versus bytes
 </a></li>
 <li class="toc-l1"><a href="#sec-coverage">Appendix: test coverage
 </a></li>
@@ -106,7 +112,7 @@ placeholder="Search..." aria-label="Filter section list">
 <p class="report-authors">Jafar Al-Gharaibeh</p>
 <p class="report-tr">Unicon Technical Report: 25</p>
 <p class="report-date">August 2026</p>
-<p class="report-pdf"><a href="utr25.pdf">pdf</a> | <a href="_sources/utr25.rst.txt">txt</a></p>
+<p class="report-pdf"><a href="_sources/utr25.rst.txt">txt</a></p>
 <div class="report-abstract">
 <p class="report-abstract-label">Abstract</p>
 <p>Unicon strings historically have no concept of Unicode: a string is a byte sequence, and operations like subscripting, length, and concatenation operate on bytes. This report describes a native implementation that gives strings UTF-8 awareness while preserving byte-for-byte performance and memory layout for content that is pure ASCII. The approach -- tagging a string's existing descriptor rather than introducing a new allocated representation -- is the tagged-qualifier design. The report covers the bit-level representation, compile-time and I/O tagging, Unicode-aware operations, the language API, examples, remaining work, and measurements against Unicon without the feature.</p>
@@ -298,18 +304,28 @@ SetCpCount(q,n)   /* sets the cached codepoint count */
  is the C-string specialization of the same pattern.
 </p>
 <p>
-Three shared helpers implement UTF-8 decoding logic used throughout the runtime:
+Shared helpers implement UTF-8 decoding logic used throughout the runtime:
 </p>
-<pre><code class="language-c">uq_lead_width(b)              /* width in bytes of the UTF-8 character
-                                 starting at lead byte b */
+<pre><code class="language-c">uq_lead_width(b)              /* width in bytes that lead byte b
+                                 announces */
+uq_char_width(p, avail)       /* width of the character at p, with
+                                 avail bytes left in the string */
 uq_scan(bytes, len, &amp;ncps)    /* scans a byte range once; returns
                                  whether any multi-byte character was
                                  found, and the total codepoint count */
-uq_seek_cp(bytes, target_cp)  /* returns the byte offset at which
+uq_seek_cp(bytes, len, target_cp)
+                              /* returns the byte offset at which
                                  codepoint index target_cp begins */
 </code></pre>
 <p>
-All three treat a malformed lead byte as a one-byte unit and continue, rather than raising an error; this lenient behavior is specific to internal scanning and is distinct from the strict validation applied by 
+<code>uq_char_width</code>
+ treats a malformed lead byte, a sequence cut short by the end of the string, and a sequence whose continuation bytes are not 
+<code>10xxxxxx</code>
+ as a one-byte unit; 
+<code>uq_scan</code>
+, 
+<code>uq_seek_cp</code>
+ and every codepoint walk use it, so no walk reads past the end of a string. They continue rather than raising an error; this lenient behavior is specific to internal scanning and is distinct from the strict validation applied by 
 <code>uord()</code>
  (
 <a href="utr25.html#sec-uchar">section 4</a>
@@ -374,6 +390,20 @@ Tagging a literal is compile-time only; the runtime does not scan literals. A fi
 <code>icont</code>
  is how literals become tagged.
 </p>
+<p>
+<code>icont -b</code>
+, and 
+<code>unicon -b</code>
+, which passes it on, turn literal tagging off for the files they translate. Every string literal stays a byte string and every cset literal a byte cset, exactly as in a build without the feature. The choice is recorded with each literal in the 
+<code>.u</code>
+ file, so a file translated with 
+<code>-b</code>
+ keeps byte literals when it is linked with files that were not. Strings read in 
+<code>i</code>
+ mode and the results of 
+<code>unicode()</code>
+ are still tagged.
+</p>
 <h3 id="sec-compile">
 3.1 Compile-time tagging
 </h3>
@@ -418,11 +448,13 @@ The tagged length is 64 bits wide. The compiler's existing length representation
 ) in two places: the parameter to the function that emits the final instruction, and the symbol-table field that holds a literal's length. Writing a 64-bit tagged value through either as originally typed would silently truncate it. Only the emit-function parameter is widened, at the point the tagged value is constructed. The symbol-table field and the intermediate file format stay 32-bit; widening the field would have required changing that file's text serialization.
 </p>
 <p>
-Compile-time tagging encodes the UTF-8 tag but not a cached codepoint count, which would need the same width change. A compile-time-tagged literal's count is therefore uncached until something computes it. 
-<code>*s</code>
- is still correct -- it falls back to a full scan -- but is not constant-time until that is addressed (
-<a href="utr29.html#sec-status">section 9</a>
-).
+Compile-time tagging encodes the UTF-8 tag but not a cached codepoint count, which would need the same width change. The interpreter fills the count in instead: the first time a tagged literal is pushed, the 
+<code>Op_Str</code>
+ handler counts its codepoints and writes the count into the instruction's length word, in the same step that rewrites the instruction to 
+<code>Op_Astr</code>
+. Every later push of that literal carries the count, and so do strings built from it, such as 
+<code>repl()</code>
+ of it. Untagged literals are not scanned, so ASCII-only programs pay nothing.
 </p>
 <h2 id="sec-uchar">
 4. 
@@ -496,9 +528,13 @@ The
 <code>||</code>
  operator (
 <code>src/runtime/ocat.r</code>
-) has three internal implementation paths, corresponding to different memory-layout optimizations (zero-copy when operands are already adjacent in string space, in-place extension when the left operand is the most recently allocated string, and a general copying path otherwise). All three propagate both the UTF-8 tag and the cached codepoint count to their result: the tag is set if either operand is tagged; the codepoint count is computed as the sum of each operand's contribution, where an untagged operand's own byte length stands in for its codepoint count (valid, since an untagged string is by construction pure ASCII), and a tagged operand contributes its cached count if one is available. If one side has a known count and the other is tagged but uncached and at most 
+) has three internal implementation paths, corresponding to different memory-layout optimizations (zero-copy when operands are already adjacent in string space, in-place extension when the left operand is the most recently allocated string, and a general copying path otherwise). All three propagate both the UTF-8 tag and the cached codepoint count to their result: the tag is set if either operand is tagged; the codepoint count is computed as the sum of each operand's contribution, where a tagged operand contributes its cached count if one is available. An untagged operand has no known count: 
+<code>char()</code>
+ bytes and reads without 
+<code>i</code>
+ can hold UTF-8, which the tagged result counts by codepoint, so its byte length cannot stand in. A side with no known count that is at most 
 <code>UqConcatScanMax</code>
- bytes (4096), that short side is walked so the known count is not discarded. If a count is still unavailable afterwards, the result's count is left uncached rather than guessed, and a subsequent size query on the result falls back to a full scan.
+ bytes (4096) is walked. If the right operand starts with a continuation byte, it may complete a sequence cut short at the end of the left one, so the counts are not added and the result is left uncounted. If a count is still unavailable afterwards, the result's count is left uncached rather than guessed, and a subsequent size query on the result falls back to a full scan.
 </p>
 <p>
 Per 
@@ -522,9 +558,11 @@ Data arriving through
 <p>
 That choice matters for concatenation (
 <a href="utr25.html#sec-concat">section 5</a>
-). Every operation that examines the tag treats an untagged string as pure ASCII, including codepoint-count propagation on 
+). Every operation that examines the tag treats an untagged string as pure ASCII; codepoint-count propagation on 
 <code>||</code>
-. That holds for every string the runtime produces internally. It does not hold for external UTF-8 that was never scanned. A program that reads such content and uses Unicode-aware operations without tagging first sees byte-oriented results -- no data is lost or corrupted, but the view is not Unicode until one of the mechanisms below tags it.
+ is the exception and walks a short untagged side (
+<a href="utr25.html#sec-concat">section 5</a>
+). That holds for every string the runtime produces internally. It does not hold for external UTF-8 that was never scanned. A program that reads such content and uses Unicode-aware operations without tagging first sees byte-oriented results -- no data is lost or corrupted, but the view is not Unicode until one of the mechanisms below tags it.
 </p>
 <p>
 Three mechanisms tag content when the program wants it:
@@ -563,8 +601,8 @@ The
  (international / input as text), which sets 
 <code>Fs_Unicode</code>
  (file-status bit 
-<code>040</code>
-, the slot previously marked available in 
+<code>0100000000</code>
+ in 
 <code>src/h/rmacros.h</code>
 ) on the handle. Subsequent 
 <code>read()</code>
@@ -647,17 +685,40 @@ assign
 <code>*</code>
  and 
 <code>[]</code>
- are codepoints. There is no public inverse yet. Internally it would be the same UTF-8 bytes with the tag cleared (a descriptor copy plus 
+ are codepoints. 
+<code>bytes(s)</code>
+ is its inverse, the byte view: the same UTF-8 bytes with the tag cleared (a descriptor copy plus 
 <code>SetStrLen</code>
-) so 
+, no allocation), so 
 <code>*</code>
  and 
 <code>[]</code>
- mean bytes. 
+ mean bytes. Like 
+<code>unicode()</code>
+, it converts its argument as 
 <code>string()</code>
- is not that operation (
+ does, so 
+<code>bytes(2026)</code>
+ is 
+<code>&quot;2026&quot;</code>
+. Both exist only in a Unicode build. 
+<code>string()</code>
+ is not the inverse (
 <a href="utr25.html#sec-string">section 7.1</a>
 ).
+</p>
+<p>
+Library code that walks the bytes of what it is given, such as the JSON and YAML writers in 
+<code>uni/lib</code>
+, calls 
+<code>bytes()</code>
+ inside 
+<code>$ifdef _UNICODE</code>
+. It reaches the builtin as 
+<code>proc(&quot;bytes&quot;, 0)</code>
+, so a program's own procedure named 
+<code>bytes</code>
+ does not replace it.
 </p>
 <h3 id="sec-string">
 7.1 
@@ -689,14 +750,21 @@ assign
  would bind the byte view.
 </p>
 <p>
-<code>bytes(s)</code>
- would read as storage size, 
-<code>utf8(s)</code>
- as encode (the opposite of 
+The inverse is named for the view it gives, as 
+<code>unicode()</code>
+ is: 
 <code>unicode(s)</code>
-), and 
-<code>plain(s)</code>
- is uninformative, so none of those is a good name for the inverse. If the inverse exists, a builtin 
+ reads 
+<code>s</code>
+ as text and 
+<code>bytes(s)</code>
+ reads it as bytes. 
+<code>utf8(s)</code>
+ would read as encode, the opposite of 
+<code>unicode(s)</code>
+, and names like 
+<code>bytestr(s)</code>
+ read as a C type. With the inverse, a builtin 
 <code>isunicode(s)</code>
  is unnecessary; see 
 <a href="utr25.html#sec-tests">section 7.2</a>
@@ -706,11 +774,7 @@ assign
 7.2 Content test vs. tag test
 </h3>
 <p>
-A string has two independent properties: whether its payload contains non-ASCII UTF-8, and whether this descriptor is currently tagged. Untagged café bytes from a file and a tagged café literal can have the same bytes; only the bit differs. Below, 
-<code>foo</code>
- stands for the unimplemented inverse of 
-<code>unicode</code>
- (same bytes, tag cleared).
+A string has two independent properties: whether its payload contains non-ASCII UTF-8, and whether this descriptor is currently tagged. Untagged café bytes from a file and a tagged café literal can have the same bytes; only the bit differs.
 </p>
 <table>
 <thead>
@@ -745,7 +809,7 @@ is
 Form
 </td>
 <td>
-<code>*unicode(s) ~= *foo(s)</code>
+<code>*unicode(s) ~= *bytes(s)</code>
 </td>
 <td>
 must read the bit; no derived form
@@ -763,7 +827,7 @@ codepoints (bytes if ASCII)
 </tr>
 <tr>
 <td>
-<code>*foo(s)</code>
+<code>*bytes(s)</code>
 </td>
 <td>
 always bytes
@@ -783,7 +847,7 @@ always bytes
 <code>*unicode(s)</code>
 </th>
 <th>
-<code>*foo(s)</code>
+<code>*bytes(s)</code>
 </th>
 <th>
 content 
@@ -859,6 +923,134 @@ The last two rows have the same
 <code>unicode(s)</code>
 .
 </p>
+<h3 id="sec-csets">
+7.3 Character sets
+</h3>
+<p>
+A cset in the Unicode build holds codepoints, not only bytes. The block keeps the 256-bit bitmap for 0-255 where it always was and adds a tag word, a range count, and a sorted list of codepoint ranges for members above 255. The ranges are disjoint and never adjacent, so a set of members has exactly one form. The block has no pointers, so the collector only needs its size, which it reads from the block the way it does for a large integer. Because the layout changes, icode from a Unicode build has its own version string.
+</p>
+<p>
+The tag (
+<code>Cs_Uni</code>
+) decides how a cset is presented, not what it contains. An untagged cset presents its bitmap as bytes, exactly as before. A tagged cset presents all its members in ascending codepoint order as UTF-8: 
+<code>*c</code>
+ counts them, and 
+<code>!c</code>
+, 
+<code>?c</code>
+, 
+<code>c[i]</code>
+, 
+<code>string(c)</code>
+, and 
+<code>image(c)</code>
+ go by character. Converting a tagged cset gives a string that is tagged if any member is above 127. A tagged cset that holds more than half of all codepoints images as the complement of its non-members, 
+<code>~unicode('...')</code>
+, which evaluates back to the same cset.
+</p>
+<p>
+A cset becomes tagged in five ways:
+</p>
+<ul>
+<li>
+<p>
+<code>cset(s)</code>
+, or any implicit conversion, of a tagged string. Each character becomes a member; a stray byte becomes the member with its byte value.
+</p>
+</li>
+<li>
+<p>
+A cset literal that holds at least one well-formed multi-byte UTF-8 sequence, decoded by 
+<code>icont</code>
+ the same way (stray bytes by byte value). Any other literal is a byte cset, as before. Since the decision is made on the bytes, 
+<code>'\xc3\xa9'</code>
+ written with escapes reads the same as a typed 
+<code>'é'</code>
+. A file translated with 
+<code>-b</code>
+ has only byte cset literals (
+<a href="utr25.html#sec-promo">section 3</a>
+).
+</p>
+</li>
+<li>
+<p>
+<code>unicode(c)</code>
+, which returns the tagged view of the same members. 
+<code>bytes(c)</code>
+ is its inverse, the untagged view of the same members. An untagged cset is a byte cset, so 
+<code>bytes(c)</code>
+ is run-time error 205 when 
+<code>c</code>
+ has a member above 255. Whenever it succeeds, 
+<code>unicode(bytes(c)) === c</code>
+.
+</p>
+</li>
+<li>
+<p>
+<code>++</code>
+, 
+<code>**</code>
+, and 
+<code>--</code>
+, whose result is tagged if either operand is. They combine the bitmaps word by word and merge the range lists.
+</p>
+</li>
+<li>
+<p>
+<code>~c</code>
+ of a tagged cset, which holds every codepoint from 0 to U+10FFFF that 
+<code>c</code>
+ lacks and stays tagged.
+</p>
+</li>
+</ul>
+<p>
+The complement follows the tag. 
+<code>~</code>
+ of an untagged cset is the 256-character complement, as before, and 
+<code>&amp;cset</code>
+ is unchanged, so existing programs see no difference. 
+<code>~' '</code>
+ therefore has 255 members and matches no character above 255 on tagged text, while 
+<code>~unicode(' ')</code>
+ has 1,114,111 and matches every character but a space.
+</p>
+<p>
+Membership depends on the subject, not on the cset's tag. On an untagged string every byte is tested in the bitmap, as before, so a cset built from UTF-8 bytes still matches those bytes. On a tagged string every character is tested once: a one-byte character, stray bytes included, by its byte value; a multi-byte character by its codepoint, in the bitmap below 256 and in the ranges above. The bitmap therefore has a Latin-1 view on tagged text: bit E9 is 
+<code>é</code>
+, as 
+<code>char(233)</code>
+ and 
+<code>uord(&quot;é&quot;)</code>
+ already say. A sequence that decodes above U+10FFFF is a member of nothing. 
+<code>any</code>
+, 
+<code>upto</code>
+, 
+<code>many</code>
+, 
+<code>bal</code>
+, 
+<code>trim</code>
+, and 
+<code>member</code>
+ all use this test.
+</p>
+<p>
+<code>===</code>
+ compares the members and ignores the tag, as for strings, so 
+<code>unicode('abc') === 'abc'</code>
+ and a set or table finds a cset by its members. 
+<code>sort</code>
+ orders csets by their member sequences. Hashing is unchanged.
+</p>
+<p>
+Not covered: string-scanning patterns still test bytes. Programs compiled with 
+<code>iconc</code>
+ tag neither strings nor csets, so their csets stay byte csets.
+</p>
 <h2 id="sec-examples">
 8. Examples
 </h2>
@@ -924,7 +1116,9 @@ s[4] = é
 </p>
 <p>
 <code>unicode(s)</code>
- tags non-ASCII UTF-8. 
+ tags non-ASCII UTF-8 and 
+<code>bytes(s)</code>
+ clears the tag. 
 <code>uchar</code>
  / 
 <code>uord</code>
@@ -940,6 +1134,7 @@ s[4] = é
    write(*unicode(&quot;hello&quot;))
    write(*unicode(&quot;café&quot;))
    write(unicode(&quot;café&quot;)[4])
+   write(*bytes(&quot;café&quot;), &quot; &quot;, image(bytes(&quot;café&quot;)[4]))
    write(uord(uchar(233)))
    write(*uchar(233))
    write(char(65), &quot; &quot;, ord(&quot;A&quot;))
@@ -951,6 +1146,7 @@ Output:
 <pre><code class="language-text">5
 4
 é
+5 &quot;\xc3&quot;
 233
 1
 A 65
@@ -1077,16 +1273,22 @@ Untagged UTF-8 from a file, or built from
 <code>*</code>
 . 
 <code>unicode()</code>
- is the text view. The two disagree exactly when the payload is multi-byte (
+ is the text view and 
+<code>bytes()</code>
+ the byte view. The two disagree exactly when the payload is multi-byte (
 <a href="utr25.html#sec-tests">section 7.2</a>
-):
+), whichever view 
+<code>s</code>
+ is in:
 </p>
 <pre><code class="language-unicon">procedure main()
-   local raw
+   local raw, s
    raw := char(195) || char(169)    # UTF-8 of é, untagged
    write(*raw)
    write(*unicode(raw))
    write(*string(unicode(raw)))
+   every s := raw | &quot;café&quot; | &quot;cafe&quot; do
+      write(if *unicode(s) ~= *bytes(s) then &quot;text&quot; else &quot;ascii&quot;)
 end
 </code></pre>
 <p>
@@ -1095,6 +1297,9 @@ Output:
 <pre><code class="language-text">2
 1
 1
+text
+text
+ascii
 </code></pre>
 <p>
 <code>string(s)</code>
@@ -1103,6 +1308,45 @@ Output:
  also keeps the tag: 
 <code>*string(s) = *s</code>
 .
+</p>
+<h3 id="sec-ex-cset">
+8.7 Character sets
+</h3>
+<p>
+A cset literal with Arabic letters holds codepoints (
+<a href="utr25.html#sec-csets">section 7.3</a>
+). The program splits words on anything but a space, takes the sun letters out of the alphabet to leave the moon letters, and strips the vowel marks U+064B to U+0652 with the complement of their cset:
+</p>
+<pre><code class="language-unicon">procedure main()
+   local letters, sun, harakat, plain
+   &quot;السلام عليكم&quot; ? while tab(upto(~unicode(' '))) do
+      write(tab(many(~unicode(' '))))
+   letters := 'ابتثجحخدذرزسشصضطظعغفقكلمنهوي'
+   sun := 'تثدذرزسشصضطظلن'
+   write(string(letters -- sun))
+   write(*~' ', &quot; &quot;, *~unicode(' '))
+   harakat := ''
+   every harakat ++:= uchar(16r64b to 16r652)
+   plain := &quot;&quot;
+   &quot;مَرْحَبًا&quot; ? while plain ||:= tab(many(~harakat)) do
+      tab(many(harakat))
+   write(plain)
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">السلام
+عليكم
+ابجحخعغفقكمهوي
+255 1114111
+مرحبا
+</code></pre>
+<p>
+<code>~' '</code>
+ is an untagged cset, so it would stop at the first Arabic letter; 
+<code>~unicode(' ')</code>
+ is the one to use on text.
 </p>
 <h2 id="sec-status">
 9. Status and future work
@@ -1134,7 +1378,11 @@ The following are Unicode-aware. Subscripting (
 <code>&amp;subject</code>
 ; 
 <code>cvpos</code>
- already treats units abstractly, so only the conversion from abstract position to byte offset needed a tagged branch. 
+ already treats units abstractly, so only the conversion from abstract position to byte offset needed a tagged branch. The substring 
+<code>move</code>
+ or 
+<code>tab</code>
+ returns is tagged, with its count, when it holds a multi-byte character. 
 <code>*s</code>
 , 
 <code>||</code>
@@ -1148,17 +1396,45 @@ The following are Unicode-aware. Subscripting (
 </p>
 <p>
 <code>many</code>
- walks a tagged subject by codepoint, so its positions are codepoint-based. It cannot test a multi-byte codepoint against the character-set argument: a plain cset represents only 0-255. On a multi-byte codepoint it stops without calling the membership test, including when the cset contains that encoding's raw byte values, so continuation bytes are never treated as independent ASCII characters. A codepoint-range set type (below) is what would make 
-<code>many</code>
- match non-ASCII content.
+, 
+<code>any</code>
+, 
+<code>upto</code>
+, 
+<code>bal</code>
+, and 
+<code>trim</code>
+ walk a tagged string by codepoint, so the positions they take and return are codepoint-based. Each character is tested against the cset by its codepoint (
+<a href="utr25.html#sec-csets">section 7.3</a>
+), so 
+<code>tab(many('абв'))</code>
+ works on Cyrillic text. A multi-byte character is never matched by the raw byte values of its encoding, so continuation bytes are never treated as independent characters and 
+<code>trim</code>
+ never cuts inside a character.
 </p>
 <p>
 <code>find</code>
  and 
 <code>match</code>
- compare strings, not csets. The internal byte comparison is unchanged: UTF-8 is self-synchronizing, so an exact byte match that begins and ends at codepoint boundaries is already a codepoint-level match. Bounds and returned positions mean codepoints for a tagged subject. 
+ compare strings, not csets. The internal byte comparison is unchanged: UTF-8 is self-synchronizing, so an exact byte match that begins and ends at codepoint boundaries is already a codepoint-level match. A match that would end inside a multi-byte codepoint of the subject is rejected, so 
+<code>find(&quot;\xc3&quot;, &quot;é&quot;)</code>
+ fails. Bounds and returned positions mean codepoints for a tagged subject, and, as in Icon, the default starting position is 
+<code>&amp;pos</code>
+ when the subject defaults to 
+<code>&amp;subject</code>
+. 
 <code>find</code>
-, as a generator, walks one codepoint at a time and tests the byte comparison at each codepoint boundary rather than at each byte offset.
+, as a generator, walks one codepoint at a time and tests the byte comparison at each codepoint boundary, including the last one, so 
+<code>find(&quot;&quot;, s)</code>
+ generates 
+<code>*s + 1</code>
+ positions. 
+<code>=s</code>
+ and assignment to 
+<code>&amp;pos</code>
+ also count codepoints on a tagged 
+<code>&amp;subject</code>
+.
 </p>
 <p>
 Table and set key equality, lookup, and membership ignore the tag. Hashing and equality use 
@@ -1173,51 +1449,59 @@ Table and set key equality, lookup, and membership ignore the tag. Hashing and e
 <code>reverse</code>
  cannot be a byte-for-byte reversal: that is correct for ASCII but breaks the lead-byte/continuation-byte structure of multi-byte UTF-8. The implementation reverses codepoint order while leaving each codepoint's own bytes intact, walking the source forward one codepoint at a time and writing each into the result from the end. 
 <code>reverse(reverse(s)) = s</code>
- holds byte for byte.
+ holds byte for byte on valid UTF-8. A malformed byte counts as one character, so a reversal can bring stray bytes together into a valid sequence: a tagged 
+<code>&quot;é\xa9\xc3&quot;</code>
+ (three characters) reverses to 
+<code>&quot;éé&quot;</code>
+, which reverses to itself.
 </p>
 <p>
-<code>bal</code>
+<code>left</code>
 , 
-<code>any</code>
-, and 
-<code>upto</code>
- still report byte positions on tagged content: a character after a multi-byte codepoint is reported at its byte offset, one or more past its codepoint index. 
-<code>any</code>
- tests an isolated lead or continuation byte against the cset rather than treating the codepoint as a unit no plain cset can represent. 
-<code>detab</code>
-, 
-<code>entab</code>
-, 
-<code>map</code>
-, 
-<code>trim</code>
-, 
-<code>sort</code>
-/
-<code>sortf</code>
+<code>right</code>
 , 
 <code>center</code>
 , 
-<code>left</code>
-, and 
-<code>right</code>
- do not reorder or split multi-byte sequences, so a tagged string's encoding survives, but position, padding, and width stay byte-based. Fixing 
-<code>bal</code>
+<code>repl</code>
 , 
-<code>any</code>
+<code>detab</code>
 , 
-<code>upto</code>
+<code>entab</code>
 , and 
 <code>map</code>
- waits on the same codepoint-range cset as 
-<code>many</code>
-.
+ count codepoints on a tagged string. Widths, truncation, and padding are in codepoints, and a pad string is repeated character by character, so 
+<code>left(&quot;a&quot;, 4, &quot;·&quot;)</code>
+ is four characters of valid UTF-8. 
+<code>detab</code>
+ and 
+<code>entab</code>
+ count each codepoint as one column; display width (wide East Asian characters, combining marks) is not considered. 
+<code>map</code>
+ pairs the second and third arguments by codepoint, so their codepoint counts must be equal (error 208 otherwise), and a later duplicate in the second argument overrides an earlier one, as with bytes. 
+<code>map(s)</code>
+ with no other arguments still maps only ASCII letters; Unicode case mapping needs the Unicode case tables. A result is tagged only if it contains a multi-byte codepoint. Comparison (
+<code>==</code>
+, 
+<code>&lt;&lt;</code>
+) and 
+<code>sort</code>
+ need no change: UTF-8 byte order is codepoint order.
 </p>
 <p>
 <strong>
 Long strings under repeated access.
 </strong>
- Subscripting a tagged string walks from the nearer end on every access; there is no index or position cache. That suits short-lived values accessed a few times and scales poorly for a long string accessed repeatedly, such as a parser scanning a large source file. Isolated benchmarks of the walk-versus-index algorithms (not the interpreter), on a 100,000-codepoint string with mixed single- and multi-byte content, comparing a no-cache walk against a single-entry position cache plus a bucketed index:
+ Subscripting a tagged string walks from the start on every access; there is no index or position cache. The same holds for 
+<code>&amp;pos</code>
+ in scanning: each 
+<code>move()</code>
+ or 
+<code>tab()</code>
+ on a tagged subject seeks its position from the start, so a pass over the subject costs time proportional to the square of its length (
+<a href="utr25.html#sec-utf8-bench">section 10.3</a>
+). 
+<code>!s</code>
+ is the exception: it carries its byte offset from one character to the next and walks the string once per pass. That suits short-lived values accessed a few times and scales poorly for a long string accessed repeatedly, such as a parser scanning a large source file. Isolated benchmarks of the walk-versus-index algorithms (not the interpreter), on a 100,000-codepoint string with mixed single- and multi-byte content, comparing a no-cache walk against a single-entry position cache plus a bucketed index:
 </p>
 <table>
 <thead>
@@ -1276,34 +1560,27 @@ A block-based representation (tentatively
 </p>
 <p>
 <strong>
-Inverse of 
+A tag test.
+</strong>
+ 
+<code>bytes()</code>
+ is the inverse of 
 <code>unicode()</code>
-.
-</strong>
- Still unnamed (
-<a href="utr25.html#sec-api">section 7</a>
-). Same bytes, untagged descriptor. 
-<code>string()</code>
- is not that operation. A content test can be derived from the inverse via 
-<code>*</code>
-; a tag test cannot.
-</p>
-<p>
-<strong>
-<code>icont</code>
- caching a codepoint count, not only the tag, for literals
-</strong>
  (
-<a href="utr25.html#sec-compile">section 3.1</a>
-) would remove the remaining asymmetry between compile-time and runtime tagging, at the cost of the same intermediate-file width change avoided for the tag itself.
+<a href="utr25.html#sec-api">section 7</a>
+), and the content test is derived from the two with 
+<code>*</code>
+. A test of the tag itself has no derived form and is not provided; no use for it has come up yet.
 </p>
 <p>
 <strong>
-Codepoint-range character sets.
+Character sets.
 </strong>
- Unicon's cset is a 256-bit membership table and cannot represent codepoints beyond 255. A sorted range list for codepoints above 255, leaving the existing bitmap for 0-255, uses substantially less memory across typical Unicode block compositions than the alternatives considered. It is not implemented. 
-<code>many</code>
- (above) walks a tagged subject by codepoint but has no cset that can match a non-ASCII codepoint.
+ Csets hold codepoints in the Unicode build (
+<a href="utr25.html#sec-csets">section 7.3</a>
+). Still open: string-scanning patterns test bytes, and 
+<code>iconc</code>
+-compiled programs have no tagging at all.
 </p>
 <p>
 <strong>
@@ -1361,7 +1638,11 @@ Existing UTF-8 support in the standard library and tools.
 <code>unicode</code>
  in 
 <code>&amp;features</code>
-). The library still provides codepoint-range set operations and several scanning primitives with no native equivalent, and remains usable when native tagging is off. Reconciling the two is unresolved. uscribe hit the same assumption in its LaTeX Unicode map: keys written as UTF-8 literals became tagged, so 
+). The library still provides scanning primitives with no native equivalent, and remains usable when native tagging is off. Reconciling the two is unresolved; calling 
+<code>bytes()</code>
+ on its input, as the JSON and YAML writers now do (
+<a href="utr25.html#sec-api">section 7</a>
+), is one way to keep it byte-oriented. uscribe hit the same assumption in its LaTeX Unicode map: keys written as UTF-8 literals became tagged, so 
 <code>move(*fromStr)</code>
  skipped one codepoint and left leftover bytes for 
 <code>pdflatex</code>
@@ -1376,9 +1657,20 @@ Existing UTF-8 support in the standard library and tools.
 <a href="utr25.html#sec-design">Section 2</a>
  requires that pure ASCII keep the historic string cost. 
 <a href="utr25.html#sec-bench-suite">Section 10.1</a>
- compares Unicon master to this implementation with Unicode compiled in, on a Linux host. 
+ compares Unicon master with this implementation built with 
+<code>--enable-unicode</code>
+. 
 <a href="utr25.html#sec-ascii-bench">Section 10.2</a>
- isolates ASCII string operations on the same sources with the feature compiled out versus compiled in.
+ isolates ASCII string and cset operations with the feature compiled out versus compiled in. 
+<a href="utr25.html#sec-utf8-bench">Section 10.3</a>
+ measures what tagged text costs against the same bytes left untagged.
+</p>
+<p>
+All three ran on one 64-bit Linux host (Intel Xeon, 4 cores, 2.7 GHz, gcc 13.3.0), on master at 
+<code>a3004362</code>
+ and this branch rebased onto it. Instruction counts are from 
+<code>valgrind --tool=callgrind</code>
+.
 </p>
 <h3 id="sec-bench-suite">
 10.1 
@@ -1387,7 +1679,7 @@ Existing UTF-8 support in the standard library and tools.
 </h3>
 <p>
 <code>./run-benchmark</code>
- averages three executions of each program, on a 64-bit Linux host (AMD Ryzen 9 9950X, 32 cores, 4.4 GHz, gcc 13.3.0). The suite is a mix of allocation, arithmetic, and some string work; it is not an isolated string microbenchmark (
+ averages three executions of each program; each side below is the mean of two such runs. The suite is a mix of allocation, arithmetic, and some string work; it is not an isolated string microbenchmark (
 <a href="utr25.html#sec-ascii-bench">section 10.2</a>
 ). Sequential elapsed times, seconds:
 </p>
@@ -1414,13 +1706,13 @@ difference
 concord
 </td>
 <td>
-0.693
+0.807
 </td>
 <td>
-0.702
+0.813
 </td>
 <td>
-+1.3%
++0.7%
 </td>
 </tr>
 <tr>
@@ -1428,13 +1720,13 @@ concord
 deal
 </td>
 <td>
-0.541
+0.829
 </td>
 <td>
-0.535
+0.898
 </td>
 <td>
--1.1%
++8.3%
 </td>
 </tr>
 <tr>
@@ -1442,13 +1734,13 @@ deal
 ipxref
 </td>
 <td>
-0.416
+0.524
 </td>
 <td>
-0.411
+0.491
 </td>
 <td>
--1.2%
+-6.2%
 </td>
 </tr>
 <tr>
@@ -1456,13 +1748,13 @@ ipxref
 queens
 </td>
 <td>
-0.847
+0.716
 </td>
 <td>
-0.841
+0.736
 </td>
 <td>
--0.7%
++2.8%
 </td>
 </tr>
 <tr>
@@ -1470,13 +1762,13 @@ queens
 rsg
 </td>
 <td>
-0.541
+0.749
 </td>
 <td>
-0.525
+0.770
 </td>
 <td>
--3.0%
++2.7%
 </td>
 </tr>
 <tr>
@@ -1484,13 +1776,13 @@ rsg
 binary-trees
 </td>
 <td>
-1.209
+1.203
 </td>
 <td>
-1.227
+1.274
 </td>
 <td>
-+1.5%
++5.9%
 </td>
 </tr>
 <tr>
@@ -1498,13 +1790,13 @@ binary-trees
 fannkuch
 </td>
 <td>
-0.719
+0.493
 </td>
 <td>
-0.733
+0.494
 </td>
 <td>
-+1.9%
++0.2%
 </td>
 </tr>
 <tr>
@@ -1512,13 +1804,13 @@ fannkuch
 fasta
 </td>
 <td>
-0.737
+0.447
 </td>
 <td>
-0.731
+0.448
 </td>
 <td>
--0.8%
++0.2%
 </td>
 </tr>
 <tr>
@@ -1526,13 +1818,13 @@ fasta
 k-nucleotide
 </td>
 <td>
-1.079
+1.634
 </td>
 <td>
-1.078
+1.642
 </td>
 <td>
-0%
++0.5%
 </td>
 </tr>
 <tr>
@@ -1540,13 +1832,13 @@ k-nucleotide
 mandelbrot
 </td>
 <td>
-2.955
+1.367
 </td>
 <td>
-2.924
+1.376
 </td>
 <td>
--1.0%
++0.7%
 </td>
 </tr>
 <tr>
@@ -1554,13 +1846,13 @@ mandelbrot
 meteor-contest
 </td>
 <td>
-1.020
+0.877
 </td>
 <td>
-1.021
+0.849
 </td>
 <td>
-0%
+-3.1%
 </td>
 </tr>
 <tr>
@@ -1568,13 +1860,13 @@ meteor-contest
 n-body
 </td>
 <td>
-1.139
+0.681
 </td>
 <td>
-1.129
+0.651
 </td>
 <td>
--0.9%
+-4.5%
 </td>
 </tr>
 <tr>
@@ -1582,13 +1874,13 @@ n-body
 pidigits
 </td>
 <td>
-0.880
+1.128
 </td>
 <td>
-0.893
+1.119
 </td>
 <td>
-+1.5%
+-0.8%
 </td>
 </tr>
 <tr>
@@ -1596,13 +1888,13 @@ pidigits
 regex-dna
 </td>
 <td>
-1.119
+1.369
 </td>
 <td>
-1.115
+1.418
 </td>
 <td>
--0.4%
++3.6%
 </td>
 </tr>
 <tr>
@@ -1610,13 +1902,13 @@ regex-dna
 reverse-complement
 </td>
 <td>
-0.951
+1.328
 </td>
 <td>
-0.948
+1.365
 </td>
 <td>
--0.3%
++2.9%
 </td>
 </tr>
 <tr>
@@ -1624,46 +1916,67 @@ reverse-complement
 spectral-norm
 </td>
 <td>
-0.816
+0.483
 </td>
 <td>
-0.782
+0.482
 </td>
 <td>
--4.2%
+-0.2%
 </td>
 </tr>
 </tbody>
 </table>
 <p>
-Wall-clock time for the full suite was 1m23.3s on master and 1m23.5s with Unicode compiled in (user time 15m27s vs 15m41s). Sequential programs differ by at most a few percent, with no consistent direction. Concurrent programs on this host (
-<code>chameneos-redux</code>
-, concurrent 
-<code>regex-dna</code>
+Most programs differ by a few percent in either direction. Two are slower in both runs:
+</p>
+<ul>
+<li>
+<p>
+<code>deal</code>
+ shuffles with 
+<code>!x :=: ?x</code>
+ and calls 
+<code>map()</code>
+ and 
+<code>--</code>
+ on short strings. It executes 2.8% more instructions with Unicode compiled in, spread over the interpreter loop, 
+<code>invoke</code>
 , 
+<code>map()</code>
+, substring assignment and cset conversion rather than one hot spot; on this host that shows as about 8% in time. On an AMD Ryzen 9 9950X, an earlier run of this comparison put 
+<code>deal</code>
+ at -1.1%.
+</p>
+</li>
+<li>
+<p>
 <code>binary-trees</code>
-, 
-<code>mandelbrot</code>
+ runs worker threads that wait with 
+<code>delay()</code>
+. Its instruction count differs by a factor of two between two runs of the same build, so its time measures scheduling, not string work.
+</p>
+</li>
+</ul>
+<p>
+The concurrent programs (
+<code>chameneos-redux</code>
 , 
 <code>thread-ring</code>
-) vary more between runs than sequential ones and are not treated as a Unicode-cost signal.
+) were within 1% and vary more between runs than that.
 </p>
 <h3 id="sec-ascii-bench">
-10.2 ASCII string operations
+10.2 ASCII string and cset operations
 </h3>
 <p>
 <code>tests/bench/strascii/</code>
  times one untagged ASCII operation per program. The two interpreters are this implementation without 
 <code>--enable-unicode</code>
- and with it; the strings stay untagged either way. Host: macOS, arm64, clang 21.0.0. 
+ and with it; the strings and csets stay untagged either way. 
 <code>cpu</code>
  is milliseconds from 
 <code>&amp;time</code>
-; 
-<code>wall</code>
- is milliseconds from 
-<code>gettimeofday()</code>
-. Each side is the mean of three runs. Difference is CPU on versus off (wall deltas match to a fraction of a percent).
+, the mean of three runs on each side; wall time matched it to within 1%.
 </p>
 <table>
 <thead>
@@ -1678,13 +1991,7 @@ n
 CPU off
 </th>
 <th>
-wall off
-</th>
-<th>
 CPU on
-</th>
-<th>
-wall on
 </th>
 <th>
 difference
@@ -1700,19 +2007,13 @@ difference
 100,000,000
 </td>
 <td>
-3259
+3548
 </td>
 <td>
-3261
+3487
 </td>
 <td>
-3303
-</td>
-<td>
-3306
-</td>
-<td>
-+1%
+-2%
 </td>
 </tr>
 <tr>
@@ -1723,19 +2024,13 @@ difference
 4,000
 </td>
 <td>
-4367
+7174
 </td>
 <td>
-4372
+8067
 </td>
 <td>
-4407
-</td>
-<td>
-4413
-</td>
-<td>
-+1%
++12%
 </td>
 </tr>
 <tr>
@@ -1746,19 +2041,13 @@ difference
 40,000,000
 </td>
 <td>
-1620
+1694
 </td>
 <td>
-1622
+1727
 </td>
 <td>
-1661
-</td>
-<td>
-1662
-</td>
-<td>
-+3%
++2%
 </td>
 </tr>
 <tr>
@@ -1769,19 +2058,13 @@ difference
 80,000,000
 </td>
 <td>
-2426
+2976
 </td>
 <td>
-2428
+3008
 </td>
 <td>
-2432
-</td>
-<td>
-2435
-</td>
-<td>
-0%
++1%
 </td>
 </tr>
 <tr>
@@ -1792,19 +2075,13 @@ difference
 20,000,000
 </td>
 <td>
-1457
+1831
 </td>
 <td>
-1458
+1960
 </td>
 <td>
-1480
-</td>
-<td>
-1481
-</td>
-<td>
-+2%
++7%
 </td>
 </tr>
 <tr>
@@ -1815,19 +2092,13 @@ difference
 7,000
 </td>
 <td>
-3702
+5828
 </td>
 <td>
-3705
+6706
 </td>
 <td>
-3713
-</td>
-<td>
-3716
-</td>
-<td>
-0%
++15%
 </td>
 </tr>
 <tr>
@@ -1838,19 +2109,13 @@ difference
 16,000
 </td>
 <td>
-2970
+3177
 </td>
 <td>
-2973
+3149
 </td>
 <td>
-2957
-</td>
-<td>
-2959
-</td>
-<td>
-0%
+-1%
 </td>
 </tr>
 <tr>
@@ -1861,19 +2126,13 @@ difference
 13,000
 </td>
 <td>
-3004
+3561
 </td>
 <td>
-3006
+3419
 </td>
 <td>
-3039
-</td>
-<td>
-3043
-</td>
-<td>
-+1%
+-4%
 </td>
 </tr>
 <tr>
@@ -1884,19 +2143,13 @@ difference
 400,000
 </td>
 <td>
-3597
+5326
 </td>
 <td>
-3600
+5008
 </td>
 <td>
-3610
-</td>
-<td>
-3613
-</td>
-<td>
-0%
+-6%
 </td>
 </tr>
 <tr>
@@ -1907,19 +2160,13 @@ difference
 70,000,000
 </td>
 <td>
-3244
+3653
 </td>
 <td>
-3247
+3482
 </td>
 <td>
-3258
-</td>
-<td>
-3261
-</td>
-<td>
-0%
+-5%
 </td>
 </tr>
 <tr>
@@ -1930,19 +2177,65 @@ difference
 14,000,000
 </td>
 <td>
-2650
+5214
 </td>
 <td>
-2653
+5279
 </td>
 <td>
-2651
++1%
+</td>
+</tr>
+<tr>
+<td>
+<code>upto()</code>
 </td>
 <td>
-2654
+1,500
 </td>
 <td>
-0%
+86
+</td>
+<td>
+90
+</td>
+<td>
++4%
+</td>
+</tr>
+<tr>
+<td>
+<code>tab(many(c))</code>
+</td>
+<td>
+4,000
+</td>
+<td>
+712
+</td>
+<td>
+727
+</td>
+<td>
++2%
+</td>
+</tr>
+<tr>
+<td>
+cset 
+<code>++ ** --</code>
+</td>
+<td>
+6,000,000
+</td>
+<td>
+1163
+</td>
+<td>
+1102
+</td>
+<td>
+-5%
 </td>
 </tr>
 </tbody>
@@ -1952,10 +2245,24 @@ The shell
 <code>time</code>
  of 
 <code>make run</code>
- was 33.1s with Unicode compiled out and 32.7s with it compiled in (mean of three on each side). CPU and wall agree to a few milliseconds on both builds. Every program is within 3%. ASCII-only work does not pay a measurable tax when the feature is compiled in.
+ was 46.2 s with Unicode compiled out and 47.5 s with it compiled in (mean of three on each side). Most programs are within a few percent either way. 
+<code>s[i]</code>
+, 
+<code>!s</code>
+ and 
+<code>s[i:j]</code>
+ are slower; callgrind counts 3.5% more instructions for 
+<code>s[i]</code>
+ and 2.5% more for 
+<code>!s</code>
+, so on this host the time difference is several times the instruction difference. An earlier run on macOS arm64 (clang 21) put every program in this suite within 3%, with 
+<code>s[i]</code>
+ at +1% and 
+<code>!s</code>
+ at 0%.
 </p>
 <p>
-The 1--3% residuals are not UTF-8 walks. Untagged ASCII never takes the tagged branch. The on-build still does extra work that rtt deletes entirely from the off-build:
+None of the extra instructions walk UTF-8: untagged ASCII never takes a tagged branch. They come from work that rtt deletes from the off-build:
 </p>
 <ul>
 <li>
@@ -1963,17 +2270,31 @@ The 1--3% residuals are not UTF-8 walks. Untagged ASCII never takes the tagged b
 <code>StrLen</code>
  is 
 <code>(q).dword &amp; ByteLenMask</code>
- rather than the historic dword. Every length read pays an extra AND. 
+ rather than the historic dword, so every length read pays an extra AND, and 
 <code>SetStrLen</code>
- writes a masked length (and clears tag bits that were already 0).
+ writes a masked length.
 </p>
 </li>
 <li>
 <p>
-<code>if (IsUniQual(...))</code>
- is still present. The UTF-8 body does not run; the branch is predicted not taken. Off-build: the 
-<code>if</code>
- is gone.
+<code>IsUniQual</code>
+ tests stay in the code. Their tagged bodies do not run, but the branches are there.
+</p>
+</li>
+<li>
+<p>
+<code>Var()</code>
+ tests two bits instead of one. 
+<code>F_UniQual</code>
+ is bit 62 (
+<a href="utr25.html#sec-bits">section 2.1</a>
+), the same bit as 
+<code>F_Var</code>
+, so a variable is recognized by 
+<code>F_Nqual</code>
+ and 
+<code>F_Var</code>
+ together.
 </p>
 </li>
 <li>
@@ -1982,90 +2303,302 @@ Every
 <code>||</code>
  calls 
 <code>uq_concat_propagate</code>
-, which tests both operands and returns immediately when neither is tagged. No scan of the payload.
+, which returns at once when neither operand is tagged.
 </p>
 </li>
 </ul>
 <p>
-That accounts for the spread in the table:
+A tagged argument to 
+<code>map()</code>
+ is handled out of line, so a 
+<code>map()</code>
+ of untagged strings sets up no extra descriptors.
+</p>
+<h3 id="sec-utf8-bench">
+10.3 UTF-8 text: tagged versus bytes
+</h3>
+<p>
+<code>tests/bench/strutf8/</code>
+ runs each operation on Arabic text: a 24-character sentence (44 bytes) repeated. Both runs use the same interpreter built with 
+<code>--enable-unicode</code>
+. In the tagged run the literals are tagged, one character per codepoint; in the bytes run the programs are translated with 
+<code>unicon -b</code>
+, so the same bytes stay untagged, one character per byte, and the cset literals are byte csets. A tagged pass steps over 24 characters where a byte pass steps over 44, so the last column compares time per pass (or per operation), not per character. CPU milliseconds, mean of three runs.
 </p>
 <table>
 <thead>
 <tr>
 <th>
-gap
+program
 </th>
 <th>
-what the on-build does on untagged ASCII
+n
+</th>
+<th>
+tagged
+</th>
+<th>
+bytes
+</th>
+<th>
+tagged / bytes
 </th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>
-<code>a || b</code>
- +3%
+<code>*s</code>
 </td>
 <td>
-40 million allocate-and-copy operations, then
+100,000,000
+</td>
+<td>
+2991
+</td>
+<td>
+2925
+</td>
+<td>
+1.0
+</td>
+</tr>
+<tr>
+<td>
+<code>s[i]</code>
+</td>
+<td>
+40,000
+</td>
+<td>
+7165
+</td>
+<td>
+3209
+</td>
+<td>
+2.2
 </td>
 </tr>
 <tr>
 <td>
 <code>s[i:j]</code>
- +2%
 </td>
 <td>
-20 million slices, two 
-<code>IsUniQual</code>
- tests each (length bound,
-</td>
-</tr>
-<tr>
-<td>
-<code>*s</code>
-, 
-<code>s[i]</code>
-, 
-<code>tab</code>
- +1%
+10,000,000
 </td>
 <td>
-One failed tag test and a masked 
-<code>StrLen</code>
- per operation,
+1659
+</td>
+<td>
+890
+</td>
+<td>
+1.9
 </td>
 </tr>
 <tr>
 <td>
-<code>s ||:= piece</code>
- 0%
+<code>a || b</code>
 </td>
 <td>
-The same concat helper, but the loop appends 10 bytes at
+20,000,000
+</td>
+<td>
+1077
+</td>
+<td>
+1061
+</td>
+<td>
+1.0
 </td>
 </tr>
 <tr>
 <td>
-<code>find</code>
-, 
-<code>match</code>
-, 
-<code>reverse</code>
-, 
 <code>!s</code>
- 0%
 </td>
 <td>
-The work is byte loops or allocation. The tag check is in the
+4,000
+</td>
+<td>
+2980
+</td>
+<td>
+5132
+</td>
+<td>
+0.6
+</td>
+</tr>
+<tr>
+<td>
+<code>find()</code>
+</td>
+<td>
+100,000
+</td>
+<td>
+4890
+</td>
+<td>
+3458
+</td>
+<td>
+1.4
+</td>
+</tr>
+<tr>
+<td>
+<code>upto()</code>
+</td>
+<td>
+1,000
+</td>
+<td>
+165
+</td>
+<td>
+307
+</td>
+<td>
+0.5
+</td>
+</tr>
+<tr>
+<td>
+cset 
+<code>++ ** --</code>
+</td>
+<td>
+3,000,000
+</td>
+<td>
+1297
+</td>
+<td>
+695
+</td>
+<td>
+1.9
+</td>
+</tr>
+<tr>
+<td>
+<code>reverse()</code>
+</td>
+<td>
+1,000,000
+</td>
+<td>
+740
+</td>
+<td>
+361
+</td>
+<td>
+2.0
+</td>
+</tr>
+<tr>
+<td>
+<code>move(1)</code>
+</td>
+<td>
+40 / 4,000
+</td>
+<td>
+1936
+</td>
+<td>
+2834
+</td>
+<td>
+68
+</td>
+</tr>
+<tr>
+<td>
+<code>tab(&amp;pos+1)</code>
+</td>
+<td>
+40 / 4,000
+</td>
+<td>
+1926
+</td>
+<td>
+3839
+</td>
+<td>
+50
+</td>
+</tr>
+<tr>
+<td>
+<code>tab(many(c))</code>
+</td>
+<td>
+60 / 6,000
+</td>
+<td>
+1495
+</td>
+<td>
+925
+</td>
+<td>
+162
 </td>
 </tr>
 </tbody>
 </table>
 <p>
-Nothing in this suite walks UTF-8 on pure ASCII. Shrinking the residual further (skipping the concat helper when both sides are untagged at the call site, or avoiding the 
-<code>StrLen</code>
- mask until the tag is set) is not required: ASCII kept the historic cost.
+Where the tagged string's codepoint count is cached and nothing needs a byte offset, tagged text costs what bytes cost: 
+<code>*s</code>
+ and 
+<code>||</code>
+. 
+<code>!s</code>
+ and 
+<code>upto()</code>
+ are faster on tagged text because they take one step per character, not per byte. 
+<code>s[i]</code>
+ and 
+<code>s[i:j]</code>
+ seek their position from the start of the string, and the cset operations work on codepoint ranges, so they cost about twice as much.
+</p>
+<p>
+Scanning is the exception. 
+<code>move()</code>
+, 
+<code>tab()</code>
+ and 
+<code>many()</code>
+ on a tagged subject seek 
+<code>&amp;pos</code>
+ from the start of the subject on every call, so one pass over a subject of 
+<em>
+n
+</em>
+ characters costs time proportional to 
+<em>
+n
+</em>
+ squared. The subject here is 9,600 characters; the tagged scanning programs ran 40 or 60 passes instead of 4,000 or 6,000, and a pass took 50 to 160 times as long as a byte pass. A position cache for 
+<code>&amp;subject</code>
+ (
+<a href="utr29.html#sec-status">section 9</a>
+) would make a pass linear.
+</p>
+<p>
+These numbers depend on the cached count. A tagged literal gets its count the first time it runs (
+<a href="utr25.html#sec-compile">section 3.1</a>
+), and strings built from it, such as 
+<code>repl()</code>
+ of it, carry the count on. A tagged string with no count makes 
+<code>*s</code>
+ walk the whole string on every call: on the 17,600-byte string here, about 1,000 times slower than the cached count.
 </p>
 <h2 id="sec-coverage">
 Appendix: test coverage
@@ -2098,14 +2631,32 @@ Automated tests specific to this feature live under
 , 
 <code>reverse</code>
 , 
+<code>strfuncs</code>
+, 
+<code>scanfns</code>
+, 
 <code>file_i</code>
 , 
 <code>socket_i</code>
-, plus 
+, 
+<code>malformed</code>
+, 
+<code>edges</code>
+, 
+<code>bytes</code>
+, 
+<code>bytelits</code>
+, the 
+<code>cset_*</code>
+ programs, plus 
 <code>ascii_*</code>
  and 
 <code>languages</code>
 ). 
+<code>tests/lib/jsonutf8</code>
+ and 
+<code>tests/ulsp</code>
+ run the JSON writer on tagged text. 
 <code>tests/general/Makefile</code>
  excludes the pre-existing 
 <code>utf8</code>
