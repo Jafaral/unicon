@@ -257,7 +257,9 @@ codepoint count
 <em>
 scan position
 </em>
-: a (codepoint index, byte offset) pair for the last lookup, so a nearby subscript can resume without walking from the start. A count helps every size query; there is no cheaper way to answer how many codepoints a string has. A cached position helps only when a string is subscripted repeatedly and nontrivially. Direct measurement showed that for short strings accessed a few times, walking from the start is already competitive with maintaining an index. Typical Unicon strings are short-lived tokens -- parsed, compared, and discarded -- so the bits go to the count.
+: a (codepoint index, byte offset) pair for the last lookup, so a nearby subscript can resume without walking from the start. A count helps every size query; there is no cheaper way to answer how many codepoints a string has. A cached position helps only when a string is subscripted repeatedly and nontrivially. Direct measurement showed that for short strings accessed a few times, walking from the start is already competitive with maintaining an index. Typical Unicon strings are short-lived tokens -- parsed, compared, and discarded -- so the bits go to the count. The last position is kept outside the descriptor instead, one per thread (
+<a href="utr29.html#sec-status">section 9</a>
+).
 </p>
 <p>
 A packed-position layout on the same budget (14-bit codepoint index and 16-bit byte offset) was benchmarked and matched a fully allocated index to within a few percent up to roughly sixteen thousand codepoints. The bits still went to the count. The packed-position layout remains a possible later change (
@@ -955,7 +957,11 @@ A cset becomes tagged in five ways:
 <li>
 <p>
 <code>cset(s)</code>
-, or any implicit conversion, of a tagged string. Each character becomes a member; a stray byte becomes the member with its byte value.
+, or any implicit conversion, of a tagged string that holds at least one well-formed multi-byte UTF-8 sequence, the same rule as for literals. Each character becomes a member; a stray byte becomes the member with its byte value. A string whose only high bytes are stray, such as the event codes in 
+<code>evdefs.icn</code>
+ (
+<code>&quot;\243&quot;</code>
+), gives a byte cset, as before.
 </p>
 </li>
 <li>
@@ -1491,17 +1497,30 @@ Table and set key equality, lookup, and membership ignore the tag. Hashing and e
 <strong>
 Long strings under repeated access.
 </strong>
- Subscripting a tagged string walks from the start on every access; there is no index or position cache. The same holds for 
+ Each thread remembers the last tagged string it counted or sought in: its codepoint count, and the last codepoint and byte offset found (
+<code>uq_count</code>
+ and 
+<code>uq_seek_pos</code>
+ in 
+<code>src/runtime/fstr.r</code>
+). A seek walks from the nearest of the start, that position and, when the count is known, the end, forward or back. Scanning moves 
 <code>&amp;pos</code>
- in scanning: each 
-<code>move()</code>
+ a little at a time, and a loop over 
+<code>s[i]</code>
  or 
-<code>tab()</code>
- on a tagged subject seeks its position from the start, so a pass over the subject costs time proportional to the square of its length (
+<code>s[i:j]</code>
+ steps by one, so each walks every character once and a pass costs time proportional to the length of the string (
 <a href="utr25.html#sec-utf8-bench">section 10.3</a>
-). 
+). A string with no cached count, such as one read in 
+<code>i</code>
+ mode, is counted once. The cache holds one string per thread: alternating between two long strings, or jumping at random within one, still walks the distance between positions. 
 <code>!s</code>
- is the exception: it carries its byte offset from one character to the next and walks the string once per pass. That suits short-lived values accessed a few times and scales poorly for a long string accessed repeatedly, such as a parser scanning a large source file. Isolated benchmarks of the walk-versus-index algorithms (not the interpreter), on a 100,000-codepoint string with mixed single- and multi-byte content, comparing a no-cache walk against a single-entry position cache plus a bucketed index:
+ carries its own byte offset from one character to the next and does not use the cache. The remembered string must not change under the cache, so a cset converted into a temporary buffer for 
+<code>c[i]</code>
+ is walked from the start instead.
+</p>
+<p>
+Isolated benchmarks of the walk-versus-index algorithms (not the interpreter), on a 100,000-codepoint string with mixed single- and multi-byte content, comparing a no-cache walk against a single-entry position cache plus a bucketed index:
 </p>
 <table>
 <thead>
@@ -1552,9 +1571,9 @@ sequential scan (typical tokenizing walk)
 </tbody>
 </table>
 <p>
-A block-based representation (tentatively 
+The single-entry cache is the one above. A bucketed index for random access, default bucket size 8, in a block-based representation (tentatively 
 <code>struct b_unistr</code>
-) with a single-entry position cache and an optional bucketed index, default bucket size 8, was benchmarked and not implemented. The open question is the trigger: when to promote a tagged string into that structure, and when to upgrade from the single-entry cache to the full index. A length-based threshold does not work; observed access cost during use is the more promising trigger. An optional argument to 
+), was benchmarked and not implemented. The open question is the trigger: when to promote a tagged string into that structure. A length-based threshold does not work; observed access cost during use is the more promising trigger. An optional argument to 
 <code>unicode()</code>
  could also request the indexed form when the program already knows its access pattern.
 </p>
@@ -2354,10 +2373,10 @@ tagged / bytes
 100,000,000
 </td>
 <td>
-2991
+2952
 </td>
 <td>
-2925
+2935
 </td>
 <td>
 1.0
@@ -2371,13 +2390,13 @@ tagged / bytes
 40,000
 </td>
 <td>
-7165
+1909
 </td>
 <td>
-3209
+3089
 </td>
 <td>
-2.2
+0.6
 </td>
 </tr>
 <tr>
@@ -2388,10 +2407,10 @@ tagged / bytes
 10,000,000
 </td>
 <td>
-1659
+1586
 </td>
 <td>
-890
+844
 </td>
 <td>
 1.9
@@ -2405,10 +2424,10 @@ tagged / bytes
 20,000,000
 </td>
 <td>
-1077
+1003
 </td>
 <td>
-1061
+963
 </td>
 <td>
 1.0
@@ -2422,10 +2441,10 @@ tagged / bytes
 4,000
 </td>
 <td>
-2980
+3136
 </td>
 <td>
-5132
+5474
 </td>
 <td>
 0.6
@@ -2439,13 +2458,13 @@ tagged / bytes
 100,000
 </td>
 <td>
-4890
+4208
 </td>
 <td>
-3458
+3184
 </td>
 <td>
-1.4
+1.3
 </td>
 </tr>
 <tr>
@@ -2456,13 +2475,13 @@ tagged / bytes
 1,000
 </td>
 <td>
-165
+164
 </td>
 <td>
-307
+290
 </td>
 <td>
-0.5
+0.6
 </td>
 </tr>
 <tr>
@@ -2474,13 +2493,13 @@ cset
 3,000,000
 </td>
 <td>
-1297
+1195
 </td>
 <td>
-695
+599
 </td>
 <td>
-1.9
+2.0
 </td>
 </tr>
 <tr>
@@ -2491,13 +2510,13 @@ cset
 1,000,000
 </td>
 <td>
-740
+745
 </td>
 <td>
-361
+343
 </td>
 <td>
-2.0
+2.2
 </td>
 </tr>
 <tr>
@@ -2505,16 +2524,16 @@ cset
 <code>move(1)</code>
 </td>
 <td>
-40 / 4,000
+4,000
 </td>
 <td>
-1936
+1829
 </td>
 <td>
-2834
+2801
 </td>
 <td>
-68
+0.7
 </td>
 </tr>
 <tr>
@@ -2522,16 +2541,16 @@ cset
 <code>tab(&amp;pos+1)</code>
 </td>
 <td>
-40 / 4,000
+4,000
 </td>
 <td>
-1926
+2411
 </td>
 <td>
-3839
+3608
 </td>
 <td>
-50
+0.7
 </td>
 </tr>
 <tr>
@@ -2539,16 +2558,16 @@ cset
 <code>tab(many(c))</code>
 </td>
 <td>
-60 / 6,000
+6,000
 </td>
 <td>
-1495
+1487
 </td>
 <td>
-925
+863
 </td>
 <td>
-162
+1.7
 </td>
 </tr>
 </tbody>
@@ -2559,37 +2578,45 @@ Where the tagged string's codepoint count is cached and nothing needs a byte off
  and 
 <code>||</code>
 . 
-<code>!s</code>
- and 
-<code>upto()</code>
- are faster on tagged text because they take one step per character, not per byte. 
 <code>s[i]</code>
+, 
+<code>!s</code>
+, 
+<code>upto()</code>
+, 
+<code>move()</code>
  and 
+<code>tab()</code>
+ are faster on tagged text because they take one step per character, not per byte, and the position cache (
+<a href="utr29.html#sec-status">section 9</a>
+) carries the byte offset from one access to the next. 
 <code>s[i:j]</code>
- seek their position from the start of the string, and the cset operations work on codepoint ranges, so they cost about twice as much.
+ walks to both ends of the section and then scans the section to decide its tag, and 
+<code>find()</code>
+ steps one character at a time to compare at each character boundary, so they cost more than bytes. 
+<code>many()</code>
+ tests each character by codepoint, and the cset operations work on codepoint ranges, so they cost about twice as much.
 </p>
 <p>
-Scanning is the exception. 
+Before the position cache, 
 <code>move()</code>
 , 
 <code>tab()</code>
  and 
 <code>many()</code>
- on a tagged subject seek 
+ on a tagged subject sought 
 <code>&amp;pos</code>
- from the start of the subject on every call, so one pass over a subject of 
+ from the start of the subject on every call, so a pass over a subject of 
 <em>
 n
 </em>
- characters costs time proportional to 
+ characters cost time proportional to 
 <em>
 n
 </em>
- squared. The subject here is 9,600 characters; the tagged scanning programs ran 40 or 60 passes instead of 4,000 or 6,000, and a pass took 50 to 160 times as long as a byte pass. A position cache for 
-<code>&amp;subject</code>
- (
-<a href="utr29.html#sec-status">section 9</a>
-) would make a pass linear.
+ squared: on the 9,600-character subject here, 50 to 160 times as long as a byte pass, and 
+<code>s[i]</code>
+ over the same string cost 2.2 times the byte run.
 </p>
 <p>
 These numbers depend on the cached count. A tagged literal gets its count the first time it runs (
