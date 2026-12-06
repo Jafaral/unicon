@@ -2,8 +2,9 @@
 
 The SDL backend draws Unicon's 2D graphics through SDL3 and FreeType, and 3D
 through OpenGL. It is the default on macOS when SDL3 and FreeType are found.
-On Linux and Windows the usual graphics backend stays the default, and SDL is
-selected explicitly:
+On other systems X11 stays the default, and configure falls back to SDL when
+X11 is missing and SDL3 and FreeType are found. MS Windows keeps its own
+graphics. To select SDL anywhere:
 
 ```
 ./configure --enable-sdl-graphics
@@ -70,6 +71,14 @@ only be used from the main thread, other threads cannot open windows (2D or
 label or cursor, take effect when the main thread next handles events. Only
 the main thread receives events there.
 
+On MS Windows, a window's events reach it only while the thread that opened
+it is waiting for events, so a program that reads a window's events from
+another thread should open the window in that thread.
+
+A 3D window is drawn only by the thread that opened it: its OpenGL context
+is current in one thread at a time, and drawing from another thread may do
+nothing.
+
 ## Linux
 
 Install the SDL3 and FreeType development packages, and fontconfig if you
@@ -91,6 +100,17 @@ Then:
 
 ```
 ./configure --enable-sdl-graphics
+```
+
+## FreeBSD
+
+Install SDL3, FreeType and pkg-config from packages, and fontconfig if you
+want it, then configure for SDL and build with GNU make:
+
+```
+pkg install pkgconf sdl3 freetype2 fontconfig
+./configure --enable-sdl-graphics
+gmake
 ```
 
 ## macOS
