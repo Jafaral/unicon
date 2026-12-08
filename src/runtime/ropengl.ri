@@ -170,6 +170,20 @@ int init_3dcanvas(wbp  w)
    ws= w->window;
    wc= w->context;
 
+#ifndef U3DCore
+   {
+   static int warned;
+   char *s;
+   if (!warned) {
+      warned = 1;
+      s = getenv("UNICON3D");
+      if (s != NULL && !strcmp(s, "core"))
+         fprintf(stderr, "UNICON3D=core: this build has only the "
+                 "fixed-function renderer\n");
+      }
+   }
+#endif                                  /* U3DCore */
+
    /* set up the appropriate opengl states */
    glViewport(0, 0, (GLsizei)ws->width, (GLsizei)ws->height);
    glClearColor(RED(wc->bg)/(GLfloat)255, GREEN(wc->bg)/(GLfloat)255,
