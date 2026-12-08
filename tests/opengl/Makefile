@@ -39,7 +39,7 @@ ifneq ($(findstring ;SDL graphics;,$(UCFEAT)),)
 ifneq ($(findstring ;3D graphics;,$(UCFEAT)),)
 ifeq ($(filter Darwin Windows Haiku,$(TOS)),)
 TARGETS = gl3d
-TEST_ENV = SDL_VIDEODRIVER=offscreen $(TIMEOUT)
+TEST_ENV = UNICON3D= SDL_VIDEODRIVER=offscreen $(TIMEOUT)
 GLTESTS = $(filter-out fullscreen,$(GL3DTESTS))
 SDLENV = SDL_VIDEODRIVER=x11
 endif
@@ -53,7 +53,7 @@ ifneq ($(findstring ;SDL graphics;,$(UCFEAT)),)
 ifneq ($(findstring ;3D graphics;,$(UCFEAT)),)
 ifeq ($(shell launchctl managername 2>/dev/null),Aqua)
 TARGETS = $(filter-out fullscreen,$(GL3DTESTS))
-TEST_ENV = $(TIMEOUT)
+TEST_ENV = UNICON3D= $(TIMEOUT)
 endif
 endif
 endif
@@ -75,22 +75,33 @@ endif
 ifneq ($(GLTESTS),)
 ifneq ($(XVFB),)
 TARGETS = $(GLTESTS)
-TEST_ENV = $(SDLENV) sh $(srcdir)/../xvfb.sh $(TIMEOUT)
+TEST_ENV = UNICON3D= $(SDLENV) sh $(srcdir)/../xvfb.sh $(TIMEOUT)
 else
 ifneq ($(DISPLAY),)
 TARGETS = $(GLTESTS)
-TEST_ENV = $(SDLENV) $(TIMEOUT)
+TEST_ENV = UNICON3D= $(SDLENV) $(TIMEOUT)
 endif
 endif
 endif
 
-# On SDL the suite runs once more with UNICON_GLDIRECT=0, the way frames
-# are shown where OpenGL cannot copy them straight to the window.
+# Extra passes after the normal tests. Both are added only when the
+# normal list is what will run, and each waits for the pass before it.
+BASE := $(TARGETS)
+EXTRAS =
+# On SDL, once more with UNICON_GLDIRECT=0, the way frames are shown
+# where OpenGL cannot copy them straight to the window.
 ifneq ($(SDLENV),)
-ifeq ($(TARGETS),$(GLTESTS))
-TARGETS += readback
+ifeq ($(BASE),$(GLTESTS))
+EXTRAS += readback
 endif
 endif
+# Once more with the shader-based renderer.
+ifneq ($(GLTESTS),)
+ifeq ($(BASE),$(GLTESTS))
+EXTRAS += core
+endif
+endif
+TARGETS += $(EXTRAS)
 
 ifeq ($(TARGETS),)
 skip:
@@ -124,10 +135,27 @@ readback: $(GLTESTS)
 	@$(MAKE) -s --no-print-directory \
 	   TEST_ENV='UNICON_GLDIRECT=0 $(TEST_ENV)' $(GLTESTS)
 
+# The other passes run with UNICON3D set empty, the fixed-function
+# renderer, whatever the environment says; this one with UNICON3D=core.
+CORE_ENV = $(patsubst UNICON3D=,UNICON3D=core,$(TEST_ENV))
+
+# The same tests with UNICON3D=core, unless the X server has no OpenGL
+# 3.3 core profile, in which case the renderer says so and falls back.
+# After readback when that pass is in the suite, for the same reason.
+core: $(GLTESTS) $(filter readback,$(EXTRAS))
+	@echo "With UNICON3D=core:"
+	@$(UC) $(UFLAGS) $(srcdir)/gl3d.icn >/dev/null 2>&1; \
+	$(CORE_ENV) ./gl3d > local/core.out 2>&1; \
+	rm -f gl3d$(EXE); \
+	if grep -q 'core profile context' local/core.out; \
+	then echo "SKIP: no OpenGL 3.3 core profile"; \
+	else $(MAKE) -s --no-print-directory \
+	   TEST_ENV='$(CORE_ENV)' $(GLTESTS); fi
+
 Clean distclean: cleanpics
 clean: cleanpics
 
 cleanpics:
 	-@rm -f local/*.png local/*.gif
 
-.PHONY: cleanpics readback
+.PHONY: cleanpics readback core
