@@ -1014,6 +1014,23 @@ Deliberate Syntax Error
 #undef Graphics3D
 #endif                                  /* Graphics */
 
+/*
+ * The shader-based renderer for 3D windows (OpenGL 3.3 core profile).
+ * It is chosen at run time with the environment variable UNICON3D=core;
+ * the fixed-function renderer is the default.  CORE3D(stmt) runs stmt
+ * instead of the statement that follows it when the shader-based renderer
+ * is in use; LEGACY3D guards a statement that only the fixed-function
+ * renderer needs.  Only X11 has the shader-based renderer so far.
+ */
+#if defined(Graphics3D) && defined(XWindows)
+#define U3DCore 1
+#define CORE3D(stmt) if (u3d_core) { stmt; } else
+#define LEGACY3D if (!u3d_core)
+#else                                   /* Graphics3D && XWindows */
+#define CORE3D(stmt)
+#define LEGACY3D
+#endif                                  /* Graphics3D && XWindows */
+
 #if HAVE_LIBIODBC || HAVE_LIBODBC
 #define ISQL 1
 #endif                                  /* HAVE_LIBIODBC */

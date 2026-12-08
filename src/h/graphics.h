@@ -497,6 +497,9 @@ typedef struct _wcontext {
   struct b_realarray  *texcoords;       /* texture coordinates */
 
   int           curtexture;             /* subscript of current texture */
+#ifdef U3DCore
+  struct u3d_state *u3d;                /* shader-based renderer state */
+#endif                                  /* U3DCore */
 #endif                                  /* Graphics3D */
 } wcontext, *wcp;
 
