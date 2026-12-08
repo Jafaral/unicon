@@ -999,6 +999,109 @@ GLfloat deflt_diffuse[4] = {0.8, 0.8, 0.8, 1.0};
 GLfloat deflt_emission[4] = {0.0, 0.0, 0.0, 1.0};
 GLfloat deflt_specular[4] = {0.0, 0.0, 0.0, 1.0};
 
+#define PICKBUFSIZE 1024                /* numbers in a selection buffer */
+
+/*
+ * pickresult() - put the names of the sections that were hit, nearest
+ * first, on the window's event queue.  selectionbuf has selectionhits
+ * hit records as OpenGL's selection mode writes them.
+ */
+static int pickresult(wbp w, GLuint *selectionbuf, GLint selectionhits)
+{
+   wcp wc = w->context;
+   wsp ws = w->window;
+   GLuint *bufp;
+   unsigned int j;
+   GLuint name, numnames, z1, z_buf[256];
+   tended struct b_list *namelist;
+   tended struct descrip selectednameslist;
+   GLuint savedhits=0;
+   int newnameadded=0;
+
+   if ((namelist = alclist(0, MinListSlots)) == NULL)
+      return Failed;
+   selectednameslist.dword = D_List;
+   selectednameslist.vword.bptr = (union block*) namelist;
+
+   /*
+    * First pass over the selection buffer to collect and sort z values.
+    */
+   bufp = selectionbuf;
+   for(j = 0; j < selectionhits; j++){
+      if (bufp - selectionbuf > PICKBUFSIZE - 4) {
+         /* Reading this would go past the end of the selection buffer. */
+         selectionhits = j;
+         break;
+         }
+      numnames = *bufp++;
+      z_buf[j] = *bufp++;
+      bufp++;           /* skip z2 */
+      bufp+=numnames;   /* skip names */
+      }
+
+   qsort(z_buf,selectionhits, sizeof(GLuint), compare_GLuint);
+
+   /* second pass : get the data  */
+   savedhits=0;
+   while (savedhits<selectionhits){
+      bufp = selectionbuf;
+      for(j = 0; j < selectionhits; j++){
+         numnames = *bufp++;
+         z1 = *bufp++;
+         bufp++; /* skip z2 */
+
+         if (z1 == 1 || z1>z_buf[savedhits]) {
+            bufp+=numnames;   /* skip names */
+            continue;
+            }
+         else {
+            tended char *tmpname;
+            tended struct descrip the_newselectedname;
+            int numnam=numnames, memsize=0;
+            GLuint *bufp2 = bufp;
+            /*
+             * z is 2 locations back. set it to 1 so that
+             * it will be skipped next time
+             */
+            *(bufp-2)=1;
+            savedhits++;
+            while (numnam--) {
+               int i = *bufp2++;
+               if ((0 <= i) && (i < wc->selectionnamecount))
+                  memsize += strlen(wc->selectionnamelist[i])+1;
+               }
+
+            Protect(tmpname = alcstr(NULL, memsize), return RunError);
+            tmpname[0] = '\0';
+
+            while (numnames) {
+               name = *bufp++;
+               --numnames;
+               /*
+                * Name being unsigned, it will never be negative,
+                * but it may be out of range.
+                */
+               if (name < wc->selectionnamecount) {
+                  strcat(tmpname, wc->selectionnamelist[name]);
+                  if (numnames)strcat(tmpname, "-");
+                  }
+               } /* while */
+
+            if ( strlen(tmpname) > 0 ){
+               newnameadded=1;
+               MakeStr(tmpname, strlen(tmpname), &the_newselectedname);
+               c_put(&selectednameslist, &the_newselectedname);
+               }
+            }/* else*/
+         } /*  for j  */
+      } /* savedhits */
+
+   /* stick the new list of selected names to the pending event queue */
+   if (newnameadded)
+      c_put(&(ws->listp), &selectednameslist);
+   return Succeeded;
+}
+
 /*
  * Functions that implement redrawing of windows.
  */
@@ -1025,9 +1128,16 @@ int redraw3D(wbp w)
 
 #ifdef U3DCore
    if (u3d_core) {
-      /* picking is not done by the shader-based renderer yet */
-      if (wc->selectionrendermode)
+      if (wc->selectionrendermode) {
+         GLuint selectionbuf[PICKBUFSIZE];
+         int selectionhits = u3d_pick(w, selectionbuf, PICKBUFSIZE);
+
+         if (selectionhits < 0 || selectionhits > 256)
+            return Failed;
+         if (selectionhits != 0)
+            return pickresult(w, selectionbuf, selectionhits);
          return Succeeded;
+         }
       if (u3d_redraw(w) == Failed)
          return Failed;
       glXSwapBuffers(w->window->display->display, w->window->win);
@@ -1083,11 +1193,8 @@ int redraw3D(wbp w)
       }
    else {       /* GL_SELECT mode  */
       GLint viewport[4];
-      GLuint        selectionbuf[1024];        /* selection buffer */
+      GLuint        selectionbuf[PICKBUFSIZE];        /* selection buffer */
       GLint        selectionhits=0;           /* number of hits   */
-      GLuint *bufp = selectionbuf;
-      unsigned int j;
-
 
       /*  change the view volume  so that it is only restricted
        *  to a small region under the mouse cursor
@@ -1111,7 +1218,7 @@ int redraw3D(wbp w)
 
       /* switch to GL_SELECT render mode  */
 
-      glSelectBuffer(1024, selectionbuf);
+      glSelectBuffer(PICKBUFSIZE, selectionbuf);
       glRenderMode(GL_SELECT);
       glInitNames();
 
@@ -1131,92 +1238,9 @@ int redraw3D(wbp w)
          return Failed;
          }
       else if (selectionhits != 0) { /* > 0, hits were found */
-         GLuint name, numnames, z1, z_buf[256];
-         tended struct b_list *namelist;
-         tended struct descrip selectednameslist;
-         GLuint savedhits=0;
-         int newnameadded=0;
-
-         if ((namelist = alclist(0, MinListSlots)) == NULL)
-            return Failed;
-         selectednameslist.dword = D_List;
-         selectednameslist.vword.bptr = (union block*) namelist;
-
-         /*
-          * First pass over the selection buffer to collect and sort z values.
-          */
-         bufp = selectionbuf;
-         for(j = 0; j < selectionhits; j++){
-            if (bufp - selectionbuf > 1024 - 4) {
-               /* Reading this would go past the end of the selection buffer. */
-               selectionhits = j;
-               break;
-               }
-            numnames = *bufp++;
-            z_buf[j] = *bufp++;
-            bufp++;           /* skip z2 */
-            bufp+=numnames;   /* skip names */
-            }
-
-         qsort(z_buf,selectionhits, sizeof(GLuint), compare_GLuint);
-
-         /* second pass : get the data  */
-         savedhits=0;
-         while (savedhits<selectionhits){
-            bufp = selectionbuf;
-            for(j = 0; j < selectionhits; j++){
-               numnames = *bufp++;
-               z1 = *bufp++;
-               bufp++; /* skip z2 */
-
-               if (z1 == 1 || z1>z_buf[savedhits]) {
-                  bufp+=numnames;   /* skip names */
-                  continue;
-                  }
-               else {
-                  tended char *tmpname;
-                  tended struct descrip the_newselectedname;
-                  int numnam=numnames, memsize=0;
-                  GLuint *bufp2 = bufp;
-                  /*
-                   * z is 2 locations back. set it to 1 so that
-                   * it will be skipped next time
-                   */
-                  *(bufp-2)=1;
-                  savedhits++;
-                  while (numnam--) {
-                     int i = *bufp2++;
-                     if ((0 <= i) && (i < wc->selectionnamecount))
-                        memsize += strlen(wc->selectionnamelist[i])+1;
-                     }
-
-                  Protect(tmpname = alcstr(NULL, memsize), return RunError);
-                  tmpname[0] = '\0';
-
-                  while (numnames) {
-                     name = *bufp++;
-                     --numnames;
-                     /*
-                      * Name being unsigned, it will never be negative,
-                      * but it may be out of range.
-                      */
-                     if (name < wc->selectionnamecount) {
-                        strcat(tmpname, wc->selectionnamelist[name]);
-                        if (numnames)strcat(tmpname, "-");
-                        }
-                     } /* while */
-
-                  if ( strlen(tmpname) > 0 ){
-                     newnameadded=1;
-                     MakeStr(tmpname, strlen(tmpname), &the_newselectedname);
-                     c_put(&selectednameslist, &the_newselectedname);
-                     }
-                  }/* else*/
-               } /*  for j  */
-            } /* savedhits */
-
-           if (newnameadded)
-              c_put(&(ws->listp), &selectednameslist);     /*stick the new list of selected names to the pending event queue  */
+         int rv = pickresult(w, selectionbuf, selectionhits);
+         if (rv != Succeeded)
+            return rv;
          } /* selection hits  */
       glPopMatrix();
       glMatrixMode(GL_PROJECTION);
@@ -1462,13 +1486,16 @@ int traversefunctionlist(wbp w)
 
            if (!count && wc->selectionenabled && wc->selectionrendermode ){
               GLuint int_code = IntVal(BlkLoc(flist)->Record.fields[5]);
+              CORE3D(u3d_pushname(int_code))
               glPushName(int_code);
               }
             }
             break;
          case REDRAW_ENDMARK:
-            if (wc->selectionenabled && wc->selectionrendermode)
-                    glPopName();
+            if (wc->selectionenabled && wc->selectionrendermode) {
+               CORE3D(u3d_popname())
+               glPopName();
+               }
             break;
          case REDRAW_MESHMODE:
             if (!cnv:C_integer(rp->fields[2], num)) goto free_v_and_fail;

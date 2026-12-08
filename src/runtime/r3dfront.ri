@@ -31,6 +31,7 @@
 #define U3D_MVDEPTH     32              /* modelview stack depth */
 #define U3D_PRDEPTH      2              /* projection stack depth */
 #define U3D_MAXMESHES  256              /* cached shapes */
+#define U3D_NAMEDEPTH   64              /* nested names when picking */
 
 /* how a texture is combined with the lit color */
 #define U3D_TEXOFF      0
@@ -109,6 +110,13 @@ struct u3d_state {
    int nv, maxv;
    struct u3d_font **font;              /* fonts for 3D text */
    int nfonts, maxfonts;
+   int pick;                            /* picking, not drawing */
+   unsigned int name[U3D_NAMEDEPTH];    /* names of the open sections */
+   int nnames;
+   int hit;                             /* something was hit under them */
+   double hitmin, hitmax;               /* its depth, from 0 to 1 */
+   unsigned int *pickbuf;               /* where hits are recorded */
+   int picksize, pickused, nhits;
    void *backend;
    };
 
@@ -835,6 +843,23 @@ static int u3d_mkcube()
 }
 
 /*
+ * u3d_tessellate() - put the triangles of a shape in the vertex buffer.
+ */
+static int u3d_tessellate(int kind, int slices, int rings,
+                          double a, double b, double c, double d)
+{
+   u3d_cur->nv = 0;
+   switch (kind) {
+      case U3D_MSPHERE:   return u3d_mksphere(slices, rings);
+      case U3D_MCUBE:     return u3d_mkcube();
+      case U3D_MCYLINDER: return u3d_mkcylinder(a, b, c, slices, rings);
+      case U3D_MDISK:     return u3d_mkdisk(a, b, c, d, slices, rings);
+      case U3D_MTORUS:    return u3d_mktorus(a, b, slices, rings);
+      }
+   return 0;
+}
+
+/*
  * u3d_getmesh() - the mesh of a shape, from the cache if it was drawn
  * before with the same parameters.  A shape whose parameters change on
  * every redraw is tessellated again each time and takes the place of the
@@ -845,7 +870,7 @@ static struct u3d_mesh *u3d_getmesh(int kind, int slices, int rings,
 {
    struct u3d_state *st = u3d_cur;
    struct u3d_mesh *m, *old = NULL;
-   int i, rv = 0;
+   int i;
 
    for (i = 0; i < U3D_MAXMESHES; i++) {
       m = &st->mesh[i];
@@ -863,15 +888,7 @@ static struct u3d_mesh *u3d_getmesh(int kind, int slices, int rings,
          old = m;
       }
 
-   st->nv = 0;
-   switch (kind) {
-      case U3D_MSPHERE:   rv = u3d_mksphere(slices, rings); break;
-      case U3D_MCUBE:     rv = u3d_mkcube(); break;
-      case U3D_MCYLINDER: rv = u3d_mkcylinder(a, b, c, slices, rings); break;
-      case U3D_MDISK:     rv = u3d_mkdisk(a, b, c, d, slices, rings); break;
-      case U3D_MTORUS:    rv = u3d_mktorus(a, b, slices, rings); break;
-      }
-   if (!rv)
+   if (!u3d_tessellate(kind, slices, rings, a, b, c, d))
       return NULL;
    m = old;
    m->kind = kind;
@@ -885,6 +902,190 @@ static struct u3d_mesh *u3d_getmesh(int kind, int slices, int rings,
 }
 
 /*
+ * Picking.  A click reports the sections drawn under the pointer.  The
+ * display list is walked as for drawing, but with a viewing volume that
+ * is only a few pixels wide, and nothing is drawn: each point, line and
+ * triangle is clipped to that volume instead, and what is left of it is
+ * a hit on the sections that are open.  This is what OpenGL's selection
+ * mode did, and the hits are recorded the way it recorded them.
+ */
+
+/*
+ * u3d_pickflush() - the names are about to change: record the hit on
+ * the present ones, if there was one, as their count, the nearest and
+ * farthest depths and the names.
+ */
+static void u3d_pickflush()
+{
+   struct u3d_state *st = u3d_cur;
+   unsigned int *p;
+   int i;
+
+   if (!st->hit)
+      return;
+   if (st->pickused + 3 + st->nnames <= st->picksize) {
+      p = st->pickbuf + st->pickused;
+      *p++ = st->nnames;
+      *p++ = (unsigned int)(st->hitmin * 4294967295.0);
+      *p++ = (unsigned int)(st->hitmax * 4294967295.0);
+      for (i = 0; i < st->nnames; i++)
+         *p++ = st->name[i];
+      }
+   st->pickused += 3 + st->nnames;      /* too much is noticed at the end */
+   st->nhits++;
+   st->hit = 0;
+   st->hitmin = 1.0;
+   st->hitmax = 0.0;
+}
+
+/*
+ * A section begins or ends.
+ */
+
+void u3d_pushname(unsigned int name)
+{
+   struct u3d_state *st = u3d_cur;
+   if (st == NULL || !st->pick)
+      return;
+   u3d_pickflush();
+   if (st->nnames < U3D_NAMEDEPTH)
+      st->name[st->nnames++] = name;
+}
+
+void u3d_popname()
+{
+   struct u3d_state *st = u3d_cur;
+   if (st == NULL || !st->pick)
+      return;
+   u3d_pickflush();
+   if (st->nnames > 0)
+      st->nnames--;
+}
+
+/*
+ * u3d_pickclip() - clip a point, line or triangle (n is 1, 2 or 3), given
+ * in clip coordinates, to the viewing volume.  If any of it is inside,
+ * that is a hit, at the depths of what is inside.
+ */
+static void u3d_pickclip(double (*in)[4], int n)
+{
+   struct u3d_state *st = u3d_cur;
+   double buf[2][24][4], (*a)[4], (*b)[4];
+   int plane, i, k, nb;
+
+   /* each plane adds at most two vertices; start in buf[0] */
+   a = buf[0];
+   memcpy(a, in, n * 4 * sizeof(double));
+   for (plane = 0; plane < 6 && n > 0; plane++) {
+      int axis = plane / 2;
+      double sign = (plane & 1) ? -1.0 : 1.0;
+      b = (a == buf[0]) ? buf[1] : buf[0];
+      nb = 0;
+      for (i = 0; i < n; i++) {
+         double *p = a[i], *q = a[(i + 1) % n];
+         double dp = p[3] + sign * p[axis], dq = q[3] + sign * q[axis];
+         if (dp >= 0.0) {
+            memcpy(b[nb++], p, 4 * sizeof(double));
+            }
+         if ((dp >= 0.0) != (dq >= 0.0)) {
+            double t = dp / (dp - dq);
+            for (k = 0; k < 4; k++)
+               b[nb][k] = p[k] + t * (q[k] - p[k]);
+            nb++;
+            }
+         }
+      a = b;
+      n = nb;
+      }
+
+   for (i = 0; i < n; i++) {
+      double z = (a[i][3] > 0.0) ? (a[i][2] / a[i][3] + 1.0) / 2.0 : 0.0;
+      if (z < 0.0) z = 0.0;
+      if (z > 1.0) z = 1.0;
+      if (z < st->hitmin) st->hitmin = z;
+      if (z > st->hitmax) st->hitmax = z;
+      st->hit = 1;
+      }
+}
+
+/*
+ * u3d_pickprims() - see which of the points, lines or triangles made of
+ * the n vertices v, placed by modelview matrix mv, are hit.
+ */
+static void u3d_pickprims(struct u3d_vertex *v, int n, int prim, double *mv)
+{
+   struct u3d_state *st = u3d_cur;
+   double m[16], c[3][4];
+   int i, k, size, step, count;
+
+   memcpy(m, st->pr[st->prtop], sizeof(m));
+   u3d_mult(m, mv);
+
+   switch (prim) {
+      case U3D_POINTS:     size = 1; step = 1; count = n; break;
+      case U3D_LINES:      size = 2; step = 2; count = n / 2; break;
+      case U3D_LINE_STRIP: size = 2; step = 1; count = n - 1; break;
+      case U3D_LINE_LOOP:  size = 2; step = 1; count = (n > 1) ? n : 0; break;
+      case U3D_TRIANGLES:  size = 3; step = 3; count = n / 3; break;
+      default:             return;
+      }
+   for (i = 0; i < count; i++) {
+      for (k = 0; k < size; k++) {
+         float *p = v[(i * step + k) % n].p;
+         int j;
+         for (j = 0; j < 4; j++)
+            c[k][j] = m[j] * p[0] + m[4 + j] * p[1] + m[8 + j] * p[2] +
+                      m[12 + j];
+         }
+      u3d_pickclip(c, size);
+      }
+}
+
+/*
+ * u3d_pickpixels() - see whether the glyph quads v, given in pixels of
+ * the window with depth z, cover the 3 by 3 pixels around the pointer.
+ */
+static void u3d_pickpixels(struct u3d_vertex *v, int n, double z)
+{
+   struct u3d_state *st = u3d_cur;
+   wsp ws = st->w->window;
+   double px = ws->pointerx, py = ws->height - ws->pointery;
+   int i;
+
+   z = (z + 1.0) / 2.0;
+   for (i = 0; i + 5 < n; i += 6)
+      if (v[i].p[0] <= px + 1.5 && v[i + 1].p[0] >= px - 1.5 &&
+          v[i].p[1] <= py + 1.5 && v[i + 2].p[1] >= py - 1.5) {
+         if (z < st->hitmin) st->hitmin = z;
+         if (z > st->hitmax) st->hitmax = z;
+         st->hit = 1;
+         }
+}
+
+/*
+ * u3d_shape() - draw a built-in shape with modelview matrix mv, or see
+ * whether it is hit when picking.
+ */
+static void u3d_shape(int kind, int slices, int rings, double a, double b,
+                      double c, double d, double *mv, int gen, int spheremap)
+{
+   struct u3d_state *st = u3d_cur;
+   struct u3d_mesh *m;
+   struct u3d_draw dr;
+
+   if (st->pick) {
+      if (u3d_tessellate(kind, slices, rings, a, b, c, d))
+         u3d_pickprims(st->v, st->nv, U3D_TRIANGLES, mv);
+      return;
+      }
+   if ((m = u3d_getmesh(kind, slices, rings, a, b, c, d)) == NULL)
+      return;
+   u3d_setdraw(&dr, mv, gen);
+   dr.spheremap = spheremap;
+   u3db_drawmesh(st->backend, m, &dr);
+}
+
+/*
  * The built-in shapes.  gen is nonzero if the shape is to be textured
  * using its own texture coordinates.
  */
@@ -892,63 +1093,54 @@ static struct u3d_mesh *u3d_getmesh(int kind, int slices, int rings,
 void u3d_sphere(double radius, double x, double y, double z,
                 int slices, int rings, int gen)
 {
-   struct u3d_mesh *m;
-   struct u3d_draw d;
    double mv[16];
 
    if (u3d_cur == NULL || slices < 2 || rings < 1)
       return;
-   /* one sphere of radius 1 serves all radii */
-   if ((m = u3d_getmesh(U3D_MSPHERE, slices, rings, 0, 0, 0, 0)) == NULL)
-      return;
    memcpy(mv, u3d_cur->mv[u3d_cur->mvtop], sizeof(mv));
    u3d_mtranslate(mv, x, y, z);
    u3d_mscale(mv, radius, radius, radius);
-   u3d_setdraw(&d, mv, gen);
-   u3db_drawmesh(u3d_cur->backend, m, &d);
+   /* one sphere of radius 1 serves all radii */
+   u3d_shape(U3D_MSPHERE, slices, rings, 0, 0, 0, 0, mv, gen, 0);
 }
 
 void u3d_cube(double length, double x, double y, double z, int gen)
 {
-   struct u3d_mesh *m;
-   struct u3d_draw d;
    double mv[16];
 
    if (u3d_cur == NULL)
       return;
-   if ((m = u3d_getmesh(U3D_MCUBE, 0, 0, 0, 0, 0, 0)) == NULL)
-      return;
    memcpy(mv, u3d_cur->mv[u3d_cur->mvtop], sizeof(mv));
    u3d_mtranslate(mv, x, y, z);
    u3d_mscale(mv, length, length, length);
-   u3d_setdraw(&d, mv, gen);
-   u3db_drawmesh(u3d_cur->backend, m, &d);
+   u3d_shape(U3D_MCUBE, 0, 0, 0, 0, 0, 0, mv, gen, 0);
 }
 
 void u3d_cylinder(double radius1, double radius2, double height,
                   double x, double y, double z, int slices, int rings, int gen)
 {
-   struct u3d_mesh *m;
-   struct u3d_draw d;
-   double mv[16];
+   double mv[16], s;
 
    if (u3d_cur == NULL || slices < 2 || rings < 1)
-      return;
-   m = u3d_getmesh(U3D_MCYLINDER, slices, rings, radius1, radius2, height, 0);
-   if (m == NULL)
       return;
    memcpy(mv, u3d_cur->mv[u3d_cur->mvtop], sizeof(mv));
    u3d_mtranslate(mv, x, y, z);
    u3d_mrotate(mv, 270.0, 1.0, 0.0, 0.0);       /* the axis points up */
-   u3d_setdraw(&d, mv, gen);
-   u3db_drawmesh(u3d_cur->backend, m, &d);
+   s = fabs(radius1) > fabs(radius2) ? fabs(radius1) : fabs(radius2);
+   if (s > 0.0 && height > 0.0) {
+      /* one mesh serves all cylinders of the same proportions */
+      u3d_mscale(mv, s, s, height);
+      u3d_shape(U3D_MCYLINDER, slices, rings, radius1 / s, radius2 / s, 1.0,
+                0, mv, gen, 0);
+      }
+   else
+      u3d_shape(U3D_MCYLINDER, slices, rings, radius1, radius2, height, 0,
+                mv, gen, 0);
 }
 
 void u3d_disk(double radius1, double radius2, double angle1, double angle2,
               double x, double y, double z, int slices, int rings, int gen)
 {
-   struct u3d_mesh *m;
-   struct u3d_draw d;
    double mv[16];
 
    if (u3d_cur == NULL || slices < 2 || rings < 1)
@@ -957,33 +1149,23 @@ void u3d_disk(double radius1, double radius2, double angle1, double angle2,
       angle1 = 0.0;
       angle2 = 360.0;
       }
-   m = u3d_getmesh(U3D_MDISK, slices, rings, radius1, radius2, angle1, angle2);
-   if (m == NULL)
-      return;
    memcpy(mv, u3d_cur->mv[u3d_cur->mvtop], sizeof(mv));
    u3d_mtranslate(mv, x, y, z);
-   u3d_setdraw(&d, mv, gen);
-   u3db_drawmesh(u3d_cur->backend, m, &d);
+   u3d_shape(U3D_MDISK, slices, rings, radius1, radius2, angle1, angle2,
+             mv, gen, 0);
 }
 
 void u3d_torus(double radius1, double radius2, double x, double y, double z,
                int slices, int rings, int gen)
 {
-   struct u3d_mesh *m;
-   struct u3d_draw d;
    double mv[16];
 
    if (u3d_cur == NULL || slices < 2 || rings < 2)
       return;
-   m = u3d_getmesh(U3D_MTORUS, slices, rings, radius1, radius2, 0, 0);
-   if (m == NULL)
-      return;
    memcpy(mv, u3d_cur->mv[u3d_cur->mvtop], sizeof(mv));
    u3d_mtranslate(mv, x, y, z);
    u3d_mrotate(mv, 130.0, 1.0, 0.0, 0.0);       /* tilted, to look nicer */
-   u3d_setdraw(&d, mv, gen);
-   d.spheremap = gen;
-   u3db_drawmesh(u3d_cur->backend, m, &d);
+   u3d_shape(U3D_MTORUS, slices, rings, radius1, radius2, 0, 0, mv, gen, gen);
 }
 
 /*
@@ -1130,6 +1312,11 @@ int u3d_drawpoly(wbp w, double *v, int num, int type, int dim)
       }
    else
       p = st->v;
+
+   if (st->pick) {
+      u3d_pickprims(p, n, prim, st->mv[st->mvtop]);
+      return Succeeded;
+      }
 
    /* normode "auto": flat shaded faces */
    if (dim == 3 && wc->normode == 1 && prim == U3D_TRIANGLES)
@@ -1912,6 +2099,12 @@ static int u3d_drawoutlines(struct u3d_font *f, struct u3d_run *run, int n,
 #undef U3D_GY
    st->nv = v - st->v;
 
+   if (st->pick) {
+      u3d_pickprims(st->v, st->nv,
+                    style == U3D_FOUTLINE ? U3D_LINES : U3D_TRIANGLES,
+                    st->mv[st->mvtop]);
+      return Succeeded;
+      }
    u3d_setdraw(&d, st->mv[st->mvtop], 0);
    u3db_draw(st->backend, st->v, st->nv,
              style == U3D_FOUTLINE ? U3D_LINES : U3D_TRIANGLES, &d);
@@ -2092,7 +2285,14 @@ static int u3d_drawglyphs(struct u3d_font *f, struct u3d_run *run, int n,
        * then drawn at their own size, unlit.
        */
       double *m = st->mv[st->mvtop], *p = st->pr[st->prtop], e[4], c[4];
+      double pr[16];
       wsp ws = st->w->window;
+      if (st->pick) {
+         /* where the string is in the window, not in the pick region */
+         u3d_identity(pr);
+         u3d_view_frustum(pr, st->w, ws->width, ws->height);
+         p = pr;
+         }
       for (i = 0; i < 4; i++)
          e[i] = m[i] * x + m[4 + i] * y + m[8 + i] * z + m[12 + i];
       for (i = 0; i < 4; i++)
@@ -2141,6 +2341,13 @@ static int u3d_drawglyphs(struct u3d_font *f, struct u3d_run *run, int n,
       st->nv = v - st->v;
       if (st->nv == 0)
          continue;
+      if (st->pick) {
+         if (flat)
+            u3d_pickpixels(st->v, st->nv, z);
+         else
+            u3d_pickprims(st->v, st->nv, U3D_TRIANGLES, st->mv[st->mvtop]);
+         continue;
+         }
       if (r->page[pg].dirty || r->page[pg].tex == 0) {
          r->page[pg].tex = u3db_glyphtexture(r->page[pg].tex, U3D_FONTSIDE,
                                              U3D_FONTSIDE, r->page[pg].a);
@@ -2195,21 +2402,14 @@ int u3d_drawstring(double x, double y, double z, char *s, char *fontfile,
 #endif                                  /* HAVE_LIBFREETYPE */
 
 /*
- * u3d_redraw(w) - draw the whole display list.  The caller swaps buffers.
+ * u3d_walk(w) - go through the whole display list.
  */
-int u3d_redraw(wbp w)
+static int u3d_walk(wbp w)
 {
    struct u3d_state *st = u3d_cur;
    wcp wc = w->context;
    double saved[16], eye[3], at[3], up[3], *m;
    int savedtop, rv = Succeeded;
-
-   if (st == NULL)
-      return Failed;
-   u3db_clear();
-
-   /* the default viewing volume */
-   u3d_projection(w);
 
    /*
     * The list is drawn as seen from the eye, starting from default
@@ -2233,6 +2433,67 @@ int u3d_redraw(wbp w)
    st->mvtop = savedtop;
    memcpy(st->mv[savedtop], saved, sizeof(saved));
    return rv;
+}
+
+/*
+ * u3d_redraw(w) - draw the whole display list.  The caller swaps buffers.
+ */
+int u3d_redraw(wbp w)
+{
+   if (u3d_cur == NULL)
+      return Failed;
+   u3db_clear();
+
+   /* the default viewing volume */
+   u3d_projection(w);
+   return u3d_walk(w);
+}
+
+/*
+ * u3d_pick(w, buf, size) - find what is under the pointer.  The hits are
+ * put in buf, which has room for size numbers, each as a count of names,
+ * two depths and the names.  Returns the number of hits, or -1 if they do
+ * not fit or the display list cannot be walked.
+ */
+int u3d_pick(wbp w, unsigned int *buf, int size)
+{
+   struct u3d_state *st = u3d_cur;
+   wsp ws = w->window;
+   double *m;
+   int rv;
+
+   if (st == NULL || ws->width <= 0 || ws->height <= 0)
+      return -1;
+
+   /*
+    * The viewing volume is the part of the default one that is seen in
+    * the 3 by 3 pixels around the pointer.
+    */
+   m = st->pr[st->prtop];
+   u3d_identity(m);
+   u3d_mtranslate(m, (ws->width - 2.0 * ws->pointerx) / 3.0,
+                  (2.0 * ws->pointery - ws->height) / 3.0, 0.0);
+   u3d_mscale(m, ws->width / 3.0, ws->height / 3.0, 1.0);
+   u3d_view_frustum(m, w, ws->width, ws->height);
+
+   st->pick = 1;
+   st->nnames = 0;
+   st->hit = 0;
+   st->hitmin = 1.0;
+   st->hitmax = 0.0;
+   st->pickbuf = buf;
+   st->picksize = size;
+   st->pickused = 0;
+   st->nhits = 0;
+
+   rv = u3d_walk(w);
+   u3d_pickflush();
+   st->pick = 0;
+   u3d_projection(w);
+
+   if (rv != Succeeded || st->pickused > size)
+      return -1;
+   return st->nhits;
 }
 
 #endif                                  /* U3DCore */
