@@ -376,6 +376,12 @@ typedef struct _wdisplay {
 #endif                                  /* HAVE_LIBXFT */
 #ifdef Graphics3D
   XVisualInfo   *vis;
+#ifdef U3DCore
+  GLXFBConfig   fbc;                    /* framebuffer config of vis */
+  int           hasfbc;                 /* fbc is set */
+  GLXContext    share;                  /* core contexts share with it */
+  int           coreversion;            /* its version, from glxversions[] */
+#endif                                  /* U3DCore */
 #endif                                  /* Graphics3D */
   Cursor        cursors[NUMCURSORSYMS];
   int           numColors;            /* allocated color info */

@@ -243,9 +243,16 @@ int release_3d_resources(wbp w)
    }
    free(wc->selectionnamelist);
 #ifdef U3DCore
+#ifdef XWindows
+   /* its objects are deleted in its own share group */
+   if (wc->u3d != NULL)
+      makecurrent(w);
+#endif                                  /* XWindows */
    u3d_free(wc);
 #endif                                  /* U3DCore */
 #ifdef XWindows
+   if (glXGetCurrentContext() == wc->ctx)
+      glXMakeCurrent(w->window->display->display, None, NULL);
    glXDestroyContext(w->window->display->display, wc->ctx);
 #endif                                    /* XWindows */
    return 0;
@@ -4376,7 +4383,7 @@ int create3Dcontext(wbp w)
    wc->ctx = wglCreateContext (hdc);
    wglMakeCurrent (hdc, wc->ctx);
 #else
-   wc->ctx = glXCreateContext(wd->display, wd->vis, None, GL_TRUE);
+   wc->ctx = newglxcontext(wd);
    if (wc->ctx == NULL)
       return Failed;
    makecurrent(w);

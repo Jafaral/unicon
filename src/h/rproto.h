@@ -816,6 +816,9 @@ int checkOpenConsole( FILE *w, char *s );
    #endif                               /* SDLGraphics */
 
    int setglXVisual(wdp wd);
+   #if defined(Graphics3D) && HAVE_LIBGL && defined(XWindows)
+      GLXContext newglxcontext(wdp wd);
+   #endif                               /* Graphics3D && HAVE_LIBGL */
 
    #ifdef Graphics3D
       int init_3dcanvas(wbp  w);

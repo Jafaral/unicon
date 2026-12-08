@@ -1015,6 +1015,14 @@ Deliberate Syntax Error
 #endif                                  /* Graphics */
 
 /*
+ * The OpenGL core profile versions a 3D window's context asks for,
+ * newest first, since some drivers give exactly the version asked for.
+ * 3.3 is the floor: the renderer's shaders are #version 330 core.
+ */
+#define U3D_COREVERSIONS \
+   {4, 6}, {4, 5}, {4, 4}, {4, 3}, {4, 2}, {4, 1}, {4, 0}, {3, 3}
+
+/*
  * The shader-based renderer for 3D windows (OpenGL 3.3 core profile).
  * It is chosen at run time with the environment variable UNICON3D=core;
  * the fixed-function renderer is the default.  CORE3D(stmt) runs stmt
