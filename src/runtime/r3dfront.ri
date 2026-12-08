@@ -73,7 +73,7 @@ struct u3d_mesh {
    double par[4];
    int nverts;
    unsigned long used;                  /* for replacing the oldest */
-   unsigned int handle[2];              /* the backend's */
+   unsigned int handle;                 /* the backend's */
    };
 
 /*
@@ -87,6 +87,7 @@ struct u3d_draw {
    struct u3d_light *light;             /* U3D_MAXLIGHTS of them */
    int lightserial;                     /* changes when a light does */
    int texenv;                          /* U3D_TEXOFF, ... */
+   unsigned int tex;                    /* the texture it draws with, or 0 */
    int spheremap;                       /* texture coordinates from normals */
    int text;                            /* texture is glyph coverage: 1 if
                                            lit, 2 if in the plain color */
@@ -125,7 +126,9 @@ struct u3d_state {
  */
 int u3db_init(void);
 void *u3db_newcontext(void);
+void u3db_makecurrent(void *b);
 void u3db_freecontext(void *b);
+void u3db_freemesh(struct u3d_mesh *m);
 void u3db_freetexture(unsigned int name);
 void u3db_canvas(double r, double g, double b);
 void u3db_viewport(int width, int height);
@@ -171,6 +174,10 @@ int u3d_wanted()
 {
    static int asked;
    char *s;
+#ifdef Concurrent
+   static pthread_mutex_t mtx = PTHREAD_MUTEX_INITIALIZER;
+   pthread_mutex_lock(&mtx);            /* two threads' first windows */
+#endif                                  /* Concurrent */
    if (!asked) {
       asked = 1;
       s = getenv("UNICON3D");
@@ -178,10 +185,13 @@ int u3d_wanted()
          if (u3db_init())
             u3d_core = 1;
          else
-            fprintf(stderr, "UNICON3D=core: OpenGL 3.3 is not available; "
-                    "using the fixed-function renderer\n");
+            fprintf(stderr, "UNICON3D=core: no OpenGL 3.3 core profile is "
+                    "available; using the fixed-function renderer\n");
          }
       }
+#ifdef Concurrent
+   pthread_mutex_unlock(&mtx);
+#endif                                  /* Concurrent */
    return u3d_core;
 }
 
@@ -338,13 +348,37 @@ void u3d_nocurrent(void)
 }
 
 /*
+ * u3d_slot(w) - where the state of w's OpenGL context is kept.  On X11
+ * each graphics context has its own OpenGL context; on SDL a window has
+ * one, shared by all its bindings, as are its lights and matrices.
+ */
+static struct u3d_state **u3d_slot(wbp w)
+{
+#ifdef SDLGraphics
+   return &w->window->u3d;
+#else                                   /* SDLGraphics */
+   return &w->context->u3d;
+#endif                                  /* SDLGraphics */
+}
+
+/*
+ * u3d_ensure(w) - make w's OpenGL context current if another's is, so
+ * that a 3D function draws in w.
+ */
+void u3d_ensure(wbp w)
+{
+   if (u3d_cur == NULL || u3d_cur != *u3d_slot(w))
+      makecurrent(w);
+}
+
+/*
  * u3d_makecurrent(w) - w's OpenGL context is current: use its state,
  * setting it up the first time.
  */
 void u3d_makecurrent(wbp w)
 {
-   wcp wc = w->context;
-   struct u3d_state *st = wc->u3d;
+   struct u3d_state **slot = u3d_slot(w);
+   struct u3d_state *st = *slot;
    int i;
 
    if (st == NULL) {
@@ -359,7 +393,7 @@ void u3d_makecurrent(wbp w)
          u3d_cur = NULL;
          return;
          }
-      u3d_cur = wc->u3d = st;
+      u3d_cur = *slot = st;
       u3d_identity(st->mv[0]);
       u3d_identity(st->pr[0]);
       u3d_defaultmaterial();
@@ -378,23 +412,29 @@ void u3d_makecurrent(wbp w)
       }
    u3d_cur = st;
    st->w = w;
+   u3db_makecurrent(st->backend);
 }
 
 /*
- * u3d_free(wc) - forget the state of a context that is going away.
+ * u3d_free(w) - forget the state of w's OpenGL context, which is going
+ * away.
  */
-void u3d_free(wcp wc)
+void u3d_free(wbp w)
 {
-   struct u3d_state *st = wc->u3d;
+   struct u3d_state **slot = u3d_slot(w);
+   struct u3d_state *st = *slot;
+   int i;
    if (st == NULL)
       return;
    if (u3d_cur == st)
       u3d_cur = NULL;
    u3d_freefonts(st);
+   for (i = 0; i < U3D_MAXMESHES; i++)
+      u3db_freemesh(&st->mesh[i]);
    u3db_freecontext(st->backend);
    free(st->v);
    free(st);
-   wc->u3d = NULL;
+   *slot = NULL;
 }
 
 /*
@@ -629,12 +669,15 @@ static void u3d_setdraw(struct u3d_draw *d, double *mv, int textured)
    d->light = st->light;
    d->lightserial = st->lightserial;
    d->texenv = U3D_TEXOFF;
+   d->tex = 0;
    if (textured && st->texname != 0) {
       switch (st->w->context->texmode) {
          case U3D_REPLACE:  d->texenv = U3D_TEXREPLACE;  break;
          case U3D_MODULATE: d->texenv = U3D_TEXMODULATE; break;
          case U3D_BLEND:    d->texenv = U3D_TEXBLEND;    break;
          }
+      if (d->texenv != U3D_TEXOFF)
+         d->tex = st->texname;
       }
    d->spheremap = 0;
    d->text = 0;
@@ -2353,8 +2396,7 @@ static int u3d_drawglyphs(struct u3d_font *f, struct u3d_run *run, int n,
                                              U3D_FONTSIDE, r->page[pg].a);
          r->page[pg].dirty = 0;
          }
-      else
-         u3db_bindtexture(r->page[pg].tex);
+      d.tex = r->page[pg].tex;
       u3db_draw(st->backend, st->v, st->nv, U3D_TRIANGLES, &d);
       }
    u3db_bindtexture(st->texname);

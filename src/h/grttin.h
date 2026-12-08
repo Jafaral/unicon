@@ -604,6 +604,7 @@ typedef int LOGPEN, LOGBRUSH, LPVOID, MCI_PLAY_PARMS, MCIDEVICEID;
        else
          runerr(150, argv[0]);
      }
+     CURRENT3D(w);
    }
    #enddef
 
@@ -676,7 +677,7 @@ typedef int LOGPEN, LOGBRUSH, LPVOID, MCI_PLAY_PARMS, MCIDEVICEID;
    typedef int XWindowChanges, XStandardColormap, XMappingEvent, _GLUfuncptr;
    typedef int GLXContext, GLUquadricObj, GLUtesselator, GLubyte, GLuint;
    typedef int GLXFBConfig, GLXWindow;
-   typedef int GLchar, GLsizeiptr, GLintptr, GLbitfield;
+   typedef int GLchar, GLsizeiptr, GLintptr, GLbitfield, ptrdiff_t;
    typedef int FT_Library, FT_Face, FT_GlyphSlot, FT_Bitmap, FT_Vector;
    typedef int FT_Outline_Funcs, FT_Int32;
 #ifdef MSWindows

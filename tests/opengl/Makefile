@@ -6,6 +6,8 @@ srcdir ?= .
 # display it runs gl3d on SDL's offscreen driver, whose 3D needs EGL.
 # SDL graphics on macOS runs them on the Mac's display, all but fullscreen.
 # Haiku has neither X11 nor EGL, so its SDL builds skip the suite too.
+# Every way, the tests then run again with UNICON3D=core, the
+# shader-based renderer.
 #
 # The tests open 3D windows, subwindows and 2D windows next to them and
 # must run cleanly on any 3D build; gl3d checks 3D drawing by its pixels.
@@ -84,24 +86,23 @@ endif
 endif
 endif
 
-# Extra passes after the normal tests. Both are added only when the
-# normal list is what will run, and each waits for the pass before it.
+# Extra passes after the normal tests. Each waits for the pass before it.
 BASE := $(TARGETS)
 EXTRAS =
 # On SDL, once more with UNICON_GLDIRECT=0, the way frames are shown
-# where OpenGL cannot copy them straight to the window.
+# where OpenGL cannot copy them straight to the window. The offscreen
+# gl3d run has no window to copy to.
 ifneq ($(SDLENV),)
 ifeq ($(BASE),$(GLTESTS))
 EXTRAS += readback
 endif
 endif
-# Once more with the shader-based renderer.
-ifneq ($(GLTESTS),)
-ifeq ($(BASE),$(GLTESTS))
+# Once more with the shader-based renderer, including an offscreen gl3d.
+ifneq ($(filter gl3d,$(BASE)),)
 EXTRAS += core
 endif
-endif
 TARGETS += $(EXTRAS)
+CORETESTS := $(BASE)
 
 ifeq ($(TARGETS),)
 skip:
@@ -139,18 +140,18 @@ readback: $(GLTESTS)
 # renderer, whatever the environment says; this one with UNICON3D=core.
 CORE_ENV = $(patsubst UNICON3D=,UNICON3D=core,$(TEST_ENV))
 
-# The same tests with UNICON3D=core, unless the X server has no OpenGL
-# 3.3 core profile, in which case the renderer says so and falls back.
+# The same tests with UNICON3D=core, unless there is no OpenGL 3.3 core
+# profile to be had, in which case the renderer says so and falls back.
 # After readback when that pass is in the suite, for the same reason.
-core: $(GLTESTS) $(filter readback,$(EXTRAS))
+core: $(CORETESTS) $(filter readback,$(EXTRAS))
 	@echo "With UNICON3D=core:"
 	@$(UC) $(UFLAGS) $(srcdir)/gl3d.icn >/dev/null 2>&1; \
 	$(CORE_ENV) ./gl3d > local/core.out 2>&1; \
 	rm -f gl3d$(EXE); \
-	if grep -q 'core profile context' local/core.out; \
+	if grep -q 'fixed-function renderer' local/core.out; \
 	then echo "SKIP: no OpenGL 3.3 core profile"; \
 	else $(MAKE) -s --no-print-directory \
-	   TEST_ENV='$(CORE_ENV)' $(GLTESTS); fi
+	   TEST_ENV='$(CORE_ENV)' $(CORETESTS); fi
 
 Clean distclean: cleanpics
 clean: cleanpics

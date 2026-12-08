@@ -646,6 +646,10 @@ typedef struct _wstate {
   int            is_3D;        /* flag for 3D windows */
   int            canvas3d;     /* init_3dcanvas() has set it up */
   struct descrip funclist;    /* descriptor to hold list of 3d functions */
+#if defined(U3DCore) && defined(SDLGraphics)
+  struct u3d_state *u3d;       /* shader-based renderer state, of its one
+                                  OpenGL context and every binding to it */
+#endif                                  /* U3DCore && SDLGraphics */
 #endif                                  /* Graphics3D */
   int            no;          /* new field added for child windows */
 } wstate, *wsp;

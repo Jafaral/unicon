@@ -1028,16 +1028,20 @@ Deliberate Syntax Error
  * the fixed-function renderer is the default.  CORE3D(stmt) runs stmt
  * instead of the statement that follows it when the shader-based renderer
  * is in use; LEGACY3D guards a statement that only the fixed-function
- * renderer needs.  Only X11 has the shader-based renderer so far.
+ * renderer needs.  CURRENT3D(w) makes w's context current for a 3D
+ * function that draws.  X11 and SDL builds have the shader-based renderer.
  */
-#if defined(Graphics3D) && defined(XWindows)
+#if defined(Graphics3D) && HAVE_LIBGL && \
+    (defined(XWindows) || defined(SDLGraphics))
 #define U3DCore 1
 #define CORE3D(stmt) if (u3d_core) { stmt; } else
 #define LEGACY3D if (!u3d_core)
-#else                                   /* Graphics3D && XWindows */
+#define CURRENT3D(w) if (u3d_core) u3d_ensure(w)
+#else                                   /* Graphics3D && HAVE_LIBGL ... */
 #define CORE3D(stmt)
 #define LEGACY3D
-#endif                                  /* Graphics3D && XWindows */
+#define CURRENT3D(w)
+#endif                                  /* Graphics3D && HAVE_LIBGL ... */
 
 #if HAVE_LIBIODBC || HAVE_LIBODBC
 #define ISQL 1
