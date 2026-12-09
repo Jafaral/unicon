@@ -383,6 +383,7 @@ extern stringint attribs[], drawops[];
    extern struct descrip gl_texture;
    extern struct descrip gl_shader;
    extern struct descrip gl_fog;
+   extern struct descrip gl_particles;
    extern stringint redraw3Dnames[];
    #ifndef MultiProgram
          extern struct descrip amperPick;

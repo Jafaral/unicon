@@ -435,6 +435,7 @@ FncDef(fetch,2)
   FncDefV(WSection)
   FncDefV(Shader)
   FncDefV(Fog)
+  FncDefV(DrawParticles)
 
   FncDefV(array)
 
