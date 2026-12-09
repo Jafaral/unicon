@@ -76,10 +76,12 @@ macOS modern OpenGL.
 shader can do more than the fixed-function pipeline could. The
 first step is a few built-in looks and fog, set from Unicon with
 ``Shader()`` and ``Fog()`` (:ref:`section 7.8 <sec-looks>`),
-with no shader code in the program, and particles for smoke,
-fire and sparks (:ref:`section 7.9 <sec-particles>`). Whole-frame effects come
-next, and shader code of the program's own only if built-in
-effects fall short (:ref:`section 13 <sec-future>`).
+with no shader code in the program, particles for smoke,
+fire and sparks (:ref:`section 7.9 <sec-particles>`), and
+effects over the whole frame, such as bloom and outlines
+(:ref:`section 7.10 <sec-effects>`). Shader code of the
+program's own comes only if built-in effects fall short
+(:ref:`section 13 <sec-future>`).
 
 **A frontend separate from its backend.** The renderer keeps its
 own matrices, lights and meshes, and hands the graphics API only
@@ -789,6 +791,83 @@ small shader program, which works out every particle's motion,
 size, color and fading from its age. The fixed-function
 renderer draws no particles.
 
+.. _sec-effects:
+
+7.10 Effects
+------------
+
+Some looks belong to the whole frame rather than to one object:
+a glow around what is bright, outlines, blur, a color grade, or
+corners that fade to dark. Each is a pass over the finished
+frame, added to the display list by one function:
+
+::
+
+   Effect(W, kind, amount, color)    # record gl_effect
+
+The record has the fields ``kind``, ``amount`` and ``color``;
+null fields take the kind's defaults:
+
+============  =======  =======  =====================================
+kind          amount   color    what it does
+============  =======  =======  =====================================
+``bloom``     1        (none)   adds a blurred glow of what is bright
+``outline``   1        black    draws lines ``amount`` pixels wide
+                                where the depth jumps
+``blur``      2        (none)   blurs by ``amount`` pixels
+``grade``     1.25     white    sets the saturation to ``amount``
+                                and tints the frame by ``color``
+``vignette``  0.5      black    darkens the corners towards
+                                ``color`` by ``amount``
+============  =======  =======  =====================================
+
+Effects apply when a redraw has drawn everything else on the
+list, in the order they come in it, wherever they come: an
+outline and then a blur blurs the outlines. ``Effect(W)`` with
+no kind takes away the effects that come before it in the list,
+the way ``Fog(W)`` turns fog off. Changing a field shows at the
+next redraw. ``Effect()`` redraws the window itself when it
+draws immediately, since the whole frame changes; what is drawn
+immediately after it is not part of a pass until the next
+redraw. Picking ignores effects.
+
+::
+
+   Effect(W, "bloom")                # glowing engines and lasers
+   Effect(W, "outline", 2)           # a cartoon look, with Shader()
+   v := Effect(W, "vignette")
+   v.color := "dark red"; v.amount := 1     # taking damage
+
+``Effect()`` fails on an unknown kind, a negative ``amount`` or
+a color it cannot parse.
+
+The program below draws a small scene with the effect that its
+second argument names over it, bloom by default. Bloom picks up
+what is brightest: the ball lit from within and the pale cube.
+
+.. literalinclude:: utr30/effects.icn
+   :language: unicon
+
+.. figure:: utr30/effects.png
+
+   The scene with no effect, and with each kind at its defaults.
+
+The backend copies the frame into a texture when the redraw is
+done, and its depth too if an outline needs it. Each pass is
+one triangle that covers the window, drawn by a third small
+shader program into another texture, and the last pass into
+the frame itself. The frame keeps its depth, so what is drawn
+later is still hidden behind what is in front of it. Bloom
+keeps the pixels brighter than about 0.6, blurs them across and
+then up and down, and adds them back; blur is the same two
+passes. Outlines turn depths into distances with the projection
+of the redraw and mark a pixel whose neighbors are more than
+about a tenth nearer or farther; if the depth cannot be copied,
+they mark jumps in brightness instead. The textures are kept per
+graphics context and made again when the window changes size.
+The fixed-function renderer keeps the records but draws no
+effects.
+
 .. _sec-contexts:
 
 8. Contexts per window system
@@ -959,6 +1038,9 @@ programs.
 - **Particles.** Only the shader-based renderer draws
   ``DrawParticles()``; the fixed-function one draws none
   (:ref:`section 7.9 <sec-particles>`).
+- **Effects.** Only the shader-based renderer draws
+  ``Effect()``; the fixed-function one draws the frame without
+  them (:ref:`section 7.10 <sec-effects>`).
 
 What programs can observe stays the same: the display list,
 matrix and light semantics, attribute values, matrix stack
@@ -983,7 +1065,7 @@ with a message.
 
 The tests open 3D windows, subwindows and 2D windows next to
 them, and must run cleanly on any 3D build. ``gl3d`` checks 3D
-drawing by the pixels it reads back. Six tests are new:
+drawing by the pixels it reads back. Seven tests are new:
 
 - ``frames`` draws thirteen scenes, each in a new window:
   shapes, sphere detail, materials, lights, transforms,
@@ -1031,6 +1113,13 @@ drawing by the pixels it reads back. Six tests are new:
   told, that a burst is fired once, that snow and rain fall,
   and that a sphere in front hides particles behind it; with
   the fixed-function renderer, that none are drawn.
+- ``effects`` reads the pixels across a red sphere. With
+  ``UNICON3D=core`` it checks that blur softens the edge, that
+  an outline darkens it, that ``grade`` 0 turns red gray and a
+  later ``Effect(W)`` takes that away, that a vignette darkens
+  the corners, that bloom spreads light around a white sphere on
+  black, and the values that are refused; with the
+  fixed-function renderer, that the frame is drawn as it is.
 
 12.2 What has been checked where
 --------------------------------
@@ -1106,13 +1195,12 @@ differences easier to judge, and would check a new backend
 against the OpenGL one.
 
 **Effects.** Shaders allow more than the built-in looks and fog
-of :ref:`section 7.8 <sec-looks>`. More looks and fog modes fit
-the same two functions. Effects over the finished frame, such
-as bloom, outlines, blur or a color grade, need a pass of their
-own over an offscreen copy of the frame, and could take the same
-form: one function per effect, such as ``Effect(W, "bloom",
-0.5)``, returning a record whose fields can be changed.
-Offscreen rendering, below, comes first. Particles
+of :ref:`section 7.8 <sec-looks>` and the effects of
+:ref:`section 7.10 <sec-effects>`. More looks and fog modes fit
+the same two functions, and more effects, such as depth of
+field or ambient occlusion, fit ``Effect()``. Bloom and blur
+could work on a frame of half the size, which would be faster
+and give a wider glow. Particles
 (:ref:`section 7.9 <sec-particles>`) could gain textures and
 collisions with the ground; at very large counts,
 moving them in a compute shader (OpenGL 4.3) would take the
