@@ -438,6 +438,7 @@ FncDef(fetch,2)
   FncDefV(DrawParticles)
   FncDefV(Effect)
   FncDefV(Skybox)
+  FncDefV(Shadows)
 
   FncDefV(array)
 
