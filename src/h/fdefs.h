@@ -436,6 +436,7 @@ FncDef(fetch,2)
   FncDefV(Shader)
   FncDefV(Fog)
   FncDefV(DrawParticles)
+  FncDefV(Effect)
 
   FncDefV(array)
 
