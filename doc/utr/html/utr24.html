@@ -52,11 +52,6 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l1"><a href="#sec-fmacros">6. Function-like macros
 </a></li>
-<li class="toc-l1"><a href="#sec-assert">7. Built-in 
-<code>assert</code>
- and 
-<code>assert_not</code>
-</a></li>
 <li class="toc-l1"><a href="#sec-support">8. Line numbers, errors, and includes
 </a></li>
 <li class="toc-l1"><a href="#sec-extend">9. Extending the preprocessor
@@ -87,7 +82,7 @@ placeholder="Search..." aria-label="Filter section list">
 <p class="report-pdf"><a href="utr24.pdf">pdf</a> | <a href="_sources/utr24.rst.txt">txt</a></p>
 <div class="report-abstract">
 <p class="report-abstract-label">Abstract</p>
-<p>The Unicon compiler runs a line-oriented source preprocessor before lexical analysis. The implementation, uni/unicon/preproce.icn, comes from Bob Alexander's Jcon preprocessor. It has been extended with triple-quoted multiline strings, function-like $define macros, and built-in assert / assert_not. This report describes those extensions, the architecture and directives they sit on, how #line and includes interact with them, and how to add further facilities.</p>
+<p>The Unicon compiler runs a line-oriented source preprocessor before lexical analysis. The implementation, uni/unicon/preproce.icn, comes from Bob Alexander's Jcon preprocessor. It has been extended with triple-quoted multiline strings, function-like $define macros, and a built-in assert. This report describes those extensions, the architecture and directives they sit on, how #line and includes interact with them, and how to add further facilities.</p>
 <p class="report-keywords"><span class="report-keywords-label">Keywords:</span> Unicon, preprocessor, triple-quoted strings, function-like macros, assertions, technical report.</p>
 </div>
 </header>
@@ -99,10 +94,8 @@ This report describes the Unicon source preprocessor: how a file plus includes b
 <code>$</code>
  directives do, and the three extensions added in 
 <code>uni/unicon/preproce.icn</code>
- -- triple-quoted strings, function-like macros, and built-in 
+ -- triple-quoted strings, function-like macros, and a built-in 
 <code>assert</code>
- / 
-<code>assert_not</code>
 . It is formatted as a Unicon Technical Report 
 [<a class="cite" href="#cite-jeffery-utr15">1</a>]. The language-facing command list lives in 
 <em>
@@ -190,27 +183,25 @@ Parameterized macros.
 <strong>
 Assertions.
 </strong>
- Debug and test builds need a check that disappears entirely in release. Built-in 
+ Debug and test builds need a check that costs almost nothing in release. The built-in 
 <code>assert</code>
- / 
-<code>assert_not</code>
- expand to runtime tests under 
+ expands to a runtime test under 
 <code>__debug__</code>
  / 
 <code>__test__</code>
-, and to 
-<code>(&amp;null)</code>
- otherwise.
+, and disappears otherwise, except that a release build leaves a program's own 
+<code>assert</code>
+ alone.
 </p>
 <h2 id="sec-arch">
 3. Architecture
 </h2>
 <p>
-Canonical source is 
+The source is 
 <code>uni/unicon/preproce.icn</code>
-. 
-<code>uni/parser/preproce.icn</code>
- is a shorter, separate copy used by the standalone parser toolkit; it does not include the extensions in this report.
+. The standalone parser toolkit in 
+<code>uni/parser</code>
+ links the same file, so it gets every extension in this report.
 </p>
 <h3 id="sec-public">
 3.1 Public procedures
@@ -323,8 +314,6 @@ Function-like macros: symbol to
 <td>
 Names expanded specially (
 <code>assert</code>
-, 
-<code>assert_not</code>
 ).
 </td>
 </tr>
@@ -901,9 +890,13 @@ Tests:
 <p>
 Function-like macros extend object-like 
 <code>$define</code>
- with a parameter list and a replacement body. Nested calls, zero arguments, and commas inside quoted arguments are supported (
+ with a parameter list and a replacement body. A call to another macro in a body or an argument, zero arguments, and commas inside quoted arguments are supported (
 <code>macros.icn</code>
-):
+). A macro's own name inside its arguments is not expanded, so in 
+<code>ADD(ADD(1,2),3)</code>
+ the inner 
+<code>ADD</code>
+ stays a call:
 </p>
 <pre><code class="language-unicon">$define SUM(a,b) ((a) + (b))
 $define TWICE(x) SUM(x,x)
@@ -1076,10 +1069,14 @@ Arguments split on top-level commas. Nesting of
  blocks expanding the same name again on that chain.
 </p>
 <p>
-Empty arguments (
-<code>SUM(1,)</code>
-) are 
+An empty argument before a comma (
+<code>SUM3(1,,3)</code>
+) is 
 <code>empty macro argument</code>
+. An empty last argument is dropped, so 
+<code>SUM(1, )</code>
+ is 
+<code>wrong number of args</code>
 . Duplicate parameter names are 
 <code>duplicate parameter name in $define</code>
 . Arity must match (
@@ -1177,11 +1174,7 @@ Output:
 <code>$define assert(...)</code>
  replaces the builtin; 
 <code>macros.icn</code>
- does this for both 
-<code>assert</code>
- and 
-<code>assert_not</code>
-.
+ does this.
 </p>
 <p>
 Tests: 
@@ -1208,23 +1201,23 @@ Tests:
 <code>$include</code>
  file and an unterminated string argument.
 </p>
-<h2 id="sec-assert">
-7. Built-in 
+<ol start="7">
+<li>
+<p>
+Built-in 
 <code>assert</code>
- and 
-<code>assert_not</code>
-</h2>
+</p>
+</li>
+</ol>
 <p>
 <code>preproc_install_builtin_macros()</code>
  registers 
 <code>assert</code>
- and 
-<code>assert_not</code>
  in 
 <code>preproc_fun_table</code>
- as placeholder 
+ as a placeholder 
 <code>preproc_fmacro</code>
- records and marks them in 
+ record and marks it in 
 <code>preproc_builtin_fun_table</code>
 . Expansion is not 
 <code>preproc_subst_fmacro()</code>
@@ -1232,36 +1225,63 @@ Tests:
 <code>preproc_expand_fmacro_call()</code>
  hands the arguments to 
 <code>preproc_expand_builtin_assert()</code>
-, which builds a Unicon fragment from their text. Arity is one or two: 
+, which builds a Unicon fragment from their text. The forms are 
 <code>assert(expr)</code>
- or 
+ and 
 <code>assert(expr, label)</code>
-. Any other count is 
-<code>wrong number of args in macro call</code>
-.
+. As with any function, a missing condition is 
+<code>&amp;null</code>
+ and arguments past the label are ignored by the check.
+</p>
+<p>
+Under 
+<code>__debug__</code>
+ or 
+<code>__test__</code>
+ the builtin check always wins, even over a program's own 
+<code>assert</code>
+ (
+<code>assert_builtin_wins.icn</code>
+). A release build must not break a program that has an 
+<code>assert</code>
+ of its own, so there the fragment is 
+<code>(if assert === proc(&quot;assert&quot;, 0) then &amp;null else (assert)(args))</code>
+. The runtime defines 
+<code>assert</code>
+ as a built-in function that checks nothing (
+<code>fmisc.r</code>
+). The name 
+<code>assert</code>
+ in the fragment is looked up by the usual Unicon scope rules, so a local, a parameter, a global, a procedure in any file or package, or a method (inherited ones too) is called with all its arguments, exactly as if there were no macro (
+<code>assert_own.icn</code>
+). Otherwise the call produces 
+<code>&amp;null</code>
+ without evaluating its arguments; 
+<code>(assert)</code>
+ keeps the call from expanding again.
 </p>
 <p>
 Semantics follow Unicon success and failure, not Boolean truth: 
 <code>assert(expr)</code>
  expects 
 <code>expr</code>
- to succeed; 
-<code>assert_not(expr)</code>
- expects 
-<code>expr</code>
- to fail. 
+ to succeed, and 
+<code>assert(not (expr))</code>
+ expects it to fail. 
 <code>assert</code>
  is 
 <code>(if not (expr) then ... else &amp;null)</code>
- and 
-<code>assert_not</code>
- is 
-<code>(if (expr) then ... else &amp;null)</code>
 , so 
 <code>expr</code>
- is evaluated once and never resumed.
+ is evaluated once and never resumed. There is no separate 
+<code>assert_not</code>
+: Unicon's 
+<code>not</code>
+ already says it, as with a single 
+<code>assert</code>
+ in C, Python and Java.
 </p>
-<table>
+<table id="sec-assert">
 <thead>
 <tr>
 <th>
@@ -1313,11 +1333,7 @@ Release
 neither
 </td>
 <td>
-Expands to 
-<code>(&amp;null)</code>
- (
-<code>assert_strip.icn</code>
-).
+No check; the arguments are not evaluated
 </td>
 </tr>
 </tbody>
@@ -1357,18 +1373,10 @@ These macros are meant as statements. Every expansion is one parenthesized expre
 <p>
 The debug payload is 
 <code>char(28)</code>
- for 
-<code>assert</code>
- or 
-<code>char(29)</code>
- for 
-<code>assert_not</code>
 , then the quoted expression text, then 
 <code>char(30)</code>
  and the label if there is one (
 <code>AssertMarker</code>
-, 
-<code>AssertNotMarker</code>
  and 
 <code>AssertRunerrSep</code>
  in 
@@ -1387,8 +1395,6 @@ The debug payload is
 <code>rdebug.r</code>
 ) prints 
 <code>assert(...)</code>
- or 
-<code>assert_not(...)</code>
 . A plain 
 <code>runerr(219, x)</code>
  without a marker is reported like any other run-time error. When 
@@ -1406,14 +1412,18 @@ The label is evaluated only when the check fails. A label that fails or is
 <code>&amp;null</code>
  is left out (
 <code>assert_failing_label.icn</code>
+). A label that is not a string is shown by 
+<code>image()</code>
+. The condition and label of a multiline call are read as one line, so the message has no line breaks and reports the line the call starts on (
+<code>assert_one_line.icn</code>
 ).
 </p>
 <p>
 The fragment is rescanned so macros in the arguments expand, including a nested 
 <code>assert</code>
-: the expansion never names 
+: the expansion never calls 
 <code>assert</code>
- itself, so the name is dropped from 
+ by a name the preprocessor expands, so the name is dropped from 
 <code>done_set</code>
  for the rescan.
 </p>
@@ -1430,11 +1440,11 @@ The builtin names are left alone where they are not calls: in a
 <code>obj.assert(...)</code>
  work. Plain 
 <code>assert(...)</code>
- calls still expand, so a program with its own 
+ calls expand; in a release build they reach the program's own 
 <code>assert</code>
- procedure must 
+ through the scope test above. 
 <code>$undef assert</code>
-. 
+ leaves calls to the built-in function, which checks nothing; 
 <code>$undef assert</code>
  then 
 <code>$define assert(...)</code>
@@ -1445,7 +1455,7 @@ procedure main()
    local x
    x := 1
    assert(x = 1)
-   assert_not(x = 2)
+   assert(not (x = 2))
    assert(2 === 1 + 1, &quot;1 + 1 = 2&quot;)
    write(&quot;ok&quot;)
 end
@@ -1458,25 +1468,23 @@ Output:
 <p>
 A failing debug assert stops the process. The traceback names 
 <code>assert</code>
- / 
-<code>assert_not</code>
  rather than 
 <code>runerr</code>
 :
 </p>
 <pre><code class="language-unicon">$define __debug__
 procedure main()
-   assert_not(1 = 1)
+   assert(not (1 = 1))
    write(&quot;should not reach here&quot;)
 end
 </code></pre>
 <p>
 Output:
 </p>
-<pre><code class="language-text">[assert_ex.icn:3] assertion failed: 1 = 1
+<pre><code class="language-text">[assert_ex.icn:3] assertion failed: not (1 = 1)
 Traceback:
    main()
-   assert_not(1 = 1) from line 3 in assert_ex.icn
+   assert(not (1 = 1)) from line 3 in assert_ex.icn
 </code></pre>
 <p>
 Under 
@@ -1508,17 +1516,15 @@ after check1
 done
 </code></pre>
 <p>
-With neither symbol, each call becomes 
-<code>(&amp;null)</code>
-. The asserts below would fail at run time if they were still checked, so reaching 
+With neither symbol, each call checks nothing and does not evaluate its arguments. The asserts below would fail if they were checked, so reaching 
 <code>write()</code>
- is the proof they were stripped:
+ is the proof they were not:
 </p>
 <pre><code class="language-unicon">procedure main()
    local x
    x := 1
    assert(x = 2)
-   assert_not(x = 1)
+   assert(not (x = 1))
    write(&quot;strip-ok&quot;)
 end
 </code></pre>
@@ -1537,7 +1543,7 @@ Tests:
 , 
 <code>assert_failing_label.icn</code>
 , 
-<code>assert_not_failing.icn</code>
+<code>assert_negated.icn</code>
 , 
 <code>assert_release.icn</code>
  (assert as a then-part), 
@@ -1561,6 +1567,16 @@ Tests:
 , 
 <code>&amp;error</code>
  conversion), 
+<code>assert_one_line.icn</code>
+, 
+<code>assert_errconv_label.icn</code>
+, 
+<code>assert_own.icn</code>
+ and 
+<code>assert_builtin_wins.icn</code>
+ (a program's own 
+<code>assert</code>
+ procedure, parameter, local and method in release and test builds), 
 <code>runerr219_plain.icn</code>
 , matching 
 <code>stand/*.std</code>
@@ -1676,9 +1692,7 @@ Assertions
 <p>
 All of the following is in 
 <code>uni/unicon/preproce.icn</code>
- unless noted. Coordinate any change with 
-<code>uni/parser/preproce.icn</code>
- if that copy is still shipped; it does not currently match.
+ unless noted.
 </p>
 <h3 id="sec-extend-kinds">
 9.1 Kind and touchpoints

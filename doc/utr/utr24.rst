@@ -7,8 +7,8 @@
    preprocessor before lexical analysis. The implementation,
    uni/unicon/preproce.icn, comes from Bob Alexander's Jcon
    preprocessor. It has been extended with triple-quoted
-   multiline strings, function-like $define macros, and built-in
-   assert / assert_not. This report describes those extensions,
+   multiline strings, function-like $define macros, and a built-in
+   assert. This report describes those extensions,
    the architecture and directives they sit on, how #line and
    includes interact with them, and how to add further
    facilities.
@@ -25,8 +25,7 @@ This report describes the Unicon source preprocessor: how a file
 plus includes becomes the token stream the compiler scans, what
 the ``$`` directives do, and the three extensions added in
 ``uni/unicon/preproce.icn`` -- triple-quoted strings,
-function-like macros, and built-in ``assert`` /
-``assert_not``. It is formatted as a Unicon Technical Report
+function-like macros, and a built-in ``assert``. It is formatted as a Unicon Technical Report
 :cite:`Jeffery:UTR15`. The language-facing command list lives in
 *Programming with Unicon* :cite:`Jeffery:PwU` (language
 reference, "Preprocessor") and UTR #8 :cite:`Jeffery:UTR8`;
@@ -72,20 +71,20 @@ adds a parameter list and a replacement body, with C-style
 ``\`` continuation on the definition and call arguments that
 may span lines.
 
-**Assertions.** Debug and test builds need a check that
-disappears entirely in release. Built-in ``assert`` /
-``assert_not`` expand to runtime tests under ``__debug__`` /
-``__test__``, and to ``(&null)`` otherwise.
+**Assertions.** Debug and test builds need a check that costs
+almost nothing in release. The built-in ``assert`` expands to a
+runtime test under ``__debug__`` / ``__test__``, and disappears
+otherwise, except that a release
+build leaves a program's own ``assert`` alone.
 
 .. _sec-arch:
 
 3. Architecture
 ===============
 
-Canonical source is ``uni/unicon/preproce.icn``.
-``uni/parser/preproce.icn`` is a shorter, separate copy used by
-the standalone parser toolkit; it does not include the
-extensions in this report.
+The source is ``uni/unicon/preproce.icn``. The standalone
+parser toolkit in ``uni/parser`` links the same file, so it gets
+every extension in this report.
 
 .. _sec-public:
 
@@ -135,7 +134,7 @@ Object-like ``$define`` symbols live only in
    * - ``preproc_fun_table``
      - Function-like macros: symbol to ``preproc_fmacro``.
    * - ``preproc_builtin_fun_table``
-     - Names expanded specially (``assert``, ``assert_not``).
+     - Names expanded specially (``assert``).
    * - ``preproc_if_stack``, ``preproc_if_state``
      - Conditional compilation.
    * - ``preproc_file_stack``, ``preproc_file``, ``preproc_filename``, ``preproc_line``
@@ -390,9 +389,11 @@ Tests: ``tests/unicon/triple_strings.icn``,
 =======================
 
 Function-like macros extend object-like ``$define`` with a
-parameter list and a replacement body. Nested calls, zero
-arguments, and commas inside quoted arguments are supported
-(``macros.icn``):
+parameter list and a replacement body. A call to another
+macro in a body or an argument, zero arguments, and commas
+inside quoted arguments are supported (``macros.icn``). A
+macro's own name inside its arguments is not expanded, so in
+``ADD(ADD(1,2),3)`` the inner ``ADD`` stays a call:
 
 .. code-block:: unicon
 
@@ -513,8 +514,9 @@ so ``TWICE`` and chains such as ``A`` -> ``E`` expand in one
 pipeline. ``done_set`` blocks expanding the same name again
 on that chain.
 
-Empty arguments (``SUM(1,)``) are
-``empty macro argument``. Duplicate parameter names are
+An empty argument before a comma (``SUM3(1,,3)``) is
+``empty macro argument``. An empty last argument is dropped,
+so ``SUM(1, )`` is ``wrong number of args``. Duplicate parameter names are
 ``duplicate parameter name in $define``. Arity must match
 (``wrong number of args in macro call to NAME``). Unclosed
 ``(`` is ``unterminated macro invocation``. If ``(`` follows
@@ -585,8 +587,7 @@ Output::
    0
 
 ``$undef assert`` then ``$define assert(...)`` replaces the
-builtin; ``macros.icn`` does this for both ``assert`` and
-``assert_not``.
+builtin; ``macros.icn`` does this.
 
 Tests: ``tests/unicon/macros.icn``;
 ``macros_multiline_line.icn``,
@@ -602,25 +603,40 @@ brackets, comments inside a call); negatives under
 
 .. _sec-assert:
 
-7. Built-in ``assert`` and ``assert_not``
-=========================================
+7. Built-in ``assert``
+=====================
 
-``preproc_install_builtin_macros()`` registers ``assert`` and
-``assert_not`` in ``preproc_fun_table`` as placeholder
-``preproc_fmacro`` records and marks them in
-``preproc_builtin_fun_table``. Expansion is not
+``preproc_install_builtin_macros()`` registers ``assert`` in
+``preproc_fun_table`` as a placeholder ``preproc_fmacro``
+record and marks it in ``preproc_builtin_fun_table``. Expansion is not
 ``preproc_subst_fmacro()``: ``preproc_expand_fmacro_call()``
 hands the arguments to ``preproc_expand_builtin_assert()``,
-which builds a Unicon fragment from their text. Arity is one
-or two: ``assert(expr)`` or ``assert(expr, label)``. Any other
-count is ``wrong number of args in macro call``.
+which builds a Unicon fragment from their text. The forms are
+``assert(expr)`` and ``assert(expr, label)``. As with any
+function, a missing condition is ``&null`` and arguments past
+the label are ignored by the check.
+
+Under ``__debug__`` or ``__test__`` the builtin check always
+wins, even over a program's own ``assert``
+(``assert_builtin_wins.icn``). A release build must not break a
+program that has an ``assert`` of its own, so there the fragment
+is ``(if assert === proc("assert", 0) then &null else
+(assert)(args))``. The runtime defines ``assert`` as a
+built-in function that checks nothing (``fmisc.r``). The name ``assert`` in the fragment is looked up
+by the usual Unicon scope rules, so a local, a parameter, a
+global, a procedure in any file or package, or a method
+(inherited ones too) is called with all its arguments, exactly
+as if there were no macro (``assert_own.icn``). Otherwise the
+call produces ``&null`` without evaluating its arguments;
+``(assert)`` keeps the call from expanding again.
 
 Semantics follow Unicon success and failure, not Boolean
-truth: ``assert(expr)`` expects ``expr`` to succeed;
-``assert_not(expr)`` expects ``expr`` to fail. ``assert`` is
-``(if not (expr) then ... else &null)`` and ``assert_not`` is
-``(if (expr) then ... else &null)``, so ``expr`` is evaluated
-once and never resumed.
+truth: ``assert(expr)`` expects ``expr`` to succeed, and
+``assert(not (expr))`` expects it to fail. ``assert`` is
+``(if not (expr) then ... else &null)``, so ``expr`` is
+evaluated once and never resumed. There is no separate
+``assert_not``: Unicon's ``not`` already says it, as with a
+single ``assert`` in C, Python and Java.
 
 .. list-table::
    :header-rows: 1
@@ -631,8 +647,7 @@ once and never resumed.
    * - Debugging
      - ``$define __debug__`` or ``-D__debug__``
      - ``runerr(219, payload)``. The process stops. Traceback
-       prints ``assert(...)`` / ``assert_not(...)``
-       (``rdebug.r``).
+       prints ``assert(...)`` (``rdebug.r``).
    * - Testing
      - ``$define __test__`` or ``-D__test__``
      - ``write`` of ``[file:line] assertion failed (expr)``
@@ -643,7 +658,9 @@ once and never resumed.
        implies ``__debug__``.
    * - Release
      - neither
-     - Expands to ``(&null)`` (``assert_strip.icn``).
+     - No check; the arguments are not evaluated
+       (``assert_strip.icn``), unless the program has its own
+       ``assert`` (``assert_own.icn``).
 
 If both ``__test__`` and ``__debug__`` are defined, the testing
 path (``fail``) wins. ``preproc_new()`` and a later
@@ -658,35 +675,38 @@ parenthesized expression that produces ``&null`` when the check
 passes, in all three modes, so it can stand wherever a
 statement can, including a ``then`` or ``else`` branch.
 
-The debug payload is ``char(28)`` for ``assert`` or
-``char(29)`` for ``assert_not``, then the quoted expression
+The debug payload is ``char(28)``, then the quoted expression
 text, then ``char(30)`` and the label if there is one
-(``AssertMarker``, ``AssertNotMarker`` and ``AssertRunerrSep``
-in ``errmsg.r``). Error 219 is ``assertion failed``
+(``AssertMarker`` and ``AssertRunerrSep`` in ``errmsg.r``). Error 219 is ``assertion failed``
 (``data.r``). For a marked payload ``errmsg.r`` skips the
 ordinary ``Run-time error 219`` banner and the offending-value
 line; it prints ``[file:line] assertion failed: ...``, and the
-traceback (``rdebug.r``) prints ``assert(...)`` or
-``assert_not(...)``. A plain ``runerr(219, x)`` without a marker
+traceback (``rdebug.r``) prints ``assert(...)``. A plain ``runerr(219, x)`` without a marker
 is reported like any other run-time error. When ``&error``
 converts an assert failure, ``&errortext`` is the full message
 and ``&errorvalue`` is its ``expr, label`` part.
 
 The label is evaluated only when the check fails. A label that
 fails or is ``&null`` is left out (``assert_failing_label.icn``).
+A label that is not a string is shown by ``image()``. The
+condition and label of a multiline call are read as one line,
+so the message has no line breaks and reports the line the call
+starts on (``assert_one_line.icn``).
 
 The fragment is rescanned so macros in the arguments expand,
-including a nested ``assert``: the expansion never names
-``assert`` itself, so the name is dropped from ``done_set`` for
-the rescan.
+including a nested ``assert``: the expansion never calls
+``assert`` by a name the preprocessor expands, so the name is
+dropped from ``done_set`` for the rescan.
 
 The builtin names are left alone where they are not calls: in a
 ``procedure`` or ``method`` heading, and after ``.``, so
 ``method assert(...)`` and ``obj.assert(...)`` work. Plain
-``assert(...)`` calls still expand, so a program with its own
-``assert`` procedure must ``$undef assert``. ``$undef assert``
-then ``$define assert(...)`` replaces the builtin like any
-user function-like macro.
+``assert(...)`` calls expand; in a release build they reach the
+program's own ``assert`` through the scope test above.
+``$undef assert``
+leaves calls to the built-in function, which checks nothing;
+``$undef assert`` then ``$define assert(...)`` replaces the
+builtin like any user function-like macro.
 
 .. code-block:: unicon
 
@@ -695,7 +715,7 @@ user function-like macro.
       local x
       x := 1
       assert(x = 1)
-      assert_not(x = 2)
+      assert(not (x = 2))
       assert(2 === 1 + 1, "1 + 1 = 2")
       write("ok")
    end
@@ -705,22 +725,22 @@ Output::
    ok
 
 A failing debug assert stops the process. The traceback names
-``assert`` / ``assert_not`` rather than ``runerr``:
+``assert`` rather than ``runerr``:
 
 .. code-block:: unicon
 
    $define __debug__
    procedure main()
-      assert_not(1 = 1)
+      assert(not (1 = 1))
       write("should not reach here")
    end
 
 Output::
 
-   [assert_ex.icn:3] assertion failed: 1 = 1
+   [assert_ex.icn:3] assertion failed: not (1 = 1)
    Traceback:
       main()
-      assert_not(1 = 1) from line 3 in assert_ex.icn
+      assert(not (1 = 1)) from line 3 in assert_ex.icn
 
 Under ``__test__``, failure writes a diagnostic and ``fail``s
 out of the procedure that holds the assert. The caller keeps
@@ -750,9 +770,10 @@ Output::
    after check1
    done
 
-With neither symbol, each call becomes ``(&null)``. The asserts
-below would fail at run time if they were still checked, so
-reaching ``write()`` is the proof they were stripped:
+With neither symbol, each call checks nothing and does not
+evaluate its arguments. The asserts below would fail if they
+were checked, so reaching ``write()`` is the proof they were
+not:
 
 .. code-block:: unicon
 
@@ -760,7 +781,7 @@ reaching ``write()`` is the proof they were stripped:
       local x
       x := 1
       assert(x = 2)
-      assert_not(x = 1)
+      assert(not (x = 1))
       write("strip-ok")
    end
 
@@ -771,12 +792,16 @@ Output::
 Tests: ``assert_debugging.icn`` (passing cases, then a
 failing assert five frames down), ``assert_testing.icn``,
 ``assert_strip.icn``, ``assert_failing_label.icn``,
-``assert_not_failing.icn``, ``assert_release.icn`` (assert as a
+``assert_negated.icn``, ``assert_release.icn`` (assert as a
 then-part), ``assert_user_defs.icn`` (an ``assert`` method and
 procedure heading), ``assert_test_debug_defs.icn`` (explicit and
 implied ``__debug__``), ``assert_cmdline_test.icn`` and
 ``assert_cmdline_errconv.icn`` (``-D__test__`` and ``-D__debug__``
 set in ``tests/unicon/Makefile``, ``&error`` conversion),
+``assert_one_line.icn``, ``assert_errconv_label.icn``,
+``assert_own.icn`` and ``assert_builtin_wins.icn`` (a program's
+own ``assert`` procedure, parameter, local and method in release
+and test builds),
 ``runerr219_plain.icn``, matching ``stand/*.std``.
 Builtin override is in ``macros.icn``.
 
@@ -842,8 +867,7 @@ decode escapes in quoted filenames.
 =============================
 
 All of the following is in ``uni/unicon/preproce.icn`` unless
-noted. Coordinate any change with ``uni/parser/preproce.icn``
-if that copy is still shipped; it does not currently match.
+noted.
 
 .. _sec-extend-kinds:
 
