@@ -86,7 +86,7 @@ Three gaps in that baseline are filled here:
 \textbf{Parameterized macros.} Object-like \texttt{\$define} cannot abstract repeated call-shaped text. Function-like \texttt{\$define} adds a parameter list and a replacement body, with C-style \texttt{\textbackslash{}} continuation on the definition and call arguments that may span lines.
 
 
-\textbf{Assertions.} Debug and test builds need a check that costs almost nothing in release. The built-in \texttt{assert} expands to a runtime test under \texttt{\_\allowbreak{}\_\allowbreak{}debug\_\allowbreak{}\_\allowbreak{}} / \texttt{\_\allowbreak{}\_\allowbreak{}test\_\allowbreak{}\_\allowbreak{}}, and disappears otherwise, except that a release build leaves a program's own \texttt{assert} alone.
+\textbf{Assertions.} Debug and test builds need a check that costs nothing in release. The built-in \texttt{\_\allowbreak{}\_\allowbreak{}assert} expands to a runtime test under \texttt{\_\allowbreak{}\_\allowbreak{}debug\_\allowbreak{}\_\allowbreak{}} / \texttt{\_\allowbreak{}\_\allowbreak{}test\_\allowbreak{}\_\allowbreak{}}, and disappears otherwise. A program opts in with \texttt{\$define~assert}; without it, \texttt{assert} is an ordinary name.
 
 \section{3. Architecture}
 \label{utr24-sec-arch}
@@ -136,7 +136,7 @@ Global & Purpose \\
 \endlastfoot
 \texttt{preproc\_\allowbreak{}sym\_\allowbreak{}table} & Object-like macros: symbol to replacement string. \\
 \texttt{preproc\_\allowbreak{}fun\_\allowbreak{}table} & Function-like macros: symbol to \texttt{preproc\_\allowbreak{}fmacro}. \\
-\texttt{preproc\_\allowbreak{}builtin\_\allowbreak{}fun\_\allowbreak{}table} & Names expanded specially (\texttt{assert}). \\
+\texttt{preproc\_\allowbreak{}builtin\_\allowbreak{}fun\_\allowbreak{}table} & Names expanded specially (\texttt{\_\allowbreak{}\_\allowbreak{}assert}). \\
 \texttt{preproc\_\allowbreak{}if\_\allowbreak{}stack}, \texttt{preproc\_\allowbreak{}if\_\allowbreak{}state} & Conditional compilation. \\
 \texttt{preproc\_\allowbreak{}file\_\allowbreak{}stack}, \texttt{preproc\_\allowbreak{}file}, \texttt{preproc\_\allowbreak{}filename}, \texttt{preproc\_\allowbreak{}line} & Include stack and current input position. \\
 \texttt{preproc\_\allowbreak{}include\_\allowbreak{}set}, \texttt{preproc\_\allowbreak{}include\_\allowbreak{}name} & Included paths; circular includes are errors. \\
@@ -401,6 +401,9 @@ a,b|c(d)|e
 On \texttt{\$define}, \texttt{(} must follow the name immediately. \texttt{\$define~SUM~(a,\allowbreak{}b)~.\allowbreak{}.\allowbreak{}.\allowbreak{}} is object-like: the value starts at the space. At a call site, space before \texttt{(} is allowed (\texttt{preproc\_\allowbreak{}opt\_\allowbreak{}space()}), so a body may write \texttt{SUM~(x,\allowbreak{}y)}.
 
 
+An object-like macro whose value is the name of a function-like macro takes the call that follows it, as in C: after \texttt{\$define~PLUS~SUM}, \texttt{PLUS(2,\allowbreak{}~3)} expands as \texttt{SUM(2,\allowbreak{}~3)} (\texttt{macros.\allowbreak{}icn}). \texttt{\$define~assert~\_\allowbreak{}\_\allowbreak{}assert} relies on this (\hyperref[utr24-sec-assert]{section 7}).
+
+
 Zero parameters are legal (\texttt{ZERO()}). Whitespace-only between \texttt{(} and \texttt{)} is zero arguments (\texttt{ZERO(~)}), not one empty argument.
 
 
@@ -507,23 +510,18 @@ Output:
 \end{uscribeshaded}
 
 
-\texttt{\$undef~assert} then \texttt{\$define~assert(.\allowbreak{}.\allowbreak{}.\allowbreak{})} replaces the builtin; \texttt{macros.\allowbreak{}icn} does this.
+A program may define \texttt{assert} as a macro of its own; \texttt{macros.\allowbreak{}icn} does this.
 
 
 Tests: \texttt{tests/\allowbreak{}unicon/\allowbreak{}macros.\allowbreak{}icn}; \texttt{macros\_\allowbreak{}multiline\_\allowbreak{}line.\allowbreak{}icn}, \texttt{macros\_\allowbreak{}define\_\allowbreak{}multiline\_\allowbreak{}line.\allowbreak{}icn}, \texttt{macros\_\allowbreak{}define\_\allowbreak{}continuation.\allowbreak{}icn}, \texttt{macros\_\allowbreak{}call\_\allowbreak{}backslash\_\allowbreak{}literal.\allowbreak{}icn}, \texttt{macros\_\allowbreak{}triple\_\allowbreak{}call.\allowbreak{}icn}, \texttt{assert\_\allowbreak{}lines.\allowbreak{}icn} (\texttt{\&line} after multiline calls, commas in brackets, comments inside a call); negatives under \texttt{tests/\allowbreak{}unicon/\allowbreak{}data/\allowbreak{}macros\_\allowbreak{}bad\_\allowbreak{}*.\allowbreak{}icn}, including \texttt{macros\_\allowbreak{}bad\_\allowbreak{}define\_\allowbreak{}eof*.\allowbreak{}icn}, a continuation at the end of an \texttt{\$include} file and an unterminated string argument.
 
-\begin{enumerate}
-\item 
+\section{7. Built-in \texttt{assert}}
+\label{utr24-sec-assert}
 
-Built-in \texttt{assert}
-
-
-\end{enumerate}
-
-\texttt{preproc\_\allowbreak{}install\_\allowbreak{}builtin\_\allowbreak{}macros()} registers \texttt{assert} in \texttt{preproc\_\allowbreak{}fun\_\allowbreak{}table} as a placeholder \texttt{preproc\_\allowbreak{}fmacro} record and marks it in \texttt{preproc\_\allowbreak{}builtin\_\allowbreak{}fun\_\allowbreak{}table}. Expansion is not \texttt{preproc\_\allowbreak{}subst\_\allowbreak{}fmacro()}: \texttt{preproc\_\allowbreak{}expand\_\allowbreak{}fmacro\_\allowbreak{}call()} hands the arguments to \texttt{preproc\_\allowbreak{}expand\_\allowbreak{}builtin\_\allowbreak{}assert()}, which builds a Unicon fragment from their text. The forms are \texttt{assert(expr)} and \texttt{assert(expr,\allowbreak{}~label)}. As with any function, a missing condition is \texttt{\&null} and arguments past the label are ignored by the check.
+The built-in is named \texttt{\_\allowbreak{}\_\allowbreak{}assert}. \texttt{preproc\_\allowbreak{}install\_\allowbreak{}builtin\_\allowbreak{}macros()} registers it in \texttt{preproc\_\allowbreak{}fun\_\allowbreak{}table} as a placeholder \texttt{preproc\_\allowbreak{}fmacro} record and marks it in \texttt{preproc\_\allowbreak{}builtin\_\allowbreak{}fun\_\allowbreak{}table}. Expansion is not \texttt{preproc\_\allowbreak{}subst\_\allowbreak{}fmacro()}: \texttt{preproc\_\allowbreak{}expand\_\allowbreak{}fmacro\_\allowbreak{}call()} hands the arguments to \texttt{preproc\_\allowbreak{}expand\_\allowbreak{}builtin\_\allowbreak{}assert()}, which builds a Unicon fragment from their text. The forms are \texttt{\_\allowbreak{}\_\allowbreak{}assert(expr)} and \texttt{\_\allowbreak{}\_\allowbreak{}assert(expr,\allowbreak{}~label)}. As with any function, a missing condition is \texttt{\&null} and arguments past the label are ignored by the check.
 
 
-Under \texttt{\_\allowbreak{}\_\allowbreak{}debug\_\allowbreak{}\_\allowbreak{}} or \texttt{\_\allowbreak{}\_\allowbreak{}test\_\allowbreak{}\_\allowbreak{}} the builtin check always wins, even over a program's own \texttt{assert} (\texttt{assert\_\allowbreak{}builtin\_\allowbreak{}wins.\allowbreak{}icn}). A release build must not break a program that has an \texttt{assert} of its own, so there the fragment is \texttt{(if~assert~===~proc("assert",\allowbreak{}~0)~then~\&null~else~(assert)(args))}. The runtime defines \texttt{assert} as a built-in function that checks nothing (\texttt{fmisc.\allowbreak{}r}). The name \texttt{assert} in the fragment is looked up by the usual Unicon scope rules, so a local, a parameter, a global, a procedure in any file or package, or a method (inherited ones too) is called with all its arguments, exactly as if there were no macro (\texttt{assert\_\allowbreak{}own.\allowbreak{}icn}). Otherwise the call produces \texttt{\&null} without evaluating its arguments; \texttt{(assert)} keeps the call from expanding again.
+\texttt{assert} is not defined by default. It is an ordinary name, so a program's own \texttt{assert} (a procedure, a parameter, a local or a method) works as usual (\texttt{assert\_\allowbreak{}own.\allowbreak{}icn}). A program turns the built-in on as \texttt{assert} with \texttt{\$define~assert~\_\allowbreak{}\_\allowbreak{}assert}, or with a bare \texttt{\$define~assert}, which means the same (\texttt{preproc\_\allowbreak{}assert\_\allowbreak{}shorthand()}). On the command line, \texttt{-\allowbreak{}Dassert} does the same. \texttt{\$undef~assert} makes \texttt{assert} an ordinary name again, and defining it again turns the built-in back on (\texttt{assert\_\allowbreak{}toggle.\allowbreak{}icn}). \texttt{\_\allowbreak{}\_\allowbreak{}assert} can also be called by that name. After \texttt{\$define~assert} every \texttt{assert(.\allowbreak{}.\allowbreak{}.\allowbreak{})} call is the built-in, whatever the program declares under that name (\texttt{assert\_\allowbreak{}builtin\_\allowbreak{}wins.\allowbreak{}icn}).
 
 
 Semantics follow Unicon success and failure, not Boolean truth: \texttt{assert(expr)} expects \texttt{expr} to succeed, and \texttt{assert(not~(expr))} expects it to fail. \texttt{assert} is \texttt{(if~not~(expr)~then~.\allowbreak{}.\allowbreak{}.\allowbreak{}~else~\&null)}, so \texttt{expr} is evaluated once and never resumed. There is no separate \texttt{assert\_\allowbreak{}not}: Unicon's \texttt{not} already says it, as with a single \texttt{assert} in C, Python and Java.
@@ -543,15 +541,14 @@ Mode & Enable & On failure \\
 \endlastfoot
 Debugging & \texttt{\$define~\_\allowbreak{}\_\allowbreak{}debug\_\allowbreak{}\_\allowbreak{}} or \texttt{-\allowbreak{}D\_\allowbreak{}\_\allowbreak{}debug\_\allowbreak{}\_\allowbreak{}} & \texttt{runerr(219,\allowbreak{}~payload)}. The process stops. Traceback \\
 Testing & \texttt{\$define~\_\allowbreak{}\_\allowbreak{}test\_\allowbreak{}\_\allowbreak{}} or \texttt{-\allowbreak{}D\_\allowbreak{}\_\allowbreak{}test\_\allowbreak{}\_\allowbreak{}} & \texttt{write} of \texttt{[file:line]~assertion~failed~(expr)} \\
-Release & neither & No check; the arguments are not evaluated \\
+Release & neither & \texttt{()}, the empty expression: no check, and the \\
 \end{longtable}
-\label{sec-assert-top}
 
 
 If both \texttt{\_\allowbreak{}\_\allowbreak{}test\_\allowbreak{}\_\allowbreak{}} and \texttt{\_\allowbreak{}\_\allowbreak{}debug\_\allowbreak{}\_\allowbreak{}} are defined, the testing path (\texttt{fail}) wins. \texttt{preproc\_\allowbreak{}new()} and a later \texttt{\$define~\_\allowbreak{}\_\allowbreak{}test\_\allowbreak{}\_\allowbreak{}} both imply \texttt{\_\allowbreak{}\_\allowbreak{}debug\_\allowbreak{}\_\allowbreak{}} when it is absent. An implied \texttt{\_\allowbreak{}\_\allowbreak{}debug\_\allowbreak{}\_\allowbreak{}} is replaced without error by an explicit \texttt{\$define~\_\allowbreak{}\_\allowbreak{}debug\_\allowbreak{}\_\allowbreak{}} (or a file's own definition compiled with \texttt{-\allowbreak{}D\_\allowbreak{}\_\allowbreak{}test\_\allowbreak{}\_\allowbreak{}}), and is removed again by \texttt{\$undef~\_\allowbreak{}\_\allowbreak{}test\_\allowbreak{}\_\allowbreak{}}.
 
 
-These macros are meant as statements. Every expansion is one parenthesized expression that produces \texttt{\&null} when the check passes, in all three modes, so it can stand wherever a statement can, including a \texttt{then} or \texttt{else} branch.
+These macros are meant as statements. Every expansion is one expression that produces \texttt{\&null} when the check passes, in all three modes, so it can stand wherever a statement can, including a \texttt{then} or \texttt{else} branch. The release expansion is \texttt{()} rather than empty text: an empty \texttt{then} part does not compile, and after \texttt{else} or \texttt{do} the next line would silently become the branch (\texttt{assert\_\allowbreak{}release.\allowbreak{}icn}). A \texttt{()} that stands as its own statement compiles to no code, in icont (\texttt{tcode.\allowbreak{}c}) and in iconc, so a release assert costs nothing at run time; as a \texttt{then}, \texttt{else} or \texttt{do} branch it costs what any empty branch costs (\texttt{empty\_\allowbreak{}stmt.\allowbreak{}icn}).
 
 
 The debug payload is \texttt{char(28)}, then the quoted expression text, then \texttt{char(30)} and the label if there is one (\texttt{AssertMarker} and \texttt{AssertRunerrSep} in \texttt{errmsg.\allowbreak{}r}). Error 219 is \texttt{assertion~failed} (\texttt{data.\allowbreak{}r}). For a marked payload \texttt{errmsg.\allowbreak{}r} skips the ordinary \texttt{Run-\allowbreak{}time~error~219} banner and the offending-value line; it prints \texttt{[file:line]~assertion~failed:~.\allowbreak{}.\allowbreak{}.\allowbreak{}}, and the traceback (\texttt{rdebug.\allowbreak{}r}) prints \texttt{assert(.\allowbreak{}.\allowbreak{}.\allowbreak{})}. A plain \texttt{runerr(219,\allowbreak{}~x)} without a marker is reported like any other run-time error. When \texttt{\&error} converts an assert failure, \texttt{\&errortext} is the full message and \texttt{\&errorvalue} is its \texttt{expr,\allowbreak{}~label} part.
@@ -560,14 +557,15 @@ The debug payload is \texttt{char(28)}, then the quoted expression text, then \t
 The label is evaluated only when the check fails. A label that fails or is \texttt{\&null} is left out (\texttt{assert\_\allowbreak{}failing\_\allowbreak{}label.\allowbreak{}icn}). A label that is not a string is shown by \texttt{image()}. The condition and label of a multiline call are read as one line, so the message has no line breaks and reports the line the call starts on (\texttt{assert\_\allowbreak{}one\_\allowbreak{}line.\allowbreak{}icn}).
 
 
-The fragment is rescanned so macros in the arguments expand, including a nested \texttt{assert}: the expansion never calls \texttt{assert} by a name the preprocessor expands, so the name is dropped from \texttt{done\_\allowbreak{}set} for the rescan.
+The fragment is rescanned so macros in the arguments expand, including a nested \texttt{assert}: the expansion never calls \texttt{\_\allowbreak{}\_\allowbreak{}assert} or a macro that names it, so those names are dropped from \texttt{done\_\allowbreak{}set} for the rescan.
 
 
-The builtin names are left alone where they are not calls: in a \texttt{procedure} or \texttt{method} heading, and after \texttt{.\allowbreak{}}, so \texttt{method~assert(.\allowbreak{}.\allowbreak{}.\allowbreak{})} and \texttt{obj.\allowbreak{}assert(.\allowbreak{}.\allowbreak{}.\allowbreak{})} work. Plain \texttt{assert(.\allowbreak{}.\allowbreak{}.\allowbreak{})} calls expand; in a release build they reach the program's own \texttt{assert} through the scope test above. \texttt{\$undef~assert} leaves calls to the built-in function, which checks nothing; \texttt{\$undef~assert} then \texttt{\$define~assert(.\allowbreak{}.\allowbreak{}.\allowbreak{})} replaces the builtin like any user function-like macro.
+The built-in name, and a macro that names it, are left alone where they are not calls: in a \texttt{procedure} or \texttt{method} heading, and after \texttt{.\allowbreak{}}, so \texttt{method~assert(.\allowbreak{}.\allowbreak{}.\allowbreak{})} and \texttt{obj.\allowbreak{}assert(.\allowbreak{}.\allowbreak{}.\allowbreak{})} work after \texttt{\$define~assert} (\texttt{assert\_\allowbreak{}user\_\allowbreak{}defs.\allowbreak{}icn}). A program may also define its own \texttt{assert} macro, like any user function-like macro.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
 $define __debug__
+$define assert
 procedure main()
    local x
    x := 1
@@ -594,6 +592,7 @@ A failing debug assert stops the process. The traceback names \texttt{assert} ra
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
 $define __debug__
+$define assert
 procedure main()
    assert(not (1 = 1))
    write("should not reach here")
@@ -606,10 +605,10 @@ Output:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-[assert_ex.icn:3] assertion failed: not (1 = 1)
+[assert_ex.icn:4] assertion failed: not (1 = 1)
 Traceback:
    main()
-   assert(not (1 = 1)) from line 3 in assert_ex.icn
+   assert(not (1 = 1)) from line 4 in assert_ex.icn
 \end{Verbatim}
 \end{uscribeshaded}
 
@@ -619,6 +618,7 @@ Under \texttt{\_\allowbreak{}\_\allowbreak{}test\_\allowbreak{}\_\allowbreak{}},
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
 $define __test__
+$define assert
 procedure main()
    check1()
    write("after check1")
@@ -640,7 +640,7 @@ Output:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-[assert_ex.icn:9] assertion failed (1 = 2) keep going
+[assert_ex.icn:10] assertion failed (1 = 2) keep going
 after check1
 done
 \end{Verbatim}
@@ -651,6 +651,7 @@ With neither symbol, each call checks nothing and does not evaluate its argument
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+$define assert
 procedure main()
    local x
    x := 1
@@ -671,7 +672,7 @@ strip-ok
 \end{uscribeshaded}
 
 
-Tests: \texttt{assert\_\allowbreak{}debugging.\allowbreak{}icn} (passing cases, then a failing assert five frames down), \texttt{assert\_\allowbreak{}testing.\allowbreak{}icn}, \texttt{assert\_\allowbreak{}strip.\allowbreak{}icn}, \texttt{assert\_\allowbreak{}failing\_\allowbreak{}label.\allowbreak{}icn}, \texttt{assert\_\allowbreak{}negated.\allowbreak{}icn}, \texttt{assert\_\allowbreak{}release.\allowbreak{}icn} (assert as a then-part), \texttt{assert\_\allowbreak{}user\_\allowbreak{}defs.\allowbreak{}icn} (an \texttt{assert} method and procedure heading), \texttt{assert\_\allowbreak{}test\_\allowbreak{}debug\_\allowbreak{}defs.\allowbreak{}icn} (explicit and implied \texttt{\_\allowbreak{}\_\allowbreak{}debug\_\allowbreak{}\_\allowbreak{}}), \texttt{assert\_\allowbreak{}cmdline\_\allowbreak{}test.\allowbreak{}icn} and \texttt{assert\_\allowbreak{}cmdline\_\allowbreak{}errconv.\allowbreak{}icn} (\texttt{-\allowbreak{}D\_\allowbreak{}\_\allowbreak{}test\_\allowbreak{}\_\allowbreak{}} and \texttt{-\allowbreak{}D\_\allowbreak{}\_\allowbreak{}debug\_\allowbreak{}\_\allowbreak{}} set in \texttt{tests/\allowbreak{}unicon/\allowbreak{}Makefile}, \texttt{\&error} conversion), \texttt{assert\_\allowbreak{}one\_\allowbreak{}line.\allowbreak{}icn}, \texttt{assert\_\allowbreak{}errconv\_\allowbreak{}label.\allowbreak{}icn}, \texttt{assert\_\allowbreak{}own.\allowbreak{}icn} and \texttt{assert\_\allowbreak{}builtin\_\allowbreak{}wins.\allowbreak{}icn} (a program's own \texttt{assert} procedure, parameter, local and method in release and test builds), \texttt{runerr219\_\allowbreak{}plain.\allowbreak{}icn}, matching \texttt{stand/\allowbreak{}*.\allowbreak{}std}. Builtin override is in \texttt{macros.\allowbreak{}icn}.
+Tests: \texttt{assert\_\allowbreak{}debugging.\allowbreak{}icn} (passing cases, then a failing assert five frames down), \texttt{assert\_\allowbreak{}testing.\allowbreak{}icn}, \texttt{assert\_\allowbreak{}strip.\allowbreak{}icn}, \texttt{assert\_\allowbreak{}failing\_\allowbreak{}label.\allowbreak{}icn}, \texttt{assert\_\allowbreak{}negated.\allowbreak{}icn}, \texttt{assert\_\allowbreak{}release.\allowbreak{}icn} (assert as a then-part), \texttt{assert\_\allowbreak{}user\_\allowbreak{}defs.\allowbreak{}icn} (an \texttt{assert} method and procedure heading), \texttt{assert\_\allowbreak{}test\_\allowbreak{}debug\_\allowbreak{}defs.\allowbreak{}icn} (explicit and implied \texttt{\_\allowbreak{}\_\allowbreak{}debug\_\allowbreak{}\_\allowbreak{}}), \texttt{assert\_\allowbreak{}cmdline\_\allowbreak{}test.\allowbreak{}icn} and \texttt{assert\_\allowbreak{}cmdline\_\allowbreak{}errconv.\allowbreak{}icn} (\texttt{-\allowbreak{}Dassert} with \texttt{-\allowbreak{}D\_\allowbreak{}\_\allowbreak{}test\_\allowbreak{}\_\allowbreak{}} and \texttt{-\allowbreak{}D\_\allowbreak{}\_\allowbreak{}debug\_\allowbreak{}\_\allowbreak{}} set in \texttt{tests/\allowbreak{}unicon/\allowbreak{}Makefile}, \texttt{\&error} conversion), \texttt{assert\_\allowbreak{}one\_\allowbreak{}line.\allowbreak{}icn}, \texttt{assert\_\allowbreak{}errconv\_\allowbreak{}label.\allowbreak{}icn}, \texttt{assert\_\allowbreak{}own.\allowbreak{}icn} and \texttt{assert\_\allowbreak{}builtin\_\allowbreak{}wins.\allowbreak{}icn} (a program's own \texttt{assert} procedure, parameter, local and method without and with \texttt{\$define~assert}), \texttt{assert\_\allowbreak{}toggle.\allowbreak{}icn} (turning the built-in on and off), \texttt{runerr219\_\allowbreak{}plain.\allowbreak{}icn}, matching \texttt{stand/\allowbreak{}*.\allowbreak{}std}. A user \texttt{assert} macro is in \texttt{macros.\allowbreak{}icn}.
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
 \hline

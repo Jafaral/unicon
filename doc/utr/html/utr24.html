@@ -52,6 +52,9 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l1"><a href="#sec-fmacros">6. Function-like macros
 </a></li>
+<li class="toc-l1"><a href="#sec-assert">7. Built-in 
+<code>assert</code>
+</a></li>
 <li class="toc-l1"><a href="#sec-support">8. Line numbers, errors, and includes
 </a></li>
 <li class="toc-l1"><a href="#sec-extend">9. Extending the preprocessor
@@ -183,15 +186,17 @@ Parameterized macros.
 <strong>
 Assertions.
 </strong>
- Debug and test builds need a check that costs almost nothing in release. The built-in 
-<code>assert</code>
+ Debug and test builds need a check that costs nothing in release. The built-in 
+<code>__assert</code>
  expands to a runtime test under 
 <code>__debug__</code>
  / 
 <code>__test__</code>
-, and disappears otherwise, except that a release build leaves a program's own 
+, and disappears otherwise. A program opts in with 
+<code>$define assert</code>
+; without it, 
 <code>assert</code>
- alone.
+ is an ordinary name.
 </p>
 <h2 id="sec-arch">
 3. Architecture
@@ -313,7 +318,7 @@ Function-like macros: symbol to
 </td>
 <td>
 Names expanded specially (
-<code>assert</code>
+<code>__assert</code>
 ).
 </td>
 </tr>
@@ -952,6 +957,21 @@ On
 .
 </p>
 <p>
+An object-like macro whose value is the name of a function-like macro takes the call that follows it, as in C: after 
+<code>$define PLUS SUM</code>
+, 
+<code>PLUS(2, 3)</code>
+ expands as 
+<code>SUM(2, 3)</code>
+ (
+<code>macros.icn</code>
+). 
+<code>$define assert __assert</code>
+ relies on this (
+<a href="utr24.html#sec-assert">section 7</a>
+).
+</p>
+<p>
 Zero parameters are legal (
 <code>ZERO()</code>
 ). Whitespace-only between 
@@ -1169,10 +1189,9 @@ Output:
 0
 </code></pre>
 <p>
-<code>$undef assert</code>
- then 
-<code>$define assert(...)</code>
- replaces the builtin; 
+A program may define 
+<code>assert</code>
+ as a macro of its own; 
 <code>macros.icn</code>
  does this.
 </p>
@@ -1201,19 +1220,16 @@ Tests:
 <code>$include</code>
  file and an unterminated string argument.
 </p>
-<ol start="7">
-<li>
-<p>
-Built-in 
+<h2 id="sec-assert">
+7. Built-in 
 <code>assert</code>
-</p>
-</li>
-</ol>
+</h2>
 <p>
+The built-in is named 
+<code>__assert</code>
+. 
 <code>preproc_install_builtin_macros()</code>
- registers 
-<code>assert</code>
- in 
+ registers it in 
 <code>preproc_fun_table</code>
  as a placeholder 
 <code>preproc_fmacro</code>
@@ -1226,39 +1242,44 @@ Built-in
  hands the arguments to 
 <code>preproc_expand_builtin_assert()</code>
 , which builds a Unicon fragment from their text. The forms are 
-<code>assert(expr)</code>
+<code>__assert(expr)</code>
  and 
-<code>assert(expr, label)</code>
+<code>__assert(expr, label)</code>
 . As with any function, a missing condition is 
 <code>&amp;null</code>
  and arguments past the label are ignored by the check.
 </p>
 <p>
-Under 
-<code>__debug__</code>
- or 
-<code>__test__</code>
- the builtin check always wins, even over a program's own 
 <code>assert</code>
- (
-<code>assert_builtin_wins.icn</code>
-). A release build must not break a program that has an 
+ is not defined by default. It is an ordinary name, so a program's own 
 <code>assert</code>
- of its own, so there the fragment is 
-<code>(if assert === proc(&quot;assert&quot;, 0) then &amp;null else (assert)(args))</code>
-. The runtime defines 
-<code>assert</code>
- as a built-in function that checks nothing (
-<code>fmisc.r</code>
-). The name 
-<code>assert</code>
- in the fragment is looked up by the usual Unicon scope rules, so a local, a parameter, a global, a procedure in any file or package, or a method (inherited ones too) is called with all its arguments, exactly as if there were no macro (
+ (a procedure, a parameter, a local or a method) works as usual (
 <code>assert_own.icn</code>
-). Otherwise the call produces 
-<code>&amp;null</code>
- without evaluating its arguments; 
-<code>(assert)</code>
- keeps the call from expanding again.
+). A program turns the built-in on as 
+<code>assert</code>
+ with 
+<code>$define assert __assert</code>
+, or with a bare 
+<code>$define assert</code>
+, which means the same (
+<code>preproc_assert_shorthand()</code>
+). On the command line, 
+<code>-Dassert</code>
+ does the same. 
+<code>$undef assert</code>
+ makes 
+<code>assert</code>
+ an ordinary name again, and defining it again turns the built-in back on (
+<code>assert_toggle.icn</code>
+). 
+<code>__assert</code>
+ can also be called by that name. After 
+<code>$define assert</code>
+ every 
+<code>assert(...)</code>
+ call is the built-in, whatever the program declares under that name (
+<code>assert_builtin_wins.icn</code>
+).
 </p>
 <p>
 Semantics follow Unicon success and failure, not Boolean truth: 
@@ -1281,7 +1302,7 @@ Semantics follow Unicon success and failure, not Boolean truth:
 <code>assert</code>
  in C, Python and Java.
 </p>
-<table id="sec-assert">
+<table>
 <thead>
 <tr>
 <th>
@@ -1333,7 +1354,8 @@ Release
 neither
 </td>
 <td>
-No check; the arguments are not evaluated
+<code>()</code>
+, the empty expression: no check, and the
 </td>
 </tr>
 </tbody>
@@ -1362,13 +1384,35 @@ If both
 .
 </p>
 <p>
-These macros are meant as statements. Every expansion is one parenthesized expression that produces 
+These macros are meant as statements. Every expansion is one expression that produces 
 <code>&amp;null</code>
  when the check passes, in all three modes, so it can stand wherever a statement can, including a 
 <code>then</code>
  or 
 <code>else</code>
- branch.
+ branch. The release expansion is 
+<code>()</code>
+ rather than empty text: an empty 
+<code>then</code>
+ part does not compile, and after 
+<code>else</code>
+ or 
+<code>do</code>
+ the next line would silently become the branch (
+<code>assert_release.icn</code>
+). A 
+<code>()</code>
+ that stands as its own statement compiles to no code, in icont (
+<code>tcode.c</code>
+) and in iconc, so a release assert costs nothing at run time; as a 
+<code>then</code>
+, 
+<code>else</code>
+ or 
+<code>do</code>
+ branch it costs what any empty branch costs (
+<code>empty_stmt.icn</code>
+).
 </p>
 <p>
 The debug payload is 
@@ -1422,13 +1466,13 @@ The label is evaluated only when the check fails. A label that fails or is
 The fragment is rescanned so macros in the arguments expand, including a nested 
 <code>assert</code>
 : the expansion never calls 
-<code>assert</code>
- by a name the preprocessor expands, so the name is dropped from 
+<code>__assert</code>
+ or a macro that names it, so those names are dropped from 
 <code>done_set</code>
  for the rescan.
 </p>
 <p>
-The builtin names are left alone where they are not calls: in a 
+The built-in name, and a macro that names it, are left alone where they are not calls: in a 
 <code>procedure</code>
  or 
 <code>method</code>
@@ -1438,19 +1482,16 @@ The builtin names are left alone where they are not calls: in a
 <code>method assert(...)</code>
  and 
 <code>obj.assert(...)</code>
- work. Plain 
-<code>assert(...)</code>
- calls expand; in a release build they reach the program's own 
+ work after 
+<code>$define assert</code>
+ (
+<code>assert_user_defs.icn</code>
+). A program may also define its own 
 <code>assert</code>
- through the scope test above. 
-<code>$undef assert</code>
- leaves calls to the built-in function, which checks nothing; 
-<code>$undef assert</code>
- then 
-<code>$define assert(...)</code>
- replaces the builtin like any user function-like macro.
+ macro, like any user function-like macro.
 </p>
 <pre><code class="language-unicon">$define __debug__
+$define assert
 procedure main()
    local x
    x := 1
@@ -1473,6 +1514,7 @@ A failing debug assert stops the process. The traceback names
 :
 </p>
 <pre><code class="language-unicon">$define __debug__
+$define assert
 procedure main()
    assert(not (1 = 1))
    write(&quot;should not reach here&quot;)
@@ -1481,10 +1523,10 @@ end
 <p>
 Output:
 </p>
-<pre><code class="language-text">[assert_ex.icn:3] assertion failed: not (1 = 1)
+<pre><code class="language-text">[assert_ex.icn:4] assertion failed: not (1 = 1)
 Traceback:
    main()
-   assert(not (1 = 1)) from line 3 in assert_ex.icn
+   assert(not (1 = 1)) from line 4 in assert_ex.icn
 </code></pre>
 <p>
 Under 
@@ -1494,6 +1536,7 @@ Under
 s out of the procedure that holds the assert. The caller keeps going, so later checks still run when each check is in its own procedure:
 </p>
 <pre><code class="language-unicon">$define __test__
+$define assert
 procedure main()
    check1()
    write(&quot;after check1&quot;)
@@ -1511,7 +1554,7 @@ end
 <p>
 Output:
 </p>
-<pre><code class="language-text">[assert_ex.icn:9] assertion failed (1 = 2) keep going
+<pre><code class="language-text">[assert_ex.icn:10] assertion failed (1 = 2) keep going
 after check1
 done
 </code></pre>
@@ -1520,7 +1563,8 @@ With neither symbol, each call checks nothing and does not evaluate its argument
 <code>write()</code>
  is the proof they were not:
 </p>
-<pre><code class="language-unicon">procedure main()
+<pre><code class="language-unicon">$define assert
+procedure main()
    local x
    x := 1
    assert(x = 2)
@@ -1559,6 +1603,8 @@ Tests:
  and 
 <code>assert_cmdline_errconv.icn</code>
  (
+<code>-Dassert</code>
+ with 
 <code>-D__test__</code>
  and 
 <code>-D__debug__</code>
@@ -1576,11 +1622,17 @@ Tests:
 <code>assert_builtin_wins.icn</code>
  (a program's own 
 <code>assert</code>
- procedure, parameter, local and method in release and test builds), 
+ procedure, parameter, local and method without and with 
+<code>$define assert</code>
+), 
+<code>assert_toggle.icn</code>
+ (turning the built-in on and off), 
 <code>runerr219_plain.icn</code>
 , matching 
 <code>stand/*.std</code>
-. Builtin override is in 
+. A user 
+<code>assert</code>
+ macro is in 
 <code>macros.icn</code>
 .
 </p>

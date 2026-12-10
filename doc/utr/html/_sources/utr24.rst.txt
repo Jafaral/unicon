@@ -72,10 +72,10 @@ adds a parameter list and a replacement body, with C-style
 may span lines.
 
 **Assertions.** Debug and test builds need a check that costs
-almost nothing in release. The built-in ``assert`` expands to a
+nothing in release. The built-in ``__assert`` expands to a
 runtime test under ``__debug__`` / ``__test__``, and disappears
-otherwise, except that a release
-build leaves a program's own ``assert`` alone.
+otherwise. A program opts in with ``$define assert``; without
+it, ``assert`` is an ordinary name.
 
 .. _sec-arch:
 
@@ -134,7 +134,7 @@ Object-like ``$define`` symbols live only in
    * - ``preproc_fun_table``
      - Function-like macros: symbol to ``preproc_fmacro``.
    * - ``preproc_builtin_fun_table``
-     - Names expanded specially (``assert``).
+     - Names expanded specially (``__assert``).
    * - ``preproc_if_stack``, ``preproc_if_state``
      - Conditional compilation.
    * - ``preproc_file_stack``, ``preproc_file``, ``preproc_filename``, ``preproc_line``
@@ -438,6 +438,12 @@ On ``$define``, ``(`` must follow the name immediately.
 the space. At a call site, space before ``(`` is allowed
 (``preproc_opt_space()``), so a body may write ``SUM (x,y)``.
 
+An object-like macro whose value is the name of a function-like
+macro takes the call that follows it, as in C: after
+``$define PLUS SUM``, ``PLUS(2, 3)`` expands as ``SUM(2, 3)``
+(``macros.icn``). ``$define assert __assert`` relies on this
+(:ref:`section 7 <sec-assert>`).
+
 Zero parameters are legal (``ZERO()``). Whitespace-only
 between ``(`` and ``)`` is zero arguments (``ZERO( )``), not
 one empty argument.
@@ -586,8 +592,8 @@ Output::
    1
    0
 
-``$undef assert`` then ``$define assert(...)`` replaces the
-builtin; ``macros.icn`` does this.
+A program may define ``assert`` as a macro of its own;
+``macros.icn`` does this.
 
 Tests: ``tests/unicon/macros.icn``;
 ``macros_multiline_line.icn``,
@@ -604,31 +610,31 @@ brackets, comments inside a call); negatives under
 .. _sec-assert:
 
 7. Built-in ``assert``
-=====================
+======================
 
-``preproc_install_builtin_macros()`` registers ``assert`` in
+The built-in is named ``__assert``.
+``preproc_install_builtin_macros()`` registers it in
 ``preproc_fun_table`` as a placeholder ``preproc_fmacro``
 record and marks it in ``preproc_builtin_fun_table``. Expansion is not
 ``preproc_subst_fmacro()``: ``preproc_expand_fmacro_call()``
 hands the arguments to ``preproc_expand_builtin_assert()``,
 which builds a Unicon fragment from their text. The forms are
-``assert(expr)`` and ``assert(expr, label)``. As with any
+``__assert(expr)`` and ``__assert(expr, label)``. As with any
 function, a missing condition is ``&null`` and arguments past
 the label are ignored by the check.
 
-Under ``__debug__`` or ``__test__`` the builtin check always
-wins, even over a program's own ``assert``
-(``assert_builtin_wins.icn``). A release build must not break a
-program that has an ``assert`` of its own, so there the fragment
-is ``(if assert === proc("assert", 0) then &null else
-(assert)(args))``. The runtime defines ``assert`` as a
-built-in function that checks nothing (``fmisc.r``). The name ``assert`` in the fragment is looked up
-by the usual Unicon scope rules, so a local, a parameter, a
-global, a procedure in any file or package, or a method
-(inherited ones too) is called with all its arguments, exactly
-as if there were no macro (``assert_own.icn``). Otherwise the
-call produces ``&null`` without evaluating its arguments;
-``(assert)`` keeps the call from expanding again.
+``assert`` is not defined by default. It is an ordinary name,
+so a program's own ``assert`` (a procedure, a parameter, a local
+or a method) works as usual (``assert_own.icn``). A program turns the
+built-in on as ``assert`` with ``$define assert __assert``, or
+with a bare ``$define assert``, which means the same
+(``preproc_assert_shorthand()``). On the command line,
+``-Dassert`` does the same. ``$undef assert`` makes ``assert`` an
+ordinary name again, and defining it again turns the built-in
+back on (``assert_toggle.icn``). ``__assert`` can also be called
+by that name. After ``$define assert`` every ``assert(...)`` call
+is the built-in, whatever the program declares under that name
+(``assert_builtin_wins.icn``).
 
 Semantics follow Unicon success and failure, not Boolean
 truth: ``assert(expr)`` expects ``expr`` to succeed, and
@@ -658,9 +664,8 @@ single ``assert`` in C, Python and Java.
        implies ``__debug__``.
    * - Release
      - neither
-     - No check; the arguments are not evaluated
-       (``assert_strip.icn``), unless the program has its own
-       ``assert`` (``assert_own.icn``).
+     - ``()``, the empty expression: no check, and the
+       arguments are not evaluated (``assert_strip.icn``).
 
 If both ``__test__`` and ``__debug__`` are defined, the testing
 path (``fail``) wins. ``preproc_new()`` and a later
@@ -671,9 +676,16 @@ compiled with ``-D__test__``), and is removed again by
 ``$undef __test__``.
 
 These macros are meant as statements. Every expansion is one
-parenthesized expression that produces ``&null`` when the check
-passes, in all three modes, so it can stand wherever a
-statement can, including a ``then`` or ``else`` branch.
+expression that produces ``&null`` when the check passes, in
+all three modes, so it can stand wherever a statement can,
+including a ``then`` or ``else`` branch. The release expansion
+is ``()`` rather than empty text: an empty ``then`` part does
+not compile, and after ``else`` or ``do`` the next line would
+silently become the branch (``assert_release.icn``). A ``()``
+that stands as its own statement compiles to no code, in icont
+(``tcode.c``) and in iconc, so a release assert costs nothing at
+run time; as a ``then``, ``else`` or ``do`` branch it costs what
+any empty branch costs (``empty_stmt.icn``).
 
 The debug payload is ``char(28)``, then the quoted expression
 text, then ``char(30)`` and the label if there is one
@@ -695,22 +707,20 @@ starts on (``assert_one_line.icn``).
 
 The fragment is rescanned so macros in the arguments expand,
 including a nested ``assert``: the expansion never calls
-``assert`` by a name the preprocessor expands, so the name is
+``__assert`` or a macro that names it, so those names are
 dropped from ``done_set`` for the rescan.
 
-The builtin names are left alone where they are not calls: in a
-``procedure`` or ``method`` heading, and after ``.``, so
-``method assert(...)`` and ``obj.assert(...)`` work. Plain
-``assert(...)`` calls expand; in a release build they reach the
-program's own ``assert`` through the scope test above.
-``$undef assert``
-leaves calls to the built-in function, which checks nothing;
-``$undef assert`` then ``$define assert(...)`` replaces the
-builtin like any user function-like macro.
+The built-in name, and a macro that names it, are left alone
+where they are not calls: in a ``procedure`` or ``method``
+heading, and after ``.``, so ``method assert(...)`` and
+``obj.assert(...)`` work after ``$define assert``
+(``assert_user_defs.icn``). A program may also define its own
+``assert`` macro, like any user function-like macro.
 
 .. code-block:: unicon
 
    $define __debug__
+   $define assert
    procedure main()
       local x
       x := 1
@@ -730,6 +740,7 @@ A failing debug assert stops the process. The traceback names
 .. code-block:: unicon
 
    $define __debug__
+   $define assert
    procedure main()
       assert(not (1 = 1))
       write("should not reach here")
@@ -737,10 +748,10 @@ A failing debug assert stops the process. The traceback names
 
 Output::
 
-   [assert_ex.icn:3] assertion failed: not (1 = 1)
+   [assert_ex.icn:4] assertion failed: not (1 = 1)
    Traceback:
       main()
-      assert(not (1 = 1)) from line 3 in assert_ex.icn
+      assert(not (1 = 1)) from line 4 in assert_ex.icn
 
 Under ``__test__``, failure writes a diagnostic and ``fail``s
 out of the procedure that holds the assert. The caller keeps
@@ -750,6 +761,7 @@ procedure:
 .. code-block:: unicon
 
    $define __test__
+   $define assert
    procedure main()
       check1()
       write("after check1")
@@ -766,7 +778,7 @@ procedure:
 
 Output::
 
-   [assert_ex.icn:9] assertion failed (1 = 2) keep going
+   [assert_ex.icn:10] assertion failed (1 = 2) keep going
    after check1
    done
 
@@ -777,6 +789,7 @@ not:
 
 .. code-block:: unicon
 
+   $define assert
    procedure main()
       local x
       x := 1
@@ -796,14 +809,15 @@ failing assert five frames down), ``assert_testing.icn``,
 then-part), ``assert_user_defs.icn`` (an ``assert`` method and
 procedure heading), ``assert_test_debug_defs.icn`` (explicit and
 implied ``__debug__``), ``assert_cmdline_test.icn`` and
-``assert_cmdline_errconv.icn`` (``-D__test__`` and ``-D__debug__``
-set in ``tests/unicon/Makefile``, ``&error`` conversion),
-``assert_one_line.icn``, ``assert_errconv_label.icn``,
-``assert_own.icn`` and ``assert_builtin_wins.icn`` (a program's
-own ``assert`` procedure, parameter, local and method in release
-and test builds),
-``runerr219_plain.icn``, matching ``stand/*.std``.
-Builtin override is in ``macros.icn``.
+``assert_cmdline_errconv.icn`` (``-Dassert`` with ``-D__test__``
+and ``-D__debug__`` set in ``tests/unicon/Makefile``, ``&error``
+conversion), ``assert_one_line.icn``,
+``assert_errconv_label.icn``, ``assert_own.icn`` and
+``assert_builtin_wins.icn`` (a program's own ``assert``
+procedure, parameter, local and method without and with
+``$define assert``), ``assert_toggle.icn`` (turning the
+built-in on and off), ``runerr219_plain.icn``, matching
+``stand/*.std``. A user ``assert`` macro is in ``macros.icn``.
 
 .. list-table::
    :header-rows: 1
@@ -824,6 +838,7 @@ Builtin override is in ``macros.icn``.
        ``preproc_expand_fmacro_call()``
    * - Assertions
      - ``preproc_install_builtin_macros()``,
+       ``preproc_assert_shorthand()``,
        ``preproc_expand_builtin_assert()``,
        ``preproc_builtin_not_call()``,
        ``preproc_imply_debug()``;
@@ -886,7 +901,9 @@ noted.
        not run in a false ``$ifdef`` branch.
    * - Object-like macro behavior
      - ``preproc_sym_table``, substitution in
-       ``preproc_scan_text()``, ``preproc_defined()``.
+       ``preproc_scan_text()``, ``preproc_defined()``. A value
+       that names a function-like macro continues into its call
+       there.
    * - Function-like macro behavior
      - ``preproc_fun_table``,
        ``preproc_scan_define_fmacro()``,
