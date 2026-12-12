@@ -1,0 +1,23 @@
+procedure main()
+   every try("int usleep(unsigned int usec)" |
+             "blocking int usleep(unsigned int usec)")
+end
+
+# Collect while another thread sleeps for half a second in C.
+procedure try(proto)
+   local nap, t, t0
+   nap := loadfunc("c", "usleep", proto)
+   t := thread nap(500000)
+   delay(50)
+   t0 := ms()
+   collect()
+   write(left(proto ? tab(upto(' ')), 9), "collect() waited ",
+         if ms() - t0 < 100 then "under" else "over", " 100 ms")
+   wait(t)
+end
+
+procedure ms()
+   local t
+   t := gettimeofday()
+   return t.sec * 1000 + t.usec / 1000
+end
