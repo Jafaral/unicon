@@ -375,6 +375,7 @@ Add membership:
 <code>group</code>
  (ASM) or 
 <code>group,source</code>
+ (SSM). Repeatable. Set-only.
 </td>
 </tr>
 <tr>
@@ -384,7 +385,9 @@ Add membership:
 <td>
 Drop membership; same forms as 
 <code>join</code>
-. Pass
+. Pass 
+<code>iface=</code>
+ first when the join used a specific interface. Set-only.
 </td>
 </tr>
 <tr>
@@ -400,7 +403,9 @@ SSM source for a group bind (repeatable). Set-only.
 <code>iface=</code>
 </td>
 <td>
-IPv4 address, index, or name. Restricts join and
+IPv4 address, index, or name. Restricts join and multicast send. 
+<code>f[&quot;iface&quot;]</code>
+ peeks a dotted IPv4 address or an IPv6 ifindex.
 </td>
 </tr>
 <tr>
@@ -410,7 +415,7 @@ IPv4 address, index, or name. Restricts join and
 <td>
 Unicast and multicast hop limits. 
 <code>f[&quot;ttl&quot;]</code>
- peeks
+ peeks the multicast hop limit.
 </td>
 </tr>
 <tr>
@@ -418,7 +423,9 @@ Unicast and multicast hop limits.
 <code>mcastloop=yes|no</code>
 </td>
 <td>
-Whether the host receives its own multicasts. Kernel
+Whether the host receives its own multicasts. Kernel default is 
+<code>yes</code>
+.
 </td>
 </tr>
 <tr>
@@ -430,6 +437,19 @@ Whether the host receives its own multicasts. Kernel
 <td>
 Bind reuse. Listeners default to 
 <code>reuseaddr=yes</code>
+ (UNIX). Multicast receivers (a group bind or 
+<code>join=</code>
+) also get 
+<code>reuseport=yes</code>
+ where available (and 
+<code>reuseaddr=yes</code>
+ on Windows); other listeners do not. Where there is no 
+<code>SO_REUSEPORT</code>
+ (Windows), 
+<code>reuseport=no</code>
+ does nothing and 
+<code>reuseport=yes</code>
+ fails.
 </td>
 </tr>
 <tr>
@@ -571,7 +591,10 @@ Dotted IPv4 address (
 <td>
 List of joined groups, e.g. 
 <code>239.1.1.1</code>
-; SSM as
+; SSM as 
+<code>192.0.2.1@239.1.1.1</code>
+. Unpopulated before any 
+<code>join=</code>
 </td>
 </tr>
 <tr>
@@ -630,6 +653,7 @@ IP protocol number:
 <code>2</code>
  (IGMP), 
 <code>89</code>
+ (OSPF); typical on raw sockets
 </td>
 </tr>
 <tr>
@@ -655,6 +679,11 @@ IP protocol number:
 <code>receive()</code>
  fills 
 <code>daddr</code>
+ (for multicast, the group), 
+<code>dport</code>
+ and 
+<code>ttl</code>
+ on UDP/multicast. One switch covers the destination and the received TTL. Off by default; not supported on Windows
 </td>
 </tr>
 </tbody>
