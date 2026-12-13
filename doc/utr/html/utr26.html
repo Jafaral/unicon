@@ -182,7 +182,7 @@ Programming with Unicon
  / 
 <code>rename</code>
 ). 
-<a href="utr31.html#sec-examples">section 6</a>
+<a href="utr27.html#sec-examples">section 6</a>
  collects examples by mode and use case. Automated tests live in 
 <code>tests/posix/ssh.icn</code>
 .
@@ -1551,7 +1551,11 @@ Value
 <code>exitstatus</code>
 </td>
 <td>
-Integer remote exit code. **Fails until the exit-status
+Integer remote exit code. 
+<strong>
+Fails until the exit-status callback has fired.
+</strong>
+ The implementation pumps the channel until that happens or the channel is done with no status.
 </td>
 </tr>
 <tr>
@@ -1559,7 +1563,7 @@ Integer remote exit code. **Fails until the exit-status
 <code>stderr</code>
 </td>
 <td>
-Accumulated stderr (a peek, not a drain). Fails if empty.
+Accumulated stderr (a peek, not a drain). Fails if empty. Not gated on EOF.
 </td>
 </tr>
 <tr>
@@ -1570,7 +1574,7 @@ Accumulated stderr (a peek, not a drain). Fails if empty.
 <code>&quot;yes&quot;</code>
  once the remote sent EOF, else 
 <code>&amp;null</code>
-.
+. Fails on a transport-only session with no channel.
 </td>
 </tr>
 <tr>
@@ -1631,7 +1635,13 @@ List of method names (
 <code>publickey</code>
 , 
 <code>password</code>
-,
+, 
+<code>keyboard-interactive</code>
+, 
+<code>hostbased</code>
+, 
+<code>none</code>
+)
 </td>
 </tr>
 <tr>
@@ -1639,7 +1649,12 @@ List of method names (
 <code>cipher</code>
 </td>
 <td>
-Negotiated inbound cipher:
+Negotiated inbound cipher: 
+<code>aes256-gcm@openssh.com</code>
+, 
+<code>chacha20-poly1305@openssh.com</code>
+, 
+<code>aes256-ctr</code>
 </td>
 </tr>
 <tr>
@@ -1649,7 +1664,10 @@ Negotiated inbound cipher:
 <td>
 Key-exchange algorithm: 
 <code>curve25519-sha256</code>
-,
+, 
+<code>ecdh-sha2-nistp256</code>
+, 
+<code>diffie-hellman-group14-sha256</code>
 </td>
 </tr>
 <tr>
@@ -1661,6 +1679,7 @@ Inbound MAC:
 <code>hmac-sha2-256</code>
 , 
 <code>hmac-sha2-512</code>
+ (empty on AEAD ciphers)
 </td>
 </tr>
 <tr>

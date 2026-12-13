@@ -705,6 +705,8 @@ TLS 1.2 list (e.g.
 <code>HIGH</code>
 , 
 <code>ECDHE-RSA-AES256-GCM-SHA384</code>
+) and TLS 1.3 suites (e.g. 
+<code>TLS_AES_256_GCM_SHA384</code>
 )
 </td>
 </tr>
@@ -733,7 +735,9 @@ Protocol version bounds, e.g.
 <code>no</code>
  is the same as mode 
 <code>-</code>
-. A
+. A verifying client also checks that the certificate names the host it dialed (DNS name or IP address); a mismatch fails 
+<code>open()</code>
+ with 1322.
 </td>
 </tr>
 </tbody>
@@ -784,7 +788,10 @@ Operation:
 <code>sign</code>
 , 
 <code>verify</code>
-,
+, 
+<code>encrypt</code>
+, 
+<code>decrypt</code>
 </td>
 <td>
 All data-pipe and file-transform ops
@@ -797,7 +804,19 @@ All data-pipe and file-transform ops
 <td>
 Digest name passed to OpenSSL (default 
 <code>sha256</code>
-;
+; also 
+<code>sha512</code>
+, 
+<code>sha1</code>
+, 
+<code>sha3-256</code>
+, 
+<code>blake2b512</code>
+). Peek 
+<code>h[&quot;alg&quot;]</code>
+ reports the library name (
+<code>SHA256</code>
+)
 </td>
 <td>
 <code>hash</code>
@@ -816,7 +835,13 @@ Digest name passed to OpenSSL (default
 <td>
 Symmetric cipher (default 
 <code>aes-256-gcm</code>
-; also
+; also 
+<code>aes-128-gcm</code>
+, 
+<code>aes-256-cbc</code>
+, 
+<code>chacha20-poly1305</code>
+)
 </td>
 <td>
 <code>encrypt</code>
@@ -1060,7 +1085,9 @@ Value
 <code>cert</code>
 , 
 <code>symkey</code>
-, or a
+, or a comma-joined combination after a merge (
+<code>key,cert</code>
+)
 </td>
 </tr>
 <tr>
@@ -1070,7 +1097,12 @@ Value
 <td>
 Public-key algorithm: 
 <code>rsaEncryption</code>
-,
+, 
+<code>id-ecPublicKey</code>
+, 
+<code>ED25519</code>
+, 
+<code>dsaEncryption</code>
 </td>
 </tr>
 <tr>
@@ -1091,7 +1123,9 @@ Size in bits (integer), e.g.
 <code>issuer</code>
 </td>
 <td>
-Certificate DN, OpenSSL oneline
+Certificate DN, OpenSSL oneline (
+<code>/C=US/O=Example/CN=host</code>
+)
 </td>
 </tr>
 <tr>
@@ -1101,7 +1135,11 @@ Certificate DN, OpenSSL oneline
 <td>
 List of Subject Alternative Names (
 <code>DNS:localhost</code>
-,
+, 
+<code>IP:192.0.2.1</code>
+, 
+<code>email:user@host</code>
+); unpopulated if the cert has no SAN extension
 </td>
 </tr>
 <tr>
@@ -1180,7 +1218,13 @@ Digest name:
 <code>SHA512</code>
 , 
 <code>SHA1</code>
-,
+, 
+<code>SHA3-256</code>
+. 
+<code>alg=</code>
+ at open uses the lowercase OpenSSL spelling (
+<code>sha256</code>
+)
 </td>
 </tr>
 <tr>
@@ -1188,7 +1232,13 @@ Digest name:
 <code>hash</code>
 </td>
 <td>
-Current digest / MAC / signature bytes without
+Current digest / MAC / signature bytes without finalizing (
+<code>EVP_MD_CTX_copy_ex</code>
+). Unpopulated until the first 
+<code>write()</code>
+. Not populated on 
+<code>verify</code>
+.
 </td>
 </tr>
 <tr>
@@ -1245,7 +1295,11 @@ Value
 <code>hash</code>
 </td>
 <td>
-Running HMAC or signature bytes (same copy-and-finalize
+Running HMAC or signature bytes (same copy-and-finalize peek). Unpopulated on 
+<code>verify</code>
+ -- use 
+<code>verified</code>
+.
 </td>
 </tr>
 <tr>
@@ -1255,7 +1309,10 @@ Running HMAC or signature bytes (same copy-and-finalize
 <td>
 Digest used for HMAC or for the signature: 
 <code>SHA256</code>
-,
+, 
+<code>SHA512</code>
+, 
+<code>SHA1</code>
 </td>
 </tr>
 <tr>
@@ -1313,7 +1370,17 @@ Value
 <td>
 Symmetric cipher: 
 <code>AES-256-GCM</code>
- (default),
+ (default), 
+<code>AES-128-GCM</code>
+, 
+<code>AES-256-CBC</code>
+, 
+<code>ChaCha20-Poly1305</code>
+. 
+<code>cipher=</code>
+ at open uses 
+<code>aes-256-gcm</code>
+, etc.
 </td>
 </tr>
 <tr>
@@ -1361,7 +1428,13 @@ Value
 <td>
 Negotiated suite: 
 <code>TLS_AES_256_GCM_SHA384</code>
-,
+, 
+<code>TLS_AES_128_GCM_SHA256</code>
+, 
+<code>TLS_CHACHA20_POLY1305_SHA256</code>
+ (TLS 1.3) or 
+<code>ECDHE-RSA-AES256-GCM-SHA384</code>
+ (TLS 1.2)
 </td>
 </tr>
 <tr>
@@ -1448,7 +1521,15 @@ Peer validity;
 <code>&quot;yes&quot;</code>
  or 
 <code>&amp;null</code>
-. Always populated: with
+. Always populated: with 
+<code>verifyPeer=yes</code>
+ it is 
+<code>&quot;yes&quot;</code>
+ (otherwise 
+<code>open()</code>
+ failed). With 
+<code>verifyPeer=no</code>
+ it reports what strict verification would have said.
 </td>
 </tr>
 <tr>
@@ -1463,7 +1544,11 @@ Peer validity;
 <code>self-signed</code>
 , 
 <code>untrusted-CA</code>
-,
+, 
+<code>hostname-mismatch</code>
+, or 
+<code>revoked</code>
+. Always populated.
 </td>
 </tr>
 <tr>
@@ -1474,7 +1559,7 @@ Peer validity;
 <code>&quot;yes&quot;</code>
  or 
 <code>&amp;null</code>
-: did CN/SAN match the requested
+: did CN/SAN match the requested host, independent of chain trust. Always populated when a peer certificate and hostname are available.
 </td>
 </tr>
 </tbody>
@@ -1484,7 +1569,17 @@ Handshake failure means
 <code>open()</code>
  failed; there is no handle to subscript. Distinguish expired / untrusted CA / hostname mismatch / no shared cipher / protocol version via 
 <code>&amp;errornumber</code>
- 1320--1325.
+ 1320--1325. A leading integer in 
+<code>open()</code>
+ limits the handshake in milliseconds, for 
+<code>&quot;ne&quot;</code>
+ and 
+<code>&quot;nae&quot;</code>
+ alike. 
+<code>&quot;nae&quot;</code>
+ limits it to 30 seconds when no integer is given (0 or less means no limit).  A handshake that runs out of time fails with 1327, so a client that connects and says nothing cannot hold a server's 
+<code>open()</code>
+.
 </p>
 <pre><code class="language-unicon">cert := open(&quot;client.crt&quot;, &quot;e&quot;) | stop(&amp;errortext)
 write(&quot;material &quot;, cert[&quot;type&quot;], &quot; &quot;, cert[&quot;subject&quot;])
