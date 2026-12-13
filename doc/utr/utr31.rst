@@ -1031,7 +1031,10 @@ are passed this way:
   element type matches. It is *held* for the call: it cannot be
   freed, and it cannot turn into a list. A thread that tries to
   make a held array a list, with ``put()`` for example, gets
-  error 220. When the call returns the hold is released.
+  error 220. When the call returns the hold is released. If
+  another thread is already turning the array into a list as the
+  call starts, C gets the old array, which lives until the call
+  ends, and what C writes to it is lost.
 - An array made by ``list()`` whose type matches is copied, and
   copied back after the call.
 - Lists and arrays of another element type are copied, as
@@ -1052,23 +1055,35 @@ macros:
 
 .. code-block:: c
 
-   int wait_out(int argc, descriptor argv[])
+   int send_out(int argc, descriptor argv[])
    {
       long n;
+      char *buf;
       ArgString(1);
-      n = StringLen(argv[1]);   /* what C needs, in C variables */
+      n = StringLen(argv[1]);
+      if ((buf = malloc(n)) == NULL)
+         Error(305);
+      memcpy(buf, StringAddr(argv[1]), n);  /* the bytes, not a pointer */
       LeaveRuntime();
-      wait_for_device();        /* no Unicon values in here */
+      send_to_device(buf, n);   /* no Unicon values in here */
       EnterRuntime();
+      free(buf);
       RetArg(1);                /* argv[1] is where the string is now */
    }
 
 Between the two, the function uses no descriptor, string or
 block and calls nothing from ``icall.h``, since a collection may
-move or free them. After ``EnterRuntime()`` it reads its
-arguments again from ``argv``, which the collector keeps up to
-date. Each ``LeaveRuntime()`` needs its ``EnterRuntime()``
-before the function returns.
+move or free them. That includes a ``char *`` from
+``StringAddr()`` or ``StringVal()``: it points into the string
+region, which a collection moves, so the function copies the
+bytes. After ``EnterRuntime()`` it reads its arguments again
+from ``argv``, which the collector keeps up to date.
+
+A second ``LeaveRuntime()`` does nothing, and a function that
+returns without ``EnterRuntime()``, through ``Fail`` or
+``Error()`` for example, is counted back in as it returns. In a
+function bound through a C prototype the thread is already
+counted out, so the two macros do nothing there.
 
 .. _sec-cblocks:
 
@@ -1156,19 +1171,24 @@ The preprocessor does not interpret the prototypes. It takes the
 function name out of each one and emits a procedure that calls
 ``loadfunc()`` with the library, the name and the prototype's
 text. The declaration of ``dist`` in the example becomes this
-procedure, shown here on three lines:
+procedure, shown here on several lines:
 
 .. code-block:: unicon
 
-   procedure dist(__a[]); static __f;
-      /__f := loadfunc("m", "hypot", "double hypot(double x, double y)") | fail;
-      return __f ! __a; end
+   procedure dist(__a[]); static __f; local __t;
+      initial { __t := 1
+         __f := loadfunc("m", "hypot", "double hypot(double x, double y)") }
+      if /__t then
+         /__f := loadfunc("m", "hypot", "double hypot(double x, double y)")
+      return (\__f | fail) ! __a; end
 
 So the library is opened at the first call, not when the program
 starts. A program that never calls the function never needs the
 library, and a bad prototype is a run-time error at the first
-call. Under error conversion the call fails, and every later
-call reports the error again.
+call. The ``initial`` clause makes threads that call the function
+for the first time at once wait for one load. Under error
+conversion the call fails, and every later call tries the load
+again and reports the error again.
 
 7.2 C functions in the source
 -----------------------------
@@ -1420,7 +1440,9 @@ MacPorts' ``include`` and ``lib`` directories are searched.
 ``.o`` file in place of a library, as the first ``$C`` did:
 ``vsum.o { double vec1_sum(const double[], int) }``. The file
 is compiled or linked into the program's library, and the
-function is bound by its prototype. The examples of the first
+function is bound by its prototype. A relative name is looked
+up beside the source file, or else in the current directory,
+where an out-of-tree build makes its object files. The examples of the first
 ``$C`` in ``uni/cint``, such as ``test3.icn``, are written
 this way and run once their object files are compiled.
 

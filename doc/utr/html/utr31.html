@@ -1962,7 +1962,7 @@ held
 </em>
  for the call: it cannot be freed, and it cannot turn into a list. A thread that tries to make a held array a list, with 
 <code>put()</code>
- for example, gets error 220. When the call returns the hold is released.
+ for example, gets error 220. When the call returns the hold is released. If another thread is already turning the array into a list as the call starts, C gets the old array, which lives until the call ends, and what C writes to it is lost.
 </p>
 </li>
 <li>
@@ -1995,29 +1995,47 @@ A function in the loadfunc convention (
 <code>icall.h</code>
  macros:
 </p>
-<pre><code class="language-c">int wait_out(int argc, descriptor argv[])
+<pre><code class="language-c">int send_out(int argc, descriptor argv[])
 {
    long n;
+   char *buf;
    ArgString(1);
-   n = StringLen(argv[1]);   /* what C needs, in C variables */
+   n = StringLen(argv[1]);
+   if ((buf = malloc(n)) == NULL)
+      Error(305);
+   memcpy(buf, StringAddr(argv[1]), n);  /* the bytes, not a pointer */
    LeaveRuntime();
-   wait_for_device();        /* no Unicon values in here */
+   send_to_device(buf, n);   /* no Unicon values in here */
    EnterRuntime();
+   free(buf);
    RetArg(1);                /* argv[1] is where the string is now */
 }
 </code></pre>
 <p>
 Between the two, the function uses no descriptor, string or block and calls nothing from 
 <code>icall.h</code>
-, since a collection may move or free them. After 
+, since a collection may move or free them. That includes a 
+<code>char *</code>
+ from 
+<code>StringAddr()</code>
+ or 
+<code>StringVal()</code>
+: it points into the string region, which a collection moves, so the function copies the bytes. After 
 <code>EnterRuntime()</code>
  it reads its arguments again from 
 <code>argv</code>
-, which the collector keeps up to date. Each 
+, which the collector keeps up to date.
+</p>
+<p>
+A second 
 <code>LeaveRuntime()</code>
- needs its 
+ does nothing, and a function that returns without 
 <code>EnterRuntime()</code>
- before the function returns.
+, through 
+<code>Fail</code>
+ or 
+<code>Error()</code>
+ for example, is counted back in as it returns. In a function bound through a C prototype the thread is already counted out, so the two macros do nothing there.
 </p>
 <h2 id="sec-cblocks">
 7. $C blocks and inline C
@@ -2153,14 +2171,19 @@ The preprocessor does not interpret the prototypes. It takes the function name o
 <code>loadfunc()</code>
  with the library, the name and the prototype's text. The declaration of 
 <code>dist</code>
- in the example becomes this procedure, shown here on three lines:
+ in the example becomes this procedure, shown here on several lines:
 </p>
-<pre><code class="language-unicon">procedure dist(__a[]); static __f;
-   /__f := loadfunc(&quot;m&quot;, &quot;hypot&quot;, &quot;double hypot(double x, double y)&quot;) | fail;
-   return __f ! __a; end
+<pre><code class="language-unicon">procedure dist(__a[]); static __f; local __t;
+   initial { __t := 1
+      __f := loadfunc(&quot;m&quot;, &quot;hypot&quot;, &quot;double hypot(double x, double y)&quot;) }
+   if /__t then
+      /__f := loadfunc(&quot;m&quot;, &quot;hypot&quot;, &quot;double hypot(double x, double y)&quot;)
+   return (\__f | fail) ! __a; end
 </code></pre>
 <p>
-So the library is opened at the first call, not when the program starts. A program that never calls the function never needs the library, and a bad prototype is a run-time error at the first call. Under error conversion the call fails, and every later call reports the error again.
+So the library is opened at the first call, not when the program starts. A program that never calls the function never needs the library, and a bad prototype is a run-time error at the first call. The 
+<code>initial</code>
+ clause makes threads that call the function for the first time at once wait for one load. Under error conversion the call fails, and every later call tries the load again and reports the error again.
 </p>
 <h3 id="7-2-c-functions-in-the-source">
 7.2 C functions in the source
@@ -2542,7 +2565,7 @@ Object and C files.
 <code>$C</code>
  did: 
 <code>vsum.o { double vec1_sum(const double[], int) }</code>
-. The file is compiled or linked into the program's library, and the function is bound by its prototype. The examples of the first 
+. The file is compiled or linked into the program's library, and the function is bound by its prototype. A relative name is looked up beside the source file, or else in the current directory, where an out-of-tree build makes its object files. The examples of the first 
 <code>$C</code>
  in 
 <code>uni/cint</code>

@@ -1021,7 +1021,7 @@ This is safe because C holds nothing in the heap while it runs. Strings are copi
 \begin{itemize}
 \item 
 
-An array made by \texttt{array()} goes to C in place when its element type matches. It is \emph{held} for the call: it cannot be freed, and it cannot turn into a list. A thread that tries to make a held array a list, with \texttt{put()} for example, gets error 220. When the call returns the hold is released.
+An array made by \texttt{array()} goes to C in place when its element type matches. It is \emph{held} for the call: it cannot be freed, and it cannot turn into a list. A thread that tries to make a held array a list, with \texttt{put()} for example, gets error 220. When the call returns the hold is released. If another thread is already turning the array into a list as the call starts, C gets the old array, which lives until the call ends, and what C writes to it is lost.
 
 
 \item 
@@ -1046,21 +1046,29 @@ A function in the loadfunc convention (\hyperref[utr31-sec-convention]{section 7
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-int wait_out(int argc, descriptor argv[])
+int send_out(int argc, descriptor argv[])
 \{
    long n;
+   char *buf;
    ArgString(1);
-   n = StringLen(argv[1]);   /* what C needs, in C variables */
+   n = StringLen(argv[1]);
+   if ((buf = malloc(n)) == NULL)
+      Error(305);
+   memcpy(buf, StringAddr(argv[1]), n);  /* the bytes, not a pointer */
    LeaveRuntime();
-   wait_for_device();        /* no Unicon values in here */
+   send_to_device(buf, n);   /* no Unicon values in here */
    EnterRuntime();
+   free(buf);
    RetArg(1);                /* argv[1] is where the string is now */
 \}
 \end{Verbatim}
 \end{uscribeshaded}
 
 
-Between the two, the function uses no descriptor, string or block and calls nothing from \texttt{icall.\allowbreak{}h}, since a collection may move or free them. After \texttt{EnterRuntime()} it reads its arguments again from \texttt{argv}, which the collector keeps up to date. Each \texttt{LeaveRuntime()} needs its \texttt{EnterRuntime()} before the function returns.
+Between the two, the function uses no descriptor, string or block and calls nothing from \texttt{icall.\allowbreak{}h}, since a collection may move or free them. That includes a \texttt{char~*} from \texttt{StringAddr()} or \texttt{StringVal()}: it points into the string region, which a collection moves, so the function copies the bytes. After \texttt{EnterRuntime()} it reads its arguments again from \texttt{argv}, which the collector keeps up to date.
+
+
+A second \texttt{LeaveRuntime()} does nothing, and a function that returns without \texttt{EnterRuntime()}, through \texttt{Fail} or \texttt{Error()} for example, is counted back in as it returns. In a function bound through a C prototype the thread is already counted out, so the two macros do nothing there.
 
 \section{7. \$C blocks and inline C}
 \label{utr31-sec-cblocks}
@@ -1187,18 +1195,21 @@ File links.icn; Line 4 # $C: the C function link has the name of a Unicon reserv
 A library with a directory or a suffix is written as it is: \texttt{.\allowbreak{}/\allowbreak{}mylib.\allowbreak{}so~\{~.\allowbreak{}.\allowbreak{}.\allowbreak{}~\}}. A bare name is quoted: \texttt{"m"~\{~.\allowbreak{}.\allowbreak{}.\allowbreak{}~\}}. Any name may be quoted.
 
 
-The preprocessor does not interpret the prototypes. It takes the function name out of each one and emits a procedure that calls \texttt{loadfunc()} with the library, the name and the prototype's text. The declaration of \texttt{dist} in the example becomes this procedure, shown here on three lines:
+The preprocessor does not interpret the prototypes. It takes the function name out of each one and emits a procedure that calls \texttt{loadfunc()} with the library, the name and the prototype's text. The declaration of \texttt{dist} in the example becomes this procedure, shown here on several lines:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-procedure dist(__a[]); static __f;
-   /__f := loadfunc("m", "hypot", "double hypot(double x, double y)") | fail;
-   return __f ! __a; end
+procedure dist(__a[]); static __f; local __t;
+   initial \{ __t := 1
+      __f := loadfunc("m", "hypot", "double hypot(double x, double y)") \}
+   if /__t then
+      /__f := loadfunc("m", "hypot", "double hypot(double x, double y)")
+   return (\\__f | fail) ! __a; end
 \end{Verbatim}
 \end{uscribeshaded}
 
 
-So the library is opened at the first call, not when the program starts. A program that never calls the function never needs the library, and a bad prototype is a run-time error at the first call. Under error conversion the call fails, and every later call reports the error again.
+So the library is opened at the first call, not when the program starts. A program that never calls the function never needs the library, and a bad prototype is a run-time error at the first call. The \texttt{initial} clause makes threads that call the function for the first time at once wait for one load. Under error conversion the call fails, and every later call tries the load again and reports the error again.
 
 \subsection{7.2 C functions in the source}
 \label{utr31-7-2-c-functions-in-the-source}
@@ -1425,7 +1436,7 @@ The translator stops when the C does not compile.
 \textbf{Undefined functions.} On Linux, FreeBSD, NetBSD and DragonFly the library is linked with \texttt{-\allowbreak{}Wl,\allowbreak{}-\allowbreak{}z,\allowbreak{}defs}, so a C function that is called but defined nowhere is a link error at translate time and not a failure at the first call. The option is left out when the C uses the run-time system (a function in the loadfunc convention, or a \texttt{.\allowbreak{}c} or \texttt{.\allowbreak{}o} file named in a declaration), because \texttt{iconx} provides those functions when the library is loaded. On macOS such C is linked with \texttt{-\allowbreak{}undefined~dynamic\_\allowbreak{}lookup} for the same reason, and Homebrew's and MacPorts' \texttt{include} and \texttt{lib} directories are searched.
 
 
-\textbf{Object and C files.} A declaration may name a \texttt{.\allowbreak{}c} or \texttt{.\allowbreak{}o} file in place of a library, as the first \texttt{\$C} did: \texttt{vsum.\allowbreak{}o~\{~double~vec1\_\allowbreak{}sum(const~double[],\allowbreak{}~int)~\}}. The file is compiled or linked into the program's library, and the function is bound by its prototype. The examples of the first \texttt{\$C} in \texttt{uni/\allowbreak{}cint}, such as \texttt{test3.\allowbreak{}icn}, are written this way and run once their object files are compiled.
+\textbf{Object and C files.} A declaration may name a \texttt{.\allowbreak{}c} or \texttt{.\allowbreak{}o} file in place of a library, as the first \texttt{\$C} did: \texttt{vsum.\allowbreak{}o~\{~double~vec1\_\allowbreak{}sum(const~double[],\allowbreak{}~int)~\}}. The file is compiled or linked into the program's library, and the function is bound by its prototype. A relative name is looked up beside the source file, or else in the current directory, where an out-of-tree build makes its object files. The examples of the first \texttt{\$C} in \texttt{uni/\allowbreak{}cint}, such as \texttt{test3.\allowbreak{}icn}, are written this way and run once their object files are compiled.
 
 
 \textbf{At run time} the program looks for \texttt{prog-\allowbreak{}c.\allowbreak{}so} in its own directory (\hyperref[utr31-sec-libs]{section 4.6}). The program and its library are installed together.
