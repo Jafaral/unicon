@@ -2,13 +2,7 @@
 \documentclass[letterpaper,12pt]{article}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
-\makeatletter
-\ifdefined\UTFviii@undefined@err
-  \def\UTFviii@undefined@err#1{\PackageWarning{uscribe}{No glyph for a Unicode character; printed ?}\textbf{?}}
-\fi
-\makeatother
 \usepackage{graphicx}
-\usepackage{amsmath,amssymb}
 \usepackage{hyperref}
 \usepackage{xcolor}
 \usepackage{fancyvrb}
@@ -34,15 +28,6 @@
   \newcommand{\uscribecaptionstar}[1]{{\centering\small ##1\par}}%
 }
 \hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue}
-\setlength{\emergencystretch}{3em}
-\tolerance=1000
-\DeclareRobustCommand{\uscribettsp}{\ \hspace{0pt plus .2em minus .05em}}
-\pdfstringdefDisableCommands{\def\uscribettsp{ }}
-\makeatletter
-\newcommand{\uscribeterm}[1]{\sbox\z@{\normalfont\bfseries #1}%
-  \ifdim\wd\z@>\linewidth\item[]\hskip-\labelsep{\normalfont\bfseries\raggedright #1\par}%
-  \else\item[{#1}]\fi}
-\makeatother
 \begin{document}
 \begin{titlepage}
 \null\vfil\vskip 40pt
@@ -78,20 +63,20 @@ Moscow, ID, 83844, USA
 \section{1. Introduction}
 \label{utr26-sec-intro}
 
-This report describes the current design and implementation of native SSH in the Unicon runtime: how a session is opened, how additional channels and SFTP handles are derived from it, how stream I/O, ordered events, and metadata operations are exposed, and what remains out of scope. It is formatted as a Unicon Technical Report [1]. The language-facing reference lives in \emph{Programming with Unicon} (Chapter 6, "Secure Shell") and the language reference (\texttt{open} mode \texttt{h}, subscript peek, \texttt{key(\allowbreak{})}, \texttt{receive}, \texttt{stat} / \texttt{remove} / \texttt{rename}). \hyperref[utr27-sec-examples]{section 6} collects examples by mode and use case. Automated tests live in \texttt{tests/\allowbreak{}posix/\allowbreak{}ssh.\allowbreak{}icn}.
+This report describes the current design and implementation of native SSH in the Unicon runtime: how a session is opened, how additional channels and SFTP handles are derived from it, how stream I/O, ordered events, and metadata operations are exposed, and what remains out of scope. It is formatted as a Unicon Technical Report [1]. The language-facing reference lives in \emph{Programming with Unicon} (Chapter 6, "Secure Shell") and the language reference (\texttt{open} mode \texttt{h}, subscript peek, \texttt{key()}, \texttt{receive}, \texttt{stat} / \texttt{remove} / \texttt{rename}). \hyperref[utr27-sec-examples]{section 6} collects examples by mode and use case. Automated tests live in \texttt{tests/\allowbreak{}posix/\allowbreak{}ssh.\allowbreak{}icn}.
 
 
-The feature is optional. A build with libssh present reports \texttt{secure\uscribettsp{}shell} in \texttt{\&features} (the \texttt{\_\allowbreak{}SSH} feature flag). Without the library, mode \texttt{h} is ignored and the SSH paths are compiled out, as with other optional features.
+The feature is optional. A build with libssh present reports \texttt{secure~shell} in \texttt{\&features} (the \texttt{\_\allowbreak{}SSH} feature flag). Without the library, mode \texttt{h} is ignored and the SSH paths are compiled out, as with other optional features.
 
 \section{2. Motivation and prior art}
 \label{utr26-sec-motivation}
 
-Unicon programs that needed SSH previously relied on \texttt{popen(\allowbreak{})} or pipes to an external \texttt{ssh} process. That is not portable (Windows often has no OpenSSH client in \texttt{PATH}) and gives the program no structured access to channels, exit status, or SFTP. Native primitives let an application authenticate to hosts, run commands, and transfer files without an external process.
+Unicon programs that needed SSH previously relied on \texttt{popen()} or pipes to an external \texttt{ssh} process. That is not portable (Windows often has no OpenSSH client in \texttt{PATH}) and gives the program no structured access to channels, exit status, or SFTP. Native primitives let an application authenticate to hosts, run commands, and transfer files without an external process.
 
 \subsection{2.1 Library choice}
 \label{utr26-sec-prior}
 
-Two C libraries were considered. \textbf{libssh} (LGPL) supports both client and server, modern key exchange and host keys, and true non-blocking I/O via \texttt{poll(\allowbreak{}2)}. \textbf{libssh2} (BSD) is client-only and cannot be used fully non-blocking. The implementation binds \textbf{libssh} [2], for server-side optionality later and for the callback API that preserves stdout/stderr arrival order (\hyperref[utr26-sec-receive]{section 8.3}).
+Two C libraries were considered. \textbf{libssh} (LGPL) supports both client and server, modern key exchange and host keys, and true non-blocking I/O via \texttt{poll(2)}. \textbf{libssh2} (BSD) is client-only and cannot be used fully non-blocking. The implementation binds \textbf{libssh} [2], for server-side optionality later and for the callback API that preserves stdout/stderr arrival order (\hyperref[utr26-sec-receive]{section 8.3}).
 
 
 A full protocol reimplementation (Paramiko, Go's \texttt{x/\allowbreak{}crypto/\allowbreak{}ssh}) would mean owning crypto primitives and protocol-drift / CVE tracking indefinitely. Binding to libssh via the existing C runtime avoids that.
@@ -99,7 +84,7 @@ A full protocol reimplementation (Paramiko, Go's \texttt{x/\allowbreak{}crypto/\
 \subsection{2.2 Open as the verb}
 \label{utr26-sec-prior-api}
 
-Python (Paramiko) and Go (\texttt{x/\allowbreak{}crypto/\allowbreak{}ssh}) both treat "new session" as sugar over "open another channel on this connection." The verb is \textbf{open}, applied to an existing connection object, not "clone" or "duplicate." Unicon already has \texttt{open(\allowbreak{})} as the universal constructor for files, sockets, SSL, and messaging connections. \texttt{Clone(\allowbreak{})} is the Graphics-facility naming convention; a distinct \texttt{channel(\allowbreak{})} function would add a new global name for an operation \texttt{open(\allowbreak{})} already expresses.
+Python (Paramiko) and Go (\texttt{x/\allowbreak{}crypto/\allowbreak{}ssh}) both treat "new session" as sugar over "open another channel on this connection." The verb is \textbf{open}, applied to an existing connection object, not "clone" or "duplicate." Unicon already has \texttt{open()} as the universal constructor for files, sockets, SSL, and messaging connections. \texttt{Clone()} is the Graphics-facility naming convention; a distinct \texttt{channel()} function would add a new global name for an operation \texttt{open()} already expresses.
 
 \subsection{2.3 Why not Messaging}
 \label{utr26-sec-messaging}
@@ -112,52 +97,52 @@ The Messaging facility (HTTP/POP/SMTP, \texttt{rmsg.\allowbreak{}r}, libtp) [3] 
 The implementation follows established SSL and socket patterns rather than inventing a parallel subsystem.
 
 
-\texttt{union\uscribettsp{}f} in \texttt{src/\allowbreak{}h/\allowbreak{}rstructs.\allowbreak{}h} is the file block's descriptor slot: a tagged union of \texttt{FILE\uscribettsp{}*}, socket \texttt{fd}, \texttt{SSL\uscribettsp{}*} when \texttt{HAVE\_\allowbreak{}LIBSSL}, and so on, discriminated by status bits at runtime. SSH does \textbf{not} embed libssh objects directly in the union. It adds a pointer, \texttt{struct\uscribettsp{}SSHfile\uscribettsp{}*sshf}, matching the Messaging \texttt{MFile\uscribettsp{}*} precedent. \texttt{SSHfile} is allocated with \texttt{malloc} so pointers to it are stable across garbage collection, and is freed by the close hook. A malloc'd block is required once the session must hold a list of child channels whose addresses survive compaction (\hyperref[utr26-sec-close]{section 10.2}).
+\texttt{union~f} in \texttt{src/\allowbreak{}h/\allowbreak{}rstructs.\allowbreak{}h} is the file block's descriptor slot: a tagged union of \texttt{FILE~*}, socket \texttt{fd}, \texttt{SSL~*} when \texttt{HAVE\_\allowbreak{}LIBSSL}, and so on, discriminated by status bits at runtime. SSH does \textbf{not} embed libssh objects directly in the union. It adds a pointer, \texttt{struct~SSHfile~*sshf}, matching the Messaging \texttt{MFile~*} precedent. \texttt{SSHfile} is allocated with \texttt{malloc} so pointers to it are stable across garbage collection, and is freed by the close hook. A malloc'd block is required once the session must hold a list of child channels whose addresses survive compaction (\hyperref[utr26-sec-close]{section 10.2}).
 
 
-Status bits live in \texttt{src/\allowbreak{}h/\allowbreak{}rmacros.\allowbreak{}h}. \texttt{Fs\_\allowbreak{}Encrypt} is \texttt{0200000000}; SSH takes the next bit, \texttt{Fs\_\allowbreak{}SSH\uscribettsp{}=\allowbreak{}\uscribettsp{}0400000000}. \texttt{open(\allowbreak{})}'s mode string is scanned character-by-character in \texttt{src/\allowbreak{}runtime/\allowbreak{}fsys.\allowbreak{}r}. \texttt{e} sets \texttt{Fs\_\allowbreak{}Encrypt}. SSH uses \texttt{h} / \texttt{H} (\texttt{s} is already the Messaging short-request flag).
+Status bits live in \texttt{src/\allowbreak{}h/\allowbreak{}rmacros.\allowbreak{}h}. \texttt{Fs\_\allowbreak{}Encrypt} is \texttt{0200000000}; SSH takes the next bit, \texttt{Fs\_\allowbreak{}SSH~=~0400000000}. \texttt{open()}'s mode string is scanned character-by-character in \texttt{src/\allowbreak{}runtime/\allowbreak{}fsys.\allowbreak{}r}. \texttt{e} sets \texttt{Fs\_\allowbreak{}Encrypt}. SSH uses \texttt{h} / \texttt{H} (\texttt{s} is already the Messaging short-request flag).
 
 
-Attributes are \texttt{"key=\allowbreak{}value"} strings passed as trailing arguments to \texttt{open(\allowbreak{})}, parsed in \texttt{create\_\allowbreak{}ssh\_\allowbreak{}session(\allowbreak{})} the same way \texttt{create\_\allowbreak{}ssl\_\allowbreak{}context(\allowbreak{})} parses SSL attributes -- not a fixed argument list. A leading integer, when present, is a connect timeout in milliseconds, as for plain sockets.
+Attributes are \texttt{"key=value"} strings passed as trailing arguments to \texttt{open()}, parsed in \texttt{create\_\allowbreak{}ssh\_\allowbreak{}session()} the same way \texttt{create\_\allowbreak{}ssl\_\allowbreak{}context()} parses SSL attributes -- not a fixed argument list. A leading integer, when present, is a connect timeout in milliseconds, as for plain sockets.
 
 
-All stream I/O funnels through one dispatch point: \texttt{u\_\allowbreak{}read(\allowbreak{})} / \texttt{u\_\allowbreak{}write(\allowbreak{})} in \texttt{src/\allowbreak{}runtime/\allowbreak{}rposix.\allowbreak{}r}, which already branch on \texttt{Fs\_\allowbreak{}Socket} / \texttt{Fs\_\allowbreak{}Encrypt}. SSH adds a third branch for \texttt{Fs\_\allowbreak{}SSH}, reading from the arrival-order queue (\hyperref[utr29-sec-io]{section 8}) or \texttt{sftp\_\allowbreak{}read(\allowbreak{})}, and writing via \texttt{ssh\_\allowbreak{}channel\_\allowbreak{}write(\allowbreak{})} or \texttt{sftp\_\allowbreak{}write(\allowbreak{})}. Nothing above this dispatch (\texttt{reads(\allowbreak{})}, \texttt{read(\allowbreak{})}, and so on) needs its own SSH case, except where a line-oriented helper must not wait for a newline that will never arrive (\hyperref[utr26-sec-partial]{section 9.2}).
+All stream I/O funnels through one dispatch point: \texttt{u\_\allowbreak{}read()} / \texttt{u\_\allowbreak{}write()} in \texttt{src/\allowbreak{}runtime/\allowbreak{}rposix.\allowbreak{}r}, which already branch on \texttt{Fs\_\allowbreak{}Socket} / \texttt{Fs\_\allowbreak{}Encrypt}. SSH adds a third branch for \texttt{Fs\_\allowbreak{}SSH}, reading from the arrival-order queue (\hyperref[utr29-sec-io]{section 8}) or \texttt{sftp\_\allowbreak{}read()}, and writing via \texttt{ssh\_\allowbreak{}channel\_\allowbreak{}write()} or \texttt{sftp\_\allowbreak{}write()}. Nothing above this dispatch (\texttt{reads()}, \texttt{read()}, and so on) needs its own SSH case, except where a line-oriented helper must not wait for a newline that will never arrive (\hyperref[utr26-sec-partial]{section 9.2}).
 
 
-The close hook in \texttt{fsys.\allowbreak{}r} frees SSL resources directly. SSH files follow the same convention -- leaking a channel or session means not calling \texttt{close(\allowbreak{})}, the same as any other file.
+The close hook in \texttt{fsys.\allowbreak{}r} frees SSL resources directly. SSH files follow the same convention -- leaking a channel or session means not calling \texttt{close()}, the same as any other file.
 
 
-\texttt{receive(\allowbreak{})} already returns a general-purpose \texttt{posix\_\allowbreak{}message} record (\texttt{addr}, \texttt{msg}, \texttt{saddr}, \texttt{daddr}, \texttt{ttl}, \texttt{proto}, \texttt{sport}, \texttt{dport}, \texttt{type}) for UDP and raw datagrams. SSH reuses that record for an ordered stdout/stderr/exit-status event stream, using \texttt{type} and \texttt{msg} (\hyperref[utr26-sec-receive]{section 8.3}).
+\texttt{receive()} already returns a general-purpose \texttt{posix\_\allowbreak{}message} record (\texttt{addr}, \texttt{msg}, \texttt{saddr}, \texttt{daddr}, \texttt{ttl}, \texttt{proto}, \texttt{sport}, \texttt{dport}, \texttt{type}) for UDP and raw datagrams. SSH reuses that record for an ordered stdout/stderr/exit-status event stream, using \texttt{type} and \texttt{msg} (\hyperref[utr26-sec-receive]{section 8.3}).
 
 
-\texttt{stat(\allowbreak{}f)} already \texttt{type\_\allowbreak{}case}s on its argument (string path versus open file). SFTP extends both branches (\hyperref[utr26-sec-sftp-meta]{section 11.3}). \texttt{remove(\allowbreak{})} and \texttt{rename(\allowbreak{})} gain an optional leading session argument, matching the existing Unicon idiom that many functions take an optional leading file or window (\texttt{write(\allowbreak{}"hello")} versus \texttt{write(\allowbreak{}f,\allowbreak{}\uscribettsp{}"hello")}).
+\texttt{stat(f)} already \texttt{type\_\allowbreak{}case}s on its argument (string path versus open file). SFTP extends both branches (\hyperref[utr26-sec-sftp-meta]{section 11.3}). \texttt{remove()} and \texttt{rename()} gain an optional leading session argument, matching the existing Unicon idiom that many functions take an optional leading file or window (\texttt{write("hello")} versus \texttt{write(f,\allowbreak{}~"hello")}).
 
 \section{4. Connection and channel model}
 \label{utr26-sec-connect}
-\subsection{4.1 \texttt{open(\allowbreak{})} dispatch}
+\subsection{4.1 \texttt{open()} dispatch}
 \label{utr26-sec-open}
 
-Two shapes, both using the existing \texttt{open(\allowbreak{})}. The second argument is the usual mode string; \texttt{h} is a new character in that scan, and \texttt{c} / \texttt{s} after \texttt{h} select a channel or SFTP the same way \texttt{u} after \texttt{n} selects UDP (\texttt{n} is TCP, \texttt{nu} is UDP).
+Two shapes, both using the existing \texttt{open()}. The second argument is the usual mode string; \texttt{h} is a new character in that scan, and \texttt{c} / \texttt{s} after \texttt{h} select a channel or SFTP the same way \texttt{u} after \texttt{n} selects UDP (\texttt{n} is TCP, \texttt{nu} is UDP).
 
 \begin{itemize}
 \item 
 
-\texttt{open(\allowbreak{}host\_\allowbreak{}or\_\allowbreak{}"user@\allowbreak{}host",\allowbreak{}\uscribettsp{}"h.\allowbreak{}.\allowbreak{}.\allowbreak{}",\allowbreak{}\uscribettsp{}attrs.\allowbreak{}.\allowbreak{}.\allowbreak{})} -- first argument is a string: opens a new authenticated SSH \textbf{session} and, by default, an interactive shell channel on it (\hyperref[utr26-sec-default]{section 4.3}).
+\texttt{open(host\_\allowbreak{}or\_\allowbreak{}"user@\allowbreak{}host",\allowbreak{}~"h.\allowbreak{}.\allowbreak{}.\allowbreak{}",\allowbreak{}~attrs.\allowbreak{}.\allowbreak{}.\allowbreak{})} -- first argument is a string: opens a new authenticated SSH \textbf{session} and, by default, an interactive shell channel on it (\hyperref[utr26-sec-default]{section 4.3}).
 
 
 \item 
 
-\texttt{open(\allowbreak{}s,\allowbreak{}\uscribettsp{}"hc"/\allowbreak{}"hs",\allowbreak{}\uscribettsp{}attrs.\allowbreak{}.\allowbreak{}.\allowbreak{})} -- first argument is an existing SSH session or channel file: opens a \textbf{new channel} (\texttt{hc}) or SFTP handle (\texttt{hs}) on the same underlying session (reusing the transport and authentication, no new handshake). Opening on a channel opens a \textbf{sibling} on the session owner, not a child of the channel.
+\texttt{open(s,\allowbreak{}~"hc"/\allowbreak{}"hs",\allowbreak{}~attrs.\allowbreak{}.\allowbreak{}.\allowbreak{})} -- first argument is an existing SSH session or channel file: opens a \textbf{new channel} (\texttt{hc}) or SFTP handle (\texttt{hs}) on the same underlying session (reusing the transport and authentication, no new handshake). Opening on a channel opens a \textbf{sibling} on the session owner, not a child of the channel.
 
 
 \end{itemize}
 
-A session opened with \texttt{channel=\allowbreak{}no} has no channel of its own (\texttt{Fs\_\allowbreak{}SSH} alone, no \texttt{Fs\_\allowbreak{}Socket}). It exists so later \texttt{open(\allowbreak{}s,\allowbreak{}\uscribettsp{}"hc")} / \texttt{open(\allowbreak{}s,\allowbreak{}\uscribettsp{}"hs")} calls have an authenticated transport. \texttt{channel=\allowbreak{}yes} is the default. Combining \texttt{channel=\allowbreak{}no} with mode \texttt{hc} or \texttt{cmd=\allowbreak{}} is contradictory and fails with a bad-attribute error.
+A session opened with \texttt{channel=no} has no channel of its own (\texttt{Fs\_\allowbreak{}SSH} alone, no \texttt{Fs\_\allowbreak{}Socket}). It exists so later \texttt{open(s,\allowbreak{}~"hc")} / \texttt{open(s,\allowbreak{}~"hs")} calls have an authenticated transport. \texttt{channel=yes} is the default. Combining \texttt{channel=no} with mode \texttt{hc} or \texttt{cmd=} is contradictory and fails with a bad-attribute error.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
 s := open("jafar@" || host, "h", "key=" || keypath)
-write(s, "ls -l\textbackslash{}n")
+write(s, "ls -l\\n")
 while line := reads(s) do write(line)
 close(s)
 
@@ -170,18 +155,18 @@ c2 := open(s, "hc", "cmd=uptime")
 \subsection{4.2 Host string}
 \label{utr26-sec-host}
 
-The first argument is \texttt{host}, \texttt{user@\allowbreak{}host}, or either with \texttt{:port}. The port uses the same \texttt{host:port} form as socket \texttt{open(\allowbreak{})}; IPv6 uses \texttt{[\allowbreak{}addr]\allowbreak{}:port}. A bare IPv6 literal is not misparsed: an unbracketed host is split on \texttt{:} only when there is a single colon.
+The first argument is \texttt{host}, \texttt{user@\allowbreak{}host}, or either with \texttt{:port}. The port uses the same \texttt{host:port} form as socket \texttt{open()}; IPv6 uses \texttt{[addr]:port}. A bare IPv6 literal is not misparsed: an unbracketed host is split on \texttt{:} only when there is a single colon.
 
 
-\texttt{user@\allowbreak{}host} wins over a \texttt{user=\allowbreak{}} attribute. If neither is given, libssh's default user (the local login name) is used.
+\texttt{user@\allowbreak{}host} wins over a \texttt{user=} attribute. If neither is given, libssh's default user (the local login name) is used.
 
 \subsection{4.3 Default channel: shell, not bare session}
 \label{utr26-sec-default}
 
-\texttt{open(\allowbreak{}host,\allowbreak{}\uscribettsp{}"h",\allowbreak{}\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{})} with no \texttt{cmd=\allowbreak{}} and without \texttt{channel=\allowbreak{}no} opens a shell on a remote PTY immediately, so the common interactive case is one handle. The PTY is requested with \texttt{TERM} (from \texttt{term=\allowbreak{}}, else \texttt{\$TERM}, else \texttt{xterm}) and a window size (from \texttt{cols=\allowbreak{}} / \texttt{rows=\allowbreak{}}, else the local tty via \texttt{TIOCGWINSZ}, else 80x24). Without a real size, remote \texttt{ls(\allowbreak{}1)} and friends fall back to one column.
+\texttt{open(host,\allowbreak{}~"h",\allowbreak{}~.\allowbreak{}.\allowbreak{}.\allowbreak{})} with no \texttt{cmd=} and without \texttt{channel=no} opens a shell on a remote PTY immediately, so the common interactive case is one handle. The PTY is requested with \texttt{TERM} (from \texttt{term=}, else \texttt{\$TERM}, else \texttt{xterm}) and a window size (from \texttt{cols=} / \texttt{rows=}, else the local tty via \texttt{TIOCGWINSZ}, else 80x24). Without a real size, remote \texttt{ls(1)} and friends fall back to one column.
 
 
-A shell channel has no clean command boundaries: prompt text, echoed input, and output all interleave. For scripted use, prefer mode \texttt{hc} with \texttt{cmd=\allowbreak{}}, which has clean stdout and a real exit status:
+A shell channel has no clean command boundaries: prompt text, echoed input, and output all interleave. For scripted use, prefer mode \texttt{hc} with \texttt{cmd=}, which has clean stdout and a real exit status:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -192,7 +177,7 @@ c := open(s, "hc", "cmd=ls -l")
 \section{5. Attributes and authentication}
 \label{utr26-sec-attrs}
 
-Trailing \texttt{open(\allowbreak{})} arguments are \texttt{name=\allowbreak{}value} strings. Empty values and unknown names fail (error 1331). Every attribute must contain \texttt{=\allowbreak{}}.
+Trailing \texttt{open()} arguments are \texttt{name=value} strings. Empty values and unknown names fail (error 1331). Every attribute must contain \texttt{=}.
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}}
 \hline
@@ -207,27 +192,27 @@ Attribute & Meaning & Notes \\
 \endfoot
 \hline
 \endlastfoot
-\texttt{user=\allowbreak{}} & Remote login name & Overridden by \texttt{user@\allowbreak{}host} \\
-\texttt{key=\allowbreak{}} & Path to a private key file & Same convention as SSL's \texttt{key=\allowbreak{}} \\
-\texttt{keypass=\allowbreak{}} & Passphrase for an encrypted private key & Same name as TLS/crypto; distinct from SSH \texttt{password=\allowbreak{}} \\
-\texttt{password=\allowbreak{}} & Remote login password & Also answers keyboard-interactive; see \hyperref[utr26-sec-auth]{5.1 Authentication order} \\
-\texttt{verifyPeer=\allowbreak{}} & \texttt{yes} (default), \texttt{no} or \texttt{accept-\allowbreak{}new} & Same spelling as TLS; overrides mode \texttt{-\allowbreak{}} \\
-\texttt{hostkeyfile=\allowbreak{}} & Path to an OpenSSH \texttt{known\_\allowbreak{}hosts} file & Passed to libssh as \texttt{SSH\_\allowbreak{}OPTIONS\_\allowbreak{}KNOWNHOSTS} \\
-\texttt{cmd=\allowbreak{}} & Command for a one-shot exec channel & Requires mode \texttt{hc}; contradicts \texttt{channel=\allowbreak{}no} \\
-\texttt{channel=\allowbreak{}} & \texttt{yes} (default) or \texttt{no} & \texttt{no} is transport-only \\
-\texttt{env=\allowbreak{}} & \texttt{NAME=\allowbreak{}VALUE} environment variable for the channel & Repeatable; contradicts \texttt{channel=\allowbreak{}no}; see \hyperref[utr26-sec-env]{5.2 Channel environment} \\
-\texttt{term=\allowbreak{}} & Remote \texttt{TERM} for a PTY & Default \texttt{\$TERM} or \texttt{xterm} \\
-\texttt{cols=\allowbreak{}} / \texttt{rows=\allowbreak{}} & PTY size & Default from the local tty, else 80x24 \\
+\texttt{user=} & Remote login name & Overridden by \texttt{user@\allowbreak{}host} \\
+\texttt{key=} & Path to a private key file & Same convention as SSL's \texttt{key=} \\
+\texttt{keypass=} & Passphrase for an encrypted private key & Same name as TLS/crypto; distinct from SSH \texttt{password=} \\
+\texttt{password=} & Remote login password & Also answers keyboard-interactive; see \hyperref[utr26-sec-auth]{5.1 Authentication order} \\
+\texttt{verifyPeer=} & \texttt{yes} (default), \texttt{no} or \texttt{accept-\allowbreak{}new} & Same spelling as TLS; overrides mode \texttt{-\allowbreak{}} \\
+\texttt{hostkeyfile=} & Path to an OpenSSH \texttt{known\_\allowbreak{}hosts} file & Passed to libssh as \texttt{SSH\_\allowbreak{}OPTIONS\_\allowbreak{}KNOWNHOSTS} \\
+\texttt{cmd=} & Command for a one-shot exec channel & Requires mode \texttt{hc}; contradicts \texttt{channel=no} \\
+\texttt{channel=} & \texttt{yes} (default) or \texttt{no} & \texttt{no} is transport-only \\
+\texttt{env=} & \texttt{NAME=VALUE} environment variable for the channel & Repeatable; contradicts \texttt{channel=no}; see \hyperref[utr26-sec-env]{5.2 Channel environment} \\
+\texttt{term=} & Remote \texttt{TERM} for a PTY & Default \texttt{\$TERM} or \texttt{xterm} \\
+\texttt{cols=} / \texttt{rows=} & PTY size & Default from the local tty, else 80x24 \\
 \end{longtable}
 
 
-\texttt{keypass=\allowbreak{}} is the shared name for a key-file passphrase on TLS, crypto, and SSH. SSH \texttt{password=\allowbreak{}} remains the remote login password.
+\texttt{keypass=} is the shared name for a key-file passphrase on TLS, crypto, and SSH. SSH \texttt{password=} remains the remote login password.
 
 
-The \texttt{-\allowbreak{}} mode-character flag disables peer verification on TLS (\texttt{ne-\allowbreak{}}) and SSH (\texttt{h-\allowbreak{}}), the same as \texttt{verifyPeer=\allowbreak{}no}. An explicit \texttt{verifyPeer=\allowbreak{}} overrides the mode flag. \texttt{Fs\_\allowbreak{}Encrypt} and \texttt{Fs\_\allowbreak{}SSH} are mutually exclusive contexts, so there is no conflict.
+The \texttt{-\allowbreak{}} mode-character flag disables peer verification on TLS (\texttt{ne-\allowbreak{}}) and SSH (\texttt{h-\allowbreak{}}), the same as \texttt{verifyPeer=no}. An explicit \texttt{verifyPeer=} overrides the mode flag. \texttt{Fs\_\allowbreak{}Encrypt} and \texttt{Fs\_\allowbreak{}SSH} are mutually exclusive contexts, so there is no conflict.
 
 
-SSH also takes \texttt{verifyPeer=\allowbreak{}accept-\allowbreak{}new}, like OpenSSH's \texttt{StrictHostKeyChecking=\allowbreak{}accept-\allowbreak{}new}: a host with no key on file is trusted and its key is added to the \texttt{known\_\allowbreak{}hosts} file (\texttt{hostkeyfile=\allowbreak{}}, else libssh's default), which is created if missing; a host whose key differs from the one on file still fails.
+SSH also takes \texttt{verifyPeer=accept-\allowbreak{}new}, like OpenSSH's \texttt{StrictHostKeyChecking=accept-\allowbreak{}new}: a host with no key on file is trusted and its key is added to the \texttt{known\_\allowbreak{}hosts} file (\texttt{hostkeyfile=}, else libssh's default), which is created if missing; a host whose key differs from the one on file still fails.
 
 
 A leading integer attribute is a connect timeout in milliseconds and is applied as libssh's \texttt{SSH\_\allowbreak{}OPTIONS\_\allowbreak{}TIMEOUT} / \texttt{TIMEOUT\_\allowbreak{}USEC}. The default port is 22 when \texttt{:port} is omitted.
@@ -235,18 +220,18 @@ A leading integer attribute is a connect timeout in milliseconds and is applied 
 \subsection{5.1 Authentication order}
 \label{utr26-sec-auth}
 
-If both \texttt{key=\allowbreak{}} and \texttt{password=\allowbreak{}} are given, they are tried in the order the attributes appear in the call, not in a hardcoded priority. If \textbf{neither} is given, the implementation falls back to \texttt{ssh\_\allowbreak{}userauth\_\allowbreak{}publickey\_\allowbreak{}auto(\allowbreak{})} -- default identities under \texttt{\textasciitilde{}/\allowbreak{}.\allowbreak{}ssh} and a running agent -- not to password authentication. Agent use through this fallback is supported; an explicit \texttt{agent=\allowbreak{}} attribute remains out of scope.
+If both \texttt{key=} and \texttt{password=} are given, they are tried in the order the attributes appear in the call, not in a hardcoded priority. If \textbf{neither} is given, the implementation falls back to \texttt{ssh\_\allowbreak{}userauth\_\allowbreak{}publickey\_\allowbreak{}auto()} -- default identities under \texttt{\textasciitilde{}/\allowbreak{}.\allowbreak{}ssh} and a running agent -- not to password authentication. Agent use through this fallback is supported; an explicit \texttt{agent=} attribute remains out of scope.
 
 
-\texttt{password=\allowbreak{}} uses the server's \texttt{password} method, or keyboard-interactive when the server offers only that (OpenSSH servers using PAM with \texttt{PasswordAuthentication\uscribettsp{}no} do). Either way the password is sent once. For keyboard-interactive, a round with one hidden prompt is answered with the password; rounds with no prompts pass through. A second round of prompts (a wrong password), a round with more than one prompt, or a prompt that echoes, such as a user name or a one-time code question, fails the \texttt{open(\allowbreak{})}. When the server offers neither method, the password is not sent.
+\texttt{password=} uses the server's \texttt{password} method, or keyboard-interactive when the server offers only that (OpenSSH servers using PAM with \texttt{PasswordAuthentication~no} do). Either way the password is sent once. For keyboard-interactive, a round with one hidden prompt is answered with the password; rounds with no prompts pass through. A second round of prompts (a wrong password), a round with more than one prompt, or a prompt that echoes, such as a user name or a one-time code question, fails the \texttt{open()}. When the server offers neither method, the password is not sent.
 
 
-\texttt{key=\allowbreak{}} does not expand \texttt{\textasciitilde{}}. Callers (and the \texttt{ussh} demo) must expand a leading \texttt{\textasciitilde{}/\allowbreak{}} themselves; libssh treats the path literally.
+\texttt{key=} does not expand \texttt{\textasciitilde{}}. Callers (and the \texttt{ussh} demo) must expand a leading \texttt{\textasciitilde{}/\allowbreak{}} themselves; libssh treats the path literally.
 
 \subsection{5.2 Channel environment}
 \label{utr26-sec-env}
 
-\texttt{env=\allowbreak{}NAME=\allowbreak{}VALUE} sets an environment variable on the channel before its command or shell starts, like OpenSSH's \texttt{SetEnv}. The attribute splits at its first \texttt{=\allowbreak{}}, so the value may contain further \texttt{=\allowbreak{}} characters; it may be repeated, and it applies to \texttt{open(\allowbreak{}host,\allowbreak{}\uscribettsp{}"h"/\allowbreak{}"hc",\allowbreak{}\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{})} and to \texttt{open(\allowbreak{}s,\allowbreak{}\uscribettsp{}"hc",\allowbreak{}\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{})} on an existing session. The server accepts only the names its configuration allows (OpenSSH \texttt{AcceptEnv}); a variable it refuses is ignored, as with \texttt{SetEnv}.
+\texttt{env=NAME=VALUE} sets an environment variable on the channel before its command or shell starts, like OpenSSH's \texttt{SetEnv}. The attribute splits at its first \texttt{=}, so the value may contain further \texttt{=} characters; it may be repeated, and it applies to \texttt{open(host,\allowbreak{}~"h"/\allowbreak{}"hc",\allowbreak{}~.\allowbreak{}.\allowbreak{}.\allowbreak{})} and to \texttt{open(s,\allowbreak{}~"hc",\allowbreak{}~.\allowbreak{}.\allowbreak{}.\allowbreak{})} on an existing session. The server accepts only the names its configuration allows (OpenSSH \texttt{AcceptEnv}); a variable it refuses is ignored, as with \texttt{SetEnv}.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -258,15 +243,15 @@ c := open("user@host", "hc", "cmd=printenv LC_MODE",
 \section{6. Examples and use cases}
 \label{utr26-sec-examples}
 
-These examples assume a Unicon build with the \texttt{secure\uscribettsp{}shell} feature. Connection failures fail with \texttt{\&errortext} set; the usual form is \texttt{s\uscribettsp{}:=\allowbreak{}\uscribettsp{}open(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{})\uscribettsp{}|\allowbreak{}\uscribettsp{}stop(\allowbreak{}\&errortext)}. The packaged demo \texttt{uni/\allowbreak{}progs/\allowbreak{}ussh.\allowbreak{}icn} is a small client that covers the interactive and one-shot command cases.
+These examples assume a Unicon build with the \texttt{secure~shell} feature. Connection failures fail with \texttt{\&errortext} set; the usual form is \texttt{s~:=~open(.\allowbreak{}.\allowbreak{}.\allowbreak{})~|~stop(\&errortext)}. The packaged demo \texttt{uni/\allowbreak{}progs/\allowbreak{}ussh.\allowbreak{}icn} is a small client that covers the interactive and one-shot command cases.
 
 \subsection{6.1 Modes}
 \label{utr26-sec-ex-modes}
 
-Like every other \texttt{open(\allowbreak{})}, SSH uses the second argument as a mode string (it defaults to \texttt{"r"} when omitted, which is not useful for SSH). \texttt{h} / \texttt{H} is a mode character in that same scan, alongside \texttt{r} / \texttt{w} / \texttt{n} / \texttt{e} / \texttt{m}. After \texttt{h}, \texttt{c} selects a command/channel and \texttt{s} selects SFTP -- the same "facility letter, then modifier" order as \texttt{nu} (UDP) and \texttt{ms} (Messaging short-request). \texttt{n} alone is TCP. Without a preceding \texttt{h}, \texttt{c} is still create+write. Trailing \texttt{"name=\allowbreak{}value"} arguments are attributes, the same as SSL uses for \texttt{key=\allowbreak{}} and friends.
+Like every other \texttt{open()}, SSH uses the second argument as a mode string (it defaults to \texttt{"r"} when omitted, which is not useful for SSH). \texttt{h} / \texttt{H} is a mode character in that same scan, alongside \texttt{r} / \texttt{w} / \texttt{n} / \texttt{e} / \texttt{m}. After \texttt{h}, \texttt{c} selects a command/channel and \texttt{s} selects SFTP -- the same "facility letter, then modifier" order as \texttt{nu} (UDP) and \texttt{ms} (Messaging short-request). \texttt{n} alone is TCP. Without a preceding \texttt{h}, \texttt{c} is still create+write. Trailing \texttt{"name=value"} arguments are attributes, the same as SSL uses for \texttt{key=} and friends.
 
 
-Mode characters combine. \texttt{"h-\allowbreak{}"} is SSH plus skip host-key verification (the \texttt{-\allowbreak{}} flag also disables SSL peer checks). \texttt{"hc"} is a channel (exec when \texttt{cmd=\allowbreak{}} is given, else a shell). \texttt{"hs"} is SFTP; \texttt{r} / \texttt{w} / \texttt{a} / \texttt{b} set transfer intent (\texttt{"hsw"}).
+Mode characters combine. \texttt{"h-\allowbreak{}"} is SSH plus skip host-key verification (the \texttt{-\allowbreak{}} flag also disables SSL peer checks). \texttt{"hc"} is a channel (exec when \texttt{cmd=} is given, else a shell). \texttt{"hs"} is SFTP; \texttt{r} / \texttt{w} / \texttt{a} / \texttt{b} set transfer intent (\texttt{"hsw"}).
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}}
 \hline
@@ -281,24 +266,24 @@ Form & Kind & Handle \\
 \endfoot
 \hline
 \endlastfoot
-\texttt{open(\allowbreak{}host,\allowbreak{}\uscribettsp{}"h",\allowbreak{}\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{})} & mode \texttt{h} & New session plus a PTY shell \\
-\texttt{open(\allowbreak{}host,\allowbreak{}\uscribettsp{}"h-\allowbreak{}",\allowbreak{}\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{})} & mode \texttt{h} and \texttt{-\allowbreak{}} & Same, no host-key check \\
-\texttt{open(\allowbreak{}host,\allowbreak{}\uscribettsp{}"hc",\allowbreak{}\uscribettsp{}"cmd=\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{}")} & mode \texttt{hc}, attribute \texttt{cmd=\allowbreak{}} & New session plus an exec channel \\
-\texttt{open(\allowbreak{}host,\allowbreak{}\uscribettsp{}"h",\allowbreak{}\uscribettsp{}"channel=\allowbreak{}no")} & mode \texttt{h}, attribute \texttt{channel=\allowbreak{}} & Session only (no channel) \\
-\texttt{open(\allowbreak{}s,\allowbreak{}\uscribettsp{}"hc")} & mode \texttt{hc} on an existing SSH file & Extra shell channel on that session \\
-\texttt{open(\allowbreak{}s,\allowbreak{}\uscribettsp{}"hc",\allowbreak{}\uscribettsp{}"cmd=\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{}")} & mode \texttt{hc}, attribute \texttt{cmd=\allowbreak{}} & Extra exec channel on that session \\
-\texttt{open(\allowbreak{}s,\allowbreak{}\uscribettsp{}"hsw",\allowbreak{}\uscribettsp{}"path=\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{}")} & mode \texttt{hs} plus access chars & SFTP file or directory \\
-\texttt{open(\allowbreak{}host,\allowbreak{}\uscribettsp{}"hsw",\allowbreak{}\uscribettsp{}"path=\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{}")} & mode \texttt{hs} on a host string & New session plus SFTP (one handle) \\
+\texttt{open(host,\allowbreak{}~"h",\allowbreak{}~.\allowbreak{}.\allowbreak{}.\allowbreak{})} & mode \texttt{h} & New session plus a PTY shell \\
+\texttt{open(host,\allowbreak{}~"h-\allowbreak{}",\allowbreak{}~.\allowbreak{}.\allowbreak{}.\allowbreak{})} & mode \texttt{h} and \texttt{-\allowbreak{}} & Same, no host-key check \\
+\texttt{open(host,\allowbreak{}~"hc",\allowbreak{}~"cmd=.\allowbreak{}.\allowbreak{}.\allowbreak{}")} & mode \texttt{hc}, attribute \texttt{cmd=} & New session plus an exec channel \\
+\texttt{open(host,\allowbreak{}~"h",\allowbreak{}~"channel=no")} & mode \texttt{h}, attribute \texttt{channel=} & Session only (no channel) \\
+\texttt{open(s,\allowbreak{}~"hc")} & mode \texttt{hc} on an existing SSH file & Extra shell channel on that session \\
+\texttt{open(s,\allowbreak{}~"hc",\allowbreak{}~"cmd=.\allowbreak{}.\allowbreak{}.\allowbreak{}")} & mode \texttt{hc}, attribute \texttt{cmd=} & Extra exec channel on that session \\
+\texttt{open(s,\allowbreak{}~"hsw",\allowbreak{}~"path=.\allowbreak{}.\allowbreak{}.\allowbreak{}")} & mode \texttt{hs} plus access chars & SFTP file or directory \\
+\texttt{open(host,\allowbreak{}~"hsw",\allowbreak{}~"path=.\allowbreak{}.\allowbreak{}.\allowbreak{}")} & mode \texttt{hs} on a host string & New session plus SFTP (one handle) \\
 leading integer & attribute (timeout) & Connect timeout in milliseconds \\
 \end{longtable}
 
 
-\texttt{channel=\allowbreak{}no} with \texttt{hc} or \texttt{cmd=\allowbreak{}} fails (error 1331). \texttt{cmd=\allowbreak{}} without \texttt{c} also fails.
+\texttt{channel=no} with \texttt{hc} or \texttt{cmd=} fails (error 1331). \texttt{cmd=} without \texttt{c} also fails.
 
 \subsection{6.2 Interactive shell}
 \label{utr26-sec-ex-shell}
 
-With no \texttt{cmd=\allowbreak{}}, \texttt{open(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{},\allowbreak{}\uscribettsp{}"h")} requests a remote PTY and shell. \texttt{net::ssh\_\allowbreak{}interactive(\allowbreak{}s)} attaches the local tty (raw mode, \texttt{select(\allowbreak{})} with \texttt{\&input}, CRLF for display):
+With no \texttt{cmd=}, \texttt{open(.\allowbreak{}.\allowbreak{}.\allowbreak{},\allowbreak{}~"h")} requests a remote PTY and shell. \texttt{net::ssh\_\allowbreak{}interactive(s)} attaches the local tty (raw mode, \texttt{select()} with \texttt{\&input}, CRLF for display):
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -314,12 +299,12 @@ end
 \end{uscribeshaded}
 
 
-\texttt{term=\allowbreak{}}, \texttt{cols=\allowbreak{}}, and \texttt{rows=\allowbreak{}} override the PTY. On a first connect, before the key is on file, \texttt{verifyPeer=\allowbreak{}accept-\allowbreak{}new} records the host's key; mode \texttt{"h-\allowbreak{}"} skips \texttt{known\_\allowbreak{}hosts} altogether. Password auth uses \texttt{password=\allowbreak{}} instead of, or in addition to, \texttt{key=\allowbreak{}}.
+\texttt{term=}, \texttt{cols=}, and \texttt{rows=} override the PTY. On a first connect, before the key is on file, \texttt{verifyPeer=accept-\allowbreak{}new} records the host's key; mode \texttt{"h-\allowbreak{}"} skips \texttt{known\_\allowbreak{}hosts} altogether. Password auth uses \texttt{password=} instead of, or in addition to, \texttt{key=}.
 
 \subsection{6.3 Remote command}
 \label{utr26-sec-ex-cmd}
 
-Mode \texttt{"hc"} with \texttt{cmd=\allowbreak{}} runs one command and returns its stdout through ordinary \texttt{read(\allowbreak{})} / \texttt{reads(\allowbreak{})}. \texttt{c[\allowbreak{}"exitstatus"]\allowbreak{}} is the remote exit code once it has arrived:
+Mode \texttt{"hc"} with \texttt{cmd=} runs one command and returns its stdout through ordinary \texttt{read()} / \texttt{reads()}. \texttt{c["exitstatus"]} is the remote exit code once it has arrived:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -334,7 +319,7 @@ end
 \end{uscribeshaded}
 
 
-The host string may include a port (\texttt{user@\allowbreak{}host:2222}) or an IPv6 address (\texttt{user@\allowbreak{}[\allowbreak{}2001:db8::1]\allowbreak{}:22}). A leading integer is a connect timeout in milliseconds:
+The host string may include a port (\texttt{user@\allowbreak{}host:2222}) or an IPv6 address (\texttt{user@\allowbreak{}[2001:db8::1]:22}). A leading integer is a connect timeout in milliseconds:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -345,7 +330,7 @@ s := open("user@host", "hc", 5000, "cmd=true") | stop(&errortext)
 \subsection{6.4 Ordered stdout and stderr}
 \label{utr26-sec-ex-receive}
 
-Stream \texttt{reads(\allowbreak{})} see stdout only. When stdout and stderr must stay in arrival order, or when stderr should go to \texttt{\&errout}, use \texttt{receive(\allowbreak{})}:
+Stream \texttt{reads()} see stdout only. When stdout and stderr must stay in arrival order, or when stderr should go to \texttt{\&errout}, use \texttt{receive()}:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -362,12 +347,12 @@ close(s)
 \end{uscribeshaded}
 
 
-\texttt{c[\allowbreak{}"stderr"]\allowbreak{}} is the other stderr path: it peeks the current accumulated buffer, without preserving order against stdout. See \hyperref[utr29-sec-io]{section 8}.
+\texttt{c["stderr"]} is the other stderr path: it peeks the current accumulated buffer, without preserving order against stdout. See \hyperref[utr29-sec-io]{section 8}.
 
 \subsection{6.5 Several channels on one session}
 \label{utr26-sec-ex-channels}
 
-\texttt{channel=\allowbreak{}no} opens an authenticated transport. Later \texttt{open(\allowbreak{}s,\allowbreak{}\uscribettsp{}"hc")} / \texttt{open(\allowbreak{}s,\allowbreak{}\uscribettsp{}"hs")} calls add exec, shell, or SFTP handles on that session. Closing \texttt{s} invalidates every derived handle:
+\texttt{channel=no} opens an authenticated transport. Later \texttt{open(s,\allowbreak{}~"hc")} / \texttt{open(s,\allowbreak{}~"hs")} calls add exec, shell, or SFTP handles on that session. Closing \texttt{s} invalidates every derived handle:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -389,7 +374,7 @@ Opening on an existing channel opens a sibling on the session owner, not a child
 \subsection{6.6 SFTP}
 \label{utr26-sec-ex-sftp}
 
-The same session carries SFTP. Mode \texttt{"hs"} plus \texttt{path=\allowbreak{}} opens a remote file or, if the path is a directory, lists it. \texttt{stat}, \texttt{remove}, and \texttt{rename} take the session as a leading argument:
+The same session carries SFTP. Mode \texttt{"hs"} plus \texttt{path=} opens a remote file or, if the path is a directory, lists it. \texttt{stat}, \texttt{remove}, and \texttt{rename} take the session as a leading argument:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -445,7 +430,7 @@ Channels that share a session serialize on the session mutex (\hyperref[utr26-se
 \section{7. Error handling}
 \label{utr26-sec-errors}
 
-Connection and channel failures \textbf{fail}, they do not \texttt{runerr}. This matches the general \texttt{open(\allowbreak{})} pattern: set \texttt{\&errortext}, tear down what was allocated, and fail, so callers write \texttt{if\uscribettsp{}s\uscribettsp{}:=\allowbreak{}\uscribettsp{}open(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{})\uscribettsp{}then\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{}\uscribettsp{}else\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{}}. Runtime errors are reserved for type mistakes (passing a non-SSH file to \texttt{open(\allowbreak{}s,\allowbreak{}\uscribettsp{}"hc")}, a bad peek name on an SSH file).
+Connection and channel failures \textbf{fail}, they do not \texttt{runerr}. This matches the general \texttt{open()} pattern: set \texttt{\&errortext}, tear down what was allocated, and fail, so callers write \texttt{if~s~:=~open(.\allowbreak{}.\allowbreak{}.\allowbreak{})~then~.\allowbreak{}.\allowbreak{}.\allowbreak{}~else~.\allowbreak{}.\allowbreak{}.\allowbreak{}}. Runtime errors are reserved for type mistakes (passing a non-SSH file to \texttt{open(s,\allowbreak{}~"hc")}, a bad peek name on an SSH file).
 
 
 Error numbers, defined in \texttt{src/\allowbreak{}runtime/\allowbreak{}data.\allowbreak{}r}:
@@ -464,7 +449,7 @@ Number & Text & Typical cause \\
 \hline
 \endlastfoot
 1330 & SSH error & Connect failure, allocation, bad host string \\
-1331 & bad ssh attribute & Unknown name, empty value, \texttt{cmd=\allowbreak{}} without \texttt{c}, \texttt{channel=\allowbreak{}no} with \texttt{hc} \\
+1331 & bad ssh attribute & Unknown name, empty value, \texttt{cmd=} without \texttt{c}, \texttt{channel=no} with \texttt{hc} \\
 1332 & SSH authentication error & No method succeeded \\
 1333 & SSH host key verification error & Server not in \texttt{known\_\allowbreak{}hosts} (when verifying) \\
 1334 & SSH channel error & Channel open, I/O, or a closed/cascaded handle \\
@@ -472,9 +457,9 @@ Number & Text & Typical cause \\
 \end{longtable}
 
 
-\texttt{set\_\allowbreak{}ssh\_\allowbreak{}errortext(\allowbreak{})} appends libssh's own message where available. Blocking libssh calls run under \texttt{DEC\_\allowbreak{}NARTHREADS}; \texttt{\&errortext} is set only after the thread is re-registered, because Unicon allocation is not allowed while unregistered.
+\texttt{set\_\allowbreak{}ssh\_\allowbreak{}errortext()} appends libssh's own message where available. Blocking libssh calls run under \texttt{DEC\_\allowbreak{}NARTHREADS}; \texttt{\&errortext} is set only after the thread is re-registered, because Unicon allocation is not allowed while unregistered.
 
-\section{8. I/O: streams, peek fields, and \texttt{receive(\allowbreak{})}}
+\section{8. I/O: streams, peek fields, and \texttt{receive()}}
 \label{utr26-sec-io}
 
 Three tiers, layered simple-default to full-fidelity. All three share one per-channel event queue populated by libssh callbacks (\hyperref[utr26-sec-queue]{section 8.4}).
@@ -482,28 +467,28 @@ Three tiers, layered simple-default to full-fidelity. All three share one per-ch
 \subsection{8.1 Plain stream I/O}
 \label{utr26-sec-stream}
 
-\texttt{read(\allowbreak{})} / \texttt{write(\allowbreak{})} / \texttt{reads(\allowbreak{})} / \texttt{writes(\allowbreak{})} work unmodified via the existing \texttt{u\_\allowbreak{}read(\allowbreak{})} / \texttt{u\_\allowbreak{}write(\allowbreak{})} dispatch, extended with an \texttt{Fs\_\allowbreak{}SSH} branch. Stream reads consume \textbf{stdout only}. They are enough when the caller does not need to distinguish stderr or preserve cross-stream order.
+\texttt{read()} / \texttt{write()} / \texttt{reads()} / \texttt{writes()} work unmodified via the existing \texttt{u\_\allowbreak{}read()} / \texttt{u\_\allowbreak{}write()} dispatch, extended with an \texttt{Fs\_\allowbreak{}SSH} branch. Stream reads consume \textbf{stdout only}. They are enough when the caller does not need to distinguish stderr or preserve cross-stream order.
 
 
-Writes to a channel call \texttt{ssh\_\allowbreak{}channel\_\allowbreak{}write(\allowbreak{})} and retry short writes. Writes to a transport-only session (no channel) fail with
+Writes to a channel call \texttt{ssh\_\allowbreak{}channel\_\allowbreak{}write()} and retry short writes. Writes to a transport-only session (no channel) fail with
 
 \begin{enumerate}
 \item 
 
-SFTP regular files use \texttt{sftp\_\allowbreak{}write(\allowbreak{})} on the same path.
+SFTP regular files use \texttt{sftp\_\allowbreak{}write()} on the same path.
 
 
 \end{enumerate}
-\subsection{8.2 Peek fields (\texttt{[\allowbreak{}\uscribettsp{}]\allowbreak{}} and \texttt{key(\allowbreak{})})}
+\subsection{8.2 Peek fields (\texttt{[~]} and \texttt{key()})}
 \label{utr26-sec-attrib}
 
-Status on SSH files is a non-destructive peek through \texttt{[\allowbreak{}\uscribettsp{}]\allowbreak{}}. Unknown names raise 1331. An unpopulated field fails. Boolean fields that answered succeed with \texttt{"yes"} or \texttt{\&null}. \texttt{key(\allowbreak{}c)} generates every answerable field, including false booleans. \texttt{c[\allowbreak{}"*"]\allowbreak{}} snapshots those fields under one lock. Peeking a closed handle is error 174; \texttt{close(\allowbreak{})} keeps the original name so \texttt{image(\allowbreak{}c)} remains \texttt{file(\allowbreak{}user@\allowbreak{}host)}. \texttt{key(\allowbreak{}c)} that has not yet produced a name also raises 174 if the handle is already closed. After the first suspend, Similar to messaging: \texttt{!} generates content, \texttt{key(\allowbreak{})} generates names. Channels keep line-generating \texttt{!} (they carry \texttt{Fs\_\allowbreak{}Socket}). Transport-only sessions (\texttt{channel=\allowbreak{}no}) are not line streams; \texttt{!s} fails.
+Status on SSH files is a non-destructive peek through \texttt{[~]}. Unknown names raise 1331. An unpopulated field fails. Boolean fields that answered succeed with \texttt{"yes"} or \texttt{\&null}. \texttt{key(c)} generates every answerable field, including false booleans. \texttt{c["*"]} snapshots those fields under one lock. Peeking a closed handle is error 174; \texttt{close()} keeps the original name so \texttt{image(c)} remains \texttt{file(user@\allowbreak{}host)}. \texttt{key(c)} that has not yet produced a name also raises 174 if the handle is already closed. After the first suspend, Similar to messaging: \texttt{!} generates content, \texttt{key()} generates names. Channels keep line-generating \texttt{!} (they carry \texttt{Fs\_\allowbreak{}Socket}). Transport-only sessions (\texttt{channel=no}) are not line streams; \texttt{!s} fails.
 
 
-A few fields are lists: one item is still a list of length 1. Walk members with \texttt{!s[\allowbreak{}"authmethods"]\allowbreak{}}.
+A few fields are lists: one item is still a list of length 1. Walk members with \texttt{!s["authmethods"]}.
 
 
-\textbf{Channel} (exec, shell, or SFTP handle). \texttt{c[\allowbreak{}"type"]\allowbreak{}} is \texttt{channel} or \texttt{sftp}.
+\textbf{Channel} (exec, shell, or SFTP handle). \texttt{c["type"]} is \texttt{channel} or \texttt{sftp}.
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
 \hline
@@ -519,14 +504,14 @@ Name & Value \\
 \hline
 \endlastfoot
 \texttt{type} & \texttt{channel} or \texttt{sftp} \\
-\texttt{exitstatus} & Integer remote exit code. \textbf{Fails until the exit-status callback has fired.} The implementation pumps the channel until that happens or the channel is done with no status. \\
-\texttt{stderr} & Accumulated stderr (a peek, not a drain). Fails if empty. Not gated on EOF. \\
-\texttt{eof} & \texttt{"yes"} once the remote sent EOF, else \texttt{\&null}. Fails on a transport-only session with no channel. \\
+\texttt{exitstatus} & Integer remote exit code. **Fails until the exit-status \\
+\texttt{stderr} & Accumulated stderr (a peek, not a drain). Fails if empty. \\
+\texttt{eof} & \texttt{"yes"} once the remote sent EOF, else \texttt{\&null}. \\
 \texttt{bytesread} / \texttt{byteswritten} & Running counters (integers). \\
 \end{longtable}
 
 
-\textbf{Session} (the authenticated connection, including \texttt{channel=\allowbreak{}no}).
+\textbf{Session} (the authenticated connection, including \texttt{channel=no}).
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
 \hline
@@ -543,10 +528,10 @@ Name & Value \\
 \endlastfoot
 \texttt{type} & \texttt{session} \\
 \texttt{fingerprint} & Server host-key SHA-256, e.g. \texttt{SHA256:x3Gnt.\allowbreak{}.\allowbreak{}.\allowbreak{}} \\
-\texttt{authmethods} & List of method names (\texttt{publickey}, \texttt{password}, \texttt{keyboard-\allowbreak{}interactive}, \texttt{hostbased}, \texttt{none}) \\
-\texttt{cipher} & Negotiated inbound cipher: \texttt{aes256-\allowbreak{}gcm@\allowbreak{}openssh.\allowbreak{}com}, \texttt{chacha20-\allowbreak{}poly1305@\allowbreak{}openssh.\allowbreak{}com}, \texttt{aes256-\allowbreak{}ctr} \\
-\texttt{kex} & Key-exchange algorithm: \texttt{curve25519-\allowbreak{}sha256}, \texttt{ecdh-\allowbreak{}sha2-\allowbreak{}nistp256}, \texttt{diffie-\allowbreak{}hellman-\allowbreak{}group14-\allowbreak{}sha256} \\
-\texttt{mac} & Inbound MAC: \texttt{hmac-\allowbreak{}sha2-\allowbreak{}256}, \texttt{hmac-\allowbreak{}sha2-\allowbreak{}512} (empty on AEAD ciphers) \\
+\texttt{authmethods} & List of method names (\texttt{publickey}, \texttt{password}, \\
+\texttt{cipher} & Negotiated inbound cipher: \\
+\texttt{kex} & Key-exchange algorithm: \texttt{curve25519-\allowbreak{}sha256}, \\
+\texttt{mac} & Inbound MAC: \texttt{hmac-\allowbreak{}sha2-\allowbreak{}256}, \texttt{hmac-\allowbreak{}sha2-\allowbreak{}512} \\
 \texttt{serverbanner} & Server identification string, e.g. \texttt{SSH-\allowbreak{}2.\allowbreak{}0-\allowbreak{}OpenSSH\_\allowbreak{}9.\allowbreak{}6} \\
 \texttt{connected} & \texttt{"yes"} or \texttt{\&null} \\
 \end{longtable}
@@ -564,7 +549,7 @@ every k := key(s) do
 c := open(s, "hc", "cmd=apply-config /tmp/newconfig.json")
 while line := reads(c) do
    process(line)
-if \textbackslash{}c["exitstatus"] = 0 then
+if \\c["exitstatus"] = 0 then
    write("ok")
 else
    write("failed: " || (c["stderr"] | ""))
@@ -576,18 +561,18 @@ close(s)
 \end{uscribeshaded}
 
 
-Preferring callback state over libssh's blocking \texttt{get\_\allowbreak{}exit\_\allowbreak{}*} helpers avoids version-sensitive fallbacks once callbacks are registered. Failing until the status is ready reuses the ordinary Unicon "fail = not ready" idiom, the same as \texttt{read(\allowbreak{})} failing at EOF.
+Preferring callback state over libssh's blocking \texttt{get\_\allowbreak{}exit\_\allowbreak{}*} helpers avoids version-sensitive fallbacks once callbacks are registered. Failing until the status is ready reuses the ordinary Unicon "fail = not ready" idiom, the same as \texttt{read()} failing at EOF.
 
-\subsection{8.3 \texttt{receive(\allowbreak{})} for ordered events}
+\subsection{8.3 \texttt{receive()} for ordered events}
 \label{utr26-sec-receive}
 
-A command can produce interleaved stdout and stderr where the caller needs to know \emph{when} an stderr message occurred relative to stdout. Neither \texttt{reads(\allowbreak{})} (stdout only) nor \texttt{c[\allowbreak{}"stderr"]\allowbreak{}} (a separate peek) can preserve that.
+A command can produce interleaved stdout and stderr where the caller needs to know \emph{when} an stderr message occurred relative to stdout. Neither \texttt{reads()} (stdout only) nor \texttt{c["stderr"]} (a separate peek) can preserve that.
 
 
-\texttt{receive(\allowbreak{}c)} on an SSH channel yields the next queued event as a \texttt{posix\_\allowbreak{}message} whose \texttt{type} is \texttt{"stdout"}, \texttt{"stderr"}, or \texttt{"exitstatus"} (the name of the \texttt{c[\allowbreak{}"exitstatus"]\allowbreak{}} peek) and whose \texttt{msg} is the payload; \texttt{addr} and the other fields are \texttt{\&null}. The exit status is kept as a \textbf{string} so \texttt{receive(\allowbreak{})}'s return type stays uniform across every kind of file it can be called on; Unicon's \texttt{=\allowbreak{}} already coerces numeric strings.
+\texttt{receive(c)} on an SSH channel yields the next queued event as a \texttt{posix\_\allowbreak{}message} whose \texttt{type} is \texttt{"stdout"}, \texttt{"stderr"}, or \texttt{"exitstatus"} (the name of the \texttt{c["exitstatus"]} peek) and whose \texttt{msg} is the payload; \texttt{addr} and the other fields are \texttt{\&null}. The exit status is kept as a \textbf{string} so \texttt{receive()}'s return type stays uniform across every kind of file it can be called on; Unicon's \texttt{=} already coerces numeric strings.
 
 
-Every record \texttt{receive(\allowbreak{})} returns has \texttt{type} and \texttt{msg}, so one \texttt{case\uscribettsp{}m.\allowbreak{}type\uscribettsp{}of} loop covers datagrams (\texttt{"data"}) and channel events alike. Note the three different "types" at hand: \texttt{type(\allowbreak{}m)} is \texttt{"posix\_\allowbreak{}message"} for every message, \texttt{m.\allowbreak{}type} is the kind of message, and \texttt{c[\allowbreak{}"type"]\allowbreak{}} is the kind of file (\texttt{"channel"}).
+Every record \texttt{receive()} returns has \texttt{type} and \texttt{msg}, so one \texttt{case~m.\allowbreak{}type~of} loop covers datagrams (\texttt{"data"}) and channel events alike. Note the three different "types" at hand: \texttt{type(m)} is \texttt{"posix\_\allowbreak{}message"} for every message, \texttt{m.\allowbreak{}type} is the kind of message, and \texttt{c["type"]} is the kind of file (\texttt{"channel"}).
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -602,40 +587,40 @@ while m := receive(c) do
 \end{uscribeshaded}
 
 
-\texttt{receive(\allowbreak{})} fails once the channel is exhausted. \texttt{receive(\allowbreak{}c,\allowbreak{}\uscribettsp{}ms)} waits at most \texttt{ms} milliseconds for the next event (0 does not wait) and fails with \texttt{\&errno} \texttt{ETIMEDOUT} when none arrives in time.
+\texttt{receive()} fails once the channel is exhausted. \texttt{receive(c,\allowbreak{}~ms)} waits at most \texttt{ms} milliseconds for the next event (0 does not wait) and fails with \texttt{\&errno} \texttt{ETIMEDOUT} when none arrives in time.
 
 \subsection{8.4 Arrival-order queue}
 \label{utr26-sec-queue}
 
-Preserving cross-stream order requires libssh's \textbf{callback API} (\texttt{ssh\_\allowbreak{}channel\_\allowbreak{}callbacks}, with a \texttt{channel\_\allowbreak{}data\_\allowbreak{}function} receiving an \texttt{is\_\allowbreak{}stderr} flag) -- not \texttt{ssh\_\allowbreak{}channel\_\allowbreak{}poll(\allowbreak{})} / \texttt{ssh\_\allowbreak{}channel\_\allowbreak{}read(\allowbreak{})}, which buffer stdout and stderr separately and lose interleaving. Callbacks are registered \textbf{before} the channel is opened so early data cannot land in libssh's own buffers.
+Preserving cross-stream order requires libssh's \textbf{callback API} (\texttt{ssh\_\allowbreak{}channel\_\allowbreak{}callbacks}, with a \texttt{channel\_\allowbreak{}data\_\allowbreak{}function} receiving an \texttt{is\_\allowbreak{}stderr} flag) -- not \texttt{ssh\_\allowbreak{}channel\_\allowbreak{}poll()} / \texttt{ssh\_\allowbreak{}channel\_\allowbreak{}read()}, which buffer stdout and stderr separately and lose interleaving. Callbacks are registered \textbf{before} the channel is opened so early data cannot land in libssh's own buffers.
 
 
-Each callback appends a tagged chunk (\texttt{SSH\_\allowbreak{}CHUNK\_\allowbreak{}STDOUT} / \texttt{STDERR} / \texttt{EXIT}) to a heap-allocated linked list on the \texttt{SSHfile}. Callbacks can fire inside blocking libssh calls made while the thread is unregistered (\texttt{DEC\_\allowbreak{}NARTHREADS}), where Unicon allocation is not allowed. \texttt{ssh\_\allowbreak{}pump(\allowbreak{})} drives \texttt{ssh\_\allowbreak{}channel\_\allowbreak{}poll\_\allowbreak{}timeout(\allowbreak{})} so the callbacks run. Stream reads consume stdout chunks; \texttt{c[\allowbreak{}"stderr"]\allowbreak{}} peeks stderr chunks; \texttt{receive(\allowbreak{})} pops whatever is at the head. One mechanism, three accessors.
+Each callback appends a tagged chunk (\texttt{SSH\_\allowbreak{}CHUNK\_\allowbreak{}STDOUT} / \texttt{STDERR} / \texttt{EXIT}) to a heap-allocated linked list on the \texttt{SSHfile}. Callbacks can fire inside blocking libssh calls made while the thread is unregistered (\texttt{DEC\_\allowbreak{}NARTHREADS}), where Unicon allocation is not allowed. \texttt{ssh\_\allowbreak{}pump()} drives \texttt{ssh\_\allowbreak{}channel\_\allowbreak{}poll\_\allowbreak{}timeout()} so the callbacks run. Stream reads consume stdout chunks; \texttt{c["stderr"]} peeks stderr chunks; \texttt{receive()} pops whatever is at the head. One mechanism, three accessors.
 
-\section{9. Interactive shells and \texttt{select(\allowbreak{})}}
+\section{9. Interactive shells and \texttt{select()}}
 \label{utr26-sec-interactive}
 \subsection{9.1 Remote PTY}
 \label{utr26-sec-pty}
 
-An interactive channel requests a PTY before \texttt{shell}. Size and \texttt{TERM} are described in \hyperref[utr26-sec-default]{section 4.3}. The session file is also marked \texttt{Fs\_\allowbreak{}Socket} so existing socket dispatch (including \texttt{select(\allowbreak{})} and \texttt{get\_\allowbreak{}fd(\allowbreak{})}) applies.
+An interactive channel requests a PTY before \texttt{shell}. Size and \texttt{TERM} are described in \hyperref[utr26-sec-default]{section 4.3}. The session file is also marked \texttt{Fs\_\allowbreak{}Socket} so existing socket dispatch (including \texttt{select()} and \texttt{get\_\allowbreak{}fd()}) applies.
 
-\subsection{9.2 Partial-line \texttt{reads(\allowbreak{})}}
+\subsection{9.2 Partial-line \texttt{reads()}}
 \label{utr26-sec-partial}
 
-Interactive prompts have no trailing newline. The original socket line helper (\texttt{sock\_\allowbreak{}getstrg}) waits for \texttt{\allowbreak{}\textbackslash{}n} and hung on a banner or prompt. SSH therefore has its own \texttt{ssh\_\allowbreak{}getstrg(\allowbreak{})}: it reads stdout bytes from the queue and returns a partial line at EOF or when the caller's buffer fills, without blocking for a newline that will never come. A seen-but- unconsumed newline is remembered in \texttt{nl\_\allowbreak{}pending} (libssh has no \texttt{MSG\_\allowbreak{}PEEK}). \texttt{reads(\allowbreak{}s,\allowbreak{}\uscribettsp{}n)} on a channel is a byte read from the same queue and is the right primitive for an interactive loop.
+Interactive prompts have no trailing newline. The original socket line helper (\texttt{sock\_\allowbreak{}getstrg}) waits for \texttt{\textbackslash{}n} and hung on a banner or prompt. SSH therefore has its own \texttt{ssh\_\allowbreak{}getstrg()}: it reads stdout bytes from the queue and returns a partial line at EOF or when the caller's buffer fills, without blocking for a newline that will never come. A seen-but- unconsumed newline is remembered in \texttt{nl\_\allowbreak{}pending} (libssh has no \texttt{MSG\_\allowbreak{}PEEK}). \texttt{reads(s,\allowbreak{}~n)} on a channel is a byte read from the same queue and is the right primitive for an interactive loop.
 
-\subsection{9.3 \texttt{select(\allowbreak{})} readiness}
+\subsection{9.3 \texttt{select()} readiness}
 \label{utr26-sec-select}
 
-\texttt{select(\allowbreak{})} on an SSH file must not hang when libssh already buffered the banner during \texttt{open(\allowbreak{})}. \texttt{ssh\_\allowbreak{}file\_\allowbreak{}pending(\allowbreak{})} nonblocking-pumps the session and reports ready when stdout (or EOF) is queued. Only stdout matters here: stream \texttt{reads(\allowbreak{})} do not consume stderr/exit chunks, so a nonempty queue of those alone must not make \texttt{select(\allowbreak{})} claim the file is readable. \texttt{get\_\allowbreak{}fd(\allowbreak{})} returns \texttt{ssh\_\allowbreak{}get\_\allowbreak{}fd(\allowbreak{}session)} so the kernel fd participates in the same \texttt{select(\allowbreak{})} set as ordinary sockets.
+\texttt{select()} on an SSH file must not hang when libssh already buffered the banner during \texttt{open()}. \texttt{ssh\_\allowbreak{}file\_\allowbreak{}pending()} nonblocking-pumps the session and reports ready when stdout (or EOF) is queued. Only stdout matters here: stream \texttt{reads()} do not consume stderr/exit chunks, so a nonempty queue of those alone must not make \texttt{select()} claim the file is readable. \texttt{get\_\allowbreak{}fd()} returns \texttt{ssh\_\allowbreak{}get\_\allowbreak{}fd(session)} so the kernel fd participates in the same \texttt{select()} set as ordinary sockets.
 
 
-On Windows, \texttt{select(\allowbreak{}\&input)} and \texttt{Attrib(\allowbreak{}f,\allowbreak{}\uscribettsp{}"tty=\allowbreak{}raw")} / \texttt{"tty=\allowbreak{}sane"} were added so an interactive client can mux the console with the channel on both Unix and Windows console \texttt{iconx}. Those tty attributes are general (they apply to \texttt{\&input}), not SSH-specific.
+On Windows, \texttt{select(\&input)} and \texttt{Attrib(f,\allowbreak{}~"tty=raw")} / \texttt{"tty=sane"} were added so an interactive client can mux the console with the channel on both Unix and Windows console \texttt{iconx}. Those tty attributes are general (they apply to \texttt{\&input}), not SSH-specific.
 
-\subsection{9.4 \texttt{net::ssh\_\allowbreak{}interactive(\allowbreak{})} and \texttt{ussh}}
+\subsection{9.4 \texttt{net::ssh\_\allowbreak{}interactive()} and \texttt{ussh}}
 \label{utr26-sec-helper}
 
-\texttt{uni/\allowbreak{}lib/\allowbreak{}ssh.\allowbreak{}icn} provides \texttt{ssh\_\allowbreak{}interactive(\allowbreak{}s)}: put the local tty in raw mode, mux \texttt{\&input} with the remote channel via \texttt{select(\allowbreak{})}, map lone LF to CRLF when copying remote output to a raw local terminal (needed because raw mode disables \texttt{ONLCR}), and restore the tty before returning. It does not close \texttt{s}. The \texttt{ussh} demo (\texttt{uni/\allowbreak{}progs/\allowbreak{}ussh.\allowbreak{}icn}) is a small OpenSSH-like client built with the other \texttt{uni/\allowbreak{}progs} demos: interactive shell, or a one-shot remote command via \texttt{receive(\allowbreak{})}.
+\texttt{uni/\allowbreak{}lib/\allowbreak{}ssh.\allowbreak{}icn} provides \texttt{ssh\_\allowbreak{}interactive(s)}: put the local tty in raw mode, mux \texttt{\&input} with the remote channel via \texttt{select()}, map lone LF to CRLF when copying remote output to a raw local terminal (needed because raw mode disables \texttt{ONLCR}), and restore the tty before returning. It does not close \texttt{s}. The \texttt{ussh} demo (\texttt{uni/\allowbreak{}progs/\allowbreak{}ussh.\allowbreak{}icn}) is a small OpenSSH-like client built with the other \texttt{uni/\allowbreak{}progs} demos: interactive shell, or a one-shot remote command via \texttt{receive()}.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -650,30 +635,30 @@ close(s)
 \subsection{10.1 Shared mutex}
 \label{utr26-sec-mutex}
 
-Every \texttt{b\_\allowbreak{}file} already has a \texttt{mutexid}, and all I/O in \texttt{fsys.\allowbreak{}r} already locks around it. When a channel is created via \texttt{open(\allowbreak{}s,\allowbreak{}\uscribettsp{}"hc")} / \texttt{open(\allowbreak{}s,\allowbreak{}\uscribettsp{}"hs")}, it does \textbf{not} allocate a fresh mutex id -- it copies the session's existing \texttt{mutexid}. Every channel sharing a session then serializes through the same lock via the existing locking calls in \texttt{u\_\allowbreak{}read} / \texttt{u\_\allowbreak{}write} / \texttt{receive} / \texttt{Attrib}. libssh sessions are not safe for uncoordinated concurrent access; two threads each holding a different channel on the same session block each other during actual I/O because they contend for the same mutex.
+Every \texttt{b\_\allowbreak{}file} already has a \texttt{mutexid}, and all I/O in \texttt{fsys.\allowbreak{}r} already locks around it. When a channel is created via \texttt{open(s,\allowbreak{}~"hc")} / \texttt{open(s,\allowbreak{}~"hs")}, it does \textbf{not} allocate a fresh mutex id -- it copies the session's existing \texttt{mutexid}. Every channel sharing a session then serializes through the same lock via the existing locking calls in \texttt{u\_\allowbreak{}read} / \texttt{u\_\allowbreak{}write} / \texttt{receive} / \texttt{Attrib}. libssh sessions are not safe for uncoordinated concurrent access; two threads each holding a different channel on the same session block each other during actual I/O because they contend for the same mutex.
 
 \subsection{10.2 Child tracking and cascade close}
 \label{utr26-sec-close}
 
-A Unicon list of \texttt{b\_\allowbreak{}file} pointers was considered so the moving collector would relocate them. \texttt{SSHfile} is malloc'd and therefore does not move, so the session owner holds a C linked list of child \texttt{SSHfile\uscribettsp{}*} (\texttt{children} / \texttt{next} / \texttt{parent}). No Unicon list is required.
+A Unicon list of \texttt{b\_\allowbreak{}file} pointers was considered so the moving collector would relocate them. \texttt{SSHfile} is malloc'd and therefore does not move, so the session owner holds a C linked list of child \texttt{SSHfile~*} (\texttt{children} / \texttt{next} / \texttt{parent}). No Unicon list is required.
 
 
-\texttt{close(\allowbreak{}s)} on the session walks that list, force-closes every remaining channel and SFTP handle (same close-hook logic as an explicit \texttt{close(\allowbreak{})}), marks each child \texttt{closed}, clears its queue, and then disconnects and frees the session. The child's Unicon \texttt{b\_\allowbreak{}file} stays alive until its own \texttt{close(\allowbreak{})}, but is unusable immediately -- no dangling libssh objects, no readable leftovers. Closing a channel unlinks it from the owner and frees only that channel.
+\texttt{close(s)} on the session walks that list, force-closes every remaining channel and SFTP handle (same close-hook logic as an explicit \texttt{close()}), marks each child \texttt{closed}, clears its queue, and then disconnects and frees the session. The child's Unicon \texttt{b\_\allowbreak{}file} stays alive until its own \texttt{close()}, but is unusable immediately -- no dangling libssh objects, no readable leftovers. Closing a channel unlinks it from the owner and frees only that channel.
 
 
-The SFTP subsystem is created lazily, once, on the session owner (\texttt{ssh\_\allowbreak{}owner\_\allowbreak{}sftp(\allowbreak{})}) and shared by every SFTP file or directory on that session. It is freed when the session closes.
+The SFTP subsystem is created lazily, once, on the session owner (\texttt{ssh\_\allowbreak{}owner\_\allowbreak{}sftp()}) and shared by every SFTP file or directory on that session. It is freed when the session closes.
 
 \subsection{10.3 Blocking model}
 \label{utr26-sec-block}
 
-I/O uses blocking libssh calls plus Unicon's existing \texttt{thread} mechanism -- one thread per in-flight host or channel. Chosen over non-blocking libssh plus \texttt{select(\allowbreak{})} as the \emph{primary} model: it requires no partial-read/retry state machines. \texttt{select(\allowbreak{})} readiness (\hyperref[utr26-sec-select]{section 9.3}) is implemented so interactive muxing works; it is not a full non-blocking I/O API.
+I/O uses blocking libssh calls plus Unicon's existing \texttt{thread} mechanism -- one thread per in-flight host or channel. Chosen over non-blocking libssh plus \texttt{select()} as the \emph{primary} model: it requires no partial-read/retry state machines. \texttt{select()} readiness (\hyperref[utr26-sec-select]{section 9.3}) is implemented so interactive muxing works; it is not a full non-blocking I/O API.
 
 \section{11. SFTP}
 \label{utr26-sec-sftp}
 
 Three shapes, each mapped onto an existing Unicon pattern.
 
-\subsection{11.1 File transfer -- \texttt{read(\allowbreak{})} / \texttt{write(\allowbreak{})}}
+\subsection{11.1 File transfer -- \texttt{read()} / \texttt{write()}}
 \label{utr26-sec-sftp-xfer}
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -684,37 +669,37 @@ close(c)
 \end{uscribeshaded}
 
 
-Mode \texttt{"hs"} is SFTP; read/write/append intent comes from the usual mode characters (\texttt{r} / \texttt{w} / \texttt{a} / \texttt{b}), either in the same string (\texttt{"hsw"}) or as a trailing mode-only token. \texttt{path=\allowbreak{}} is required. Backed by \texttt{sftp\_\allowbreak{}open(\allowbreak{})} / \texttt{sftp\_\allowbreak{}read(\allowbreak{})} / \texttt{sftp\_\allowbreak{}write(\allowbreak{})} / \texttt{sftp\_\allowbreak{}close(\allowbreak{})}. Structurally a plain file -- another variant feeding the existing dispatch. SFTP regular files are \textbf{not} marked \texttt{Fs\_\allowbreak{}Socket}: they are byte streams, not select-able channels.
+Mode \texttt{"hs"} is SFTP; read/write/append intent comes from the usual mode characters (\texttt{r} / \texttt{w} / \texttt{a} / \texttt{b}), either in the same string (\texttt{"hsw"}) or as a trailing mode-only token. \texttt{path=} is required. Backed by \texttt{sftp\_\allowbreak{}open()} / \texttt{sftp\_\allowbreak{}read()} / \texttt{sftp\_\allowbreak{}write()} / \texttt{sftp\_\allowbreak{}close()}. Structurally a plain file -- another variant feeding the existing dispatch. SFTP regular files are \textbf{not} marked \texttt{Fs\_\allowbreak{}Socket}: they are byte streams, not select-able channels.
 
 \subsection{11.2 Directory listing}
 \label{utr26-sec-sftp-dir}
 
-Local \texttt{open(\allowbreak{})} on a path that turns out to be a directory transparently switches to \texttt{opendir(\allowbreak{})} / \texttt{readdir(\allowbreak{})}, sets \texttt{Fs\_\allowbreak{}Directory}, and \texttt{reads(\allowbreak{})} yields one entry name per call. SFTP does the same: \texttt{open(\allowbreak{}s,\allowbreak{}\uscribettsp{}"hs",\allowbreak{}\uscribettsp{}"path=\allowbreak{}/\allowbreak{}tmp/\allowbreak{}configs")} checks the remote path with one \texttt{sftp\_\allowbreak{}stat(\allowbreak{})}; if it is a directory, \texttt{sftp\_\allowbreak{}opendir(\allowbreak{})} / \texttt{sftp\_\allowbreak{}readdir(\allowbreak{})} provide the same \texttt{Fs\_\allowbreak{}Directory} behavior.
+Local \texttt{open()} on a path that turns out to be a directory transparently switches to \texttt{opendir()} / \texttt{readdir()}, sets \texttt{Fs\_\allowbreak{}Directory}, and \texttt{reads()} yields one entry name per call. SFTP does the same: \texttt{open(s,\allowbreak{}~"hs",\allowbreak{}~"path=/\allowbreak{}tmp/\allowbreak{}configs")} checks the remote path with one \texttt{sftp\_\allowbreak{}stat()}; if it is a directory, \texttt{sftp\_\allowbreak{}opendir()} / \texttt{sftp\_\allowbreak{}readdir()} provide the same \texttt{Fs\_\allowbreak{}Directory} behavior.
 
-\subsection{11.3 Metadata -- \texttt{stat(\allowbreak{})}, \texttt{remove(\allowbreak{})}, \texttt{rename(\allowbreak{})}}
+\subsection{11.3 Metadata -- \texttt{stat()}, \texttt{remove()}, \texttt{rename()}}
 \label{utr26-sec-sftp-meta}
 
-These extend existing builtins via the leading-optional-file argument idiom, rather than introducing \texttt{sftp\_\allowbreak{}remove(\allowbreak{})} names. The signature change is backward-compatible: a string first argument is still the local-filesystem operation.
+These extend existing builtins via the leading-optional-file argument idiom, rather than introducing \texttt{sftp\_\allowbreak{}remove()} names. The signature change is backward-compatible: a string first argument is still the local-filesystem operation.
 
 \begin{itemize}
 \item 
 
-\texttt{remove(\allowbreak{}s,\allowbreak{}\uscribettsp{}path)} -- \texttt{sftp\_\allowbreak{}unlink} when \texttt{s} is an SSH session or channel file.
+\texttt{remove(s,\allowbreak{}~path)} -- \texttt{sftp\_\allowbreak{}unlink} when \texttt{s} is an SSH session or channel file.
 
 
 \item 
 
-\texttt{rename(\allowbreak{}s,\allowbreak{}\uscribettsp{}from,\allowbreak{}\uscribettsp{}to)} -- \texttt{sftp\_\allowbreak{}rename}. \texttt{rename} gained a third argument for this form; \texttt{rename(\allowbreak{}s1,\allowbreak{}\uscribettsp{}s2)} is unchanged.
+\texttt{rename(s,\allowbreak{}~from,\allowbreak{}~to)} -- \texttt{sftp\_\allowbreak{}rename}. \texttt{rename} gained a third argument for this form; \texttt{rename(s1,\allowbreak{}~s2)} is unchanged.
 
 
 \item 
 
-\texttt{stat(\allowbreak{}c)} -- \texttt{sftp\_\allowbreak{}fstat} on an already-open SFTP file.
+\texttt{stat(c)} -- \texttt{sftp\_\allowbreak{}fstat} on an already-open SFTP file.
 
 
 \item 
 
-\texttt{stat(\allowbreak{}s,\allowbreak{}\uscribettsp{}path)} -- a single \texttt{sftp\_\allowbreak{}stat} request, without paying for \texttt{sftp\_\allowbreak{}open(\allowbreak{})} + \texttt{sftp\_\allowbreak{}fstat(\allowbreak{})}. Both entry points are worth supporting rather than just one.
+\texttt{stat(s,\allowbreak{}~path)} -- a single \texttt{sftp\_\allowbreak{}stat} request, without paying for \texttt{sftp\_\allowbreak{}open()} + \texttt{sftp\_\allowbreak{}fstat()}. Both entry points are worth supporting rather than just one.
 
 
 \end{itemize}
@@ -726,18 +711,18 @@ if info := stat(s, "/tmp/firmware.bin") then
 \end{uscribeshaded}
 
 
-\texttt{sftp2rec(\allowbreak{})} populates the same \texttt{posix\_\allowbreak{}stat} record as \texttt{stat2rec(\allowbreak{})}. SFTP's attribute set is protocol-version dependent; fields the server did not send are left \textbf{null} rather than reported as zero, so callers can tell "absent" from "genuinely zero." SFTP carries atime/mtime, not ctime. Size, uid/gid (name or numeric), permissions-as-mode-string, and file type (\texttt{d} / \texttt{l} / \texttt{c}) are filled when the corresponding flags are present.
+\texttt{sftp2rec()} populates the same \texttt{posix\_\allowbreak{}stat} record as \texttt{stat2rec()}. SFTP's attribute set is protocol-version dependent; fields the server did not send are left \textbf{null} rather than reported as zero, so callers can tell "absent" from "genuinely zero." SFTP carries atime/mtime, not ctime. Size, uid/gid (name or numeric), permissions-as-mode-string, and file type (\texttt{d} / \texttt{l} / \texttt{c}) are filled when the corresponding flags are present.
 
 \section{12. Build integration}
 \label{utr26-sec-build}
 
-\texttt{configure\uscribettsp{}-\allowbreak{}-\allowbreak{}disable-\allowbreak{}ssh} turns the feature off. Otherwise \texttt{CHECK\_\allowbreak{}LIBSSH} in \texttt{aclocal.\allowbreak{}m4} probes for \texttt{<libssh/\allowbreak{}libssh.\allowbreak{}h>} and \texttt{ssh\_\allowbreak{}new}, setting \texttt{HAVE\_\allowbreak{}LIBSSH}. The probe looks under \texttt{/\allowbreak{}usr/\allowbreak{}local} (FreeBSD) and \texttt{/\allowbreak{}opt/\allowbreak{}homebrew} (macOS) when those prefixes contain the headers, so later compiles do not miss \texttt{libssh/\allowbreak{}libssh.\allowbreak{}h}. \texttt{-\allowbreak{}-\allowbreak{}with-\allowbreak{}libssh=\allowbreak{}DIR} overrides the prefix. A required \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}ssh} without the library is a configure error; optional (default) absence degrades gracefully, as with other optional libraries.
+\texttt{configure~-\allowbreak{}-\allowbreak{}disable-\allowbreak{}ssh} turns the feature off. Otherwise \texttt{CHECK\_\allowbreak{}LIBSSH} in \texttt{aclocal.\allowbreak{}m4} probes for \texttt{<libssh/\allowbreak{}libssh.\allowbreak{}h>} and \texttt{ssh\_\allowbreak{}new}, setting \texttt{HAVE\_\allowbreak{}LIBSSH}. The probe looks under \texttt{/\allowbreak{}usr/\allowbreak{}local} (FreeBSD) and \texttt{/\allowbreak{}opt/\allowbreak{}homebrew} (macOS) when those prefixes contain the headers, so later compiles do not miss \texttt{libssh/\allowbreak{}libssh.\allowbreak{}h}. \texttt{-\allowbreak{}-\allowbreak{}with-\allowbreak{}libssh=DIR} overrides the prefix. A required \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}ssh} without the library is a configure error; optional (default) absence degrades gracefully, as with other optional libraries.
 
 
-\texttt{\&features} reports \texttt{secure\uscribettsp{}shell} when the library was found. \texttt{tests/\allowbreak{}posix/\allowbreak{}Makefile} skips \texttt{ssh} when the feature is absent. CI installs \texttt{libssh-\allowbreak{}dev} (or the platform equivalent) so the support builds and the deterministic half of the test runs. README install notes list \texttt{libssh-\allowbreak{}dev} / \texttt{libssh-\allowbreak{}devel} / \texttt{brew\uscribettsp{}install\uscribettsp{}libssh} alongside the other optional libraries.
+\texttt{\&features} reports \texttt{secure~shell} when the library was found. \texttt{tests/\allowbreak{}posix/\allowbreak{}Makefile} skips \texttt{ssh} when the feature is absent. CI installs \texttt{libssh-\allowbreak{}dev} (or the platform equivalent) so the support builds and the deterministic half of the test runs. README install notes list \texttt{libssh-\allowbreak{}dev} / \texttt{libssh-\allowbreak{}devel} / \texttt{brew~install~libssh} alongside the other optional libraries.
 
 
-Guards are \texttt{\#if\uscribettsp{}HAVE\_\allowbreak{}LIBSSH} throughout \texttt{rstructs.\allowbreak{}h}, \texttt{rmacros.\allowbreak{}h}, \texttt{feature.\allowbreak{}h}, \texttt{sys.\allowbreak{}h}, \texttt{fsys.\allowbreak{}r}, \texttt{rposix.\allowbreak{}r}, \texttt{fxposix.\allowbreak{}ri}, and \texttt{fmisc.\allowbreak{}r}.
+Guards are \texttt{\#if~HAVE\_\allowbreak{}LIBSSH} throughout \texttt{rstructs.\allowbreak{}h}, \texttt{rmacros.\allowbreak{}h}, \texttt{feature.\allowbreak{}h}, \texttt{sys.\allowbreak{}h}, \texttt{fsys.\allowbreak{}r}, \texttt{rposix.\allowbreak{}r}, \texttt{fxposix.\allowbreak{}ri}, and \texttt{fmisc.\allowbreak{}r}.
 
 \section{13. Status and remaining work}
 \label{utr26-sec-status}
@@ -745,33 +730,33 @@ Guards are \texttt{\#if\uscribettsp{}HAVE\_\allowbreak{}LIBSSH} throughout \text
 \textbf{An explicit agent attribute.} The \texttt{publickey\_\allowbreak{}auto} fallback already talks to a running agent.
 
 
-\textbf{Non-blocking I/O as the primary concurrency model.} \texttt{select(\allowbreak{})} readiness is implemented; the I/O calls themselves still block. A \texttt{ssh\_\allowbreak{}set\_\allowbreak{}blocking(\allowbreak{}sess,\allowbreak{}\uscribettsp{}0)} plus resume state machine is the obvious next step if thread-count pressure appears.
+\textbf{Non-blocking I/O as the primary concurrency model.} \texttt{select()} readiness is implemented; the I/O calls themselves still block. A \texttt{ssh\_\allowbreak{}set\_\allowbreak{}blocking(sess,\allowbreak{}~0)} plus resume state machine is the obvious next step if thread-count pressure appears.
 
 
 \textbf{SSH server.} libssh can do it; nothing in the runtime exposes it. The mode character and file-status bit leave room, but the accept/listen path is not designed.
 
 
-\textbf{Default channel type.} Shell-by-default shipped for mode \texttt{"h"}. Scripted use uses \texttt{"hc"} with \texttt{cmd=\allowbreak{}}. Reconsidering the default remains open and would be a compatibility break.
+\textbf{Default channel type.} Shell-by-default shipped for mode \texttt{"h"}. Scripted use uses \texttt{"hc"} with \texttt{cmd=}. Reconsidering the default remains open and would be a compatibility break.
 
 
-\textbf{Timeouts.} TCP-connect timeout is the leading integer attribute. There is no separate handshake+auth timeout beyond what that covers, and no exec timeout -- a stuck command blocks until \texttt{close(\allowbreak{})}, matching ordinary blocking sockets.
+\textbf{Timeouts.} TCP-connect timeout is the leading integer attribute. There is no separate handshake+auth timeout beyond what that covers, and no exec timeout -- a stuck command blocks until \texttt{close()}, matching ordinary blocking sockets.
 
 
-\textbf{Trust-on-first-use.} By default verification is check-only (\texttt{ssh\_\allowbreak{}session\_\allowbreak{}is\_\allowbreak{}known\_\allowbreak{}server}): a new host fails with 1333 unless the caller uses \texttt{h-\allowbreak{}} or installs the key in \texttt{known\_\allowbreak{}hosts} out of band. Only \texttt{verifyPeer=\allowbreak{}accept-\allowbreak{}new} writes the store, and then only to add a host that has no key on file; it never replaces a key.
+\textbf{Trust-on-first-use.} By default verification is check-only (\texttt{ssh\_\allowbreak{}session\_\allowbreak{}is\_\allowbreak{}known\_\allowbreak{}server}): a new host fails with 1333 unless the caller uses \texttt{h-\allowbreak{}} or installs the key in \texttt{known\_\allowbreak{}hosts} out of band. Only \texttt{verifyPeer=accept-\allowbreak{}new} writes the store, and then only to add a host that has no key on file; it never replaces a key.
 
 
-\textbf{\texttt{ssh\_\allowbreak{}config}.} libssh reads \texttt{\textasciitilde{}/\allowbreak{}.\allowbreak{}ssh/\allowbreak{}config} and the system \texttt{ssh\_\allowbreak{}config} for each new session, before \texttt{open(\allowbreak{})} sets the connect timeout, \texttt{hostkeyfile=\allowbreak{}} and host-key checking, so those win: a \texttt{StrictHostKeyChecking\uscribettsp{}no} or a \texttt{UserKnownHostsFile} there cannot turn verification off or point it at another file. Without \texttt{hostkeyfile=\allowbreak{}}, a \texttt{UserKnownHostsFile} there is used.
+\textbf{\texttt{ssh\_\allowbreak{}config}.} libssh reads \texttt{\textasciitilde{}/\allowbreak{}.\allowbreak{}ssh/\allowbreak{}config} and the system \texttt{ssh\_\allowbreak{}config} for each new session, before \texttt{open()} sets the connect timeout, \texttt{hostkeyfile=} and host-key checking, so those win: a \texttt{StrictHostKeyChecking~no} or a \texttt{UserKnownHostsFile} there cannot turn verification off or point it at another file. Without \texttt{hostkeyfile=}, a \texttt{UserKnownHostsFile} there is used.
 
 
-\textbf{\texttt{\textasciitilde{}} in \texttt{key=\allowbreak{}}.} Not expanded. The helper and \texttt{ussh} expand \texttt{\textasciitilde{}/\allowbreak{}} themselves.
+\textbf{\texttt{\textasciitilde{}} in \texttt{key=}.} Not expanded. The helper and \texttt{ussh} expand \texttt{\textasciitilde{}/\allowbreak{}} themselves.
 
 \section{Appendix: test coverage}
 \label{utr26-sec-coverage}
 
-\texttt{tests/\allowbreak{}posix/\allowbreak{}ssh.\allowbreak{}icn} is deterministic without a server: it checks that \texttt{\&features} reports \texttt{secure\uscribettsp{}shell}, and that bad attributes, \texttt{channel=\allowbreak{}maybe}, \texttt{channel=\allowbreak{}no} combined with \texttt{hc}/\texttt{cmd=\allowbreak{}}, \texttt{cmd=\allowbreak{}} without mode \texttt{c}, \texttt{env=\allowbreak{}} without a name or \texttt{=\allowbreak{}} or with \texttt{channel=\allowbreak{}no}, and a connect to a closed local port all fail with \texttt{\&errortext} set, and that an \texttt{env=\allowbreak{}} value ending in \texttt{=\allowbreak{}} is accepted. A live round-trip runs only when \texttt{UNICON\_\allowbreak{}SSH\_\allowbreak{}TESTHOST} is set (host or \texttt{user@\allowbreak{}host}), with optional \texttt{UNICON\_\allowbreak{}SSH\_\allowbreak{}TESTPORT}, \texttt{UNICON\_\allowbreak{}SSH\_\allowbreak{}TESTKEY}, \texttt{UNICON\_\allowbreak{}SSH\_\allowbreak{}KNOWNHOSTS}, and \texttt{UNICON\_\allowbreak{}SSH\_\allowbreak{}SFTPPATH}. The live path covers exec stdout, \texttt{c[\allowbreak{}"exitstatus"]\allowbreak{}}, \texttt{receive(\allowbreak{})} event tags, partial-line \texttt{reads(\allowbreak{})} of a \texttt{printf} with no newline, and SFTP write/read/stat/remove of a binary payload. With \texttt{UNICON\_\allowbreak{}SSH\_\allowbreak{}ENVOK} (a variable name the server accepts, as in \texttt{AcceptEnv}) it checks \texttt{env=\allowbreak{}} on a new session and on a channel opened from one, and that a refused variable is ignored. With \texttt{UNICON\_\allowbreak{}SSH\_\allowbreak{}TESTPASS} it logs in with \texttt{password=\allowbreak{}} and checks that a wrong password fails; a server that offers only keyboard-interactive tests that path. Closing channels early and then opening another on the same session is checked too; the use-after-free that once followed shows only under valgrind or a sanitizer, so there the test is a smoke test. A 1 MB SFTP \texttt{writes(\allowbreak{})} checks that large writes are split into packets the server accepts. \texttt{verifyPeer=\allowbreak{}accept-\allowbreak{}new} is checked on a scratch \texttt{known\_\allowbreak{}hosts} file: the first contact adds the key, a later strict open trusts it, a changed key fails without touching the file, and a file whose last line has no newline still gets the new entry on a line of its own.
+\texttt{tests/\allowbreak{}posix/\allowbreak{}ssh.\allowbreak{}icn} is deterministic without a server: it checks that \texttt{\&features} reports \texttt{secure~shell}, and that bad attributes, \texttt{channel=maybe}, \texttt{channel=no} combined with \texttt{hc}/\texttt{cmd=}, \texttt{cmd=} without mode \texttt{c}, \texttt{env=} without a name or \texttt{=} or with \texttt{channel=no}, and a connect to a closed local port all fail with \texttt{\&errortext} set, and that an \texttt{env=} value ending in \texttt{=} is accepted. A live round-trip runs only when \texttt{UNICON\_\allowbreak{}SSH\_\allowbreak{}TESTHOST} is set (host or \texttt{user@\allowbreak{}host}), with optional \texttt{UNICON\_\allowbreak{}SSH\_\allowbreak{}TESTPORT}, \texttt{UNICON\_\allowbreak{}SSH\_\allowbreak{}TESTKEY}, \texttt{UNICON\_\allowbreak{}SSH\_\allowbreak{}KNOWNHOSTS}, and \texttt{UNICON\_\allowbreak{}SSH\_\allowbreak{}SFTPPATH}. The live path covers exec stdout, \texttt{c["exitstatus"]}, \texttt{receive()} event tags, partial-line \texttt{reads()} of a \texttt{printf} with no newline, and SFTP write/read/stat/remove of a binary payload. With \texttt{UNICON\_\allowbreak{}SSH\_\allowbreak{}ENVOK} (a variable name the server accepts, as in \texttt{AcceptEnv}) it checks \texttt{env=} on a new session and on a channel opened from one, and that a refused variable is ignored. With \texttt{UNICON\_\allowbreak{}SSH\_\allowbreak{}TESTPASS} it logs in with \texttt{password=} and checks that a wrong password fails; a server that offers only keyboard-interactive tests that path. Closing channels early and then opening another on the same session is checked too; the use-after-free that once followed shows only under valgrind or a sanitizer, so there the test is a smoke test. A 1 MB SFTP \texttt{writes()} checks that large writes are split into packets the server accepts. \texttt{verifyPeer=accept-\allowbreak{}new} is checked on a scratch \texttt{known\_\allowbreak{}hosts} file: the first contact adds the key, a later strict open trusts it, a changed key fails without touching the file, and a file whose last line has no newline still gets the new entry on a line of its own.
 
 
-\texttt{tests/\allowbreak{}posix/\allowbreak{}Makefile} skips the test when the feature is absent, and runs it with \texttt{STRSIZE=\allowbreak{}100000} so that live opens see a garbage collection; a \texttt{cmd=\allowbreak{}} followed by a large attribute is then checked to still run as given. Expected default output is \texttt{tests/\allowbreak{}posix/\allowbreak{}stand/\allowbreak{}ssh.\allowbreak{}std}.
+\texttt{tests/\allowbreak{}posix/\allowbreak{}Makefile} skips the test when the feature is absent, and runs it with \texttt{STRSIZE=100000} so that live opens see a garbage collection; a \texttt{cmd=} followed by a large attribute is then checked to still run as given. Expected default output is \texttt{tests/\allowbreak{}posix/\allowbreak{}stand/\allowbreak{}ssh.\allowbreak{}std}.
 
 \section{References}
 \label{utr26-references}
