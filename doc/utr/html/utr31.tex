@@ -42,7 +42,7 @@
 \vskip 5.5em
 {\bfseries Abstract}\par
 \begin{quote}
-Unicon could call C only through functions written for it by hand, in a calling convention of its own. This report describes a foreign function interface in two layers. In the first, loadfunc() takes a third argument, the C prototype of a function in any shared library, and returns a procedure that calls it through libffi: no wrapper is written or generated and no C compiler is needed. In the second, C functions written in a \$C block of a Unicon source file, or read by \$cinclude, are compiled by the translator and bound through the first layer. Integers of every width, reals, strings, numeric arrays and typed pointers are converted and checked. C structs are records, and a procedure can be passed where C takes a pointer to a function. A new optional argument of array() gives the elements of an array a C type. Every array that array() makes lives outside the block region and never moves, so C can work on it in place and keep pointers to it; list(n, 0) still makes its arrays in the block region. A prototype marked blocking lets other threads run and collect garbage during the call. The interpreter and the compiler behave the same.
+Unicon could call C only through functions written for it by hand, in a calling convention of its own. This report describes a foreign function interface in two layers. In the first, loadfunc() takes a third argument, the C prototype of a function in any shared library, and returns a procedure that calls it through libffi: no wrapper is written or generated and no C compiler is needed. In the second, C functions written in a \$C block of a Unicon source file, or read by \$cinclude, are compiled by the translator and bound through the first layer. Integers of every width, reals, strings, numeric arrays and typed pointers are converted and checked. C structs are records, and a procedure can be passed where C takes a pointer to a function. A new optional argument of array() gives the elements of an array a C type. Every array that array() makes lives outside the block region and never moves, so C can work on it in place and keep pointers to it; list(n, 0) still makes its arrays in the block region. Other threads run and collect garbage while one is in C. The interpreter and the compiler behave the same.
 \end{quote}
 \begin{quote}
 {\bfseries Keywords:} Unicon, foreign function interface, FFI, C, libffi, loadfunc, inline C, arrays, garbage collection, threads, technical report.
@@ -152,12 +152,7 @@ libffi is a small library under the MIT license, packaged on every platform wher
 
 \item 
 
-\texttt{\$cinclude} is the one new directive, the \texttt{\$include} of C;
-
-
-\item 
-
-\texttt{blocking} is the one word a prototype may have that C does not.
+\texttt{\$cinclude} is the one new directive, the \texttt{\$include} of C.
 
 
 \end{itemize}
@@ -174,7 +169,7 @@ libffi is a small library under the MIT license, packaged on every platform wher
 \textbf{The interpreter and the compiler behave the same.} One routine, \texttt{ffi\_\allowbreak{}dispatch()}, serves the glue of both \texttt{iconx} and programs compiled by \texttt{iconc}. The \texttt{\$C} directives are handled in the preprocessor, before the two paths part.
 
 
-\textbf{Safe with threads.} A bound procedure keeps no state between calls, so several threads may call it at once. The list of open libraries and the registry of arrays outside the block region have mutexes of their own. A call that may take long can be marked \texttt{blocking} so that it does not hold up a collection in the other threads (\hyperref[utr31-sec-blocking]{section 6}).
+\textbf{Safe with threads.} A bound procedure keeps no state between calls, so several threads may call it at once. The list of open libraries and the registry of arrays outside the block region have mutexes of their own. A thread that is in C does not hold up a collection in the other threads (\hyperref[utr31-sec-threads]{section 6}).
 
 \section{4. Calling C functions with loadfunc()}
 \label{utr31-sec-use}
@@ -572,6 +567,63 @@ $Cend
 
 \texttt{cstr()} takes any pointer, since its parameter is \texttt{void~*}, and its \texttt{char~*} result is copied up to the first NUL. After \texttt{free()}, the external value still holds the address, and using it again is the same mistake that it is in C.
 
+
+A program does not want to see the pointer at all. It wants a string, the way \texttt{getenv()} gives one. A few more lines do the work once, and the rest of the program calls a procedure that returns a Unicon string. \texttt{realpath()} is such a function: given NULL for its second argument, it returns the full path in memory that the caller frees, or NULL if the file is not there. It is POSIX; on Windows \texttt{\_\allowbreak{}fullpath(NULL,\allowbreak{}~name,\allowbreak{}~0)} does the same.
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+procedure main()
+   write(full_path("."))                   # /home/me/src
+   write(full_path("nowhere") | "no such file")
+end
+
+# the pointer stays in here: copy the text, free the memory
+procedure full_path(name)
+   local p, s
+   p := realpath(name, &null) | fail     # a NULL result fails
+   s := cstr(p)
+   free(p)
+   return s
+end
+
+$C
+#include <stdlib.h>
+"c" \{ void *realpath(const char *name, char *resolved),
+      void free(void *p) \}
+char *cstr(void *p) \{ return p; \}
+$Cend
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+The same work can be done in C instead, by a function in the loadfunc convention (\hyperref[utr31-sec-convention]{section 7.3}). It copies the text into a Unicon string with \texttt{alcstr()}, frees the memory, and returns the string, so the program never holds the pointer even for a moment:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+$C
+#include <stdlib.h>
+#include <string.h>
+int full_path(int argc, descriptor argv[])
+\{
+   char *p, *s;
+   word n;
+   ArgString(1);
+   if ((p = realpath(StringVal(argv[1]), NULL)) == NULL)
+      Fail;
+   n = strlen(p);
+   s = alcstr(p, n);            /* a Unicon string */
+   free(p);
+   if (s == NULL)
+      Error(306);
+   RetAlcString(s, n);
+\}
+$Cend
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+The first way keeps all of the C in prototypes; the second is one call instead of three. \texttt{tests/\allowbreak{}ffi/\allowbreak{}ffifree.\allowbreak{}icn} does both.
+
 \subsection{4.10 Variable arguments}
 \label{utr31-sec-varargs}
 
@@ -705,7 +757,7 @@ The procedure's result goes to C as an argument of the function's result type wo
 The pointer is good only until the call returns, and only on the thread that made the call. C must not keep it. A library that calls it from a thread of its own gets zeros, and the call ends with error 205, \texttt{C~called~a~procedure~from~another~thread:} and the procedure's name. A procedure that C calls may itself call C with a procedure, to any depth, and C finds \texttt{errno} after it as it was before.
 
 
-While C may call back, the collector may run, so arrays are passed as in a blocking call (\hyperref[utr31-sec-blocking]{section 6}): the ones that go in place are held, and the others are copied. In a blocking call, the thread is counted back in while the procedure runs.
+The thread, counted out for the call (\hyperref[utr31-sec-threads]{section 6}), is counted back in while the procedure runs and out again when it returns to C.
 
 \section{5. Arrays}
 \label{utr31-sec-arrays}
@@ -926,31 +978,26 @@ Memory outside the block region does not fill the region, so it needs a trigger 
 
 If \texttt{malloc()} cannot provide the memory, the program stops with error 307, as it does when the block region cannot grow.
 
-\section{6. Blocking calls}
-\label{utr31-sec-blocking}
+\section{6. Other threads during a call}
+\label{utr31-sec-threads}
 
-With threads, a collection waits until every running thread has stopped at a safe place. A thread that is inside a C function is running and is not at a safe place, so a C call that takes a second holds up every thread that needs to collect for a second.
+With threads, a collection waits until every running thread has stopped at a safe place. A thread inside a C function is not at a safe place, so if it counted as running, a C call that takes a second would hold up every thread that needs to collect for a second.
 
 
-A prototype that starts with the word \texttt{blocking} changes that. The thread is counted out for the length of the call, as it is around the run-time system's own blocking system calls, and the other threads run and collect without it.
+So a call through a prototype counts the thread out for the length of the call, as the run-time system does around its own blocking system calls, and the other threads run and collect without it.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-procedure main()
-   every try("int usleep(unsigned int usec)" |
-             "blocking int usleep(unsigned int usec)")
-end
-
 # Collect while another thread sleeps for half a second in C.
-procedure try(proto)
+procedure main()
    local nap, t, t0
-   nap := loadfunc("c", "usleep", proto)
+   nap := loadfunc("c", "usleep", "int usleep(unsigned int usec)")
    t := thread nap(500000)
    delay(50)
    t0 := ms()
    collect()
-   write(left(proto ? tab(upto(' ')), 9), "collect() waited ",
-         if ms() - t0 < 100 then "under" else "over", " 100 ms")
+   write("collect() waited ", if ms() - t0 < 100 then "under" else "over",
+         " 100 ms")
    wait(t)
 end
 
@@ -964,23 +1011,22 @@ end
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-int      collect() waited over 100 ms
-blocking collect() waited under 100 ms
+collect() waited under 100 ms
 \end{Verbatim}
 \end{uscribeshaded}
 
 
-Since the others may collect during the call, blocks in the block region may move during it. So arrays are passed differently:
+This is safe because C holds nothing in the heap while it runs. Strings are copied to C memory, pointers point to C memory, and the result is built only after the thread is counted in again. Blocks in the block region may move during the call, so arrays are passed this way:
 
 \begin{itemize}
 \item 
 
-An array outside the block region, big or typed, goes to C in place when its element type matches. It is \emph{held} for the call: it cannot be freed, and it cannot turn into a list. A thread that tries to make a held array a list, with \texttt{put()} for example, gets error 220. When the call returns the hold is released.
+An array made by \texttt{array()} goes to C in place when its element type matches. It is \emph{held} for the call: it cannot be freed, and it cannot turn into a list. A thread that tries to make a held array a list, with \texttt{put()} for example, gets error 220. When the call returns the hold is released.
 
 
 \item 
 
-A small plain array in the block region whose type matches is copied, and copied back after the call.
+An array made by \texttt{list()} whose type matches is copied, and copied back after the call.
 
 
 \item 
@@ -990,13 +1036,31 @@ Lists and arrays of another element type are copied, as always.
 
 \end{itemize}
 
-Strings are copied for every call, so they need nothing more.
+So a program that hands C a lot of data makes it with \texttt{array()}.
 
 
-Use \texttt{blocking} for a function that waits (for input, a socket, a lock, a timer) or computes for a long time. Do not use it for short functions: counting a thread out and in again costs more than a short call, and arrays not made by \texttt{array()} get copied.
+Counting a thread out and in again costs little: two million calls to \texttt{abs()} take the same time either way.
 
 
-In a build without threads the word is accepted, and nothing is gained by it.
+A function in the loadfunc convention (\hyperref[utr31-sec-convention]{section 7.3}) works on Unicon values itself, so its thread stays counted in. When it does something long that needs no Unicon value, such as waiting for a device, it can step out of the run-time system for that stretch with two \texttt{icall.\allowbreak{}h} macros:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+int wait_out(int argc, descriptor argv[])
+\{
+   long n;
+   ArgString(1);
+   n = StringLen(argv[1]);   /* what C needs, in C variables */
+   LeaveRuntime();
+   wait_for_device();        /* no Unicon values in here */
+   EnterRuntime();
+   RetArg(1);                /* argv[1] is where the string is now */
+\}
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+Between the two, the function uses no descriptor, string or block and calls nothing from \texttt{icall.\allowbreak{}h}, since a collection may move or free them. After \texttt{EnterRuntime()} it reads its arguments again from \texttt{argv}, which the collector keeps up to date. Each \texttt{LeaveRuntime()} needs its \texttt{EnterRuntime()} before the function returns.
 
 \section{7. \$C blocks and inline C}
 \label{utr31-sec-cblocks}
@@ -1151,19 +1215,6 @@ The C sees no headers that it does not include. The types of \texttt{<stdint.\al
 \texttt{\#include~"file"} finds files beside the Unicon source file.
 
 
-A function whose definition starts with \texttt{blocking} gets a blocking prototype. The word is blanked out of the text before the C compiler sees it:
-
-\begin{uscribeshaded}
-\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-blocking void mandel_row(unsigned char row[], int w, double x0,
-                         double dx, double y, int maxit)
-\{
-   ...
-\}
-\end{Verbatim}
-\end{uscribeshaded}
-
-
 A C function with the name of a Unicon reserved word, such as \texttt{next} or \texttt{end}, cannot become a procedure. The translator says so; make it \texttt{static} and call it from another function, or, for a library function, give it another name with \texttt{as} (\hyperref[utr31-sec-declare]{section 7.1}). This block
 
 \begin{uscribeshaded}
@@ -1199,7 +1250,7 @@ $Cend
 Since the directives are handled in the preprocessor, and turning a block into procedures no longer compiles anything, tools that only preprocess a program see the procedures too. The parser library that the language server uses had a stub that dropped \texttt{\$C} blocks; it is gone.
 
 \subsection{7.3 The loadfunc convention}
-\label{utr31-7-3-the-loadfunc-convention}
+\label{utr31-sec-convention}
 
 A function defined as
 
@@ -1213,7 +1264,7 @@ int f(int argc, descriptor argv[])
 (or with \texttt{descriptor~*argv} or \texttt{dptr~argv}) is bound with the two-argument \texttt{loadfunc()}. It gets the Unicon values themselves and uses the macros of \texttt{icall.\allowbreak{}h}, which the translator includes ahead of the file's C when any function needs it. \texttt{count()} in the example above is one.
 
 
-This is the way out for C that the prototype layer cannot express: a function that takes any number of arguments, takes or returns a list, fails, or raises a Unicon run-time error. \texttt{icall.\allowbreak{}h} is now installed with Unicon, and its \texttt{IListVal} and \texttt{RListVal} macros take typed arrays as well as lists and plain arrays.
+This is the way out for C that the prototype layer cannot express: a function that takes any number of arguments, takes or returns a list, fails, or raises a Unicon run-time error. \texttt{icall.\allowbreak{}h} is now installed with Unicon, and its \texttt{IListVal} and \texttt{RListVal} macros take typed arrays as well as lists and plain arrays. Its \texttt{LeaveRuntime()} and \texttt{EnterRuntime()} let other threads collect during a long wait (\hyperref[utr31-sec-threads]{section 6}).
 
 \subsection{7.4 \$cinclude}
 \label{utr31-7-4-cinclude}
@@ -1257,7 +1308,7 @@ end
 \texttt{mean()} is declared \texttt{const}, so the list it gets is not copied back; \texttt{normalize()} is not, so the list comes back with C's values.
 
 
-The file is looked for beside the Unicon source file, then where \texttt{\$include} looks. In a header, \texttt{extern}, \texttt{inline}, \texttt{\_\allowbreak{}\_\allowbreak{}attribute\_\allowbreak{}\_\allowbreak{}((.\allowbreak{}.\allowbreak{}.\allowbreak{}))} and \texttt{extern~"C"} guards are skipped, and a pointer to a function, or a function that returns one, is not bound. \texttt{blocking} may start a function in a \texttt{.\allowbreak{}c} file but not a prototype in a header, since the C compiler reads the header as it is.
+The file is looked for beside the Unicon source file, then where \texttt{\$include} looks. In a header, \texttt{extern}, \texttt{inline}, \texttt{\_\allowbreak{}\_\allowbreak{}attribute\_\allowbreak{}\_\allowbreak{}((.\allowbreak{}.\allowbreak{}.\allowbreak{}))} and \texttt{extern~"C"} guards are skipped, and a pointer to a function, or a function that returns one, is not bound.
 
 \subsection{7.5 Struct lines}
 \label{utr31-sec-structlines}
@@ -1623,10 +1674,10 @@ With \texttt{array(64,\allowbreak{}~0.\allowbreak{}0)} in place of the typed arr
 
 The same pattern serves audio buffers and vertex arrays.
 
-\subsection{8.6 mandel: a blocking function on several threads}
-\label{utr31-8-6-mandel-a-blocking-function-on-several-threads}
+\subsection{8.6 mandel: a C function on several threads}
+\label{utr31-8-6-mandel-a-c-function-on-several-threads}
 
-The inner loop is C; threads, rows and output are Unicon. Each thread computes every fourth row. The C function is \texttt{blocking}, so a thread that is computing does not hold up a collection in the others.
+The inner loop is C; threads, rows and output are Unicon. Each thread computes every fourth row. A thread that is computing in C does not hold up a collection in the others.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -1643,7 +1694,7 @@ end
 \end{uscribeshaded}
 
 
-Each row is a typed array, so it is outside the block region and C fills it in place even though the call is blocking. \texttt{.\allowbreak{}/\allowbreak{}mandel~56~15~4} prints:
+Each row is a typed array, so it is outside the block region and C fills it in place even though the others may collect. \texttt{.\allowbreak{}/\allowbreak{}mandel~56~15~4} prints:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -1676,7 +1727,7 @@ $C
    int gpiod_line_config_add_line_settings(struct gpiod_line_config *c,
       const unsigned int offsets[], size_t n,
       struct gpiod_line_settings *s),
-   blocking int gpiod_line_request_wait_edge_events(
+   int gpiod_line_request_wait_edge_events(
       struct gpiod_line_request *r, int64_t timeout_ns),
    ...
 \}
@@ -1695,7 +1746,7 @@ every 1 to secs * 4 do \{
 \end{uscribeshaded}
 
 
-The LED on line 17 blinks twice a second, and the wait for the button's edges is the delay. The wait is \texttt{blocking}, so other threads run while it waits. The line offsets go to C as a list, which becomes an \texttt{unsigned~int} array for the call. When the request fails, the program keeps \texttt{\&errno} before the calls that free the settings, since they may change it.
+The LED on line 17 blinks twice a second, and the wait for the button's edges is the delay. Other threads run while it waits. The line offsets go to C as a list, which becomes an \texttt{unsigned~int} array for the call. When the request fails, the program keeps \texttt{\&errno} before the calls that free the settings, since they may change it.
 
 
 Unlike the other examples, this one was not run on hardware for this report. Its prototypes and enum values were checked against \texttt{gpiod.\allowbreak{}h} of libgpiod 2 (C API 2.2.1), and the program was run, interpreted and compiled, against that libgpiod built from source: it binds, reports the library's version, and reports a missing chip through \texttt{\&errno}. The machine had no GPIO chip, so the blinking and the button events were run against a stand-in library with the same functions instead, which checked the calls, the conversions and the cleanup.
@@ -1727,12 +1778,12 @@ Look at the noted arrays again. Converting a later argument can collect, and ano
 
 \item 
 
-Take the addresses of the arrays that go in place. For a blocking call, or one that passes a procedure, hold those outside the block region and copy the others.
+Take the addresses of the arrays that go in place. Hold those outside the block region and copy the others.
 
 
 \item 
 
-Call the function, counted out if it is blocking.
+Call the function with the thread counted out.
 
 
 \item 
@@ -1742,7 +1793,7 @@ Release the holds, copy arrays back, and only then build the result.
 
 \end{enumerate}
 
-An array that another thread turns into a list during a non-blocking call keeps its old block until the call ends, so C never writes to freed memory; what C wrote to the old block is lost.
+Another thread may change a copied array during the call; C's values go back into as many elements as it then has.
 
 
 \textbf{Pointers.} The external value for a pointer has three words: a mark that says the interface made it, the address, and the address of the type name in the signature it came from.
@@ -2078,19 +2129,20 @@ Test & What it covers \\
 \texttt{ffiarrays} & arrays in place, lists copied in and back, \texttt{const}, narrower element types, bad elements \\
 \texttt{ffityped} & typed arrays in place and copied, values that do not fit on the way back, \texttt{\_\allowbreak{}Bool} against \texttt{uint8\_\allowbreak{}t}, values too big for a \texttt{float} \\
 \texttt{ffipinned} & C keeps a pointer into arrays made by \texttt{array()} through collections \\
-\texttt{ffiblocking} & other threads collect during a blocking call; a held array gives error 220; arrays made by \texttt{list()} are copied back \\
+\texttt{ffithreadgc} & other threads collect during a call; a held array gives error 220; arrays made by \texttt{list()} are copied back \\
 \texttt{ffithreads} & four threads call the same bound functions \\
 \texttt{ffierrno} & \texttt{\&errno} after calls that set \texttt{errno}, leave it alone, and fail \\
 \texttt{ffifree} & a \texttt{void~*} result read through a C helper and freed \\
 \texttt{ffivarargs} & \texttt{.\allowbreak{}.\allowbreak{}.\allowbreak{}}: \texttt{int} and \texttt{long~long} at their edges, reals, strings, NULL, wrong and out-of-range values \\
 \texttt{ffistruct} & structs by value and by pointer, results, \texttt{as}, \texttt{const}, a field the struct does not list, \texttt{char} arrays, \texttt{void~*} fields, a layout written by hand, wrong records and field values \\
-\texttt{fficallback} & procedures as pointers to functions: \texttt{qsort()}, every argument and result kind, struct pointers written back, NULL, nesting, a collection while C holds an array, a blocking call, failures and wrong results \\
+\texttt{fficallback} & procedures as pointers to functions: \texttt{qsort()}, every argument and result kind, struct pointers written back, NULL, nesting, a collection while C holds an array, failures and wrong results \\
 \texttt{fficbthread} & a procedure called from a thread that C started \\
 \texttt{ffilibc} & glibc and libm by file name, \texttt{FILE~*} (Linux only) \\
 \texttt{ffibare}, \texttt{ffidotted} & bare library names; a dotted name with two versions, of which the newer must be chosen \\
-\texttt{cdecl} & \texttt{\$C} declarations, \texttt{as}, a \texttt{.\allowbreak{}c} entry, \texttt{blocking} \\
+\texttt{cdecl} & \texttt{\$C} declarations, \texttt{as}, a \texttt{.\allowbreak{}c} entry \\
 \texttt{cinline} & inline C, \texttt{static}, two blocks in one file, the loadfunc convention, \texttt{\#include} beside the source \\
 \texttt{cinclude} & \texttt{\$cinclude} of a \texttt{.\allowbreak{}c} file and of a header \\
+\texttt{cthreadgc} & \texttt{LeaveRuntime()} and \texttt{EnterRuntime()}: other threads collect during a wait in the loadfunc convention, and the argument is read again after \\
 \texttt{cerrors} & the translator's messages \\
 \texttt{cdemos} & the \texttt{ringstat} and \texttt{mandel} examples, cut down to output that is the same everywhere \\
 \end{longtable}

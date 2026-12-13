@@ -72,7 +72,7 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#sec-offheap">5.4 Arrays outside the block region and the collector
 </a></li>
-<li class="toc-l1"><a href="#sec-blocking">6. Blocking calls
+<li class="toc-l1"><a href="#sec-threads">6. Other threads during a call
 </a></li>
 <li class="toc-l1"><a href="#sec-cblocks">7. $C blocks and inline C
 </a></li>
@@ -80,7 +80,7 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#7-2-c-functions-in-the-source">7.2 C functions in the source
 </a></li>
-<li class="toc-l2"><a href="#7-3-the-loadfunc-convention">7.3 The loadfunc convention
+<li class="toc-l2"><a href="#sec-convention">7.3 The loadfunc convention
 </a></li>
 <li class="toc-l2"><a href="#7-4-cinclude">7.4 $cinclude
 </a></li>
@@ -102,7 +102,7 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#8-5-ringstat-c-keeps-a-pointer">8.5 ringstat: C keeps a pointer
 </a></li>
-<li class="toc-l2"><a href="#8-6-mandel-a-blocking-function-on-several-threads">8.6 mandel: a blocking function on several threads
+<li class="toc-l2"><a href="#8-6-mandel-a-c-function-on-several-threads">8.6 mandel: a C function on several threads
 </a></li>
 <li class="toc-l2"><a href="#8-7-gpioblink-gpio-with-libgpiod-v2">8.7 gpioblink: GPIO with libgpiod v2
 </a></li>
@@ -136,7 +136,7 @@ placeholder="Search..." aria-label="Filter section list">
 <p class="report-pdf"><a href="_sources/utr31.rst.txt">txt</a></p>
 <div class="report-abstract">
 <p class="report-abstract-label">Abstract</p>
-<p>Unicon could call C only through functions written for it by hand, in a calling convention of its own. This report describes a foreign function interface in two layers. In the first, loadfunc() takes a third argument, the C prototype of a function in any shared library, and returns a procedure that calls it through libffi: no wrapper is written or generated and no C compiler is needed. In the second, C functions written in a $C block of a Unicon source file, or read by $cinclude, are compiled by the translator and bound through the first layer. Integers of every width, reals, strings, numeric arrays and typed pointers are converted and checked. C structs are records, and a procedure can be passed where C takes a pointer to a function. A new optional argument of array() gives the elements of an array a C type. Every array that array() makes lives outside the block region and never moves, so C can work on it in place and keep pointers to it; list(n, 0) still makes its arrays in the block region. A prototype marked blocking lets other threads run and collect garbage during the call. The interpreter and the compiler behave the same.</p>
+<p>Unicon could call C only through functions written for it by hand, in a calling convention of its own. This report describes a foreign function interface in two layers. In the first, loadfunc() takes a third argument, the C prototype of a function in any shared library, and returns a procedure that calls it through libffi: no wrapper is written or generated and no C compiler is needed. In the second, C functions written in a $C block of a Unicon source file, or read by $cinclude, are compiled by the translator and bound through the first layer. Integers of every width, reals, strings, numeric arrays and typed pointers are converted and checked. C structs are records, and a procedure can be passed where C takes a pointer to a function. A new optional argument of array() gives the elements of an array a C type. Every array that array() makes lives outside the block region and never moves, so C can work on it in place and keep pointers to it; list(n, 0) still makes its arrays in the block region. Other threads run and collect garbage while one is in C. The interpreter and the compiler behave the same.</p>
 <p class="report-keywords"><span class="report-keywords-label">Keywords:</span> Unicon, foreign function interface, FFI, C, libffi, loadfunc, inline C, arrays, garbage collection, threads, technical report.</p>
 </div>
 </header>
@@ -379,13 +379,7 @@ Little new surface.
 <code>$cinclude</code>
  is the one new directive, the 
 <code>$include</code>
- of C;
-</p>
-</li>
-<li>
-<p>
-<code>blocking</code>
- is the one word a prototype may have that C does not.
+ of C.
 </p>
 </li>
 </ul>
@@ -427,10 +421,8 @@ The interpreter and the compiler behave the same.
 <strong>
 Safe with threads.
 </strong>
- A bound procedure keeps no state between calls, so several threads may call it at once. The list of open libraries and the registry of arrays outside the block region have mutexes of their own. A call that may take long can be marked 
-<code>blocking</code>
- so that it does not hold up a collection in the other threads (
-<a href="utr31.html#sec-blocking">section 6</a>
+ A bound procedure keeps no state between calls, so several threads may call it at once. The list of open libraries and the registry of arrays outside the block region have mutexes of their own. A thread that is in C does not hold up a collection in the other threads (
+<a href="utr31.html#sec-threads">section 6</a>
 ).
 </p>
 <h2 id="sec-use">
@@ -1261,6 +1253,67 @@ $Cend
 <code>free()</code>
 , the external value still holds the address, and using it again is the same mistake that it is in C.
 </p>
+<p>
+A program does not want to see the pointer at all. It wants a string, the way 
+<code>getenv()</code>
+ gives one. A few more lines do the work once, and the rest of the program calls a procedure that returns a Unicon string. 
+<code>realpath()</code>
+ is such a function: given NULL for its second argument, it returns the full path in memory that the caller frees, or NULL if the file is not there. It is POSIX; on Windows 
+<code>_fullpath(NULL, name, 0)</code>
+ does the same.
+</p>
+<pre><code class="language-unicon">procedure main()
+   write(full_path(&quot;.&quot;))                   # /home/me/src
+   write(full_path(&quot;nowhere&quot;) | &quot;no such file&quot;)
+end
+
+# the pointer stays in here: copy the text, free the memory
+procedure full_path(name)
+   local p, s
+   p := realpath(name, &amp;null) | fail     # a NULL result fails
+   s := cstr(p)
+   free(p)
+   return s
+end
+
+$C
+#include &lt;stdlib.h&gt;
+&quot;c&quot; { void *realpath(const char *name, char *resolved),
+      void free(void *p) }
+char *cstr(void *p) { return p; }
+$Cend
+</code></pre>
+<p>
+The same work can be done in C instead, by a function in the loadfunc convention (
+<a href="utr31.html#sec-convention">section 7.3</a>
+). It copies the text into a Unicon string with 
+<code>alcstr()</code>
+, frees the memory, and returns the string, so the program never holds the pointer even for a moment:
+</p>
+<pre><code class="language-unicon">$C
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+int full_path(int argc, descriptor argv[])
+{
+   char *p, *s;
+   word n;
+   ArgString(1);
+   if ((p = realpath(StringVal(argv[1]), NULL)) == NULL)
+      Fail;
+   n = strlen(p);
+   s = alcstr(p, n);            /* a Unicon string */
+   free(p);
+   if (s == NULL)
+      Error(306);
+   RetAlcString(s, n);
+}
+$Cend
+</code></pre>
+<p>
+The first way keeps all of the C in prototypes; the second is one call instead of three. 
+<code>tests/ffi/ffifree.icn</code>
+ does both.
+</p>
 <h3 id="sec-varargs">
 4.10 Variable arguments
 </h3>
@@ -1537,9 +1590,9 @@ The pointer is good only until the call returns, and only on the thread that mad
  after it as it was before.
 </p>
 <p>
-While C may call back, the collector may run, so arrays are passed as in a blocking call (
-<a href="utr31.html#sec-blocking">section 6</a>
-): the ones that go in place are held, and the others are copied. In a blocking call, the thread is counted back in while the procedure runs.
+The thread, counted out for the call (
+<a href="utr31.html#sec-threads">section 6</a>
+), is counted back in while the procedure runs and out again when it returns to C.
 </p>
 <h2 id="sec-arrays">
 5. Arrays
@@ -1865,32 +1918,25 @@ If
 <code>malloc()</code>
  cannot provide the memory, the program stops with error 307, as it does when the block region cannot grow.
 </p>
-<h2 id="sec-blocking">
-6. Blocking calls
+<h2 id="sec-threads">
+6. Other threads during a call
 </h2>
 <p>
-With threads, a collection waits until every running thread has stopped at a safe place. A thread that is inside a C function is running and is not at a safe place, so a C call that takes a second holds up every thread that needs to collect for a second.
+With threads, a collection waits until every running thread has stopped at a safe place. A thread inside a C function is not at a safe place, so if it counted as running, a C call that takes a second would hold up every thread that needs to collect for a second.
 </p>
 <p>
-A prototype that starts with the word 
-<code>blocking</code>
- changes that. The thread is counted out for the length of the call, as it is around the run-time system's own blocking system calls, and the other threads run and collect without it.
+So a call through a prototype counts the thread out for the length of the call, as the run-time system does around its own blocking system calls, and the other threads run and collect without it.
 </p>
-<pre><code class="language-unicon">procedure main()
-   every try(&quot;int usleep(unsigned int usec)&quot; |
-             &quot;blocking int usleep(unsigned int usec)&quot;)
-end
-
-# Collect while another thread sleeps for half a second in C.
-procedure try(proto)
+<pre><code class="language-unicon"># Collect while another thread sleeps for half a second in C.
+procedure main()
    local nap, t, t0
-   nap := loadfunc(&quot;c&quot;, &quot;usleep&quot;, proto)
+   nap := loadfunc(&quot;c&quot;, &quot;usleep&quot;, &quot;int usleep(unsigned int usec)&quot;)
    t := thread nap(500000)
    delay(50)
    t0 := ms()
    collect()
-   write(left(proto ? tab(upto(' ')), 9), &quot;collect() waited &quot;,
-         if ms() - t0 &lt; 100 then &quot;under&quot; else &quot;over&quot;, &quot; 100 ms&quot;)
+   write(&quot;collect() waited &quot;, if ms() - t0 &lt; 100 then &quot;under&quot; else &quot;over&quot;,
+         &quot; 100 ms&quot;)
    wait(t)
 end
 
@@ -1900,16 +1946,17 @@ procedure ms()
    return t.sec * 1000 + t.usec / 1000
 end
 </code></pre>
-<pre><code class="language-text">int      collect() waited over 100 ms
-blocking collect() waited under 100 ms
+<pre><code class="language-text">collect() waited under 100 ms
 </code></pre>
 <p>
-Since the others may collect during the call, blocks in the block region may move during it. So arrays are passed differently:
+This is safe because C holds nothing in the heap while it runs. Strings are copied to C memory, pointers point to C memory, and the result is built only after the thread is counted in again. Blocks in the block region may move during the call, so arrays are passed this way:
 </p>
 <ul>
 <li>
 <p>
-An array outside the block region, big or typed, goes to C in place when its element type matches. It is 
+An array made by 
+<code>array()</code>
+ goes to C in place when its element type matches. It is 
 <em>
 held
 </em>
@@ -1920,7 +1967,9 @@ held
 </li>
 <li>
 <p>
-A small plain array in the block region whose type matches is copied, and copied back after the call.
+An array made by 
+<code>list()</code>
+ whose type matches is copied, and copied back after the call.
 </p>
 </li>
 <li>
@@ -1930,17 +1979,45 @@ Lists and arrays of another element type are copied, as always.
 </li>
 </ul>
 <p>
-Strings are copied for every call, so they need nothing more.
-</p>
-<p>
-Use 
-<code>blocking</code>
- for a function that waits (for input, a socket, a lock, a timer) or computes for a long time. Do not use it for short functions: counting a thread out and in again costs more than a short call, and arrays not made by 
+So a program that hands C a lot of data makes it with 
 <code>array()</code>
- get copied.
+.
 </p>
 <p>
-In a build without threads the word is accepted, and nothing is gained by it.
+Counting a thread out and in again costs little: two million calls to 
+<code>abs()</code>
+ take the same time either way.
+</p>
+<p>
+A function in the loadfunc convention (
+<a href="utr31.html#sec-convention">section 7.3</a>
+) works on Unicon values itself, so its thread stays counted in. When it does something long that needs no Unicon value, such as waiting for a device, it can step out of the run-time system for that stretch with two 
+<code>icall.h</code>
+ macros:
+</p>
+<pre><code class="language-c">int wait_out(int argc, descriptor argv[])
+{
+   long n;
+   ArgString(1);
+   n = StringLen(argv[1]);   /* what C needs, in C variables */
+   LeaveRuntime();
+   wait_for_device();        /* no Unicon values in here */
+   EnterRuntime();
+   RetArg(1);                /* argv[1] is where the string is now */
+}
+</code></pre>
+<p>
+Between the two, the function uses no descriptor, string or block and calls nothing from 
+<code>icall.h</code>
+, since a collection may move or free them. After 
+<code>EnterRuntime()</code>
+ it reads its arguments again from 
+<code>argv</code>
+, which the collector keeps up to date. Each 
+<code>LeaveRuntime()</code>
+ needs its 
+<code>EnterRuntime()</code>
+ before the function returns.
 </p>
 <h2 id="sec-cblocks">
 7. $C blocks and inline C
@@ -2120,17 +2197,6 @@ The C sees no headers that it does not include. The types of
  finds files beside the Unicon source file.
 </p>
 <p>
-A function whose definition starts with 
-<code>blocking</code>
- gets a blocking prototype. The word is blanked out of the text before the C compiler sees it:
-</p>
-<pre><code class="language-c">blocking void mandel_row(unsigned char row[], int w, double x0,
-                         double dx, double y, int maxit)
-{
-   ...
-}
-</code></pre>
-<p>
 A C function with the name of a Unicon reserved word, such as 
 <code>next</code>
  or 
@@ -2167,7 +2233,7 @@ Since the directives are handled in the preprocessor, and turning a block into p
 <code>$C</code>
  blocks; it is gone.
 </p>
-<h3 id="7-3-the-loadfunc-convention">
+<h3 id="sec-convention">
 7.3 The loadfunc convention
 </h3>
 <p>
@@ -2195,7 +2261,13 @@ This is the way out for C that the prototype layer cannot express: a function th
 <code>IListVal</code>
  and 
 <code>RListVal</code>
- macros take typed arrays as well as lists and plain arrays.
+ macros take typed arrays as well as lists and plain arrays. Its 
+<code>LeaveRuntime()</code>
+ and 
+<code>EnterRuntime()</code>
+ let other threads collect during a long wait (
+<a href="utr31.html#sec-threads">section 6</a>
+).
 </p>
 <h3 id="7-4-cinclude">
 7.4 $cinclude
@@ -2253,11 +2325,7 @@ The file is looked for beside the Unicon source file, then where
 <code>__attribute__((...))</code>
  and 
 <code>extern &quot;C&quot;</code>
- guards are skipped, and a pointer to a function, or a function that returns one, is not bound. 
-<code>blocking</code>
- may start a function in a 
-<code>.c</code>
- file but not a prototype in a header, since the C compiler reads the header as it is.
+ guards are skipped, and a pointer to a function, or a function that returns one, is not bound.
 </p>
 <h3 id="sec-structlines">
 7.5 Struct lines
@@ -2842,13 +2910,11 @@ With
 <p>
 The same pattern serves audio buffers and vertex arrays.
 </p>
-<h3 id="8-6-mandel-a-blocking-function-on-several-threads">
-8.6 mandel: a blocking function on several threads
+<h3 id="8-6-mandel-a-c-function-on-several-threads">
+8.6 mandel: a C function on several threads
 </h3>
 <p>
-The inner loop is C; threads, rows and output are Unicon. Each thread computes every fourth row. The C function is 
-<code>blocking</code>
-, so a thread that is computing does not hold up a collection in the others.
+The inner loop is C; threads, rows and output are Unicon. Each thread computes every fourth row. A thread that is computing in C does not hold up a collection in the others.
 </p>
 <pre><code class="language-unicon"># rows k, k+n, k+2n, ... : each thread stores into its own slots of rows
 procedure band(k, n, w, h)
@@ -2861,7 +2927,7 @@ procedure band(k, n, w, h)
 end
 </code></pre>
 <p>
-Each row is a typed array, so it is outside the block region and C fills it in place even though the call is blocking. 
+Each row is a typed array, so it is outside the block region and C fills it in place even though the others may collect. 
 <code>./mandel 56 15 4</code>
  prints:
 </p>
@@ -2896,7 +2962,7 @@ libgpiod
    int gpiod_line_config_add_line_settings(struct gpiod_line_config *c,
       const unsigned int offsets[], size_t n,
       struct gpiod_line_settings *s),
-   blocking int gpiod_line_request_wait_edge_events(
+   int gpiod_line_request_wait_edge_events(
       struct gpiod_line_request *r, int64_t timeout_ns),
    ...
 }
@@ -2913,9 +2979,7 @@ every 1 to secs * 4 do {
          ...
 </code></pre>
 <p>
-The LED on line 17 blinks twice a second, and the wait for the button's edges is the delay. The wait is 
-<code>blocking</code>
-, so other threads run while it waits. The line offsets go to C as a list, which becomes an 
+The LED on line 17 blinks twice a second, and the wait for the button's edges is the delay. Other threads run while it waits. The line offsets go to C as a list, which becomes an 
 <code>unsigned int</code>
  array for the call. When the request fails, the program keeps 
 <code>&amp;errno</code>
@@ -2996,12 +3060,12 @@ Look at the noted arrays again. Converting a later argument can collect, and ano
 </li>
 <li>
 <p>
-Take the addresses of the arrays that go in place. For a blocking call, or one that passes a procedure, hold those outside the block region and copy the others.
+Take the addresses of the arrays that go in place. Hold those outside the block region and copy the others.
 </p>
 </li>
 <li>
 <p>
-Call the function, counted out if it is blocking.
+Call the function with the thread counted out.
 </p>
 </li>
 <li>
@@ -3011,7 +3075,7 @@ Release the holds, copy arrays back, and only then build the result.
 </li>
 </ol>
 <p>
-An array that another thread turns into a list during a non-blocking call keeps its old block until the call ends, so C never writes to freed memory; what C wrote to the old block is lost.
+Another thread may change a copied array during the call; C's values go back into as many elements as it then has.
 </p>
 <p>
 <strong>
@@ -3551,10 +3615,10 @@ C keeps a pointer into arrays made by
 </tr>
 <tr>
 <td>
-<code>ffiblocking</code>
+<code>ffithreadgc</code>
 </td>
 <td>
-other threads collect during a blocking call; a held array gives error 220; arrays made by 
+other threads collect during a call; a held array gives error 220; arrays made by 
 <code>list()</code>
  are copied back
 </td>
@@ -3624,7 +3688,7 @@ structs by value and by pointer, results,
 <td>
 procedures as pointers to functions: 
 <code>qsort()</code>
-, every argument and result kind, struct pointers written back, NULL, nesting, a collection while C holds an array, a blocking call, failures and wrong results
+, every argument and result kind, struct pointers written back, NULL, nesting, a collection while C holds an array, failures and wrong results
 </td>
 </tr>
 <tr>
@@ -3665,8 +3729,7 @@ bare library names; a dotted name with two versions, of which the newer must be 
 <code>as</code>
 , a 
 <code>.c</code>
- entry, 
-<code>blocking</code>
+ entry
 </td>
 </tr>
 <tr>
@@ -3690,6 +3753,17 @@ inline C,
  of a 
 <code>.c</code>
  file and of a header
+</td>
+</tr>
+<tr>
+<td>
+<code>cthreadgc</code>
+</td>
+<td>
+<code>LeaveRuntime()</code>
+ and 
+<code>EnterRuntime()</code>
+: other threads collect during a wait in the loadfunc convention, and the argument is read again after
 </td>
 </tr>
 <tr>
