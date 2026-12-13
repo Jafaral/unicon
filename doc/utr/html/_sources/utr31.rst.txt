@@ -15,11 +15,12 @@
    through the first layer. Integers of every width, reals,
    strings, numeric arrays and typed pointers are converted and
    checked. C structs are records, and a procedure can be passed
-   where C takes a pointer to a function. A new optional argument of array() gives the
-   elements of an array a C type; such arrays, and all arrays
-   of 64 KB or more, live outside the block region and never
-   move, so C can work on them in place and keep pointers to
-   them. A prototype marked blocking lets other threads run and
+   where C takes a pointer to a function. A new optional
+   argument of array() gives the elements of an array a C type.
+   Every array that array() makes lives outside the block
+   region and never moves, so C can work on it in place and
+   keep pointers to it; list(n, 0) still makes its arrays in
+   the block region. A prototype marked blocking lets other threads run and
    collect garbage during the call. The interpreter and the
    compiler behave the same.
 :keywords: Unicon, foreign function interface, FFI, C, libffi,
@@ -43,8 +44,8 @@ library. The second is C source in a Unicon program, in a
 ``$C`` block or a file named by ``$cinclude``, which the
 translator compiles and binds through the first layer. Two
 additions to arrays serve both: ``array(n, x, ctype)`` makes an
-array whose elements have a C type, and big arrays no longer
-move.
+array whose elements have a C type, and arrays made by
+``array()`` no longer move.
 
 The reference text is in the language reference of *Programming
 with Unicon* :cite:`Jeffery:PwU`, under ``loadfunc()``,
@@ -59,7 +60,7 @@ in ``src/runtime/fload.r``. Arrays are in
 ``src/runtime/rstruct.r``, ``fstruct.r`` and ``ralc.r``. The
 ``$C`` and ``$cinclude`` directives are in
 ``uni/unicon/preproce.icn``, and ``uni/unicon/unicon.icn``
-compiles their C. The tests are in ``tests/ffi``, and six
+compiles their C. The tests are in ``tests/ffi``, and seven
 example programs are in ``uni/cint``.
 
 Every example in this report was run on the tree it describes,
@@ -98,16 +99,49 @@ files and the prototypes of their functions; the parser wrote a
 C wrapper for each, ran the C compiler, and emitted a call to
 ``loadfunc()``.
 
-That code never ran in the Unicon that ships. The translator's
-preprocessor recognized ``$C`` and called the parser, but the
-parser was only in ``uni/cint``, built into a separate
-translator by a makefile of its own. In the stock translator
-any ``$C`` block stopped with run-time error 106. Built by
-hand, the parser handled a few types (``int``, ``double``,
-``char``, and arrays followed by their size); it compiled C
-as a side effect of preprocessing, so no tool could preprocess
-a program without building it; and the library it made was
-found only from the directory where it was built.
+Much of today's design is his. The ``$C`` notation, a library
+followed by the prototypes of its functions in braces, is the
+one this report keeps. His parser told a ``const`` array
+parameter from one that C may change, and copied a changed C
+array back into the Unicon list after the call, which is what
+a list passed for an array still does
+(:ref:`section 5.3 <sec-arrayargs>`). For each function it wrote
+a Unicon procedure that loads the C function at its first call,
+the way a ``$C`` declaration is bound now
+(:ref:`section 7 <sec-cblocks>`). He is also one of the authors
+of ``icall.h``, whose macros the two-argument ``loadfunc()``
+functions are written with; inline C that works on Unicon
+values uses them too.
+
+That code was never exposed at the language level. The
+translator's preprocessor recognized ``$C`` and called the
+parser, but the parser was only in ``uni/cint``, built into a
+separate translator by a makefile of its own. A translator built
+from the main source tree stopped at any ``$C`` block with
+run-time error 106. Built by hand, the parser handled a few
+types (``int``, ``double``, ``char``, and arrays followed by
+their size); it compiled C as a side effect of preprocessing,
+so no tool could preprocess a program without building it; and
+the library it made was found only from the directory where it
+was built.
+
+**uniffi.** Brian Tiffin tried libffi from Unicon in 2016 and
+2017, in the "Multilanguage" chapter of his book *Unicon
+Programming* :cite:`Tiffin:UP`. His ``uniffi.c`` is a
+two-argument ``loadfunc()`` function, ``native(name, type,
+args...)``, that calls a C function by name. A constant gives
+the result type, and each argument's C type comes from its
+Unicon value: an integer is a ``long``, a real a ``double`` and
+a string a ``char *``. A list ``[value, TYPE]`` overrides one
+argument, to pass a real as a ``float`` or the address of a
+copy of an integer. A second function, ``addLibrary()``, adds a
+shared library to the ones searched. It replaced an earlier
+version of his that set up the call in assembly for each
+platform, and it was never part of the Unicon source tree. It
+showed that libffi does the work of a wrapper for any function,
+and its rule that C never changes a string in place holds here
+too: a string goes to C as a copy, and C writes only into
+arrays and records.
 
 **Why libffi.** A C function can be called without a wrapper if
 something else arranges the arguments the way the platform's
@@ -425,16 +459,22 @@ as in ``"glib-2.0"``.
      - Tried, in order
    * - Linux, BSD
      - ``libz.so``; then the newest ``libz.so.N`` in the directories of ``LD_LIBRARY_PATH``, in the directory of the C library, and in ``/usr/local/lib``, ``/usr/lib64``, ``/lib64``, ``/usr/lib`` and ``/lib``
+   * - Haiku
+     - as on Linux, with ``LIBRARY_PATH`` and ``/boot/system/non-packaged/lib`` and ``/boot/system/lib``
    * - macOS
      - ``libz.dylib``; then that name or the newest ``libz.N.dylib`` in the directories of ``DYLD_LIBRARY_PATH``, in ``$HOMEBREW_PREFIX/lib``, and in ``/opt/homebrew/lib``, ``/usr/local/lib``, ``/opt/local/lib`` and ``/usr/lib``
    * - Windows
-     - ``z.dll``; ``libz.dll``; then the newest ``libz-N.dll``, and then the newest ``zN.dll``, in the directories of ``PATH``
+     - ``z.dll``; ``libz.dll``; then the newest ``libz-N.dll``, and then the newest ``zN.dll``, in the directories of ``PATH``; ``"z"`` is also ``zlib1.dll``, and ``"c"`` and ``"m"`` are the C runtime Unicon uses, ``ucrtbase.dll`` or ``msvcrt.dll``
 
 The versioned names matter on Linux. ``libz.so`` belongs to the
 development package and is often missing, and ``libc.so`` and
 ``libm.so`` are linker scripts that cannot be loaded, so
 ``"c"`` finds ``libc.so.6``. Versions are compared number by
 number: 10 is newer than 9.
+
+Haiku keeps the C library, the math library and POSIX threads in
+one library, so there ``"c"``, ``"m"`` and ``"pthread"`` all find
+``libroot.so``.
 
 Every library that is opened is kept, by the name it was asked
 for, and found again without a search. The cache used to hold
@@ -475,7 +515,7 @@ A program asks at run time, or when it is translated:
 In a build without libffi, ``loadfunc()`` with a prototype is
 run-time error 121, and everything else in this report still
 works: the two-argument ``loadfunc()``, arrays with C element
-types, big arrays outside the block region, and ``$C`` blocks
+types, arrays outside the block region, and ``$C`` blocks
 whose functions are all in the loadfunc convention.
 
 Programs compiled by ``iconc`` link libffi, so the compiler's
@@ -716,7 +756,7 @@ may itself call C with a procedure, to any depth, and C finds
 
 While C may call back, the collector may run, so arrays are
 passed as in a blocking call (:ref:`section 6 <sec-blocking>`):
-the ones that go in place are held, and small ones are copied.
+the ones that go in place are held, and the others are copied.
 In a blocking call, the thread is counted back in while the
 procedure runs.
 
@@ -733,19 +773,24 @@ turns into an ordinary list when a value of another type is
 stored in it or when it changes size. This section describes
 what was added so that C can use arrays without copying them.
 
-5.1 Big arrays
---------------
+5.1 Arrays made by array()
+--------------------------
 
-An array whose block is 64 KB or more, which is about 8,190
-integers or reals on a 64-bit machine, is no longer allocated
-in the block region. It is allocated with ``malloc()`` and
-stays at one address for its whole life. The collector marks it
-where it is and frees it when nothing refers to it
-(:ref:`section 5.4 <sec-offheap>`).
+An array made by ``array()`` is no longer allocated in the
+block region, whatever its size. It is allocated with
+``malloc()`` and stays at one address for its whole life. The
+collector marks it where it is and frees it when nothing refers
+to it (:ref:`section 5.4 <sec-offheap>`).
+
+Arrays made any other way stay in the block region and move
+like other blocks: ``list(n, 0)``, ``list(n, 0.0)``,
+``list(L)`` of numbers, and the sections, copies and results of
+operations on arrays. A program that wants an array that C can
+keep a pointer to makes it with ``array()``.
 
 This is not visible from Unicon, except that collections no
-longer copy such arrays. A big array still turns into a list
-when it must.
+longer copy such arrays. An array made by ``array()`` still
+turns into a list when it must, unless it has a C element type.
 
 .. _sec-typed:
 
@@ -868,8 +913,8 @@ length, as most C functions expect, is the program's job.
 -----------------------------------------------------
 
 Blocks in the block region move when the region is collected.
-Array blocks of 64 KB or more, and all typed array blocks, are
-outside it, in memory from ``malloc()``. The list header that
+Array blocks made by ``array()``, and all typed array blocks,
+are outside it, in memory from ``malloc()``. The list header that
 refers to an array block stays in the block region; only the
 block of elements is outside.
 
@@ -889,8 +934,8 @@ needs a trigger of its own. The run-time system counts the bytes
 allocated outside the region since the last collection. When a
 new array would take that count past the size of the current
 block region, it collects first. A program that makes and drops
-big arrays in a loop therefore collects about as often as one
-that made them in the region.
+arrays with ``array()`` in a loop therefore collects about as
+often as one that made them in the region.
 
 If ``malloc()`` cannot provide the memory, the program stops
 with error 307, as it does when the block region cannot grow.
@@ -939,7 +984,8 @@ Strings are copied for every call, so they need nothing more.
 Use ``blocking`` for a function that waits (for input, a
 socket, a lock, a timer) or computes for a long time. Do not
 use it for short functions: counting a thread out and in again
-costs more than a short call, and small arrays get copied.
+costs more than a short call, and arrays not made by
+``array()`` get copied.
 
 In a build without threads the word is accepted, and nothing is
 gained by it.
@@ -963,6 +1009,8 @@ of functions in libraries, and C source.
     0 1 4 9 16 25
    3
 
+.. _sec-declare:
+
 7.1 Declaring library functions
 -------------------------------
 
@@ -976,6 +1024,49 @@ declares functions in a shared library. Each becomes a Unicon
 procedure with the function's name, or with the name after
 ``as``. ``as`` is for C names that would hide a Unicon function
 or that are Unicon reserved words. The braces may span lines.
+
+``getenv()`` and ``abs()`` are Unicon functions, and ``link`` is
+a reserved word, so a program that wants the C library's
+versions gives them other names:
+
+.. code-block:: unicon
+
+   procedure main()
+      write(getenv("HOME"))      # Unicon's getenv()
+      write(cgetenv("HOME"))     # the C library's
+      write(cabs(-7))            # 7
+      hardlink("notes.txt", "notes-link.txt") = 0 |
+         stop("cannot link notes.txt")
+   end
+
+   $C
+   "c" {
+      char *getenv(const char *name) as cgetenv,
+      int abs(int n) as cabs,
+      int link(const char *old, const char *new) as hardlink
+   }
+   $Cend
+
+Without ``as``, the declaration of ``abs`` would hide Unicon's
+``abs()`` in the whole program, and nothing warns about it:
+
+.. code-block:: unicon
+
+   procedure main()
+      write(abs(-2.5))           # 2, not 2.5: C's abs() takes an int
+   end
+
+   $C
+   "c" { int abs(int n) }
+   $Cend
+
+A reserved word without ``as`` is refused when the program is
+translated. ``"c" { int link(const char *old, const char *new) }``
+gives
+
+::
+
+   File links.icn; Line 4 # $C: the C function link has the name of a Unicon reserved word; give it another with "as name"
 
 A library with a directory or a suffix is written as it is:
 ``./mylib.so { ... }``. A bare name is quoted: ``"m" { ... }``.
@@ -1037,7 +1128,30 @@ the C compiler sees it:
 A C function with the name of a Unicon reserved word, such as
 ``next`` or ``end``, cannot become a procedure. The translator
 says so; make it ``static`` and call it from another function,
-or, for a library function, give it another name with ``as``.
+or, for a library function, give it another name with ``as``
+(:ref:`section 7.1 <sec-declare>`). This block
+
+.. code-block:: unicon
+
+   $C
+   int next(int n) { return n + 1; }
+   $Cend
+
+is refused with
+
+::
+
+   File count.icn; Line 2 # $C: the C function next has the name of a Unicon reserved word; make it static and call it from another
+
+and this one works, with ``next_of(41)`` returning 42 in
+Unicon:
+
+.. code-block:: unicon
+
+   $C
+   static int next(int n) { return n + 1; }
+   int next_of(int n) { return next(n); }
+   $Cend
 
 Since the directives are handled in the preprocessor, and
 turning a block into procedures no longer compiles anything,
@@ -1149,7 +1263,32 @@ struct, and a bit-field does not compile.
 A struct line comes before the functions that use it, including
 the prototypes of a ``$cinclude`` header. A record name that is
 also the name of a bound function, as with ``struct stat`` and
-``stat()``, needs ``as``.
+``stat()``, needs ``as``. Here both get other names, the record
+because Unicon has a ``stat()`` of its own and the C function
+because the record would otherwise take its name:
+
+.. code-block:: unicon
+
+   procedure main()
+      local st
+      st := statinfo()
+      if cstat("notes.txt", st) = 0 then
+         write("notes.txt has ", st.st_size, " bytes")
+      write(stat("notes.txt").size)      # Unicon's stat(), the same
+   end
+
+   $C
+   #include <sys/stat.h>
+   struct stat (st_size, st_mode) as statinfo
+   "c" { int stat(const char *path, struct stat *buf) as cstat }
+   $Cend
+
+Without the first ``as``, the record ``stat`` and the procedure
+``stat`` are the same name, and the translator reports
+``"stat": inconsistent redeclaration``. With only ``as cstat``,
+the record ``stat`` hides Unicon's ``stat()``, and
+``stat("notes.txt")`` makes a record instead of reading the
+file's status.
 
 7.6 How the C is built
 ----------------------
@@ -1196,8 +1335,8 @@ development files must be installed, since the linker wants
 the header and the unversioned ``libz.so``. The math library is
 always linked.
 
-**Undefined functions.** On Linux and the BSDs the library is
-linked with ``-Wl,-z,defs``, so a C function that is called but
+**Undefined functions.** On Linux, FreeBSD, NetBSD and
+DragonFly the library is linked with ``-Wl,-z,defs``, so a C function that is called but
 defined nowhere is a link error at translate time and not a
 failure at the first call. The option is left out when the C
 uses the run-time system (a function in the loadfunc
@@ -1262,9 +1401,9 @@ same shared library serves the interpreter and ``iconc``.
 8. Worked examples
 ==================
 
-``uni/cint`` has six programs, one for each way of using the
-interface. ``make`` there builds them and ``make run`` runs
-them. The excerpts below show the part of each that matters;
+``uni/cint`` has seven programs, one for each way of using the
+interface and one for a Raspberry Pi. ``make`` there builds them
+and ``make run`` runs all but the last. The excerpts below show the part of each that matters;
 a few long lines are broken to fit the page.
 
 8.1 sysinfo: C library calls, nothing compiled
@@ -1513,6 +1652,59 @@ and C fills it in place even though the call is blocking.
                                     ...#@.:
                                       ....
 
+8.7 gpioblink: GPIO with libgpiod v2
+------------------------------------
+
+libgpiod :cite:`libgpiod` drives the GPIO lines of Linux boards
+such as the Raspberry Pi through the kernel's character devices.
+Version 2 of its interface is a set of opaque objects: a chip, the
+settings of a line, a line configuration, a request for lines, and
+a buffer of edge events. A ``$C`` block declares the functions,
+and nothing is compiled. Each object comes back as a typed
+external value, a NULL result fails, and the enums are ints whose
+values the program repeats with ``$define``.
+
+.. code-block:: unicon
+
+   $C
+   "gpiod" {
+      struct gpiod_chip *gpiod_chip_open(const char *path),
+      int gpiod_line_config_add_line_settings(struct gpiod_line_config *c,
+         const unsigned int offsets[], size_t n,
+         struct gpiod_line_settings *s),
+      blocking int gpiod_line_request_wait_edge_events(
+         struct gpiod_line_request *r, int64_t timeout_ns),
+      ...
+   }
+   $Cend
+   ...
+   chip := gpiod_chip_open(chipname) | stop(chipname, ": ", strerror(&errno))
+   ...
+   every 1 to secs * 4 do {
+      gpiod_line_request_set_value(req, led, on := 1 - on)
+      if gpiod_line_request_wait_edge_events(req, 250000000) > 0 then {
+         n := gpiod_line_request_read_edge_events(req, buf, 16)
+         every i := 0 to n - 1 do {
+            e := gpiod_edge_event_buffer_get_event(buf, i)
+            ...
+
+The LED on line 17 blinks twice a second, and the wait for the
+button's edges is the delay. The wait is ``blocking``, so other
+threads run while it waits. The line offsets go to C as a list,
+which becomes an ``unsigned int`` array for the call. When the
+request fails, the program keeps ``&errno`` before the calls that
+free the settings, since they may change it.
+
+Unlike the other examples, this one was not run on hardware for
+this report. Its prototypes and enum values were checked against
+``gpiod.h`` of libgpiod 2 (C API 2.2.1), and the program was run,
+interpreted and compiled, against that libgpiod built from
+source: it binds, reports the library's version, and reports a
+missing chip through ``&errno``. The machine had no GPIO chip,
+so the blinking and the button events were run against a
+stand-in library with the same functions instead, which checked
+the calls, the conversions and the cleanup.
+
 .. _sec-impl:
 
 9. Implementation notes
@@ -1623,79 +1815,313 @@ and a compiled ``p ! A`` passed no arguments.
 
 What is in place:
 
-- **libffi everywhere.** ``configure`` finds libffi through
-  pkg-config, in Homebrew's directories, or where
-  ``--with-libffi`` says. The CI jobs for Linux, Alpine, macOS,
-  FreeBSD and Windows install it and then check that the build
-  has the interface, so a ``configure`` that misses the library
-  fails the job. The Debian, RPM and Arch packages build with
-  it.
-- **Windows.** Unicon is linked statically on Windows, and
-  libffi with it, from the MSYS2 package.
-- **Library names.** The search for bare names is written for
-  each family of systems (:ref:`section 4.6 <sec-libs>`), so
-  ``"z"`` and ``"sqlite3"`` name the same libraries in one
-  source file on all of them.
-- **Link flags.** The translator's C build uses ``-fPIC`` and
-  ``-Wl,-z,defs`` on Linux and the BSDs, ``-undefined
-  dynamic_lookup`` and Homebrew's directories on macOS, and
-  ``icall.c`` on Windows for C in the loadfunc convention.
+**libffi everywhere.** ``configure`` finds libffi through
+pkg-config, in Homebrew's directories, or where
+``--with-libffi`` says. The CI jobs for Linux, Alpine, macOS,
+FreeBSD, Haiku and Windows install it and then check that the
+build has the interface, so a ``configure`` that misses the
+library fails the job. The Debian, RPM and Arch packages build
+with it. A program can ask whether its Unicon has the interface:
+
+.. code-block:: unicon
+
+   if not (&features == "foreign function interface") then
+      stop("this Unicon was built without libffi")
+
+**Windows.** Unicon is linked statically on Windows, and libffi
+with it, from the MSYS2 package.
+
+**Library names.** The search for bare names is written for each
+family of systems (:ref:`section 4.6 <sec-libs>`), so one source
+file names the same library everywhere:
+
+.. code-block:: unicon
+
+   $C
+   "z" { char *zlibVersion(void) }
+   $Cend
+
+finds ``libz.so.1`` on a Linux without the zlib development
+package, ``libz.dylib`` on macOS and ``zlib1.dll`` on Windows,
+with no ``$ifdef`` in the program.
+
+**Link flags.** The translator's C build uses ``-fPIC`` and
+``-Wl,-z,defs`` on Linux and the BSDs but OpenBSD,
+``-undefined dynamic_lookup`` and Homebrew's directories on
+macOS, and ``icall.c`` on Windows for C in the loadfunc
+convention. ``-z defs`` is why a misspelled function is caught
+when the program is translated:
+
+.. code-block:: unicon
+
+   $C
+   int twice(int n) { return dobule(n); }
+   $Cend
+
+On Linux the C compiler warns about ``dobule`` and the linker
+stops with ``undefined reference to `dobule'``; the translator
+then reports ``the C in $C did not compile``. On macOS and
+OpenBSD the library builds, and the mistake shows only when
+``twice()`` is called, as the system loader's own error.
 
 What is not done yet:
 
-- **Compiler paths with spaces on Windows.** The translator puts
-  the compiler's name on the command line as it is. A ``CC``
-  with a space in its path does not run.
-- **The run-time system from inline C on Windows.** A DLL
-  cannot call into ``iconx`` by name. C in the loadfunc
-  convention reaches the run-time system through a table that
-  ``icall.c`` fills in, and the table lacks the functions behind
-  ``IListVal`` and ``RListVal``. Inline C that uses prototypes
-  only is not affected.
-- **Machines with no C compiler.** A program with inline C
-  needs a compiler every time it is translated. There is no way
-  yet to translate against a ``prog-c.so`` that was built
-  elsewhere. Programs that only declare library functions never
-  needed a compiler.
-- **32-bit Windows.** Calls use the platform's default calling
-  convention. On 32-bit x86 Windows most of the system's own
-  functions use another one, ``stdcall``, and a prototype cannot
-  ask for it.
+**Compiler paths with spaces on Windows.** The translator puts
+the compiler's name on the command line as it is, so
+
+.. code-block:: sh
+
+   CC="C:/Program Files/LLVM/bin/clang.exe" unicon prog.icn
+
+runs a command named ``C:/Program``, which does not exist. Until
+this is fixed, put the compiler's directory on ``PATH`` and give
+``CC`` the bare name:
+
+.. code-block:: sh
+
+   PATH="/c/Program Files/LLVM/bin:$PATH" CC=clang unicon prog.icn
+
+**The run-time system from inline C on Windows.** A DLL cannot
+call into ``iconx`` by name. C in the loadfunc convention
+reaches the run-time system through a table that ``icall.c``
+fills in, and the table lacks the functions behind ``IListVal``
+and ``RListVal``. Inline C that uses prototypes only is not
+affected. Of these two functions, which add up a list of
+integers, the first works everywhere but Windows and the second
+everywhere:
+
+.. code-block:: unicon
+
+   procedure main()
+      L := [3, 4, 5]
+      write(sum(L))          # 12, not on Windows yet
+      write(sum2(L, *L))     # 12 everywhere
+   end
+
+   $C
+   #include <stdlib.h>
+
+   /* the loadfunc convention: IListVal calls into the run-time system */
+   int sum(int argc, descriptor argv[])
+   {
+      int n, i, *a;
+      long s = 0;
+      ArgList(1);
+      n = ListLen(argv[1]);
+      a = malloc(n * sizeof(int));
+      IListVal(argv[1], a);
+      for (i = 0; i < n; i++) s += a[i];
+      free(a);
+      RetInteger(s);
+   }
+
+   /* a prototype: the list arrives as a C array */
+   long sum2(const int a[], int n)
+   {
+      long s = 0;
+      while (n-- > 0) s += a[n];
+      return s;
+   }
+   $Cend
+
+**Machines with no C compiler.** A program with inline C needs a
+compiler every time it is translated, even when its
+``prog-c.so`` was built elsewhere and copied beside it:
+
+.. code-block:: sh
+
+   $ unicon prog.icn          # on a machine without cc
+   sh: 1: cc: not found
+   prog.icn: the C in $C did not compile
+
+There is no way yet to translate against the existing
+``prog-c.so``. Programs that only declare library functions
+never needed a compiler, so a library declaration with ``as``
+names, like the first example of
+:ref:`section 7.1 <sec-declare>`, translates on such a machine.
+
+**32-bit Windows.** Calls use the platform's default calling
+convention. On 32-bit x86 Windows most of the system's own
+functions use another one, ``stdcall``, and a prototype cannot
+ask for it. This declaration works on 64-bit Windows, where
+there is one calling convention, and corrupts the stack on
+32-bit Windows:
+
+.. code-block:: unicon
+
+   $C
+   "user32" { int MessageBoxA(void *w, const char *text,
+                              const char *title, unsigned type) }
+   $Cend
+
+On 32-bit Windows, a wrapper in the block includes
+``<windows.h>``, so the C compiler calls the function the right
+way, and Unicon calls the wrapper:
+
+.. code-block:: unicon
+
+   $C
+   #include <windows.h>
+   int message_box(const char *text, const char *title)
+   {
+      return MessageBoxA(NULL, text, title, MB_OK);
+   }
+   $Cend
+
+The wrapper needs a C compiler, and it was not run for this
+report.
 
 .. _sec-limits:
 
 11. Limits
 ==========
 
-A prototype cannot express everything a C header can. The
-first one below is refused by ``loadfunc()`` with error 205;
-a few lines of C in a ``$C`` block wrap such a function.
+A prototype cannot express everything a C header can. Most of
+what follows has a way around it: a few lines of C in a ``$C``
+block that wrap the function, and that Unicon calls instead.
 
-- **No array results.** A function that returns ``int *`` or
-  ``double *`` must be declared to return ``void *``, and then
-  Unicon cannot read the elements.
-- **No pointer filled in by C.** A parameter such as
-  ``sqlite3 **`` can be declared and can be passed NULL, but
-  Unicon has no way to make room for C to store a pointer. An
-  array of one ``intptr_t`` receives the address as an integer
-  (:ref:`section 8 <sec-examples>`).
-- **Strings stop at NUL.** A ``char *`` argument is cut at its
-  first NUL byte as far as C can tell, and a ``char *`` result
-  is copied up to its first NUL. Binary data goes in and out in
-  arrays of ``unsigned char``. C cannot write into a string
-  argument: it gets a copy.
-- **A char * result is not freed.** The result is copied and
-  the pointer forgotten. A function that returns memory for the
-  caller to free leaks it unless it is declared to return
-  ``void *`` and freed by the program
-  (:ref:`section 4.9 <sec-free>`).
-- **At most 32 parameters.**
-- **No long double and no complex types.**
-- **Libraries are never unloaded**, and bindings are never
-  freed.
-- **Nothing checks C.** A wrong prototype, a length that is too
-  long, or a pointer used after it was freed crashes the
-  program or corrupts its memory, as it would in C.
+**No array results.** A function that returns ``int *`` or
+``double *`` must be declared to return ``void *``, and then
+Unicon cannot read the elements. Declared as it is, it is error
+205 at the first call:
+
+::
+
+   Run-time error 205
+   a function cannot return an array (in int *first_primes(int n))
+
+A wrapper copies the elements into an array that Unicon passes
+in:
+
+.. code-block:: unicon
+
+   procedure main()
+      local a
+      a := array(5, 0, "int")
+      primes(a, *a)
+      every writes(!a, " ")     # 2 3 5 7 11
+      write()
+   end
+
+   $C
+   static int table[] = {2, 3, 5, 7, 11, 13, 17, 19};
+   static const int *prime_table(void) { return table; }
+
+   void primes(int out[], int n)
+   {
+      const int *p = prime_table();
+      int i;
+      for (i = 0; i < n && i < 8; i++) out[i] = p[i];
+   }
+   $Cend
+
+**No pointer filled in by C.** A parameter such as ``char **``
+or ``sqlite3 **`` can be declared and can be passed NULL, but
+Unicon has no way to make room for C to store a pointer.
+``strtol()`` reports where the number ended through such a
+parameter; Unicon can pass ``&null`` there, and a wrapper turns
+the pointer into an offset when it is wanted:
+
+.. code-block:: unicon
+
+   procedure main()
+      local used
+      write(strtol("42 apples", &null, 10))    # 42
+      used := array(1, 0, "int")
+      write(parse("0x1F rest", 16, used), " used ", used[1])  # 31 used 4
+   end
+
+   $C
+   #include <stdlib.h>
+   "c" { long strtol(const char *s, char **end, int base) }
+
+   long parse(const char *s, int base, int used[])
+   {
+      char *end;
+      long v = strtol(s, &end, base);
+      used[0] = (int)(end - s);
+      return v;
+   }
+   $Cend
+
+For a handle, an array of one ``intptr_t`` receives the address
+as an integer, as ``sqlmini`` does with ``sqlite3_open()``
+(:ref:`section 8.3 <sec-examples>`).
+
+**Strings stop at NUL.** A ``char *`` argument is cut at its
+first NUL byte as far as C can tell, and a ``char *`` result is
+copied up to its first NUL. C cannot write into a string
+argument: it gets a copy. Binary data goes in and out in arrays
+of ``unsigned char``:
+
+.. code-block:: unicon
+
+   procedure main()
+      local s, b, i
+      s := "ab\x00cd"
+      write(strlen(s))                # 2: C stops at the NUL
+      b := array(*s, 0, "uint8_t")
+      every i := 1 to *s do b[i] := ord(s[i])
+      write(crc32(0, b, *b))          # 4149218125, all five bytes
+   end
+
+   $C
+   "c" { unsigned long strlen(const char *s) }
+   "z" { unsigned long crc32(unsigned long crc,
+                             const unsigned char buf[], unsigned len) }
+   $Cend
+
+**A char * result is not freed.** The result is copied and the
+pointer forgotten, so ``"c" { char *strdup(const char *s) }``
+leaks every copy that ``strdup()`` makes. Declare such a
+function to return ``void *`` and free the memory in the
+program, as :ref:`section 4.9 <sec-free>` shows.
+
+**At most 32 parameters.** A longer prototype is error 205,
+``too many parameters``. A wrapper can take the arguments in an
+array and pass them on one by one.
+
+**No long double and no complex types.** ``"m" { long double
+expl(long double x) }`` is error 205, ``long double is not
+supported``. A wrapper computes in ``long double`` and returns a
+``double``:
+
+.. code-block:: unicon
+
+   $C
+   #include <math.h>
+   double exp_ld(double x) { return (double)expl((long double)x); }
+   $Cend
+
+**Libraries are never unloaded, and bindings are never freed.**
+Each call of the three-argument ``loadfunc()`` parses the
+prototype and makes a new procedure, so a program binds a
+function once and keeps the procedure:
+
+.. code-block:: unicon
+
+   every x := !data do
+      write(loadfunc("m", "cbrt", "double cbrt(double)")(x))  # a binding per value
+
+   cbrt := loadfunc("m", "cbrt", "double cbrt(double)")      # one binding
+   every x := !data do write(cbrt(x))
+
+A ``$C`` declaration does this by itself: it binds at the first
+call and keeps the procedure (:ref:`section 7.1 <sec-declare>`).
+
+**Nothing checks C.** A wrong prototype, a length that is too
+long, or a pointer used after it was freed crashes the program
+or corrupts its memory, as it would in C. Here the length is
+wrong, and ``memset()`` writes far past the end of the array:
+
+.. code-block:: unicon
+
+   $C
+   "c" { void *memset(unsigned char buf[], int c, unsigned long n) }
+   $Cend
+   ...
+   b := array(4, 0, "uint8_t")
+   memset(b, 255, 4096)       # 4096 bytes into a 4-byte array
 
 .. _sec-testing:
 
@@ -1725,9 +2151,9 @@ with a message in a build without the interface.
    * - ``ffityped``
      - typed arrays in place and copied, values that do not fit on the way back, ``_Bool`` against ``uint8_t``, values too big for a ``float``
    * - ``ffipinned``
-     - C keeps a pointer into big and typed arrays through collections
+     - C keeps a pointer into arrays made by ``array()`` through collections
    * - ``ffiblocking``
-     - other threads collect during a blocking call; a held array gives error 220; small arrays are copied back
+     - other threads collect during a blocking call; a held array gives error 220; arrays made by ``list()`` are copied back
    * - ``ffithreads``
      - four threads call the same bound functions
    * - ``ffierrno``
@@ -1758,8 +2184,8 @@ with a message in a build without the interface.
      - the ``ringstat`` and ``mandel`` examples, cut down to output that is the same everywhere
 
 Arrays are also tested where libffi is not needed:
-``tests/general/bigarray`` (big arrays, error 220, memory given
-back), ``tests/general/typedarray`` (every element type at its
+``tests/general/bigarray`` (arrays from ``array()`` and
+``list()``, error 220, memory given back), ``tests/general/typedarray`` (every element type at its
 limits, sections, copies, and the operations that give lists)
 and ``tests/thread/arrayq`` (the message queue operators on
 arrays).
@@ -1770,21 +2196,23 @@ arrays).
 For this report the 22 tests of ``tests/ffi`` were run on
 Ubuntu 24.04 (x86_64, gcc 13.3, libffi from the distribution),
 with the interpreter and with the compiler (``unicon -C -fa``).
-All pass in both. The six examples of ``uni/cint`` were built
-and run there, and their output is in
-:ref:`section 8 <sec-examples>`.
+All pass in both. Six of the seven examples of ``uni/cint``
+were built and run there, and their output is in
+:ref:`section 8 <sec-examples>`; ``gpioblink`` ran against libgpiod
+with no GPIO chip, and against a stand-in library
+(:ref:`section 8.7 <sec-examples>`).
 
 Everything else is for CI to check: the other Linux
 distributions, Alpine on x86 and emulated riscv64, macOS on
-Intel and ARM, FreeBSD, Windows (UCRT64), arm64 under the
+Intel and ARM, FreeBSD, Haiku, Windows (UCRT64), arm64 under the
 thread stress job, and the thread sanitizer build. The macOS
-and BSD jobs skip ``ffilibc``. The Windows jobs skip
-``ffilibc``, ``ffibare``, ``cinline``, ``cerrors`` and
-``fficbthread``: Windows has no ``libm`` or ``libc`` to find by
-a bare name, ``cinline`` needs the missing part of the run-time
-table (:ref:`section 10 <sec-portability>`), ``cerrors`` runs the
-translator through ``sh``, and ``fficbthread`` starts a POSIX
-thread. Builds without threads skip ``fficbthread`` too.
+BSD and Haiku jobs skip ``ffilibc``, which names glibc's
+libraries. The Windows jobs skip it too, and ``cinline``,
+``cerrors`` and ``fficbthread``: ``cinline`` needs the missing
+part of the run-time table (:ref:`section 10 <sec-portability>`),
+``cerrors`` runs the translator through ``sh``, and
+``fficbthread`` starts a POSIX thread. Builds without threads
+skip ``fficbthread`` too.
 
 .. _sec-future:
 
@@ -1825,6 +2253,28 @@ rebuild on every translation.
 **Inline C inside compiled programs.** Under ``iconc`` the C of
 a ``$C`` block could be compiled into the executable. The
 shared library works there today.
+
+Acknowledgments
+===============
+
+This interface stands on the work of others. U. Batchu
+designed the first ``$C`` interface. Kostas N. Oikonomou, who
+joined Bell Labs in 1982 and was at AT&T Labs Research from
+2003 to 2020, rebuilt it as ``cip.nw``, gave ``$C`` the form
+it still has, and is one of the authors of ``icall.h`` with
+Gregg Townsend and others; his contributions to Unicon also
+include additions to the IPL's ``strings`` and ``io``
+procedures and the ``pqueue`` and ``doptions`` packages of
+``uni/lib``, and the preface of *Programming with Unicon*
+:cite:`Jeffery:PwU` says of him and Phillip Thomas that "in
+many ways this is their book". Brian Tiffin called C from
+Unicon through libffi years before this interface, in his book
+*Unicon Programming*. Don Ward wrote the ``sqlite``, ``SHA``
+and ``bitman`` plugins, is one of the authors of ``icall.h``,
+and has worked with libgpiod v2; this interface was influenced
+by his work and what it needed. Anthony Green and the other
+authors of libffi :cite:`libffi` did the hard part for every
+platform.
 
 References
 ==========

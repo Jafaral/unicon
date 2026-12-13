@@ -42,7 +42,7 @@
 \vskip 5.5em
 {\bfseries Abstract}\par
 \begin{quote}
-Unicon could call C only through functions written for it by hand, in a calling convention of its own. This report describes a foreign function interface in two layers. In the first, loadfunc() takes a third argument, the C prototype of a function in any shared library, and returns a procedure that calls it through libffi: no wrapper is written or generated and no C compiler is needed. In the second, C functions written in a \$C block of a Unicon source file, or read by \$cinclude, are compiled by the translator and bound through the first layer. Integers of every width, reals, strings, numeric arrays and typed pointers are converted and checked. C structs are records, and a procedure can be passed where C takes a pointer to a function. A new optional argument of array() gives the elements of an array a C type; such arrays, and all arrays of 64 KB or more, live outside the block region and never move, so C can work on them in place and keep pointers to them. A prototype marked blocking lets other threads run and collect garbage during the call. The interpreter and the compiler behave the same.
+Unicon could call C only through functions written for it by hand, in a calling convention of its own. This report describes a foreign function interface in two layers. In the first, loadfunc() takes a third argument, the C prototype of a function in any shared library, and returns a procedure that calls it through libffi: no wrapper is written or generated and no C compiler is needed. In the second, C functions written in a \$C block of a Unicon source file, or read by \$cinclude, are compiled by the translator and bound through the first layer. Integers of every width, reals, strings, numeric arrays and typed pointers are converted and checked. C structs are records, and a procedure can be passed where C takes a pointer to a function. A new optional argument of array() gives the elements of an array a C type. Every array that array() makes lives outside the block region and never moves, so C can work on it in place and keep pointers to it; list(n, 0) still makes its arrays in the block region. A prototype marked blocking lets other threads run and collect garbage during the call. The interpreter and the compiler behave the same.
 \end{quote}
 \begin{quote}
 {\bfseries Keywords:} Unicon, foreign function interface, FFI, C, libffi, loadfunc, inline C, arrays, garbage collection, threads, technical report.
@@ -66,13 +66,13 @@ Moscow, ID, 83844, USA
 This report describes the foreign function interface of Unicon: what it is for, how to use it, how it is built, and what it does not do yet. It is formatted as a Unicon Technical Report [1].
 
 
-The interface has two layers. The first is a third argument of \texttt{loadfunc()}: the C prototype of a function in a shared library. The second is C source in a Unicon program, in a \texttt{\$C} block or a file named by \texttt{\$cinclude}, which the translator compiles and binds through the first layer. Two additions to arrays serve both: \texttt{array(n,\allowbreak{}~x,\allowbreak{}~ctype)} makes an array whose elements have a C type, and big arrays no longer move.
+The interface has two layers. The first is a third argument of \texttt{loadfunc()}: the C prototype of a function in a shared library. The second is C source in a Unicon program, in a \texttt{\$C} block or a file named by \texttt{\$cinclude}, which the translator compiles and binds through the first layer. Two additions to arrays serve both: \texttt{array(n,\allowbreak{}~x,\allowbreak{}~ctype)} makes an array whose elements have a C type, and arrays made by \texttt{array()} no longer move.
 
 
 The reference text is in the language reference of \emph{Programming with Unicon} [2], under \texttt{loadfunc()}, \texttt{array()}, \texttt{\$C}, \texttt{\$cinclude} and run-time error 220. This report gives the reasons, the details and the examples that do not fit there.
 
 
-The prototype parser and the libffi call are in \texttt{src/\allowbreak{}common/\allowbreak{}uffi.\allowbreak{}c} and \texttt{src/\allowbreak{}h/\allowbreak{}uffi.\allowbreak{}h}. \texttt{loadfunc()}, the library search and the conversion of arguments and results are in \texttt{src/\allowbreak{}runtime/\allowbreak{}fload.\allowbreak{}r}. Arrays are in \texttt{src/\allowbreak{}runtime/\allowbreak{}rstruct.\allowbreak{}r}, \texttt{fstruct.\allowbreak{}r} and \texttt{ralc.\allowbreak{}r}. The \texttt{\$C} and \texttt{\$cinclude} directives are in \texttt{uni/\allowbreak{}unicon/\allowbreak{}preproce.\allowbreak{}icn}, and \texttt{uni/\allowbreak{}unicon/\allowbreak{}unicon.\allowbreak{}icn} compiles their C. The tests are in \texttt{tests/\allowbreak{}ffi}, and six example programs are in \texttt{uni/\allowbreak{}cint}.
+The prototype parser and the libffi call are in \texttt{src/\allowbreak{}common/\allowbreak{}uffi.\allowbreak{}c} and \texttt{src/\allowbreak{}h/\allowbreak{}uffi.\allowbreak{}h}. \texttt{loadfunc()}, the library search and the conversion of arguments and results are in \texttt{src/\allowbreak{}runtime/\allowbreak{}fload.\allowbreak{}r}. Arrays are in \texttt{src/\allowbreak{}runtime/\allowbreak{}rstruct.\allowbreak{}r}, \texttt{fstruct.\allowbreak{}r} and \texttt{ralc.\allowbreak{}r}. The \texttt{\$C} and \texttt{\$cinclude} directives are in \texttt{uni/\allowbreak{}unicon/\allowbreak{}preproce.\allowbreak{}icn}, and \texttt{uni/\allowbreak{}unicon/\allowbreak{}unicon.\allowbreak{}icn} compiles their C. The tests are in \texttt{tests/\allowbreak{}ffi}, and seven example programs are in \texttt{uni/\allowbreak{}cint}.
 
 
 Every example in this report was run on the tree it describes, on Ubuntu 24.04 (x86\_64, gcc 13.3), and its output is pasted as printed, except where the text says it was shortened.
@@ -95,10 +95,16 @@ The function gets the Unicon values themselves, converts them with the macros of
 \textbf{The first \$C.} The \texttt{\$C} ... \texttt{\$Cend} block was meant to write those wrappers automatically. It began with a technical report by U. Batchu [3] and was redone by Kostas Oikonomou as a literate program, \texttt{uni/\allowbreak{}cint/\allowbreak{}cip.\allowbreak{}nw} [4], added in 2012. A block listed C object files and the prototypes of their functions; the parser wrote a C wrapper for each, ran the C compiler, and emitted a call to \texttt{loadfunc()}.
 
 
-That code never ran in the Unicon that ships. The translator's preprocessor recognized \texttt{\$C} and called the parser, but the parser was only in \texttt{uni/\allowbreak{}cint}, built into a separate translator by a makefile of its own. In the stock translator any \texttt{\$C} block stopped with run-time error 106. Built by hand, the parser handled a few types (\texttt{int}, \texttt{double}, \texttt{char}, and arrays followed by their size); it compiled C as a side effect of preprocessing, so no tool could preprocess a program without building it; and the library it made was found only from the directory where it was built.
+Much of today's design is his. The \texttt{\$C} notation, a library followed by the prototypes of its functions in braces, is the one this report keeps. His parser told a \texttt{const} array parameter from one that C may change, and copied a changed C array back into the Unicon list after the call, which is what a list passed for an array still does (\hyperref[utr31-sec-arrayargs]{section 5.3}). For each function it wrote a Unicon procedure that loads the C function at its first call, the way a \texttt{\$C} declaration is bound now (\hyperref[utr31-sec-cblocks]{section 7}). He is also one of the authors of \texttt{icall.\allowbreak{}h}, whose macros the two-argument \texttt{loadfunc()} functions are written with; inline C that works on Unicon values uses them too.
 
 
-\textbf{Why libffi.} A C function can be called without a wrapper if something else arranges the arguments the way the platform's calling convention wants them. libffi [5] does that, for every ABI that Unicon builds on, from a description of the types made at run time. With it:
+That code was never exposed at the language level. The translator's preprocessor recognized \texttt{\$C} and called the parser, but the parser was only in \texttt{uni/\allowbreak{}cint}, built into a separate translator by a makefile of its own. A translator built from the main source tree stopped at any \texttt{\$C} block with run-time error 106. Built by hand, the parser handled a few types (\texttt{int}, \texttt{double}, \texttt{char}, and arrays followed by their size); it compiled C as a side effect of preprocessing, so no tool could preprocess a program without building it; and the library it made was found only from the directory where it was built.
+
+
+\textbf{uniffi.} Brian Tiffin tried libffi from Unicon in 2016 and 2017, in the "Multilanguage" chapter of his book \emph{Unicon Programming} [5]. His \texttt{uniffi.\allowbreak{}c} is a two-argument \texttt{loadfunc()} function, \texttt{native(name,\allowbreak{}~type,\allowbreak{}~args.\allowbreak{}.\allowbreak{}.\allowbreak{})}, that calls a C function by name. A constant gives the result type, and each argument's C type comes from its Unicon value: an integer is a \texttt{long}, a real a \texttt{double} and a string a \texttt{char~*}. A list \texttt{[value,\allowbreak{}~TYPE]} overrides one argument, to pass a real as a \texttt{float} or the address of a copy of an integer. A second function, \texttt{addLibrary()}, adds a shared library to the ones searched. It replaced an earlier version of his that set up the call in assembly for each platform, and it was never part of the Unicon source tree. It showed that libffi does the work of a wrapper for any function, and its rule that C never changes a string in place holds here too: a string goes to C as a copy, and C writes only into arrays and records.
+
+
+\textbf{Why libffi.} A C function can be called without a wrapper if something else arranges the arguments the way the platform's calling convention wants them. libffi [6] does that, for every ABI that Unicon builds on, from a description of the types made at run time. With it:
 
 \begin{itemize}
 \item 
@@ -473,12 +479,16 @@ Platform & Tried, in order \\
 \hline
 \endlastfoot
 Linux, BSD & \texttt{libz.\allowbreak{}so}; then the newest \texttt{libz.\allowbreak{}so.\allowbreak{}N} in the directories of \texttt{LD\_\allowbreak{}LIBRARY\_\allowbreak{}PATH}, in the directory of the C library, and in \texttt{/\allowbreak{}usr/\allowbreak{}local/\allowbreak{}lib}, \texttt{/\allowbreak{}usr/\allowbreak{}lib64}, \texttt{/\allowbreak{}lib64}, \texttt{/\allowbreak{}usr/\allowbreak{}lib} and \texttt{/\allowbreak{}lib} \\
+Haiku & as on Linux, with \texttt{LIBRARY\_\allowbreak{}PATH} and \texttt{/\allowbreak{}boot/\allowbreak{}system/\allowbreak{}non-\allowbreak{}packaged/\allowbreak{}lib} and \texttt{/\allowbreak{}boot/\allowbreak{}system/\allowbreak{}lib} \\
 macOS & \texttt{libz.\allowbreak{}dylib}; then that name or the newest \texttt{libz.\allowbreak{}N.\allowbreak{}dylib} in the directories of \texttt{DYLD\_\allowbreak{}LIBRARY\_\allowbreak{}PATH}, in \texttt{\$HOMEBREW\_\allowbreak{}PREFIX/\allowbreak{}lib}, and in \texttt{/\allowbreak{}opt/\allowbreak{}homebrew/\allowbreak{}lib}, \texttt{/\allowbreak{}usr/\allowbreak{}local/\allowbreak{}lib}, \texttt{/\allowbreak{}opt/\allowbreak{}local/\allowbreak{}lib} and \texttt{/\allowbreak{}usr/\allowbreak{}lib} \\
-Windows & \texttt{z.\allowbreak{}dll}; \texttt{libz.\allowbreak{}dll}; then the newest \texttt{libz-\allowbreak{}N.\allowbreak{}dll}, and then the newest \texttt{zN.\allowbreak{}dll}, in the directories of \texttt{PATH} \\
+Windows & \texttt{z.\allowbreak{}dll}; \texttt{libz.\allowbreak{}dll}; then the newest \texttt{libz-\allowbreak{}N.\allowbreak{}dll}, and then the newest \texttt{zN.\allowbreak{}dll}, in the directories of \texttt{PATH}; \texttt{"z"} is also \texttt{zlib1.\allowbreak{}dll}, and \texttt{"c"} and \texttt{"m"} are the C runtime Unicon uses, \texttt{ucrtbase.\allowbreak{}dll} or \texttt{msvcrt.\allowbreak{}dll} \\
 \end{longtable}
 
 
 The versioned names matter on Linux. \texttt{libz.\allowbreak{}so} belongs to the development package and is often missing, and \texttt{libc.\allowbreak{}so} and \texttt{libm.\allowbreak{}so} are linker scripts that cannot be loaded, so \texttt{"c"} finds \texttt{libc.\allowbreak{}so.\allowbreak{}6}. Versions are compared number by number: 10 is newer than 9.
+
+
+Haiku keeps the C library, the math library and POSIX threads in one library, so there \texttt{"c"}, \texttt{"m"} and \texttt{"pthread"} all find \texttt{libroot.\allowbreak{}so}.
 
 
 Every library that is opened is kept, by the name it was asked for, and found again without a search. The cache used to hold one library, so a program that used two reopened one at every \texttt{loadfunc()}. Libraries are never closed.
@@ -516,7 +526,7 @@ $endif
 \end{uscribeshaded}
 
 
-In a build without libffi, \texttt{loadfunc()} with a prototype is run-time error 121, and everything else in this report still works: the two-argument \texttt{loadfunc()}, arrays with C element types, big arrays outside the block region, and \texttt{\$C} blocks whose functions are all in the loadfunc convention.
+In a build without libffi, \texttt{loadfunc()} with a prototype is run-time error 121, and everything else in this report still works: the two-argument \texttt{loadfunc()}, arrays with C element types, arrays outside the block region, and \texttt{\$C} blocks whose functions are all in the loadfunc convention.
 
 
 Programs compiled by \texttt{iconc} link libffi, so the compiler's packages depend on libffi's development files.
@@ -695,20 +705,23 @@ The procedure's result goes to C as an argument of the function's result type wo
 The pointer is good only until the call returns, and only on the thread that made the call. C must not keep it. A library that calls it from a thread of its own gets zeros, and the call ends with error 205, \texttt{C~called~a~procedure~from~another~thread:} and the procedure's name. A procedure that C calls may itself call C with a procedure, to any depth, and C finds \texttt{errno} after it as it was before.
 
 
-While C may call back, the collector may run, so arrays are passed as in a blocking call (\hyperref[utr31-sec-blocking]{section 6}): the ones that go in place are held, and small ones are copied. In a blocking call, the thread is counted back in while the procedure runs.
+While C may call back, the collector may run, so arrays are passed as in a blocking call (\hyperref[utr31-sec-blocking]{section 6}): the ones that go in place are held, and the others are copied. In a blocking call, the thread is counted back in while the procedure runs.
 
 \section{5. Arrays}
 \label{utr31-sec-arrays}
 
 C libraries work on buffers of numbers. Unicon has had arrays for some time: \texttt{array(n,\allowbreak{}~x)} makes a list whose elements are stored as one block of machine words (for an integer \texttt{x}) or of doubles (for a real \texttt{x}). It works like a list, and it turns into an ordinary list when a value of another type is stored in it or when it changes size. This section describes what was added so that C can use arrays without copying them.
 
-\subsection{5.1 Big arrays}
-\label{utr31-5-1-big-arrays}
+\subsection{5.1 Arrays made by array()}
+\label{utr31-5-1-arrays-made-by-array}
 
-An array whose block is 64 KB or more, which is about 8,190 integers or reals on a 64-bit machine, is no longer allocated in the block region. It is allocated with \texttt{malloc()} and stays at one address for its whole life. The collector marks it where it is and frees it when nothing refers to it (\hyperref[utr31-sec-offheap]{section 5.4}).
+An array made by \texttt{array()} is no longer allocated in the block region, whatever its size. It is allocated with \texttt{malloc()} and stays at one address for its whole life. The collector marks it where it is and frees it when nothing refers to it (\hyperref[utr31-sec-offheap]{section 5.4}).
 
 
-This is not visible from Unicon, except that collections no longer copy such arrays. A big array still turns into a list when it must.
+Arrays made any other way stay in the block region and move like other blocks: \texttt{list(n,\allowbreak{}~0)}, \texttt{list(n,\allowbreak{}~0.\allowbreak{}0)}, \texttt{list(L)} of numbers, and the sections, copies and results of operations on arrays. A program that wants an array that C can keep a pointer to makes it with \texttt{array()}.
+
+
+This is not visible from Unicon, except that collections no longer copy such arrays. An array made by \texttt{array()} still turns into a list when it must, unless it has a C element type.
 
 \subsection{5.2 Arrays with a C element type}
 \label{utr31-sec-typed}
@@ -899,7 +912,7 @@ Unicon knows the length of the array it passes, but C does not, and nothing chec
 \subsection{5.4 Arrays outside the block region and the collector}
 \label{utr31-sec-offheap}
 
-Blocks in the block region move when the region is collected. Array blocks of 64 KB or more, and all typed array blocks, are outside it, in memory from \texttt{malloc()}. The list header that refers to an array block stays in the block region; only the block of elements is outside.
+Blocks in the block region move when the region is collected. Array blocks made by \texttt{array()}, and all typed array blocks, are outside it, in memory from \texttt{malloc()}. The list header that refers to an array block stays in the block region; only the block of elements is outside.
 
 
 A registry lists every array block outside the region. It is an open-addressing hash table of block addresses, kept at most half full, with the lowest and highest address beside it so that most pointers are ruled out by two comparisons.
@@ -908,7 +921,7 @@ A registry lists every array block outside the region. It is an open-addressing 
 The collector treats a registered block the way it treats a block of a region it is not collecting: it marks the block where it is and follows the pointers in it. When marking is done, \texttt{offheap\_\allowbreak{}sweep()} walks the registry, frees every block that was not marked, and clears the marks of the rest.
 
 
-Memory outside the block region does not fill the region, so it needs a trigger of its own. The run-time system counts the bytes allocated outside the region since the last collection. When a new array would take that count past the size of the current block region, it collects first. A program that makes and drops big arrays in a loop therefore collects about as often as one that made them in the region.
+Memory outside the block region does not fill the region, so it needs a trigger of its own. The run-time system counts the bytes allocated outside the region since the last collection. When a new array would take that count past the size of the current block region, it collects first. A program that makes and drops arrays with \texttt{array()} in a loop therefore collects about as often as one that made them in the region.
 
 
 If \texttt{malloc()} cannot provide the memory, the program stops with error 307, as it does when the block region cannot grow.
@@ -980,7 +993,7 @@ Lists and arrays of another element type are copied, as always.
 Strings are copied for every call, so they need nothing more.
 
 
-Use \texttt{blocking} for a function that waits (for input, a socket, a lock, a timer) or computes for a long time. Do not use it for short functions: counting a thread out and in again costs more than a short call, and small arrays get copied.
+Use \texttt{blocking} for a function that waits (for input, a socket, a lock, a timer) or computes for a long time. Do not use it for short functions: counting a thread out and in again costs more than a short call, and arrays not made by \texttt{array()} get copied.
 
 
 In a build without threads the word is accepted, and nothing is gained by it.
@@ -1046,7 +1059,7 @@ end
 \end{uscribeshaded}
 
 \subsection{7.1 Declaring library functions}
-\label{utr31-7-1-declaring-library-functions}
+\label{utr31-sec-declare}
 
 A line of the form
 
@@ -1058,6 +1071,53 @@ library \{ prototype, prototype as name, ... \}
 
 
 declares functions in a shared library. Each becomes a Unicon procedure with the function's name, or with the name after \texttt{as}. \texttt{as} is for C names that would hide a Unicon function or that are Unicon reserved words. The braces may span lines.
+
+
+\texttt{getenv()} and \texttt{abs()} are Unicon functions, and \texttt{link} is a reserved word, so a program that wants the C library's versions gives them other names:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+procedure main()
+   write(getenv("HOME"))      # Unicon's getenv()
+   write(cgetenv("HOME"))     # the C library's
+   write(cabs(-7))            # 7
+   hardlink("notes.txt", "notes-link.txt") = 0 |
+      stop("cannot link notes.txt")
+end
+
+$C
+"c" \{
+   char *getenv(const char *name) as cgetenv,
+   int abs(int n) as cabs,
+   int link(const char *old, const char *new) as hardlink
+\}
+$Cend
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+Without \texttt{as}, the declaration of \texttt{abs} would hide Unicon's \texttt{abs()} in the whole program, and nothing warns about it:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+procedure main()
+   write(abs(-2.5))           # 2, not 2.5: C's abs() takes an int
+end
+
+$C
+"c" \{ int abs(int n) \}
+$Cend
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+A reserved word without \texttt{as} is refused when the program is translated. \texttt{"c"~\{~int~link(const~char~*old,\allowbreak{}~const~char~*new)~\}} gives
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+File links.icn; Line 4 # $C: the C function link has the name of a Unicon reserved word; give it another with "as name"
+\end{Verbatim}
+\end{uscribeshaded}
 
 
 A library with a directory or a suffix is written as it is: \texttt{.\allowbreak{}/\allowbreak{}mylib.\allowbreak{}so~\{~.\allowbreak{}.\allowbreak{}.\allowbreak{}~\}}. A bare name is quoted: \texttt{"m"~\{~.\allowbreak{}.\allowbreak{}.\allowbreak{}~\}}. Any name may be quoted.
@@ -1104,7 +1164,36 @@ blocking void mandel_row(unsigned char row[], int w, double x0,
 \end{uscribeshaded}
 
 
-A C function with the name of a Unicon reserved word, such as \texttt{next} or \texttt{end}, cannot become a procedure. The translator says so; make it \texttt{static} and call it from another function, or, for a library function, give it another name with \texttt{as}.
+A C function with the name of a Unicon reserved word, such as \texttt{next} or \texttt{end}, cannot become a procedure. The translator says so; make it \texttt{static} and call it from another function, or, for a library function, give it another name with \texttt{as} (\hyperref[utr31-sec-declare]{section 7.1}). This block
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+$C
+int next(int n) \{ return n + 1; \}
+$Cend
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+is refused with
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+File count.icn; Line 2 # $C: the C function next has the name of a Unicon reserved word; make it static and call it from another
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+and this one works, with \texttt{next\_\allowbreak{}of(41)} returning 42 in Unicon:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+$C
+static int next(int n) \{ return n + 1; \}
+int next_of(int n) \{ return next(n); \}
+$Cend
+\end{Verbatim}
+\end{uscribeshaded}
 
 
 Since the directives are handled in the preprocessor, and turning a block into procedures no longer compiles anything, tools that only preprocess a program see the procedures too. The parser library that the language server uses had a stub that dropped \texttt{\$C} blocks; it is gone.
@@ -1224,7 +1313,28 @@ weekday 5, day 359 of the year
 For each struct line the translator adds a small C function to the program's library. It reports \texttt{sizeof} and \texttt{\_\allowbreak{}Alignof} of the struct and, for each field, \texttt{offsetof}, \texttt{sizeof} and a type, which C11's \texttt{\_\allowbreak{}Generic} picks out of the number types, \texttt{char~*}, \texttt{void~*} and \texttt{char} arrays. The struct must be defined in the block or in a header that the block includes. A field whose type is none of these is error 205, \texttt{field~type~not~supported}, at the first call of a function that uses the struct, and a bit-field does not compile.
 
 
-A struct line comes before the functions that use it, including the prototypes of a \texttt{\$cinclude} header. A record name that is also the name of a bound function, as with \texttt{struct~stat} and \texttt{stat()}, needs \texttt{as}.
+A struct line comes before the functions that use it, including the prototypes of a \texttt{\$cinclude} header. A record name that is also the name of a bound function, as with \texttt{struct~stat} and \texttt{stat()}, needs \texttt{as}. Here both get other names, the record because Unicon has a \texttt{stat()} of its own and the C function because the record would otherwise take its name:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+procedure main()
+   local st
+   st := statinfo()
+   if cstat("notes.txt", st) = 0 then
+      write("notes.txt has ", st.st_size, " bytes")
+   write(stat("notes.txt").size)      # Unicon's stat(), the same
+end
+
+$C
+#include <sys/stat.h>
+struct stat (st_size, st_mode) as statinfo
+"c" \{ int stat(const char *path, struct stat *buf) as cstat \}
+$Cend
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+Without the first \texttt{as}, the record \texttt{stat} and the procedure \texttt{stat} are the same name, and the translator reports \texttt{"stat":~inconsistent~redeclaration}. With only \texttt{as~cstat}, the record \texttt{stat} hides Unicon's \texttt{stat()}, and \texttt{stat("notes.\allowbreak{}txt")} makes a record instead of reading the file's status.
 
 \subsection{7.6 How the C is built}
 \label{utr31-7-6-how-the-c-is-built}
@@ -1261,7 +1371,7 @@ The translator stops when the C does not compile.
 \textbf{Libraries.} The C is linked against every library that the file's \texttt{\$C} blocks name by a bare name. A declaration with nothing in the braces is enough: \texttt{"z"~\{\}} lets the C call zlib, for which the command gains \texttt{-\allowbreak{}lz}. That library's development files must be installed, since the linker wants the header and the unversioned \texttt{libz.\allowbreak{}so}. The math library is always linked.
 
 
-\textbf{Undefined functions.} On Linux and the BSDs the library is linked with \texttt{-\allowbreak{}Wl,\allowbreak{}-\allowbreak{}z,\allowbreak{}defs}, so a C function that is called but defined nowhere is a link error at translate time and not a failure at the first call. The option is left out when the C uses the run-time system (a function in the loadfunc convention, or a \texttt{.\allowbreak{}c} or \texttt{.\allowbreak{}o} file named in a declaration), because \texttt{iconx} provides those functions when the library is loaded. On macOS such C is linked with \texttt{-\allowbreak{}undefined~dynamic\_\allowbreak{}lookup} for the same reason, and Homebrew's and MacPorts' \texttt{include} and \texttt{lib} directories are searched.
+\textbf{Undefined functions.} On Linux, FreeBSD, NetBSD and DragonFly the library is linked with \texttt{-\allowbreak{}Wl,\allowbreak{}-\allowbreak{}z,\allowbreak{}defs}, so a C function that is called but defined nowhere is a link error at translate time and not a failure at the first call. The option is left out when the C uses the run-time system (a function in the loadfunc convention, or a \texttt{.\allowbreak{}c} or \texttt{.\allowbreak{}o} file named in a declaration), because \texttt{iconx} provides those functions when the library is loaded. On macOS such C is linked with \texttt{-\allowbreak{}undefined~dynamic\_\allowbreak{}lookup} for the same reason, and Homebrew's and MacPorts' \texttt{include} and \texttt{lib} directories are searched.
 
 
 \textbf{Object and C files.} A declaration may name a \texttt{.\allowbreak{}c} or \texttt{.\allowbreak{}o} file in place of a library, as the first \texttt{\$C} did: \texttt{vsum.\allowbreak{}o~\{~double~vec1\_\allowbreak{}sum(const~double[],\allowbreak{}~int)~\}}. The file is compiled or linked into the program's library, and the function is bound by its prototype. The examples of the first \texttt{\$C} in \texttt{uni/\allowbreak{}cint}, such as \texttt{test3.\allowbreak{}icn}, are written this way and run once their object files are compiled.
@@ -1306,7 +1416,7 @@ Message & Cause \\
 \section{8. Worked examples}
 \label{utr31-sec-examples}
 
-\texttt{uni/\allowbreak{}cint} has six programs, one for each way of using the interface. \texttt{make} there builds them and \texttt{make~run} runs them. The excerpts below show the part of each that matters; a few long lines are broken to fit the page.
+\texttt{uni/\allowbreak{}cint} has seven programs, one for each way of using the interface and one for a Raspberry Pi. \texttt{make} there builds them and \texttt{make~run} runs all but the last. The excerpts below show the part of each that matters; a few long lines are broken to fit the page.
 
 \subsection{8.1 sysinfo: C library calls, nothing compiled}
 \label{utr31-8-1-sysinfo-c-library-calls-nothing-compiled}
@@ -1348,7 +1458,7 @@ errno 3   No such process
 \subsection{8.2 zcrc: zlib through declarations}
 \label{utr31-8-2-zcrc-zlib-through-declarations}
 
-A \texttt{\$C} block declares five functions of zlib [6] and compiles nothing. Strings are the input bytes. The output buffer is an array of \texttt{unsigned~char}, and the length that \texttt{compress2()} reads and writes through a pointer is an array of one \texttt{unsigned~long}.
+A \texttt{\$C} block declares five functions of zlib [7] and compiles nothing. Strings are the input bytes. The output buffer is an array of \texttt{unsigned~char}, and the length that \texttt{compress2()} reads and writes through a pointer is an array of one \texttt{unsigned~long}.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -1383,7 +1493,7 @@ round trip ok
 \subsection{8.3 sqlmini: SQLite without a line of C}
 \label{utr31-8-3-sqlmini-sqlite-without-a-line-of-c}
 
-SQLite [7] hands out its handles through pointer parameters: \texttt{sqlite3\_\allowbreak{}open(const~char~*,\allowbreak{}~sqlite3~**)}. A prototype cannot say that C fills in a pointer (\hyperref[utr31-sec-limits]{section 11}). The program declares the handle as an integer the size of a pointer and receives it in an array of one \texttt{intptr\_\allowbreak{}t}:
+SQLite [8] hands out its handles through pointer parameters: \texttt{sqlite3\_\allowbreak{}open(const~char~*,\allowbreak{}~sqlite3~**)}. A prototype cannot say that C fills in a pointer (\hyperref[utr31-sec-limits]{section 11}). The program declares the handle as an integer the size of a pointer and receives it in an array of one \texttt{intptr\_\allowbreak{}t}:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -1553,6 +1663,43 @@ Each row is a typed array, so it is outside the block region and C fills it in p
 \end{Verbatim}
 \end{uscribeshaded}
 
+\subsection{8.7 gpioblink: GPIO with libgpiod v2}
+\label{utr31-8-7-gpioblink-gpio-with-libgpiod-v2}
+
+libgpiod [9] drives the GPIO lines of Linux boards such as the Raspberry Pi through the kernel's character devices. Version 2 of its interface is a set of opaque objects: a chip, the settings of a line, a line configuration, a request for lines, and a buffer of edge events. A \texttt{\$C} block declares the functions, and nothing is compiled. Each object comes back as a typed external value, a NULL result fails, and the enums are ints whose values the program repeats with \texttt{\$define}.
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+$C
+"gpiod" \{
+   struct gpiod_chip *gpiod_chip_open(const char *path),
+   int gpiod_line_config_add_line_settings(struct gpiod_line_config *c,
+      const unsigned int offsets[], size_t n,
+      struct gpiod_line_settings *s),
+   blocking int gpiod_line_request_wait_edge_events(
+      struct gpiod_line_request *r, int64_t timeout_ns),
+   ...
+\}
+$Cend
+...
+chip := gpiod_chip_open(chipname) | stop(chipname, ": ", strerror(&errno))
+...
+every 1 to secs * 4 do \{
+   gpiod_line_request_set_value(req, led, on := 1 - on)
+   if gpiod_line_request_wait_edge_events(req, 250000000) > 0 then \{
+      n := gpiod_line_request_read_edge_events(req, buf, 16)
+      every i := 0 to n - 1 do \{
+         e := gpiod_edge_event_buffer_get_event(buf, i)
+         ...
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+The LED on line 17 blinks twice a second, and the wait for the button's edges is the delay. The wait is \texttt{blocking}, so other threads run while it waits. The line offsets go to C as a list, which becomes an \texttt{unsigned~int} array for the call. When the request fails, the program keeps \texttt{\&errno} before the calls that free the settings, since they may change it.
+
+
+Unlike the other examples, this one was not run on hardware for this report. Its prototypes and enum values were checked against \texttt{gpiod.\allowbreak{}h} of libgpiod 2 (C API 2.2.1), and the program was run, interpreted and compiled, against that libgpiod built from source: it binds, reports the library's version, and reports a missing chip through \texttt{\&errno}. The machine had no GPIO chip, so the blinking and the button events were run against a stand-in library with the same functions instead, which checked the calls, the conversions and the cleanup.
+
 \section{9. Implementation notes}
 \label{utr31-sec-impl}
 
@@ -1617,100 +1764,293 @@ An array that another thread turns into a list during a non-blocking call keeps 
 
 What is in place:
 
-\begin{itemize}
-\item 
 
-\textbf{libffi everywhere.} \texttt{configure} finds libffi through pkg-config, in Homebrew's directories, or where \texttt{-\allowbreak{}-\allowbreak{}with-\allowbreak{}libffi} says. The CI jobs for Linux, Alpine, macOS, FreeBSD and Windows install it and then check that the build has the interface, so a \texttt{configure} that misses the library fails the job. The Debian, RPM and Arch packages build with it.
+\textbf{libffi everywhere.} \texttt{configure} finds libffi through pkg-config, in Homebrew's directories, or where \texttt{-\allowbreak{}-\allowbreak{}with-\allowbreak{}libffi} says. The CI jobs for Linux, Alpine, macOS, FreeBSD, Haiku and Windows install it and then check that the build has the interface, so a \texttt{configure} that misses the library fails the job. The Debian, RPM and Arch packages build with it. A program can ask whether its Unicon has the interface:
 
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+if not (&features == "foreign function interface") then
+   stop("this Unicon was built without libffi")
+\end{Verbatim}
+\end{uscribeshaded}
 
-\item 
 
 \textbf{Windows.} Unicon is linked statically on Windows, and libffi with it, from the MSYS2 package.
 
 
-\item 
+\textbf{Library names.} The search for bare names is written for each family of systems (\hyperref[utr31-sec-libs]{section 4.6}), so one source file names the same library everywhere:
 
-\textbf{Library names.} The search for bare names is written for each family of systems (\hyperref[utr31-sec-libs]{section 4.6}), so \texttt{"z"} and \texttt{"sqlite3"} name the same libraries in one source file on all of them.
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+$C
+"z" \{ char *zlibVersion(void) \}
+$Cend
+\end{Verbatim}
+\end{uscribeshaded}
 
 
-\item 
-
-\textbf{Link flags.} The translator's C build uses \texttt{-\allowbreak{}fPIC} and \texttt{-\allowbreak{}Wl,\allowbreak{}-\allowbreak{}z,\allowbreak{}defs} on Linux and the BSDs, \texttt{-\allowbreak{}undefined~dynamic\_\allowbreak{}lookup} and Homebrew's directories on macOS, and \texttt{icall.\allowbreak{}c} on Windows for C in the loadfunc convention.
+finds \texttt{libz.\allowbreak{}so.\allowbreak{}1} on a Linux without the zlib development package, \texttt{libz.\allowbreak{}dylib} on macOS and \texttt{zlib1.\allowbreak{}dll} on Windows, with no \texttt{\$ifdef} in the program.
 
 
-\end{itemize}
+\textbf{Link flags.} The translator's C build uses \texttt{-\allowbreak{}fPIC} and \texttt{-\allowbreak{}Wl,\allowbreak{}-\allowbreak{}z,\allowbreak{}defs} on Linux and the BSDs but OpenBSD, \texttt{-\allowbreak{}undefined~dynamic\_\allowbreak{}lookup} and Homebrew's directories on macOS, and \texttt{icall.\allowbreak{}c} on Windows for C in the loadfunc convention. \texttt{-\allowbreak{}z~defs} is why a misspelled function is caught when the program is translated:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+$C
+int twice(int n) \{ return dobule(n); \}
+$Cend
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+On Linux the C compiler warns about \texttt{dobule} and the linker stops with \texttt{undefined~reference~to~`dobule'}; the translator then reports \texttt{the~C~in~\$C~did~not~compile}. On macOS and OpenBSD the library builds, and the mistake shows only when \texttt{twice()} is called, as the system loader's own error.
+
 
 What is not done yet:
 
-\begin{itemize}
-\item 
 
-\textbf{Compiler paths with spaces on Windows.} The translator puts the compiler's name on the command line as it is. A \texttt{CC} with a space in its path does not run.
+\textbf{Compiler paths with spaces on Windows.} The translator puts the compiler's name on the command line as it is, so
 
-
-\item 
-
-\textbf{The run-time system from inline C on Windows.} A DLL cannot call into \texttt{iconx} by name. C in the loadfunc convention reaches the run-time system through a table that \texttt{icall.\allowbreak{}c} fills in, and the table lacks the functions behind \texttt{IListVal} and \texttt{RListVal}. Inline C that uses prototypes only is not affected.
-
-
-\item 
-
-\textbf{Machines with no C compiler.} A program with inline C needs a compiler every time it is translated. There is no way yet to translate against a \texttt{prog-\allowbreak{}c.\allowbreak{}so} that was built elsewhere. Programs that only declare library functions never needed a compiler.
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+CC="C:/Program Files/LLVM/bin/clang.exe" unicon prog.icn
+\end{Verbatim}
+\end{uscribeshaded}
 
 
-\item 
+runs a command named \texttt{C:/\allowbreak{}Program}, which does not exist. Until this is fixed, put the compiler's directory on \texttt{PATH} and give \texttt{CC} the bare name:
 
-\textbf{32-bit Windows.} Calls use the platform's default calling convention. On 32-bit x86 Windows most of the system's own functions use another one, \texttt{stdcall}, and a prototype cannot ask for it.
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+PATH="/c/Program Files/LLVM/bin:$PATH" CC=clang unicon prog.icn
+\end{Verbatim}
+\end{uscribeshaded}
 
 
-\end{itemize}
+\textbf{The run-time system from inline C on Windows.} A DLL cannot call into \texttt{iconx} by name. C in the loadfunc convention reaches the run-time system through a table that \texttt{icall.\allowbreak{}c} fills in, and the table lacks the functions behind \texttt{IListVal} and \texttt{RListVal}. Inline C that uses prototypes only is not affected. Of these two functions, which add up a list of integers, the first works everywhere but Windows and the second everywhere:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+procedure main()
+   L := [3, 4, 5]
+   write(sum(L))          # 12, not on Windows yet
+   write(sum2(L, *L))     # 12 everywhere
+end
+
+$C
+#include <stdlib.h>
+
+/* the loadfunc convention: IListVal calls into the run-time system */
+int sum(int argc, descriptor argv[])
+\{
+   int n, i, *a;
+   long s = 0;
+   ArgList(1);
+   n = ListLen(argv[1]);
+   a = malloc(n * sizeof(int));
+   IListVal(argv[1], a);
+   for (i = 0; i < n; i++) s += a[i];
+   free(a);
+   RetInteger(s);
+\}
+
+/* a prototype: the list arrives as a C array */
+long sum2(const int a[], int n)
+\{
+   long s = 0;
+   while (n-- > 0) s += a[n];
+   return s;
+\}
+$Cend
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+\textbf{Machines with no C compiler.} A program with inline C needs a compiler every time it is translated, even when its \texttt{prog-\allowbreak{}c.\allowbreak{}so} was built elsewhere and copied beside it:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+$ unicon prog.icn          # on a machine without cc
+sh: 1: cc: not found
+prog.icn: the C in $C did not compile
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+There is no way yet to translate against the existing \texttt{prog-\allowbreak{}c.\allowbreak{}so}. Programs that only declare library functions never needed a compiler, so a library declaration with \texttt{as} names, like the first example of \hyperref[utr31-sec-declare]{section 7.1}, translates on such a machine.
+
+
+\textbf{32-bit Windows.} Calls use the platform's default calling convention. On 32-bit x86 Windows most of the system's own functions use another one, \texttt{stdcall}, and a prototype cannot ask for it. This declaration works on 64-bit Windows, where there is one calling convention, and corrupts the stack on 32-bit Windows:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+$C
+"user32" \{ int MessageBoxA(void *w, const char *text,
+                           const char *title, unsigned type) \}
+$Cend
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+On 32-bit Windows, a wrapper in the block includes \texttt{<windows.\allowbreak{}h>}, so the C compiler calls the function the right way, and Unicon calls the wrapper:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+$C
+#include <windows.h>
+int message_box(const char *text, const char *title)
+\{
+   return MessageBoxA(NULL, text, title, MB_OK);
+\}
+$Cend
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+The wrapper needs a C compiler, and it was not run for this report.
+
 \section{11. Limits}
 \label{utr31-sec-limits}
 
-A prototype cannot express everything a C header can. The first one below is refused by \texttt{loadfunc()} with error 205; a few lines of C in a \texttt{\$C} block wrap such a function.
-
-\begin{itemize}
-\item 
-
-\textbf{No array results.} A function that returns \texttt{int~*} or \texttt{double~*} must be declared to return \texttt{void~*}, and then Unicon cannot read the elements.
+A prototype cannot express everything a C header can. Most of what follows has a way around it: a few lines of C in a \texttt{\$C} block that wrap the function, and that Unicon calls instead.
 
 
-\item 
+\textbf{No array results.} A function that returns \texttt{int~*} or \texttt{double~*} must be declared to return \texttt{void~*}, and then Unicon cannot read the elements. Declared as it is, it is error 205 at the first call:
 
-\textbf{No pointer filled in by C.} A parameter such as \texttt{sqlite3~**} can be declared and can be passed NULL, but Unicon has no way to make room for C to store a pointer. An array of one \texttt{intptr\_\allowbreak{}t} receives the address as an integer (\hyperref[utr31-sec-examples]{section 8}).
-
-
-\item 
-
-\textbf{Strings stop at NUL.} A \texttt{char~*} argument is cut at its first NUL byte as far as C can tell, and a \texttt{char~*} result is copied up to its first NUL. Binary data goes in and out in arrays of \texttt{unsigned~char}. C cannot write into a string argument: it gets a copy.
-
-
-\item 
-
-\textbf{A char * result is not freed.} The result is copied and the pointer forgotten. A function that returns memory for the caller to free leaks it unless it is declared to return \texttt{void~*} and freed by the program (\hyperref[utr31-sec-free]{section 4.9}).
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+Run-time error 205
+a function cannot return an array (in int *first_primes(int n))
+\end{Verbatim}
+\end{uscribeshaded}
 
 
-\item 
+A wrapper copies the elements into an array that Unicon passes in:
 
-\textbf{At most 32 parameters.}
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+procedure main()
+   local a
+   a := array(5, 0, "int")
+   primes(a, *a)
+   every writes(!a, " ")     # 2 3 5 7 11
+   write()
+end
+
+$C
+static int table[] = \{2, 3, 5, 7, 11, 13, 17, 19\};
+static const int *prime_table(void) \{ return table; \}
+
+void primes(int out[], int n)
+\{
+   const int *p = prime_table();
+   int i;
+   for (i = 0; i < n && i < 8; i++) out[i] = p[i];
+\}
+$Cend
+\end{Verbatim}
+\end{uscribeshaded}
 
 
-\item 
+\textbf{No pointer filled in by C.} A parameter such as \texttt{char~**} or \texttt{sqlite3~**} can be declared and can be passed NULL, but Unicon has no way to make room for C to store a pointer. \texttt{strtol()} reports where the number ended through such a parameter; Unicon can pass \texttt{\&null} there, and a wrapper turns the pointer into an offset when it is wanted:
 
-\textbf{No long double and no complex types.}
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+procedure main()
+   local used
+   write(strtol("42 apples", &null, 10))    # 42
+   used := array(1, 0, "int")
+   write(parse("0x1F rest", 16, used), " used ", used[1])  # 31 used 4
+end
+
+$C
+#include <stdlib.h>
+"c" \{ long strtol(const char *s, char **end, int base) \}
+
+long parse(const char *s, int base, int used[])
+\{
+   char *end;
+   long v = strtol(s, &end, base);
+   used[0] = (int)(end - s);
+   return v;
+\}
+$Cend
+\end{Verbatim}
+\end{uscribeshaded}
 
 
-\item 
-
-\textbf{Libraries are never unloaded}, and bindings are never freed.
+For a handle, an array of one \texttt{intptr\_\allowbreak{}t} receives the address as an integer, as \texttt{sqlmini} does with \texttt{sqlite3\_\allowbreak{}open()} (\hyperref[utr31-sec-examples]{section 8.3}).
 
 
-\item 
+\textbf{Strings stop at NUL.} A \texttt{char~*} argument is cut at its first NUL byte as far as C can tell, and a \texttt{char~*} result is copied up to its first NUL. C cannot write into a string argument: it gets a copy. Binary data goes in and out in arrays of \texttt{unsigned~char}:
 
-\textbf{Nothing checks C.} A wrong prototype, a length that is too long, or a pointer used after it was freed crashes the program or corrupts its memory, as it would in C.
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+procedure main()
+   local s, b, i
+   s := "ab\\x00cd"
+   write(strlen(s))                # 2: C stops at the NUL
+   b := array(*s, 0, "uint8_t")
+   every i := 1 to *s do b[i] := ord(s[i])
+   write(crc32(0, b, *b))          # 4149218125, all five bytes
+end
+
+$C
+"c" \{ unsigned long strlen(const char *s) \}
+"z" \{ unsigned long crc32(unsigned long crc,
+                          const unsigned char buf[], unsigned len) \}
+$Cend
+\end{Verbatim}
+\end{uscribeshaded}
 
 
-\end{itemize}
+\textbf{A char * result is not freed.} The result is copied and the pointer forgotten, so \texttt{"c"~\{~char~*strdup(const~char~*s)~\}} leaks every copy that \texttt{strdup()} makes. Declare such a function to return \texttt{void~*} and free the memory in the program, as \hyperref[utr31-sec-free]{section 4.9} shows.
+
+
+\textbf{At most 32 parameters.} A longer prototype is error 205, \texttt{too~many~parameters}. A wrapper can take the arguments in an array and pass them on one by one.
+
+
+\textbf{No long double and no complex types.} \texttt{"m"~\{~long~double~expl(long~double~x)~\}} is error 205, \texttt{long~double~is~not~supported}. A wrapper computes in \texttt{long~double} and returns a \texttt{double}:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+$C
+#include <math.h>
+double exp_ld(double x) \{ return (double)expl((long double)x); \}
+$Cend
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+\textbf{Libraries are never unloaded, and bindings are never freed.} Each call of the three-argument \texttt{loadfunc()} parses the prototype and makes a new procedure, so a program binds a function once and keeps the procedure:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+every x := !data do
+   write(loadfunc("m", "cbrt", "double cbrt(double)")(x))  # a binding per value
+
+cbrt := loadfunc("m", "cbrt", "double cbrt(double)")      # one binding
+every x := !data do write(cbrt(x))
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+A \texttt{\$C} declaration does this by itself: it binds at the first call and keeps the procedure (\hyperref[utr31-sec-declare]{section 7.1}).
+
+
+\textbf{Nothing checks C.} A wrong prototype, a length that is too long, or a pointer used after it was freed crashes the program or corrupts its memory, as it would in C. Here the length is wrong, and \texttt{memset()} writes far past the end of the array:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+$C
+"c" \{ void *memset(unsigned char buf[], int c, unsigned long n) \}
+$Cend
+...
+b := array(4, 0, "uint8_t")
+memset(b, 255, 4096)       # 4096 bytes into a 4-byte array
+\end{Verbatim}
+\end{uscribeshaded}
+
 \section{12. Testing and status}
 \label{utr31-sec-testing}
 \subsection{12.1 The test suite}
@@ -1737,8 +2077,8 @@ Test & What it covers \\
 \texttt{ffiptr} & typed pointers, NULL results, the wrong pointer type, \texttt{void~*} both ways \\
 \texttt{ffiarrays} & arrays in place, lists copied in and back, \texttt{const}, narrower element types, bad elements \\
 \texttt{ffityped} & typed arrays in place and copied, values that do not fit on the way back, \texttt{\_\allowbreak{}Bool} against \texttt{uint8\_\allowbreak{}t}, values too big for a \texttt{float} \\
-\texttt{ffipinned} & C keeps a pointer into big and typed arrays through collections \\
-\texttt{ffiblocking} & other threads collect during a blocking call; a held array gives error 220; small arrays are copied back \\
+\texttt{ffipinned} & C keeps a pointer into arrays made by \texttt{array()} through collections \\
+\texttt{ffiblocking} & other threads collect during a blocking call; a held array gives error 220; arrays made by \texttt{list()} are copied back \\
 \texttt{ffithreads} & four threads call the same bound functions \\
 \texttt{ffierrno} & \texttt{\&errno} after calls that set \texttt{errno}, leave it alone, and fail \\
 \texttt{ffifree} & a \texttt{void~*} result read through a C helper and freed \\
@@ -1756,15 +2096,15 @@ Test & What it covers \\
 \end{longtable}
 
 
-Arrays are also tested where libffi is not needed: \texttt{tests/\allowbreak{}general/\allowbreak{}bigarray} (big arrays, error 220, memory given back), \texttt{tests/\allowbreak{}general/\allowbreak{}typedarray} (every element type at its limits, sections, copies, and the operations that give lists) and \texttt{tests/\allowbreak{}thread/\allowbreak{}arrayq} (the message queue operators on arrays).
+Arrays are also tested where libffi is not needed: \texttt{tests/\allowbreak{}general/\allowbreak{}bigarray} (arrays from \texttt{array()} and \texttt{list()}, error 220, memory given back), \texttt{tests/\allowbreak{}general/\allowbreak{}typedarray} (every element type at its limits, sections, copies, and the operations that give lists) and \texttt{tests/\allowbreak{}thread/\allowbreak{}arrayq} (the message queue operators on arrays).
 
 \subsection{12.2 What has been checked where}
 \label{utr31-12-2-what-has-been-checked-where}
 
-For this report the 22 tests of \texttt{tests/\allowbreak{}ffi} were run on Ubuntu 24.04 (x86\_64, gcc 13.3, libffi from the distribution), with the interpreter and with the compiler (\texttt{unicon~-\allowbreak{}C~-\allowbreak{}fa}). All pass in both. The six examples of \texttt{uni/\allowbreak{}cint} were built and run there, and their output is in \hyperref[utr31-sec-examples]{section 8}.
+For this report the 22 tests of \texttt{tests/\allowbreak{}ffi} were run on Ubuntu 24.04 (x86\_64, gcc 13.3, libffi from the distribution), with the interpreter and with the compiler (\texttt{unicon~-\allowbreak{}C~-\allowbreak{}fa}). All pass in both. Six of the seven examples of \texttt{uni/\allowbreak{}cint} were built and run there, and their output is in \hyperref[utr31-sec-examples]{section 8}; \texttt{gpioblink} ran against libgpiod with no GPIO chip, and against a stand-in library (\hyperref[utr31-sec-examples]{section 8.7}).
 
 
-Everything else is for CI to check: the other Linux distributions, Alpine on x86 and emulated riscv64, macOS on Intel and ARM, FreeBSD, Windows (UCRT64), arm64 under the thread stress job, and the thread sanitizer build. The macOS and BSD jobs skip \texttt{ffilibc}. The Windows jobs skip \texttt{ffilibc}, \texttt{ffibare}, \texttt{cinline}, \texttt{cerrors} and \texttt{fficbthread}: Windows has no \texttt{libm} or \texttt{libc} to find by a bare name, \texttt{cinline} needs the missing part of the run-time table (\hyperref[utr31-sec-portability]{section 10}), \texttt{cerrors} runs the translator through \texttt{sh}, and \texttt{fficbthread} starts a POSIX thread. Builds without threads skip \texttt{fficbthread} too.
+Everything else is for CI to check: the other Linux distributions, Alpine on x86 and emulated riscv64, macOS on Intel and ARM, FreeBSD, Haiku, Windows (UCRT64), arm64 under the thread stress job, and the thread sanitizer build. The macOS BSD and Haiku jobs skip \texttt{ffilibc}, which names glibc's libraries. The Windows jobs skip it too, and \texttt{cinline}, \texttt{cerrors} and \texttt{fficbthread}: \texttt{cinline} needs the missing part of the run-time table (\hyperref[utr31-sec-portability]{section 10}), \texttt{cerrors} runs the translator through \texttt{sh}, and \texttt{fficbthread} starts a POSIX thread. Builds without threads skip \texttt{fficbthread} too.
 
 \section{13. Future work}
 \label{utr31-sec-future}
@@ -1789,6 +2129,11 @@ Everything else is for CI to check: the other Linux distributions, Alpine on x86
 
 \textbf{Inline C inside compiled programs.} Under \texttt{iconc} the C of a \texttt{\$C} block could be compiled into the executable. The shared library works there today.
 
+\section{Acknowledgments}
+\label{utr31-acknowledgments}
+
+This interface stands on the work of others. U. Batchu designed the first \texttt{\$C} interface. Kostas N. Oikonomou, who joined Bell Labs in 1982 and was at AT\&T Labs Research from 2003 to 2020, rebuilt it as \texttt{cip.\allowbreak{}nw}, gave \texttt{\$C} the form it still has, and is one of the authors of \texttt{icall.\allowbreak{}h} with Gregg Townsend and others; his contributions to Unicon also include additions to the IPL's \texttt{strings} and \texttt{io} procedures and the \texttt{pqueue} and \texttt{doptions} packages of \texttt{uni/\allowbreak{}lib}, and the preface of \emph{Programming with Unicon} [2] says of him and Phillip Thomas that "in many ways this is their book". Brian Tiffin called C from Unicon through libffi years before this interface, in his book \emph{Unicon Programming}. Don Ward wrote the \texttt{sqlite}, \texttt{SHA} and \texttt{bitman} plugins, is one of the authors of \texttt{icall.\allowbreak{}h}, and has worked with libgpiod v2; this interface was influenced by his work and what it needed. Anthony Green and the other authors of libffi [6] did the hard part for every platform.
+
 \section{References}
 \label{utr31-references}
 \begin{thebibliography}{99}
@@ -1804,14 +2149,20 @@ U. Batchu. "An Improved C Calling Interface for the Unicon Language". Technical 
 \bibitem[4]{cite-oikonomou-cip}
 Kostas Oikonomou. "C Interface for Unicon". uni/cint/cip.nw.
 
-\bibitem[5]{cite-libffi}
+\bibitem[5]{cite-tiffin-up}
+Brian Tiffin. "Unicon Programming". 2019.
+
+\bibitem[6]{cite-libffi}
 Anthony Green and others. "libffi: A Portable Foreign Function Interface Library". Software library.
 
-\bibitem[6]{cite-zlib}
+\bibitem[7]{cite-zlib}
 Jean-loup Gailly and Mark Adler. "zlib". Compression library.
 
-\bibitem[7]{cite-sqlite}
+\bibitem[8]{cite-sqlite}
 D. Richard Hipp and others. "SQLite". SQL database engine library.
+
+\bibitem[9]{cite-libgpiod}
+Bartosz Golaszewski and others. "libgpiod: C library and tools for the Linux GPIO character device". Software library.
 
 \end{thebibliography}
 \end{document}
