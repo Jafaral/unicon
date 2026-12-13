@@ -60,13 +60,22 @@ placeholder="Search..." aria-label="Filter chapter and section list">
 <li class="toc-sec"><a href="#inline-markup"><span class="toc-num">6.7</span>Inline markup
 </a>
 </li>
-<li class="toc-sec"><a href="#directives"><span class="toc-num">6.8</span>Directives
+<li class="toc-sec"><a href="#footnotes"><span class="toc-num">6.8</span>Footnotes
 </a>
 </li>
-<li class="toc-sec"><a href="#include-literalinclude"><span class="toc-num">6.9</span>Include / literalinclude
+<li class="toc-sec"><a href="#directives"><span class="toc-num">6.9</span>Directives
 </a>
 </li>
-<li class="toc-sec"><a href="#unicon-listings"><span class="toc-num">6.10</span>Unicon listings
+<li class="toc-sec"><a href="#include-literalinclude"><span class="toc-num">6.10</span>Include / literalinclude
+</a>
+</li>
+<li class="toc-sec"><a href="#command-output"><span class="toc-num">6.11</span>Command output
+</a>
+</li>
+<li class="toc-sec"><a href="#sphinx-roles-and-directives"><span class="toc-num">6.12</span>Sphinx roles and directives
+</a>
+</li>
+<li class="toc-sec"><a href="#unicon-listings"><span class="toc-num">6.13</span>Unicon listings
 </a>
 </li>
 </ol>
@@ -104,9 +113,9 @@ Subsection
 ~~~~~~~~~~
 </code></pre>
 <p>
-Characters 
-<code>= - ~ ^ &quot;</code>
- are recognized as underline styles (chapter through heading 5). Heading level follows the underline character. The underline length must be greater than or equal to the title length.
+Any of 
+<code>= - ~ ^ &quot; . ' ` * + # _ :</code>
+ can underline a heading, and a heading may also have a matching overline. As in Docutils, the level follows the order in which each style first appears in a chapter: the first style is the chapter title, the next new one a section, and so on. An overlined style is distinct from the same character used as an underline only. The underline (and overline) must be at least as long as the title.
 </p>
 <h3 id="document-fields">
 Document fields
@@ -573,6 +582,17 @@ chapter:
 </li>
 </ul>
 <p>
+Label names follow Docutils: any characters are allowed (
+<code>op@</code>
+, 
+<code>bound expression</code>
+), case does not matter, and several labels in a row all name the next target. The 
+<code>search</code>
+ and 
+<code>genindex</code>
+ labels link to the search page and the book index.
+</p>
+<p>
 Title-only refs (matching a heading exactly) still work. Full chapter sources are linked from each HTML footer as 
 <strong>
 source
@@ -609,10 +629,47 @@ backticks for
 <code>inline literals</code>
 </p>
 </li>
+<li>
+<p>
+a backslash before a space removes both, to join markup to the next word: 
+<code>*i*\ th</code>
+ gives 
+<em>
+i
+</em>
+th
+</p>
+</li>
 </ul>
+<h3 id="footnotes">
+Footnotes
+</h3>
+<p>
+The 
+<code>footnote</code>
+ role puts a footnote where it stands. RST footnotes work too: 
+<code>[#name]_</code>
+, 
+<code>[#]_</code>
+ or 
+<code>[1]_</code>
+ refers to a definition anywhere in the same file, and every reference to one label shares
+</p>
+<p>
+its number:
+</p>
+<pre><code class="language-text">A claim [#src]_.
+
+.. [#src] Where the claim comes from.
+</code></pre>
 <h3 id="directives">
 Directives
 </h3>
+<p>
+A 
+<code>..</code>
+ line that is not a directive, label, footnote or substitution is a comment: it and the indented lines after it are left out of the output.
+</p>
 <p>
 Admonition bodies are re-parsed as nested blocks (lists, code, nested directives). Source then rendered:
 </p>
@@ -787,6 +844,197 @@ The same file, only the body between markers:
 </p>
 <pre><code class="language-unicon">   write(&quot;hello from includes/hello.icn&quot;)
    write(&amp;version)
+</code></pre>
+<h3 id="command-output">
+Command output
+</h3>
+<p>
+<code>command-output</code>
+ runs a command while the book is built and shows it after a 
+<code>$</code>
+ prompt, followed by what it printed; 
+<code>program-output</code>
+ shows only the output. Both follow sphinxcontrib-programoutput. The command runs through 
+<code>/bin/sh</code>
+ with no input, in the chapter's directory (or 
+<code>:cwd:</code>
+, relative to it), with stderr merged unless 
+<code>:nostderr:</code>
+ is given. A different exit status than 
+<code>:returncode:</code>
+ (default 0) prints a warning.
+</p>
+<pre><code class="language-rst">.. command-output:: unicon -s hello.icn -x
+   :cwd: examples
+
+.. program-output:: ./report --summary
+   :returncode: 1
+   :ellipsis: 10,-3
+</code></pre>
+<p>
+<code>:ellipsis: N</code>
+ keeps the first 
+<code>N</code>
+ lines; 
+<code>N,M</code>
+ also keeps the lines after the first 
+<code>M</code>
+ (negative numbers count from the end), as in sphinxcontrib-programoutput. 
+<code>:prompt:</code>
+ adds the 
+<code>$</code>
+ line to 
+<code>program-output</code>
+, and 
+<code>:extraargs:</code>
+ is appended to the command without being shown. Since these run shell commands as the user who builds the book, build only sources you trust.
+</p>
+<pre><code class="language-text">$ echo Hello from the build
+Hello from the build
+</code></pre>
+<h3 id="sphinx-roles-and-directives">
+Sphinx roles and directives
+</h3>
+<p>
+Books written for Sphinx build without edits. Roles that uscribe has no node for show their text as code, so 
+<code>book.conf</code>
+, 
+<code>make</code>
+ and 
+<code>write</code>
+ come from the 
+<code>:file:</code>
+, 
+<code>:command:</code>
+ and 
+<code>:func:</code>
+ roles. The 
+<code>:download:</code>
+ role links to the named file, which the book copies next to its pages. 
+<code>:term:</code>
+, 
+<code>:abbr:</code>
+ and 
+<code>:strike:</code>
+ show plain text.
+</p>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<p>
+The 
+<code>only</code>
+ directive below.
+</p>
+</div>
+<p>
+These directives map onto ones described above:
+</p>
+<ul>
+<li>
+<p>
+<code>sourcecode</code>
+ is 
+<code>code-block</code>
+; 
+<code>blockdiag</code>
+, 
+<code>seqdiag</code>
+ and 
+<code>actdiag</code>
+ show their source.
+</p>
+</li>
+<li>
+<p>
+An 
+<code>image</code>
+ path ending in 
+<code>.*</code>
+ picks the format that suits the output: SVG or PNG for HTML, PDF or PNG for LaTeX.
+</p>
+</li>
+<li>
+<p>
+<code>seealso</code>
+ and 
+<code>todo</code>
+ are admonitions titled &quot;See also&quot; and &quot;Todo&quot;; text on the directive line starts the body.
+</p>
+</li>
+<li>
+<p>
+<code>function</code>
+ and 
+<code>c:function</code>
+ (and the other C domain entries) are 
+<code>clicmd</code>
+ signatures.
+</p>
+</li>
+<li>
+<p>
+<code>only</code>
+ keeps its body when the expression holds for the build: tags are 
+<code>html</code>
+ and 
+<code>latex</code>
+ (a PDF build is 
+<code>latex</code>
+), combined with 
+<code>not</code>
+, 
+<code>and</code>
+ and 
+<code>or</code>
+.
+</p>
+</li>
+<li>
+<p>
+<code>toctree</code>
+ lists the chapters it names that have a source. A manifest that includes 
+<code>index.rst</code>
+ uses that chapter as the front page instead of a generated contents page.
+</p>
+</li>
+<li>
+<p>
+<code>rst-class</code>
+, 
+<code>hlist</code>
+, 
+<code>pull-quote</code>
+ and 
+<code>container</code>
+ keep their body and drop the wrapper.
+</p>
+</li>
+<li>
+<p>
+<code>index</code>
+, 
+<code>meta</code>
+, 
+<code>highlight</code>
+, 
+<code>tabularcolumns</code>
+, 
+<code>todolist</code>
+, 
+<code>post</code>
+ and 
+<code>postlist</code>
+ are dropped.
+</p>
+</li>
+</ul>
+<pre><code class="language-rst">.. only:: html
+
+   Shown on the web pages only.
+
+.. only:: not html
+
+   Shown in the PDF only.
 </code></pre>
 <h3 id="unicon-listings">
 Unicon listings
