@@ -2,13 +2,7 @@
 \documentclass[letterpaper,12pt]{article}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
-\makeatletter
-\ifdefined\UTFviii@undefined@err
-  \def\UTFviii@undefined@err#1{\PackageWarning{uscribe}{No glyph for a Unicode character; printed ?}\textbf{?}}
-\fi
-\makeatother
 \usepackage{graphicx}
-\usepackage{amsmath,amssymb}
 \usepackage{hyperref}
 \usepackage{xcolor}
 \usepackage{fancyvrb}
@@ -34,15 +28,6 @@
   \newcommand{\uscribecaptionstar}[1]{{\centering\small ##1\par}}%
 }
 \hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue}
-\setlength{\emergencystretch}{3em}
-\tolerance=1000
-\DeclareRobustCommand{\uscribettsp}{\ \hspace{0pt plus .2em minus .05em}}
-\pdfstringdefDisableCommands{\def\uscribettsp{ }}
-\makeatletter
-\newcommand{\uscribeterm}[1]{\sbox\z@{\normalfont\bfseries #1}%
-  \ifdim\wd\z@>\linewidth\item[]\hskip-\labelsep{\normalfont\bfseries\raggedright #1\par}%
-  \else\item[{#1}]\fi}
-\makeatother
 \begin{document}
 \begin{titlepage}
 \null\vfil\vskip 40pt
@@ -89,7 +74,7 @@ Raw sockets are part of the POSIX network facility. A build without POSIX networ
 TCP and UDP cover most application protocols. Diagnostic and control traffic sits one layer down: ICMP echo [4], IGMP membership [5] [6], OSPF, GRE, PIM. Those messages are IP protocol payloads, not port-addressed transport streams. ICMP, IGMP, and other raw IP protocols were not supported.
 
 
-The rest of Unicon networking already treats \texttt{open(\allowbreak{})} as the constructor and \texttt{Attrib(\allowbreak{})} as the option verb. Raw sockets follow that pattern instead of adding \texttt{rawsocket(\allowbreak{})} or a parallel packet API. Payload construction is a library problem: the runtime delivers bytes, and \texttt{PacketSpec} names the fields.
+The rest of Unicon networking already treats \texttt{open()} as the constructor and \texttt{Attrib()} as the option verb. Raw sockets follow that pattern instead of adding \texttt{rawsocket()} or a parallel packet API. Payload construction is a library problem: the runtime delivers bytes, and \texttt{PacketSpec} names the fields.
 
 \section{3. Design principles}
 \label{utr29-sec-principles}
@@ -97,13 +82,13 @@ The rest of Unicon networking already treats \texttt{open(\allowbreak{})} as the
 \textbf{\texttt{r} after \texttt{n} is the socket type, like \texttt{u} for UDP.} Mode letter \texttt{r} remains ordinary read mode unless a preceding \texttt{n} has already marked the handle as a network socket. Then \texttt{"nr"} means \texttt{SOCK\_\allowbreak{}RAW}, the same way \texttt{"nu"} means \texttt{SOCK\_\allowbreak{}DGRAM}. \texttt{"rn"} is not a raw socket: \texttt{r} is consumed as read mode before \texttt{n} is seen.
 
 
-\textbf{\texttt{proto=\allowbreak{}} is required and is fixed at \texttt{socket(\allowbreak{})} time.} The third argument to \texttt{socket(\allowbreak{}2)} is the IP protocol number. There is no useful default: ICMP, IGMP, and OSPF are different sockets. A missing, empty, or unknown \texttt{proto=\allowbreak{}} is error 1310 (\texttt{bad\uscribettsp{}socket\uscribettsp{}attribute}). \texttt{f[\allowbreak{}"proto"]\allowbreak{}} peeks the protocol number stored at \texttt{open(\allowbreak{})}; \texttt{Attrib(\allowbreak{})} cannot change it.
+\textbf{\texttt{proto=} is required and is fixed at \texttt{socket()} time.} The third argument to \texttt{socket(2)} is the IP protocol number. There is no useful default: ICMP, IGMP, and OSPF are different sockets. A missing, empty, or unknown \texttt{proto=} is error 1310 (\texttt{bad~socket~attribute}). \texttt{f["proto"]} peeks the protocol number stored at \texttt{open()}; \texttt{Attrib()} cannot change it.
 
 
-\textbf{The runtime does not build protocol payloads.} Writes send whatever bytes the caller supplies. Receives return whatever the kernel delivered, often including an IPv4 header on Linux. \texttt{import\uscribettsp{}net} and \texttt{PacketSpec} (or hand-assembled strings) fill that gap.
+\textbf{The runtime does not build protocol payloads.} Writes send whatever bytes the caller supplies. Receives return whatever the kernel delivered, often including an IPv4 header on Linux. \texttt{import~net} and \texttt{PacketSpec} (or hand-assembled strings) fill that gap.
 
 
-\textbf{Datagram I/O matches UDP.} Raw sockets are not connected. \texttt{writes(\allowbreak{})} uses \texttt{sendto(\allowbreak{}2)} with the destination saved at \texttt{open(\allowbreak{})}. Incoming packets use \texttt{receive(\allowbreak{})}, which returns a record with \texttt{addr}, \texttt{msg}, \texttt{type} (\texttt{"data"}), \texttt{saddr}, \texttt{sport}, \texttt{daddr}, and (for IPv4 raw datagrams that include a header) \texttt{ttl} and \texttt{proto}. Those extra fields are also available as \texttt{r.\allowbreak{}ttl} / \texttt{r.\allowbreak{}saddr}. Use \texttt{receive(\allowbreak{})}, not \texttt{read(\allowbreak{})} / \texttt{reads(\allowbreak{})}.
+\textbf{Datagram I/O matches UDP.} Raw sockets are not connected. \texttt{writes()} uses \texttt{sendto(2)} with the destination saved at \texttt{open()}. Incoming packets use \texttt{receive()}, which returns a record with \texttt{addr}, \texttt{msg}, \texttt{type} (\texttt{"data"}), \texttt{saddr}, \texttt{sport}, \texttt{daddr}, and (for IPv4 raw datagrams that include a header) \texttt{ttl} and \texttt{proto}. Those extra fields are also available as \texttt{r.\allowbreak{}ttl} / \texttt{r.\allowbreak{}saddr}. Use \texttt{receive()}, not \texttt{read()} / \texttt{reads()}.
 
 
 \textbf{Two layers for callers.} Session wrappers (\texttt{Ping}, \texttt{Igmp}) hide mode letters for the common cases. PacketSpec classes are there when the program must craft or classify bytes itself.
@@ -121,7 +106,7 @@ f := open("8.8.8.8", "nr", "proto=icmp", "ttl=64") |
 The first argument is a bare host or address, not \texttt{host:port}. Raw destinations are hosts. A single \texttt{host:port} form is accepted when there is exactly one colon and a non-empty port, but ICMP and IGMP do not use ports. IPv6 literals contain colons; they are treated as hosts and are not split as \texttt{host:port}.
 
 
-\texttt{proto=\allowbreak{}} takes a symbolic name or an integer 0--255:
+\texttt{proto=} takes a symbolic name or an integer 0--255:
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
 \hline
@@ -148,10 +133,10 @@ Name & Protocol \\
 \end{longtable}
 
 
-Names are case-insensitive. Unknown names and numbers outside 0--255 fail at \texttt{open(\allowbreak{})} with 1310.
+Names are case-insensitive. Unknown names and numbers outside 0--255 fail at \texttt{open()} with 1310.
 
 
-If the kernel refuses \texttt{SOCK\_\allowbreak{}RAW}, \texttt{open(\allowbreak{})} fails and \texttt{\&errortext} is the system message (typically "Operation not permitted" or "Permission denied"). That is success of the Unicon plumbing and a privilege problem on the host.
+If the kernel refuses \texttt{SOCK\_\allowbreak{}RAW}, \texttt{open()} fails and \texttt{\&errortext} is the system message (typically "Operation not permitted" or "Permission denied"). That is success of the Unicon plumbing and a privilege problem on the host.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -185,12 +170,12 @@ raw-icmp: Operation not permitted
 \end{uscribeshaded}
 
 
-The last line is the unprivileged case. With privileges it prints \texttt{raw-\allowbreak{}icmp:\uscribettsp{}ok} (or the test suite's \texttt{plumbing-\allowbreak{}ok}).
+The last line is the unprivileged case. With privileges it prints \texttt{raw-\allowbreak{}icmp:~ok} (or the test suite's \texttt{plumbing-\allowbreak{}ok}).
 
 \section{5. Attributes and status peek}
 \label{utr29-sec-attrs}
 
-Trailing \texttt{open(\allowbreak{})} arguments are the same \texttt{name=\allowbreak{}value} socket attributes used for TCP and UDP [2]. Booleans are exactly \texttt{yes} or \texttt{no}. \texttt{ttl} and \texttt{iface} were named for this sharing: hop limit and interface are not multicast-only knobs.
+Trailing \texttt{open()} arguments are the same \texttt{name=value} socket attributes used for TCP and UDP [2]. Booleans are exactly \texttt{yes} or \texttt{no}. \texttt{ttl} and \texttt{iface} were named for this sharing: hop limit and interface are not multicast-only knobs.
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
 \hline
@@ -205,16 +190,16 @@ Attribute & Role on a raw socket \\
 \endfoot
 \hline
 \endlastfoot
-\texttt{proto=\allowbreak{}} & Required. Consumed at \texttt{socket(\allowbreak{})}. Peek with \texttt{f[\allowbreak{}"proto"]\allowbreak{}}; \texttt{Attrib(\allowbreak{})} cannot change it. \\
-\texttt{hdrincl=\allowbreak{}yes} & Sets \texttt{IP\_\allowbreak{}HDRINCL} so writes may include a complete IPv4 header. Optional; ordinary ICMP/IGMP leave it off. \\
-\texttt{ttl=\allowbreak{}} & Unicast and multicast hop limits (\texttt{IP\_\allowbreak{}TTL} / \texttt{IP\_\allowbreak{}MULTICAST\_\allowbreak{}TTL}, or the IPv6 hop options). \\
-\texttt{rcvbuf=\allowbreak{}} / \texttt{sndbuf=\allowbreak{}} & Socket buffer sizes in bytes. \\
-\texttt{broadcast=\allowbreak{}} / \texttt{mcastloop=\allowbreak{}} & Same meaning as UDP. \\
-\texttt{join=\allowbreak{}} / \texttt{leave=\allowbreak{}} / \texttt{source=\allowbreak{}} / \texttt{iface=\allowbreak{}} & Multicast membership, including SSM \texttt{source@\allowbreak{}group} forms. Useful when sniffing IGMP on a group. \\
+\texttt{proto=} & Required. Consumed at \texttt{socket()}. Peek with \\
+\texttt{hdrincl=yes} & Sets \texttt{IP\_\allowbreak{}HDRINCL} so writes may include a complete IPv4 \\
+\texttt{ttl=} & Unicast and multicast hop limits (\texttt{IP\_\allowbreak{}TTL} / \\
+\texttt{rcvbuf=} / \texttt{sndbuf=} & Socket buffer sizes in bytes. \\
+\texttt{broadcast=} / \texttt{mcastloop=} & Same meaning as UDP. \\
+\texttt{join=} / \texttt{leave=} / \texttt{source=} / \texttt{iface=} & Multicast membership, including SSM \texttt{source@\allowbreak{}group} \\
 \end{longtable}
 
 
-\texttt{Attrib(\allowbreak{}f,\allowbreak{}\uscribettsp{}"ttl=\allowbreak{}4")} sets hop limits after \texttt{open(\allowbreak{})}. Status uses the same \texttt{[\allowbreak{}\uscribettsp{}]\allowbreak{}} / \texttt{key(\allowbreak{})} get as UDP [2]: unknown names raise 1310, unpopulated fields fail. Boolean peek fields that answered succeed with \texttt{"yes"} or \texttt{\&null} (never \texttt{"no"}); that is output only -- \texttt{open(\allowbreak{})} and \texttt{Attrib(\allowbreak{})} still take \texttt{yes} or \texttt{no}. Peeking a closed handle is error 174. \texttt{key(\allowbreak{}f)} that has not yet produced a name also raises 174 if the handle is already closed; after the first suspend, \texttt{close(\allowbreak{})} makes the generator fail instead of raising. Raw sockets add \texttt{proto} (fixed at \texttt{socket(\allowbreak{})}) and \texttt{hdrincl}.
+\texttt{Attrib(f,\allowbreak{}~"ttl=4")} sets hop limits after \texttt{open()}. Status uses the same \texttt{[~]} / \texttt{key()} get as UDP [2]: unknown names raise 1310, unpopulated fields fail. Boolean peek fields that answered succeed with \texttt{"yes"} or \texttt{\&null} (never \texttt{"no"}); that is output only -- \texttt{open()} and \texttt{Attrib()} still take \texttt{yes} or \texttt{no}. Peeking a closed handle is error 174. \texttt{key(f)} that has not yet produced a name also raises 174 if the handle is already closed; after the first suspend, \texttt{close()} makes the generator fail instead of raising. Raw sockets add \texttt{proto} (fixed at \texttt{socket()}) and \texttt{hdrincl}.
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
 \hline
@@ -229,13 +214,13 @@ Name & Peek value \\
 \endfoot
 \hline
 \endlastfoot
-\texttt{proto} & IP protocol number from \texttt{proto=\allowbreak{}}: \texttt{1} (\texttt{icmp}), \texttt{2} (\texttt{igmp}), \texttt{89} (\texttt{ospf}) \\
+\texttt{proto} & IP protocol number from \texttt{proto=}: \texttt{1} (\texttt{icmp}), \\
 \texttt{hdrincl} & \texttt{"yes"} or \texttt{\&null} (not \texttt{"no"}) \\
 \texttt{pktinfo} & \texttt{"yes"} or \texttt{\&null}; UDP/multicast only \\
 \texttt{ttl} & Hop limit (integer), e.g. \texttt{64} \\
 \texttt{iface} & Outbound / join interface, e.g. \texttt{127.\allowbreak{}0.\allowbreak{}0.\allowbreak{}1} \\
-\texttt{groups} & List of joined groups, e.g. \texttt{239.\allowbreak{}1.\allowbreak{}1.\allowbreak{}1}; unpopulated until \texttt{join=\allowbreak{}} \\
-\texttt{mcastloop} / \texttt{reuseaddr} / \texttt{reuseport} / \texttt{broadcast} & \texttt{"yes"} or \texttt{\&null} (not \texttt{"no"}) \\
+\texttt{groups} & List of joined groups, e.g. \texttt{239.\allowbreak{}1.\allowbreak{}1.\allowbreak{}1}; unpopulated \\
+\texttt{mcastloop} / \texttt{reuseaddr} / \texttt{reuseport} / & \texttt{"yes"} or \texttt{\&null} (not \texttt{"no"}) \\
 \texttt{rcvbuf} / \texttt{sndbuf} & Buffer sizes in bytes (integers) \\
 \end{longtable}
 
@@ -261,27 +246,27 @@ write(r.addr, "  ", *r.msg, " bytes")
 \end{uscribeshaded}
 
 
-\texttt{writes(\allowbreak{})} calls \texttt{sock\_\allowbreak{}write(\allowbreak{})}, which for \texttt{SOCK\_\allowbreak{}RAW} (and UDP) does \texttt{sendto} to the \texttt{addrinfo} saved at \texttt{open(\allowbreak{})}. There is no \texttt{connect(\allowbreak{}2)}. Changing the destination means opening another handle (or, with \texttt{hdrincl=\allowbreak{}yes}, putting the destination in a supplied IP header).
+\texttt{writes()} calls \texttt{sock\_\allowbreak{}write()}, which for \texttt{SOCK\_\allowbreak{}RAW} (and UDP) does \texttt{sendto} to the \texttt{addrinfo} saved at \texttt{open()}. There is no \texttt{connect(2)}. Changing the destination means opening another handle (or, with \texttt{hdrincl=yes}, putting the destination in a supplied IP header).
 
 
-\texttt{receive(\allowbreak{})} peeks with \texttt{MSG\_\allowbreak{}PEEK} into a 2K buffer, then consumes with \texttt{recvmsg} (\texttt{recvfrom} on Windows). If the peek fills 2K, the consume uses a 64K buffer so a large datagram is not truncated. The result is a \texttt{posix\_\allowbreak{}message}: \texttt{addr} is the peer (often \texttt{a.\allowbreak{}b.\allowbreak{}c.\allowbreak{}d:0} for raw IPv4), \texttt{msg} is the byte string. \texttt{saddr} / \texttt{daddr} use the usual IP-header names: on an IPv4 raw receive they are the header source and destination; on UDP, \texttt{saddr}/\texttt{sport} are the numeric peer and \texttt{daddr}/\texttt{dport}/\texttt{ttl} are null unless the socket has \texttt{pktinfo=\allowbreak{}yes} (attribute readable as \texttt{f[\allowbreak{}"pktinfo"]\allowbreak{}}). When the receive buffer starts with an IPv4 header, \texttt{ttl} and \texttt{proto} are that header's hop limit and protocol; otherwise those fields are null. The rule is that fields that cost nothing (the header is already in the buffer) are always filled, and \texttt{pktinfo} adds the ones that need the kernel's help.
+\texttt{receive()} peeks with \texttt{MSG\_\allowbreak{}PEEK} into a 2K buffer, then consumes with \texttt{recvmsg} (\texttt{recvfrom} on Windows). If the peek fills 2K, the consume uses a 64K buffer so a large datagram is not truncated. The result is a \texttt{posix\_\allowbreak{}message}: \texttt{addr} is the peer (often \texttt{a.\allowbreak{}b.\allowbreak{}c.\allowbreak{}d:0} for raw IPv4), \texttt{msg} is the byte string. \texttt{saddr} / \texttt{daddr} use the usual IP-header names: on an IPv4 raw receive they are the header source and destination; on UDP, \texttt{saddr}/\texttt{sport} are the numeric peer and \texttt{daddr}/\texttt{dport}/\texttt{ttl} are null unless the socket has \texttt{pktinfo=yes} (attribute readable as \texttt{f["pktinfo"]}). When the receive buffer starts with an IPv4 header, \texttt{ttl} and \texttt{proto} are that header's hop limit and protocol; otherwise those fields are null. The rule is that fields that cost nothing (the header is already in the buffer) are always filled, and \texttt{pktinfo} adds the ones that need the kernel's help.
 
 
 On many IPv4 stacks a raw receive buffer starts with the IP header, then the protocol message. Linux ICMP is the usual example. Strip it before decoding ICMP or IGMP (\hyperref[utr29-sec-packetspec]{section 7}). IPv6 raw sockets typically deliver the upper layer only; there is no IPv6 header-strip helper yet.
 
 
-\texttt{receive(\allowbreak{}f,\allowbreak{}\uscribettsp{}ms)} waits at most \texttt{ms} milliseconds (0 does not wait) and fails with \texttt{\&errno} \texttt{ETIMEDOUT} when nothing arrives. \texttt{select(\allowbreak{})} also works on the handle, for waiting on several at once.
+\texttt{receive(f,\allowbreak{}~ms)} waits at most \texttt{ms} milliseconds (0 does not wait) and fails with \texttt{\&errno} \texttt{ETIMEDOUT} when nothing arrives. \texttt{select()} also works on the handle, for waiting on several at once.
 
 
-As with UDP, \texttt{read(\allowbreak{})} / \texttt{reads(\allowbreak{})} are the wrong verbs for datagrams. Use \texttt{receive(\allowbreak{})}.
+As with UDP, \texttt{read()} / \texttt{reads()} are the wrong verbs for datagrams. Use \texttt{receive()}.
 
 \section{7. PacketSpec}
 \label{utr29-sec-packetspec}
 
-Module \texttt{packetspec} (package \texttt{net}, \texttt{uni/\allowbreak{}lib/\allowbreak{}packetspec.\allowbreak{}icn}) is a small declarative engine for fixed binary layouts. Protocol classes inherit \texttt{PacketSpec} and override \texttt{define(\allowbreak{})}.
+Module \texttt{packetspec} (package \texttt{net}, \texttt{uni/\allowbreak{}lib/\allowbreak{}packetspec.\allowbreak{}icn}) is a small declarative engine for fixed binary layouts. Protocol classes inherit \texttt{PacketSpec} and override \texttt{define()}.
 
 
-Layer-1 helpers pack and unpack network-order integers (\texttt{u8} / \texttt{u16} / \texttt{u32} / \texttt{u64} and the matching \texttt{get\_\allowbreak{}u*} readers) and IPv4 addresses (\texttt{ipv4} / \texttt{to\_\allowbreak{}ipv4} / \texttt{get\_\allowbreak{}ipv4}). \texttt{inet\_\allowbreak{}cksum(\allowbreak{})} is RFC 1071 [7].
+Layer-1 helpers pack and unpack network-order integers (\texttt{u8} / \texttt{u16} / \texttt{u32} / \texttt{u64} and the matching \texttt{get\_\allowbreak{}u*} readers) and IPv4 addresses (\texttt{ipv4} / \texttt{to\_\allowbreak{}ipv4} / \texttt{get\_\allowbreak{}ipv4}). \texttt{inet\_\allowbreak{}cksum()} is RFC 1071 [7].
 
 \subsection{7.1 Declaring a layout}
 \label{utr29-sec-ps-fields}
@@ -300,10 +285,10 @@ end
 \end{uscribeshaded}
 
 
-\texttt{field(\allowbreak{}name,\allowbreak{}\uscribettsp{}size,\allowbreak{}\uscribettsp{}defval)} is a network-order integer. \texttt{bytes\_\allowbreak{}field} is opaque fixed-width bytes. \texttt{ipv4\_\allowbreak{}field} accepts a dotted-quad, integer, or four raw bytes on build and returns a dotted-quad on decode. \texttt{checksum\_\allowbreak{}field} is a 16-bit placeholder filled at \texttt{build(\allowbreak{})} time over the header plus payload. Pass \texttt{exclude\_\allowbreak{}off} / \texttt{exclude\_\allowbreak{}len} (1-based) to omit a range from the sum --- OSPF Authentication and PIM Register are the documented cases; those layouts are not in the library yet.
+\texttt{field(name,\allowbreak{}~size,\allowbreak{}~defval)} is a network-order integer. \texttt{bytes\_\allowbreak{}field} is opaque fixed-width bytes. \texttt{ipv4\_\allowbreak{}field} accepts a dotted-quad, integer, or four raw bytes on build and returns a dotted-quad on decode. \texttt{checksum\_\allowbreak{}field} is a 16-bit placeholder filled at \texttt{build()} time over the header plus payload. Pass \texttt{exclude\_\allowbreak{}off} / \texttt{exclude\_\allowbreak{}len} (1-based) to omit a range from the sum --- OSPF Authentication and PIM Register are the documented cases; those layouts are not in the library yet.
 
 
-\texttt{require(\allowbreak{}name)} marks a field that \texttt{build(\allowbreak{})} must see via \texttt{set(\allowbreak{})} or the optional extra table. \texttt{relax(\allowbreak{})} / \texttt{build(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{},\allowbreak{}\uscribettsp{}lax)} skip that check for incomplete test packets. \texttt{strict(\allowbreak{})} and \texttt{clear(\allowbreak{})} turn checking back on.
+\texttt{require(name)} marks a field that \texttt{build()} must see via \texttt{set()} or the optional extra table. \texttt{relax()} / \texttt{build(.\allowbreak{}.\allowbreak{}.\allowbreak{},\allowbreak{}~lax)} skip that check for incomplete test packets. \texttt{strict()} and \texttt{clear()} turn checking back on.
 
 \subsection{7.2 Build, decode, describe}
 \label{utr29-sec-ps-build}
@@ -339,12 +324,12 @@ type=8 id=1 seq=2
 \end{uscribeshaded}
 
 
-\texttt{set(\allowbreak{})} and \texttt{set\_\allowbreak{}payload(\allowbreak{})} are chainable. \texttt{build(\allowbreak{}extra,\allowbreak{}\uscribettsp{}payload,\allowbreak{}\uscribettsp{}lax)} overlays an optional table, appends payload, and returns the complete byte string with checksum filled. \texttt{decode(\allowbreak{}s)} returns a table of field names to values. \texttt{describe(\allowbreak{})} is a one-line summary for the REPL: names, kinds, defaults, required markers, and current \texttt{set(\allowbreak{})} values.
+\texttt{set()} and \texttt{set\_\allowbreak{}payload()} are chainable. \texttt{build(extra,\allowbreak{}~payload,\allowbreak{}~lax)} overlays an optional table, appends payload, and returns the complete byte string with checksum filled. \texttt{decode(s)} returns a table of field names to values. \texttt{describe()} is a one-line summary for the REPL: names, kinds, defaults, required markers, and current \texttt{set()} values.
 
 \subsection{7.3 IPv4 receive helpers}
 \label{utr29-sec-ps-ip}
 
-\texttt{strip\_\allowbreak{}ipv4(\allowbreak{}pkt)} uses the header IHL to return the upper-layer message. \texttt{ipv4\_\allowbreak{}ttl(\allowbreak{}pkt)} and \texttt{ipv4\_\allowbreak{}src(\allowbreak{}pkt)} read TTL and source from the same leading header. ICMP and IGMP classes call \texttt{strip\_\allowbreak{}ipv4} before matching.
+\texttt{strip\_\allowbreak{}ipv4(pkt)} uses the header IHL to return the upper-layer message. \texttt{ipv4\_\allowbreak{}ttl(pkt)} and \texttt{ipv4\_\allowbreak{}src(pkt)} read TTL and source from the same leading header. ICMP and IGMP classes call \texttt{strip\_\allowbreak{}ipv4} before matching.
 
 \section{8. ICMP echo}
 \label{utr29-sec-icmp}
@@ -362,7 +347,7 @@ Ping                  session wrapper
 \end{uscribeshaded}
 
 
-\texttt{Ping(\allowbreak{}host)} opens \texttt{proto=\allowbreak{}icmp} with TTL 64 and a 2000 ms default wait. \texttt{echo(\allowbreak{})} sends a request (56 zero bytes unless a payload is given), waits with \texttt{select(\allowbreak{})}, and succeeds with a decode table plus \texttt{rtt} (milliseconds, real), \texttt{rtt\_\allowbreak{}us}, \texttt{ttl} (from the IPv4 header), and \texttt{addr}. Round-trip time uses \texttt{gettimeofday(\allowbreak{})}.
+\texttt{Ping(host)} opens \texttt{proto=icmp} with TTL 64 and a 2000 ms default wait. \texttt{echo()} sends a request (56 zero bytes unless a payload is given), waits with \texttt{select()}, and succeeds with a decode table plus \texttt{rtt} (milliseconds, real), \texttt{rtt\_\allowbreak{}us}, \texttt{ttl} (from the IPv4 header), and \texttt{addr}. Round-trip time uses \texttt{gettimeofday()}.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -380,7 +365,7 @@ end
 \end{uscribeshaded}
 
 
-\texttt{set\_\allowbreak{}timeout(\allowbreak{}ms)} changes the default wait. An explicit sequence number and payload can be passed to \texttt{echo(\allowbreak{})}; otherwise the session increments \texttt{seq}.
+\texttt{set\_\allowbreak{}timeout(ms)} changes the default wait. An explicit sequence number and payload can be passed to \texttt{echo()}; otherwise the session increments \texttt{seq}.
 
 
 The same exchange with an explicit socket:
@@ -407,7 +392,7 @@ end
 \end{uscribeshaded}
 
 
-Other ICMP types (destination unreachable, time exceeded, and so on) are not in the library. \texttt{proto=\allowbreak{}icmpv6} opens an ICMPv6 socket, but there are no Neighbor Discovery or echo layouts yet.
+Other ICMP types (destination unreachable, time exceeded, and so on) are not in the library. \texttt{proto=icmpv6} opens an ICMPv6 socket, but there are no Neighbor Discovery or echo layouts yet.
 
 \section{9. IGMP}
 \label{utr29-sec-igmp}
@@ -425,10 +410,10 @@ Igmp                     session wrapper
 \end{uscribeshaded}
 
 
-IGMPv2 messages are an eight-octet header. Report and leave \texttt{require(\allowbreak{})} a group. IGMPv3 queries add flags, QQIC, and a source list. IGMPv3 reports carry group records: ASM join/leave and SSM source filters (\texttt{join\_\allowbreak{}sources}, \texttt{allow}, \texttt{block}).
+IGMPv2 messages are an eight-octet header. Report and leave \texttt{require()} a group. IGMPv3 queries add flags, QQIC, and a source list. IGMPv3 reports carry group records: ASM join/leave and SSM source filters (\texttt{join\_\allowbreak{}sources}, \texttt{allow}, \texttt{block}).
 
 
-\texttt{Igmp(\allowbreak{})} opens \texttt{proto=\allowbreak{}igmp} bound at \texttt{0.\allowbreak{}0.\allowbreak{}0.\allowbreak{}0}. \texttt{recv(\allowbreak{}ms)} waits, then returns a table with \texttt{kind}, \texttt{addr}, \texttt{msg}, \texttt{len}, and decoded fields when recognized. \texttt{kind} is one of \texttt{v3\_\allowbreak{}report}, \texttt{v3\_\allowbreak{}query}, \texttt{v2\_\allowbreak{}query}, \texttt{v2\_\allowbreak{}report}, \texttt{v2\_\allowbreak{}leave}, or \texttt{unknown}.
+\texttt{Igmp()} opens \texttt{proto=igmp} bound at \texttt{0.\allowbreak{}0.\allowbreak{}0.\allowbreak{}0}. \texttt{recv(ms)} waits, then returns a table with \texttt{kind}, \texttt{addr}, \texttt{msg}, \texttt{len}, and decoded fields when recognized. \texttt{kind} is one of \texttt{v3\_\allowbreak{}report}, \texttt{v3\_\allowbreak{}query}, \texttt{v2\_\allowbreak{}query}, \texttt{v2\_\allowbreak{}report}, \texttt{v2\_\allowbreak{}leave}, or \texttt{unknown}.
 
 
 PacketSpec classes work without a raw socket:
@@ -485,7 +470,7 @@ end
 \end{uscribeshaded}
 
 
-Session send helpers: \texttt{report} / \texttt{leave} / \texttt{query} (v2), \texttt{join} / \texttt{leave3} (v3 ASM), and \texttt{send(\allowbreak{}bytes)} for a hand-built packet. SSM source-filter joins use the PacketSpec class, not the session wrapper:
+Session send helpers: \texttt{report} / \texttt{leave} / \texttt{query} (v2), \texttt{join} / \texttt{leave3} (v3 ASM), and \texttt{send(bytes)} for a hand-built packet. SSM source-filter joins use the PacketSpec class, not the session wrapper:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -500,7 +485,7 @@ Exported constants (\texttt{IGMP\_\allowbreak{}MEMBERSHIP\_\allowbreak{}QUERY}, 
 \section{10. Sample programs}
 \label{utr29-sec-progs}
 
-\texttt{uni/\allowbreak{}progs/\allowbreak{}uping} and \texttt{uni/\allowbreak{}progs/\allowbreak{}uigmp} are teaching clients, not replacements for \texttt{ping(\allowbreak{}8)} or \texttt{tcpdump(\allowbreak{}1)}. They need \texttt{SOCK\_\allowbreak{}RAW} privileges:
+\texttt{uni/\allowbreak{}progs/\allowbreak{}uping} and \texttt{uni/\allowbreak{}progs/\allowbreak{}uigmp} are teaching clients, not replacements for \texttt{ping(8)} or \texttt{tcpdump(1)}. They need \texttt{SOCK\_\allowbreak{}RAW} privileges:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -514,7 +499,7 @@ sudo ./uigmp -v         # also show open()/Igmp API demos
 \end{uscribeshaded}
 
 
-Default mode uses the session wrappers. \texttt{-\allowbreak{}v} / \texttt{-\allowbreak{}d} also runs the lower-level \texttt{open(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{},\allowbreak{}\uscribettsp{}"nr",\allowbreak{}\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{})} plus PacketSpec path and prints \texttt{describe(\allowbreak{})} output.
+Default mode uses the session wrappers. \texttt{-\allowbreak{}v} / \texttt{-\allowbreak{}d} also runs the lower-level \texttt{open(.\allowbreak{}.\allowbreak{}.\allowbreak{},\allowbreak{}~"nr",\allowbreak{}~.\allowbreak{}.\allowbreak{}.\allowbreak{})} plus PacketSpec path and prints \texttt{describe()} output.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -563,16 +548,16 @@ listening on IGMP
 The work is in the existing POSIX socket code, not a new file type.
 
 
-\textbf{Mode letter.} \texttt{src/\allowbreak{}runtime/\allowbreak{}fsys.\allowbreak{}r}: after \texttt{n} has set \texttt{Fs\_\allowbreak{}Socket}, \texttt{r} / \texttt{R} sets \texttt{sock\_\allowbreak{}type\uscribettsp{}=\allowbreak{}\uscribettsp{}SOCK\_\allowbreak{}T\_\allowbreak{}RAW} and does not set the ordinary read bit. Without \texttt{Fs\_\allowbreak{}Socket}, \texttt{r} remains \texttt{Fs\_\allowbreak{}Read}. \texttt{e} (crypto raw-key material) is a later check on the same letter; \texttt{"nr"} is a socket, \texttt{"er"} is a crypto handle.
+\textbf{Mode letter.} \texttt{src/\allowbreak{}runtime/\allowbreak{}fsys.\allowbreak{}r}: after \texttt{n} has set \texttt{Fs\_\allowbreak{}Socket}, \texttt{r} / \texttt{R} sets \texttt{sock\_\allowbreak{}type~=~SOCK\_\allowbreak{}T\_\allowbreak{}RAW} and does not set the ordinary read bit. Without \texttt{Fs\_\allowbreak{}Socket}, \texttt{r} remains \texttt{Fs\_\allowbreak{}Read}. \texttt{e} (crypto raw-key material) is a later check on the same letter; \texttt{"nr"} is a socket, \texttt{"er"} is a crypto handle.
 
 
-\textbf{Create.} \texttt{src/\allowbreak{}runtime/\allowbreak{}rposix.\allowbreak{}r}: \texttt{sock\_\allowbreak{}connect} (and the listen/bind path) require \texttt{proto=\allowbreak{}} before \texttt{socket(\allowbreak{})}. \texttt{uni\_\allowbreak{}getaddrinfo} allows a missing port for \texttt{SOCK\_\allowbreak{}T\_\allowbreak{}RAW}. The real protocol number is passed as the third argument to \texttt{socket(\allowbreak{})}; \texttt{getaddrinfo} is told protocol 0 so it does not override it.
+\textbf{Create.} \texttt{src/\allowbreak{}runtime/\allowbreak{}rposix.\allowbreak{}r}: \texttt{sock\_\allowbreak{}connect} (and the listen/bind path) require \texttt{proto=} before \texttt{socket()}. \texttt{uni\_\allowbreak{}getaddrinfo} allows a missing port for \texttt{SOCK\_\allowbreak{}T\_\allowbreak{}RAW}. The real protocol number is passed as the third argument to \texttt{socket()}; \texttt{getaddrinfo} is told protocol 0 so it does not override it.
 
 
-\textbf{I/O.} UDP and raw share \texttt{saddrs[\allowbreak{}]\allowbreak{}}: the \texttt{addrinfo} from \texttt{open(\allowbreak{})} is kept until \texttt{sock\_\allowbreak{}close(\allowbreak{})}. \texttt{sock\_\allowbreak{}write} \texttt{sendto}s there. \texttt{sock\_\allowbreak{}recv} accepts \texttt{SOCK\_\allowbreak{}DGRAM} and \texttt{SOCK\_\allowbreak{}RAW}. \texttt{proto=\allowbreak{}} is skipped in \texttt{setsockopt} (already consumed). \texttt{hdrincl=\allowbreak{}} sets \texttt{IP\_\allowbreak{}HDRINCL}.
+\textbf{I/O.} UDP and raw share \texttt{saddrs[]}: the \texttt{addrinfo} from \texttt{open()} is kept until \texttt{sock\_\allowbreak{}close()}. \texttt{sock\_\allowbreak{}write} \texttt{sendto}s there. \texttt{sock\_\allowbreak{}recv} accepts \texttt{SOCK\_\allowbreak{}DGRAM} and \texttt{SOCK\_\allowbreak{}RAW}. \texttt{proto=} is skipped in \texttt{setsockopt} (already consumed). \texttt{hdrincl=} sets \texttt{IP\_\allowbreak{}HDRINCL}.
 
 
-\textbf{Errors.} Unknown or missing socket attributes use error 1310 with the offending string (\texttt{proto}, \texttt{proto=\allowbreak{}nope}, \texttt{hdrincl=\allowbreak{}maybe}). Kernel failures use the system \texttt{\&errortext}.
+\textbf{Errors.} Unknown or missing socket attributes use error 1310 with the offending string (\texttt{proto}, \texttt{proto=nope}, \texttt{hdrincl=maybe}). Kernel failures use the system \texttt{\&errortext}.
 
 
 There is no \texttt{\&features} flag named "raw sockets". If POSIX sockets exist, mode \texttt{nr} exists.
@@ -580,19 +565,19 @@ There is no \texttt{\&features} flag named "raw sockets". If POSIX sockets exist
 \section{12. Status and remaining work}
 \label{utr29-sec-status}
 
-The language surface described here is implemented: \texttt{"nr"}, required \texttt{proto=\allowbreak{}}, \texttt{hdrincl=\allowbreak{}}, datagram \texttt{writes} / \texttt{receive}, PacketSpec, ICMP echo, IGMPv2/v3, \texttt{uping}, and \texttt{uigmp}.
+The language surface described here is implemented: \texttt{"nr"}, required \texttt{proto=}, \texttt{hdrincl=}, datagram \texttt{writes} / \texttt{receive}, PacketSpec, ICMP echo, IGMPv2/v3, \texttt{uping}, and \texttt{uigmp}.
 
 
-\textbf{More PacketSpec layouts.} GRE, OSPF, and PIM names are accepted at \texttt{socket(\allowbreak{})} and the checksum helper documents their exclude ranges, but there are no protocol classes yet.
+\textbf{More PacketSpec layouts.} GRE, OSPF, and PIM names are accepted at \texttt{socket()} and the checksum helper documents their exclude ranges, but there are no protocol classes yet.
 
 
-\textbf{ICMPv6.} \texttt{proto=\allowbreak{}icmpv6} opens the socket. Echo, Neighbor Discovery, and an IPv6 header strip are not in \texttt{net}.
+\textbf{ICMPv6.} \texttt{proto=icmpv6} opens the socket. Echo, Neighbor Discovery, and an IPv6 header strip are not in \texttt{net}.
 
 
 \textbf{IPv6 receive metadata.} \texttt{strip\_\allowbreak{}ipv4} / \texttt{ipv4\_\allowbreak{}ttl} assume a leading IPv4 header. IPv6 raw receives need their own helpers.
 
 
-\textbf{\texttt{read(\allowbreak{})} on raw handles.} UDP clears the read bit so \texttt{read(\allowbreak{})} fails. Raw currently keeps \texttt{Fs\_\allowbreak{}Read} because it shares the TCP-like status assignment. The documented API is still \texttt{receive(\allowbreak{})}. Aligning the status bits with UDP would make misuse fail earlier.
+\textbf{\texttt{read()} on raw handles.} UDP clears the read bit so \texttt{read()} fails. Raw currently keeps \texttt{Fs\_\allowbreak{}Read} because it shares the TCP-like status assignment. The documented API is still \texttt{receive()}. Aligning the status bits with UDP would make misuse fail earlier.
 
 
 \textbf{Privileged tests.} \texttt{tests/\allowbreak{}posix/\allowbreak{}raw\_\allowbreak{}sock.\allowbreak{}icn} checks plumbing without sending packets. A live ICMP echo test would need root in CI and a reachable responder; it is not in the suite.
@@ -601,7 +586,7 @@ The language surface described here is implemented: \texttt{"nr"}, required \tex
 \textbf{Windows.} Opening \texttt{SOCK\_\allowbreak{}RAW} is possible with administrator rights, but Windows historically restricts which protocols a raw socket may use. Treat \texttt{uping} / \texttt{uigmp} as UNIX-first tools.
 
 
-\textbf{Header inclusion.} \texttt{hdrincl=\allowbreak{}yes} is wired. There is no PacketSpec IPv4 header class to go with it; callers who craft full datagrams build those bytes themselves.
+\textbf{Header inclusion.} \texttt{hdrincl=yes} is wired. There is no PacketSpec IPv4 header class to go with it; callers who craft full datagrams build those bytes themselves.
 
 \section{Appendix: test coverage}
 \label{utr29-sec-coverage}
@@ -611,17 +596,17 @@ The language surface described here is implemented: \texttt{"nr"}, required \tex
 \begin{itemize}
 \item 
 
-missing, empty, and unknown \texttt{proto=\allowbreak{}} fail with 1310
+missing, empty, and unknown \texttt{proto=} fail with 1310
 
 
 \item 
 
-\texttt{proto=\allowbreak{}icmp}, \texttt{gre}, \texttt{ospf}, and numeric \texttt{89} reach \texttt{socket(\allowbreak{})} (success or a privilege denial both print \texttt{plumbing-\allowbreak{}ok})
+\texttt{proto=icmp}, \texttt{gre}, \texttt{ospf}, and numeric \texttt{89} reach \texttt{socket()} (success or a privilege denial both print \texttt{plumbing-\allowbreak{}ok})
 
 
 \item 
 
-\texttt{hdrincl=\allowbreak{}maybe} is rejected
+\texttt{hdrincl=maybe} is rejected
 
 
 \item 
@@ -631,7 +616,7 @@ without a preceding \texttt{n}, mode \texttt{"r"} still opens a file for reading
 
 \item 
 
-when \texttt{SOCK\_\allowbreak{}RAW} is allowed, \texttt{f[\allowbreak{}"proto"]\allowbreak{}} is 1 after \texttt{proto=\allowbreak{}icmp} and \texttt{key(\allowbreak{}f)} yields populated names (privilege denial still prints \texttt{raw-\allowbreak{}peek:ok} / \texttt{raw-\allowbreak{}key:ok} so the \texttt{.\allowbreak{}std} stays portable)
+when \texttt{SOCK\_\allowbreak{}RAW} is allowed, \texttt{f["proto"]} is 1 after \texttt{proto=icmp} and \texttt{key(f)} yields populated names (privilege denial still prints \texttt{raw-\allowbreak{}peek:ok} / \texttt{raw-\allowbreak{}key:ok} so the \texttt{.\allowbreak{}std} stays portable)
 
 
 \end{itemize}
@@ -655,7 +640,7 @@ raw-key:ok
 \end{uscribeshaded}
 
 
-On an unprivileged account the \texttt{raw-\allowbreak{}*} lines still print \texttt{plumbing-\allowbreak{}ok}: the test treats both a successful \texttt{socket(\allowbreak{})} and a privilege denial as passing plumbing. The posix suite picks up every \texttt{*.\allowbreak{}icn} in that directory.
+On an unprivileged account the \texttt{raw-\allowbreak{}*} lines still print \texttt{plumbing-\allowbreak{}ok}: the test treats both a successful \texttt{socket()} and a privilege denial as passing plumbing. The posix suite picks up every \texttt{*.\allowbreak{}icn} in that directory.
 
 \section{References}
 \label{utr29-references}
