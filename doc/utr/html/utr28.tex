@@ -2,7 +2,13 @@
 \documentclass[letterpaper,12pt]{article}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
+\makeatletter
+\ifdefined\UTFviii@undefined@err
+  \def\UTFviii@undefined@err#1{\PackageWarning{uscribe}{No glyph for a Unicode character; printed ?}\textbf{?}}
+\fi
+\makeatother
 \usepackage{graphicx}
+\usepackage{amsmath,amssymb}
 \usepackage{hyperref}
 \usepackage{xcolor}
 \usepackage{fancyvrb}
@@ -28,6 +34,15 @@
   \newcommand{\uscribecaptionstar}[1]{{\centering\small ##1\par}}%
 }
 \hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue}
+\setlength{\emergencystretch}{3em}
+\tolerance=1000
+\DeclareRobustCommand{\uscribettsp}{\ \hspace{0pt plus .2em minus .05em}}
+\pdfstringdefDisableCommands{\def\uscribettsp{ }}
+\makeatletter
+\newcommand{\uscribeterm}[1]{\sbox\z@{\normalfont\bfseries #1}%
+  \ifdim\wd\z@>\linewidth\item[]\hskip-\labelsep{\normalfont\bfseries\raggedright #1\par}%
+  \else\item[{#1}]\fi}
+\makeatother
 \begin{document}
 \begin{titlepage}
 \null\vfil\vskip 40pt
@@ -63,17 +78,17 @@ Moscow, ID, 83844, USA
 \section{1. Introduction}
 \label{utr28-sec-intro}
 
-This report describes IP multicast [1] and the socket-attribute facility it sits on. Trailing arguments to \texttt{open()} on network modes are \texttt{name=value} strings applied with \texttt{setsockopt(2)}. After \texttt{open()}, \texttt{Attrib()} uses the same names. The language-facing reference lives in \emph{Programming with Unicon} [2] (Chapter 5, "Multicast and Socket Attributes") and the language reference (\texttt{open} trailing attributes, \texttt{Attrib}, subscript peek, \texttt{key()}). Automated tests live in \texttt{tests/\allowbreak{}posix/\allowbreak{}mcast.\allowbreak{}icn} and \texttt{tests/\allowbreak{}posix/\allowbreak{}sockpeek.\allowbreak{}icn}.
+This report describes IP multicast [1] and the socket-attribute facility it sits on. Trailing arguments to \texttt{open(\allowbreak{})} on network modes are \texttt{name=\allowbreak{}value} strings applied with \texttt{setsockopt(\allowbreak{}2)}. After \texttt{open(\allowbreak{})}, \texttt{Attrib(\allowbreak{})} uses the same names. The language-facing reference lives in \emph{Programming with Unicon} [2] (Chapter 5, "Multicast and Socket Attributes") and the language reference (\texttt{open} trailing attributes, \texttt{Attrib}, subscript peek, \texttt{key(\allowbreak{})}). Automated tests live in \texttt{tests/\allowbreak{}posix/\allowbreak{}mcast.\allowbreak{}icn} and \texttt{tests/\allowbreak{}posix/\allowbreak{}sockpeek.\allowbreak{}icn}.
 
 \section{2. Motivation}
 \label{utr28-sec-motivation}
 
-Unicon's \texttt{open()} already constructed TCP and UDP handles. Multicast -- any-source (ASM) and source-specific (SSM) [3] -- is ordinary UDP plus membership and hop-limit options. Without those options, a Unicon program could not join a multicast group like \texttt{239.\allowbreak{}1.\allowbreak{}1.\allowbreak{}1}, restrict a join to one NIC, or send with a limited TTL like \texttt{ttl=3}. These options were not supported.
+Unicon's \texttt{open(\allowbreak{})} already constructed TCP and UDP handles. Multicast -- any-source (ASM) and source-specific (SSM) [3] -- is ordinary UDP plus membership and hop-limit options. Without those options, a Unicon program could not join a multicast group like \texttt{239.\allowbreak{}1.\allowbreak{}1.\allowbreak{}1}, restrict a join to one NIC, or send with a limited TTL like \texttt{ttl=\allowbreak{}3}. These options were not supported.
 
 \section{3. Design principles}
 \label{utr28-sec-principles}
 
-\textbf{Attributes are \texttt{name=value}, like graphics windows.} Unknown names fail \texttt{open()} with error 1310 (\texttt{bad~socket~attribute}). Booleans are exactly \texttt{yes} or \texttt{no}, matching \texttt{verifyPeer}.
+\textbf{Attributes are \texttt{name=\allowbreak{}value}, like graphics windows.} Unknown names fail \texttt{open(\allowbreak{})} with error 1310 (\texttt{bad\uscribettsp{}socket\uscribettsp{}attribute}). Booleans are exactly \texttt{yes} or \texttt{no}, matching \texttt{verifyPeer}.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -101,19 +116,19 @@ numeric boolean: bad socket attribute
 \end{uscribeshaded}
 
 
-\textbf{DWIM for the common cases.} Binding a UDP socket to a multicast group joins that group. Listeners default to \texttt{reuseaddr=yes}. No \texttt{iface=} means join every UP IPv4 interface and send out the first non-loopback IPv4 address (else loopback). Sending to \texttt{255.\allowbreak{}255.\allowbreak{}255.\allowbreak{}255} enables \texttt{SO\_\allowbreak{}BROADCAST}. Explicit attributes always override.
+\textbf{DWIM for the common cases.} Binding a UDP socket to a multicast group joins that group. Listeners default to \texttt{reuseaddr=\allowbreak{}yes}. No \texttt{iface=\allowbreak{}} means join every UP IPv4 interface and send out the first non-loopback IPv4 address (else loopback). Sending to \texttt{255.\allowbreak{}255.\allowbreak{}255.\allowbreak{}255} enables \texttt{SO\_\allowbreak{}BROADCAST}. Explicit attributes always override.
 
 
-\textbf{\texttt{source@\allowbreak{}group}.} The address form matches VLC, ffmpeg, and RFC 4607 \texttt{(S,\allowbreak{}G)} order. Empty either side is invalid.
+\textbf{\texttt{source@\allowbreak{}group}.} The address form matches VLC, ffmpeg, and RFC 4607 \texttt{(\allowbreak{}S,\allowbreak{}G)} order. Empty either side is invalid.
 
 
-\textbf{\texttt{ttl} and \texttt{iface}, not multicast-only names.} Hop limit and interface are used by unicast, multicast, and raw sockets [4]. \texttt{ttl=} sets both \texttt{IP\_\allowbreak{}TTL} and \texttt{IP\_\allowbreak{}MULTICAST\_\allowbreak{}TTL} (or the IPv6 hop options). \texttt{iface=} accepts an IPv4 address, a numeric index, or a name (\texttt{en0}, \texttt{lo0}; Windows also maps \texttt{lo} / \texttt{lo0} to \texttt{loopback\_\allowbreak{}0}).
+\textbf{\texttt{ttl} and \texttt{iface}, not multicast-only names.} Hop limit and interface are used by unicast, multicast, and raw sockets [4]. \texttt{ttl=\allowbreak{}} sets both \texttt{IP\_\allowbreak{}TTL} and \texttt{IP\_\allowbreak{}MULTICAST\_\allowbreak{}TTL} (or the IPv6 hop options). \texttt{iface=\allowbreak{}} accepts an IPv4 address, a numeric index, or a name (\texttt{en0}, \texttt{lo0}; Windows also maps \texttt{lo} / \texttt{lo0} to \texttt{loopback\_\allowbreak{}0}).
 
 
-\textbf{Order matters.} \texttt{iface=} before \texttt{join=} selects the interface used by that join. \texttt{Attrib()} applies a batch of assignments together for the same reason.
+\textbf{Order matters.} \texttt{iface=\allowbreak{}} before \texttt{join=\allowbreak{}} selects the interface used by that join. \texttt{Attrib(\allowbreak{})} applies a batch of assignments together for the same reason.
 
 
-\textbf{Cached listeners are aliases; attributes get a new socket.} A second \texttt{open()} of the same listener address with no socket attributes returns another file for the cached fd. An open that supplies \texttt{join=} / \texttt{iface=} / and so on creates an independent socket so it cannot retune earlier aliases. Use \texttt{Attrib()} to change options on a live shared handle.
+\textbf{Cached listeners are aliases; attributes get a new socket.} A second \texttt{open(\allowbreak{})} of the same listener address with no socket attributes returns another file for the cached fd. An open that supplies \texttt{join=\allowbreak{}} / \texttt{iface=\allowbreak{}} / and so on creates an independent socket so it cannot retune earlier aliases. Use \texttt{Attrib(\allowbreak{})} to change options on a live shared handle.
 
 \section{4. Opening a multicast socket}
 \label{utr28-sec-open}
@@ -143,10 +158,10 @@ end
 \end{uscribeshaded}
 
 
-The receiver binds the group address, so the runtime joins that group (ASM) and enables port reuse. The sender's destination is the group; without \texttt{iface=}, outbound multicast uses the first non-loopback IPv4 address. Kernel multicast loopback stays on, so a local receiver still sees the packets.
+The receiver binds the group address, so the runtime joins that group (ASM) and enables port reuse. The sender's destination is the group; without \texttt{iface=\allowbreak{}}, outbound multicast uses the first non-loopback IPv4 address. Kernel multicast loopback stays on, so a local receiver still sees the packets.
 
 
-The same exchange in one process over loopback (this is the shape of \texttt{tests/\allowbreak{}posix/\allowbreak{}mcast.\allowbreak{}icn}). \texttt{iface=127.\allowbreak{}0.\allowbreak{}0.\allowbreak{}1} keeps the datagram on loopback even when the host has no multicast route:
+The same exchange in one process over loopback (this is the shape of \texttt{tests/\allowbreak{}posix/\allowbreak{}mcast.\allowbreak{}icn}). \texttt{iface=\allowbreak{}127.\allowbreak{}0.\allowbreak{}0.\allowbreak{}1} keeps the datagram on loopback even when the host has no multicast route:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -194,12 +209,12 @@ f := open(":5000", "nua",
 \end{uscribeshaded}
 
 
-\texttt{join=group} is ASM; \texttt{join=group,\allowbreak{}source} is SSM. Attributes may be repeated. Mixing ASM and SSM in one call is allowed. If \texttt{open()} has no \texttt{4} / \texttt{6} flag, a \texttt{join=} group address picks the family so an IPv4 join is not attempted on an IPv6 wildcard socket.
+\texttt{join=\allowbreak{}group} is ASM; \texttt{join=\allowbreak{}group,\allowbreak{}source} is SSM. Attributes may be repeated. Mixing ASM and SSM in one call is allowed. If \texttt{open(\allowbreak{})} has no \texttt{4} / \texttt{6} flag, a \texttt{join=\allowbreak{}} group address picks the family so an IPv4 join is not attempted on an IPv6 wildcard socket.
 
 \section{5. Source-specific multicast}
 \label{utr28-sec-ssm}
 
-Name the source before the group, or pass \texttt{source=} on a socket already bound to the group. Both IPv4 and IPv6 are supported. For IPv6 SSM, pass an explicit \texttt{iface=} (name or index) so the join uses a single interface:
+Name the source before the group, or pass \texttt{source=\allowbreak{}} on a socket already bound to the group. Both IPv4 and IPv6 are supported. For IPv6 SSM, pass an explicit \texttt{iface=\allowbreak{}} (name or index) so the join uses a single interface:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -231,18 +246,18 @@ Attribute & Role \\
 \endfoot
 \hline
 \endlastfoot
-\texttt{join=} & Add membership: \texttt{group} (ASM) or \texttt{group,\allowbreak{}source} \\
-\texttt{leave=} & Drop membership; same forms as \texttt{join}. Pass \\
-\texttt{source=} & SSM source for a group bind (repeatable). Set-only. \\
-\texttt{iface=} & IPv4 address, index, or name. Restricts join and \\
-\texttt{ttl=} & Unicast and multicast hop limits. \texttt{f["ttl"]} peeks \\
-\texttt{mcastloop=yes|no} & Whether the host receives its own multicasts. Kernel \\
-\texttt{reuseaddr=} / \texttt{reuseport=} & Bind reuse. Listeners default to \texttt{reuseaddr=yes} \\
-\texttt{broadcast=} & \texttt{SO\_\allowbreak{}BROADCAST}. Opening \texttt{255.\allowbreak{}255.\allowbreak{}255.\allowbreak{}255} sets it. \\
-\texttt{rcvbuf=} / \texttt{sndbuf=} & Buffer sizes in bytes. \\
+\texttt{join=\allowbreak{}} & Add membership: \texttt{group} (ASM) or \texttt{group,\allowbreak{}source} (SSM). Repeatable. Set-only. \\
+\texttt{leave=\allowbreak{}} & Drop membership; same forms as \texttt{join}. Pass \texttt{iface=\allowbreak{}} first when the join used a specific interface. Set-only. \\
+\texttt{source=\allowbreak{}} & SSM source for a group bind (repeatable). Set-only. \\
+\texttt{iface=\allowbreak{}} & IPv4 address, index, or name. Restricts join and multicast send. \texttt{f[\allowbreak{}"iface"]\allowbreak{}} peeks a dotted IPv4 address or an IPv6 ifindex. \\
+\texttt{ttl=\allowbreak{}} & Unicast and multicast hop limits. \texttt{f[\allowbreak{}"ttl"]\allowbreak{}} peeks the multicast hop limit. \\
+\texttt{mcastloop=\allowbreak{}yes|\allowbreak{}no} & Whether the host receives its own multicasts. Kernel default is \texttt{yes}. \\
+\texttt{reuseaddr=\allowbreak{}} / \texttt{reuseport=\allowbreak{}} & Bind reuse. Listeners default to \texttt{reuseaddr=\allowbreak{}yes} (UNIX). Multicast receivers (a group bind or \texttt{join=\allowbreak{}}) also get \texttt{reuseport=\allowbreak{}yes} where available (and \texttt{reuseaddr=\allowbreak{}yes} on Windows); other listeners do not. \\
+\texttt{broadcast=\allowbreak{}} & \texttt{SO\_\allowbreak{}BROADCAST}. Opening \texttt{255.\allowbreak{}255.\allowbreak{}255.\allowbreak{}255} sets it. \\
+\texttt{rcvbuf=\allowbreak{}} / \texttt{sndbuf=\allowbreak{}} & Buffer sizes in bytes. \\
 \end{longtable}
 
-\section{7. \texttt{Attrib()} and status peek}
+\section{7. \texttt{Attrib(\allowbreak{})} and status peek}
 \label{utr28-sec-attrib}
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -273,7 +288,7 @@ groups: unpopulated
 \end{uscribeshaded}
 
 
-Assignments in one call are applied together, preserving \texttt{iface} then \texttt{join} order. Status is peeked with \texttt{f["name"]}. Unknown names raise
+Assignments in one call are applied together, preserving \texttt{iface} then \texttt{join} order. Status is peeked with \texttt{f[\allowbreak{}"name"]\allowbreak{}}. Unknown names raise
 
 \begin{enumerate}
 \item 
@@ -283,10 +298,10 @@ An unpopulated field fails. Boolean fields that answered
 
 \end{enumerate}
 
-succeed with \texttt{"yes"} or \texttt{\&null}. \texttt{key(f)} generates every answerable field. \texttt{f["*"]} snapshots those fields under one lock. Peeking a closed handle is error 174. \texttt{key(f)} that has not yet produced a name also raises 174 if the handle is already closed.
+succeed with \texttt{"yes"} or \texttt{\&null}. \texttt{key(\allowbreak{}f)} generates every answerable field. \texttt{f[\allowbreak{}"*"]\allowbreak{}} snapshots those fields under one lock. Peeking a closed handle is error 174. \texttt{key(\allowbreak{}f)} that has not yet produced a name also raises 174 if the handle is already closed.
 
 
-TCP, UDP, multicast, and raw sockets share one peek table (\texttt{sock\_\allowbreak{}peek}). \texttt{join}, \texttt{leave}, and \texttt{source} are verbs, not peek fields. \texttt{proto} is stored at \texttt{socket()} time on raw sockets [4]. \texttt{f["groups"]} is a list of joined groups (SSM as \texttt{source@\allowbreak{}group}); a single group is still a list of length 1.
+TCP, UDP, multicast, and raw sockets share one peek table (\texttt{sock\_\allowbreak{}peek}). \texttt{join}, \texttt{leave}, and \texttt{source} are verbs, not peek fields. \texttt{proto} is stored at \texttt{socket(\allowbreak{})} time on raw sockets [4]. \texttt{f[\allowbreak{}"groups"]\allowbreak{}} is a list of joined groups (SSM as \texttt{source@\allowbreak{}group}); a single group is still a list of length 1.
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
 \hline
@@ -303,14 +318,14 @@ Name & Value \\
 \endlastfoot
 \texttt{ttl} & Hop limit (integer), typically \texttt{1} .. \texttt{255} \\
 \texttt{iface} & Dotted IPv4 address (\texttt{127.\allowbreak{}0.\allowbreak{}0.\allowbreak{}1}) or IPv6 ifindex (\texttt{1}) \\
-\texttt{groups} & List of joined groups, e.g. \texttt{239.\allowbreak{}1.\allowbreak{}1.\allowbreak{}1}; SSM as \\
+\texttt{groups} & List of joined groups, e.g. \texttt{239.\allowbreak{}1.\allowbreak{}1.\allowbreak{}1}; SSM as \texttt{192.\allowbreak{}0.\allowbreak{}2.\allowbreak{}1@\allowbreak{}239.\allowbreak{}1.\allowbreak{}1.\allowbreak{}1}. Unpopulated before any \texttt{join=\allowbreak{}} \\
 \texttt{mcastloop} & \texttt{"yes"} or \texttt{\&null} \\
 \texttt{reuseaddr} / \texttt{reuseport} & \texttt{"yes"} or \texttt{\&null} (\texttt{reuseport} may be unpopulated) \\
 \texttt{broadcast} & \texttt{"yes"} or \texttt{\&null} \\
 \texttt{rcvbuf} / \texttt{sndbuf} & Buffer sizes in bytes (integers) \\
-\texttt{proto} & IP protocol number: \texttt{1} (ICMP), \texttt{2} (IGMP), \texttt{89} \\
+\texttt{proto} & IP protocol number: \texttt{1} (ICMP), \texttt{2} (IGMP), \texttt{89} (OSPF); typical on raw sockets \\
 \texttt{hdrincl} & \texttt{"yes"} or \texttt{\&null}; typical on raw sockets \\
-\texttt{pktinfo} & \texttt{"yes"} or \texttt{\&null}; when set, \texttt{receive()} fills \texttt{daddr} \\
+\texttt{pktinfo} & \texttt{"yes"} or \texttt{\&null}; when set, \texttt{receive(\allowbreak{})} fills \texttt{daddr} (for multicast, the group), \texttt{dport} and \texttt{ttl} on UDP/multicast. One switch covers the destination and the received TTL. Off by default; not supported on Windows \\
 \end{longtable}
 
 \begin{uscribeshaded}
@@ -339,12 +354,12 @@ Attrib(f, "iface=127.0.0.1", "leave=239.1.1.1")
 \end{uscribeshaded}
 
 
-On some Linux/musl builds \texttt{getsockopt(IP\_\allowbreak{}MULTICAST\_\allowbreak{}IF)} does not recover the interface used at join time. Pass \texttt{iface=} on \texttt{leave=} so \texttt{IP\_\allowbreak{}DROP\_\allowbreak{}MEMBERSHIP} matches the join. Already-not-a-member is success; the runtime also retries \texttt{INADDR\_\allowbreak{}ANY} and each local IPv4 address when a single DROP fails.
+On some Linux/musl builds \texttt{getsockopt(\allowbreak{}IP\_\allowbreak{}MULTICAST\_\allowbreak{}IF)} does not recover the interface used at join time. Pass \texttt{iface=\allowbreak{}} on \texttt{leave=\allowbreak{}} so \texttt{IP\_\allowbreak{}DROP\_\allowbreak{}MEMBERSHIP} matches the join. Already-not-a-member is success; the runtime also retries \texttt{INADDR\_\allowbreak{}ANY} and each local IPv4 address when a single DROP fails.
 
 \section{8. Listener cache}
 \label{utr28-sec-cache}
 
-\texttt{sock\_\allowbreak{}listen} still caches the first bind of an address so repeated \texttt{open()} of the same listener is cheap. That cache is a problem if a later \texttt{open(.\allowbreak{}.\allowbreak{}.\allowbreak{},\allowbreak{}~"join=.\allowbreak{}.\allowbreak{}.\allowbreak{}")} reused the fd and changed memberships for every live alias.
+\texttt{sock\_\allowbreak{}listen} still caches the first bind of an address so repeated \texttt{open(\allowbreak{})} of the same listener is cheap. That cache is a problem if a later \texttt{open(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{},\allowbreak{}\uscribettsp{}"join=\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{}")} reused the fd and changed memberships for every live alias.
 
 
 Rules:
@@ -357,37 +372,37 @@ Cache hit, no socket attributes: another \texttt{File} for the same fd (owner re
 
 \item 
 
-Cache hit with attributes: release the pin and create an independent socket (\texttt{reuseaddr} makes the second bind succeed). \texttt{leave=} on that socket does not drop the cached alias's membership.
+Cache hit with attributes: release the pin and create an independent socket (\texttt{reuseaddr} makes the second bind succeed). \texttt{leave=\allowbreak{}} on that socket does not drop the cached alias's membership.
 
 
 \item 
 
-Changing options on a shared handle: \texttt{Attrib()} on one of the aliases.
+Changing options on a shared handle: \texttt{Attrib(\allowbreak{})} on one of the aliases.
 
 
 \end{itemize}
 
-A cache-hit open that is not a pure alias only allows additive \texttt{join=} / \texttt{source=}; \texttt{leave=} and option changes on that path would retune every live \texttt{File}.
+A cache-hit open that is not a pure alias only allows additive \texttt{join=\allowbreak{}} / \texttt{source=\allowbreak{}}; \texttt{leave=\allowbreak{}} and option changes on that path would retune every live \texttt{File}.
 
 \section{9. Runtime implementation}
 \label{utr28-sec-impl}
 
-All of this lives in \texttt{src/\allowbreak{}runtime/\allowbreak{}rposix.\allowbreak{}r}, applied from \texttt{open()} in \texttt{fsys.\allowbreak{}r} and from \texttt{Attrib()} in \texttt{fmisc.\allowbreak{}r}.
+All of this lives in \texttt{src/\allowbreak{}runtime/\allowbreak{}rposix.\allowbreak{}r}, applied from \texttt{open(\allowbreak{})} in \texttt{fsys.\allowbreak{}r} and from \texttt{Attrib(\allowbreak{})} in \texttt{fmisc.\allowbreak{}r}.
 
 
-\textbf{Two passes.} \texttt{reuseaddr} / \texttt{reuseport} must be set between \texttt{socket()} and \texttt{bind()}. Everything else runs after the socket is bound. \texttt{apply\_\allowbreak{}sock\_\allowbreak{}attrs()} takes a \texttt{prebind} flag.
+\textbf{Two passes.} \texttt{reuseaddr} / \texttt{reuseport} must be set between \texttt{socket(\allowbreak{})} and \texttt{bind(\allowbreak{})}. Everything else runs after the socket is bound. \texttt{apply\_\allowbreak{}sock\_\allowbreak{}attrs(\allowbreak{})} takes a \texttt{prebind} flag.
 
 
-\textbf{Auto-join.} After the post-bind pass, a UDP socket bound to a multicast group is joined unless an explicit \texttt{join=} took over. \texttt{source@\allowbreak{}group} or \texttt{source=} makes that join SSM.
+\textbf{Auto-join.} After the post-bind pass, a UDP socket bound to a multicast group is joined unless an explicit \texttt{join=\allowbreak{}} took over. \texttt{source@\allowbreak{}group} or \texttt{source=\allowbreak{}} makes that join SSM.
 
 
-\textbf{IPv4 join without \texttt{iface=}.} Walk \texttt{getifaddrs()} and \texttt{IP\_\allowbreak{}ADD\_\allowbreak{}MEMBERSHIP} on every UP IPv4 address so same-host and multi-homed receives work without naming a NIC. An explicit \texttt{iface=} joins only that one. Outbound multicast without \texttt{iface=} picks the first non-loopback IPv4 address via \texttt{IP\_\allowbreak{}MULTICAST\_\allowbreak{}IF}.
+\textbf{IPv4 join without \texttt{iface=\allowbreak{}}.} Walk \texttt{getifaddrs(\allowbreak{})} and \texttt{IP\_\allowbreak{}ADD\_\allowbreak{}MEMBERSHIP} on every UP IPv4 address so same-host and multi-homed receives work without naming a NIC. An explicit \texttt{iface=\allowbreak{}} joins only that one. Outbound multicast without \texttt{iface=\allowbreak{}} picks the first non-loopback IPv4 address via \texttt{IP\_\allowbreak{}MULTICAST\_\allowbreak{}IF}.
 
 
 \textbf{IPv6 ASM} uses \texttt{IPV6\_\allowbreak{}JOIN\_\allowbreak{}GROUP} / \texttt{IPV6\_\allowbreak{}LEAVE\_\allowbreak{}GROUP} with an ifindex (zero means default). There is no all-iface walk like IPv4.
 
 
-\textbf{Errors.} Unknown attributes and bad booleans are 1310. \texttt{setsockopt} failures fail \texttt{open()} / \texttt{Attrib()} with the system \texttt{\&errortext}, except idempotent membership errors (already a member / already gone).
+\textbf{Errors.} Unknown attributes and bad booleans are 1310. \texttt{setsockopt} failures fail \texttt{open(\allowbreak{})} / \texttt{Attrib(\allowbreak{})} with the system \texttt{\&errortext}, except idempotent membership errors (already a member / already gone).
 
 
 Mode \texttt{n} with \texttt{4} or \texttt{6} still selects the address family. \texttt{"nua4"} is useful when a join group must match an IPv4 wildcard.
@@ -395,16 +410,16 @@ Mode \texttt{n} with \texttt{4} or \texttt{6} still selects the address family. 
 \section{10. Status and remaining work}
 \label{utr28-sec-status}
 
-The language surface described here is implemented: trailing attributes, implicit ASM/SSM joins, \texttt{Attrib()} join/leave, listener-cache isolation, IPv4 all-iface join, IPv6 SSM with an explicit interface, and the broadcast shortcut.
+The language surface described here is implemented: trailing attributes, implicit ASM/SSM joins, \texttt{Attrib(\allowbreak{})} join/leave, listener-cache isolation, IPv4 all-iface join, IPv6 SSM with an explicit interface, and the broadcast shortcut.
 
 
-\textbf{Membership query.} \texttt{f["groups"]} is a list of groups joined through \texttt{open()} or \texttt{Attrib()} \texttt{join=} / \texttt{source=}. The kernel still has no portable membership dump; this is runtime-tracked state.
+\textbf{Membership query.} \texttt{f[\allowbreak{}"groups"]\allowbreak{}} is a list of groups joined through \texttt{open(\allowbreak{})} or \texttt{Attrib(\allowbreak{})} \texttt{join=\allowbreak{}} / \texttt{source=\allowbreak{}}. The kernel still has no portable membership dump; this is runtime-tracked state.
 
 
-\textbf{IPv6 all-interface join.} IPv4 walks every NIC; IPv6 does not. Callers who need every IPv6 interface must join per \texttt{iface=}.
+\textbf{IPv6 all-interface join.} IPv4 walks every NIC; IPv6 does not. Callers who need every IPv6 interface must join per \texttt{iface=\allowbreak{}}.
 
 
-\textbf{IPv6 SSM without \texttt{iface=}.} Not recommended. The implementation refuses to walk interfaces for IPv6 source filters.
+\textbf{IPv6 SSM without \texttt{iface=\allowbreak{}}.} Not recommended. The implementation refuses to walk interfaces for IPv6 source filters.
 
 
 \textbf{Loopback delivery.} Alpine (especially under QEMU) often does not deliver loopback multicast even when the join succeeds. \texttt{tests/\allowbreak{}posix/\allowbreak{}mcast.\allowbreak{}icn} still checks membership and treats a missing datagram as success on Alpine so CI stays portable.
@@ -428,7 +443,7 @@ unknown attributes and numeric booleans fail with 1310
 
 \item 
 
-explicit \texttt{join=} plus \texttt{iface=127.\allowbreak{}0.\allowbreak{}0.\allowbreak{}1}
+explicit \texttt{join=\allowbreak{}} plus \texttt{iface=\allowbreak{}127.\allowbreak{}0.\allowbreak{}0.\allowbreak{}1}
 
 
 \item 
@@ -438,7 +453,7 @@ implicit join by binding the group address
 
 \item 
 
-SSM via \texttt{source@\allowbreak{}group} and via \texttt{source=}
+SSM via \texttt{source@\allowbreak{}group} and via \texttt{source=\allowbreak{}}
 
 
 \item 
@@ -448,12 +463,12 @@ broadcast open of \texttt{255.\allowbreak{}255.\allowbreak{}255.\allowbreak{}255
 
 \item 
 
-\texttt{Attrib()} \texttt{ttl=}, \texttt{join=}, \texttt{leave=}
+\texttt{Attrib(\allowbreak{})} \texttt{ttl=\allowbreak{}}, \texttt{join=\allowbreak{}}, \texttt{leave=\allowbreak{}}
 
 
 \item 
 
-IPv6 SSM membership via \texttt{@\allowbreak{}}, \texttt{source=}, and \texttt{join=group,\allowbreak{}source} (delivery not required)
+IPv6 SSM membership via \texttt{@\allowbreak{}}, \texttt{source=\allowbreak{}}, and \texttt{join=\allowbreak{}group,\allowbreak{}source} (delivery not required)
 
 
 \item 
@@ -463,7 +478,7 @@ cache-hit alias vs independent attr open
 
 \end{itemize}
 
-\texttt{tests/\allowbreak{}posix/\allowbreak{}sockpeek.\allowbreak{}icn} checks \texttt{f["ttl"]}, \texttt{f["groups"]} as a list after two joins, and \texttt{key(f)}.
+\texttt{tests/\allowbreak{}posix/\allowbreak{}sockpeek.\allowbreak{}icn} checks \texttt{f[\allowbreak{}"ttl"]\allowbreak{}}, \texttt{f[\allowbreak{}"groups"]\allowbreak{}} as a list after two joins, and \texttt{key(\allowbreak{}f)}.
 
 
 Expected output is \texttt{tests/\allowbreak{}posix/\allowbreak{}stand/\allowbreak{}mcast.\allowbreak{}std}:
