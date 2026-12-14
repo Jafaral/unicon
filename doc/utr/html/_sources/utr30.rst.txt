@@ -1,20 +1,21 @@
-:title: Network Namespaces in Unicon
+:title: Selectable Random Number Engines in Unicon
 :author: Jafar Al-Gharaibeh
 :trnumber: 30
-:date: July 2026
+:date: November 2026
 :copyright: 2026, Jafar Al-Gharaibeh
-:abstract: Linux network namespaces isolate a process's network
-   stack -- interfaces, addresses, and routes -- without a full
-   container. This report describes native support in Unicon:
-   open() mode "j" creates a namespace handle; an optional
-   leading handle on fork(), spawn(), and system() runs the
-   child inside that namespace; ns["name"] / key(ns) peek
-   status. Trailing persist=, bridge=, and userns= attributes
-   cover ip(8) visibility, a pre-created bridge, and
-   unprivileged bootstrap. Package net supplies link helpers
-   (veth, bridge) on top of those handles.
-:keywords: Unicon, network namespaces, Linux, open, fork, spawn,
-   system, runtime, technical report.
+:abstract: Unicon's random operator ``?x`` and its seed ``&random`` have
+   always been driven by one 31-bit linear congruential generator. This
+   report describes how a program selects a different generator, an
+   *engine*, without new functions or keywords and without changing
+   what ``&random`` is. Engines are crypto handles opened with
+   ``op=rand``; assigning one to ``&random`` makes ``?x`` draw from it
+   in the current thread, assigning an integer or string seeds it, and
+   assigning ``&null`` returns to the built-in generator. ``&random``
+   remains an integer. The report also records the design questions
+   that are still open, chiefly whether engines can be loaded from
+   shared libraries.
+:keywords: Unicon, random numbers, &random, random operator, PRNG,
+   CSPRNG, SplitMix64, OpenSSL, runtime, technical report.
 :docclass: report
 
 .. _sec-intro:
@@ -22,432 +23,459 @@
 1. Introduction
 ===============
 
-This report describes Linux network namespaces
-:cite:`namespaces7` in Unicon: how a handle is opened, how a
-child process or thread joins it, how status is peeked, and
-what remains out of scope. It is formatted as a Unicon
-Technical Report :cite:`Jeffery:UTR15`. The language-facing
-reference lives in *Programming with Unicon* :cite:`Jeffery:PwU`
-(Chapter 5, "Network Namespaces"; Chapter 14, ``unettopo``)
-and the language reference (``open`` mode ``j``, optional
-leading namespace file on ``fork`` / ``spawn`` / ``system``,
-subscript peek, ``key()``). Automated tests live in
-``tests/posix/netns.icn`` and ``tests/unicon/nettopo.icn``.
+``?x`` produces a random element of ``x``: an integer in ``1..n`` for
+``?n``, a real in ``[0,1)`` for ``?0``, a character, element or field
+for a string, cset, list, set, table or record. Every one of these
+draws from the same generator, a linear congruential generator whose
+whole state is the integer value of ``&random``. Assigning
+``&random`` seeds it; reading ``&random`` gives its current state, so
 
-The feature is optional and Linux-only. A build with
-``unshare()`` / ``setns()`` and ``CLONE_NEWNET`` reports
-``Network namespaces`` in ``&features`` (the ``_NETNS``
-flag). Other hosts omit the feature; mode ``j`` fails with
-error 1045.
+.. code-block:: unicon
 
-.. _sec-motivation:
+   saved := &random
+   ...                      # draw some numbers
+   &random := saved         # and replay them
 
-2. Motivation
-=============
+replays a sequence. The initial value comes from the operating system
+(``getentropy``, ``arc4random_buf``, ``/dev/urandom`` or
+``RtlGenRandom``) rather than the clock, so different runs draw
+different numbers unless the program seeds ``&random`` itself.
 
-Test topologies on Linux are often a handful of network
-namespaces, veth pairs, and optional bridges: isolated stacks
-wired together, cheap enough to create per test run. Unicon
-already treats ``open()`` as the constructor for files,
-sockets, TLS, SSH, and crypto handles. Namespace membership
-is the same kind of resource: create it, pass it, close it.
-Shelling out to ``ip netns`` works, but it cannot join the
-Unicon process itself, and it cannot put ``fork()`` /
-``spawn()`` / ``system()`` children into a namespace without
-a second ``ip netns exec`` wrapper.
+The generator has two well-known limits. Its state is 31 bits, so it
+has at most ``2^31`` distinct sequences and ``?n`` can reach at
+most ``2^31`` distinct values whatever ``n`` is; and its low bits
+are weak, as in every power-of-two LCG. It is fine for games and
+quick simulations and unsuitable for statistics-heavy work. It must
+never produce secrets: anyone who sees a few outputs can compute the
+rest.
 
-.. _sec-principles:
+PR #200 (Don Ward) addressed this with loadable generator libraries
+and a ``&random`` whose value became the loaded generator's state, a
+list. That design changed the type of ``&random`` and exposed the
+live state through ordinary values, which broke the save-and-restore
+idiom above in several ways. This report keeps the goal of PR #200, a
+choice of generators behind ``?x``, and reaches it through mechanisms
+Unicon already has.
 
-3. Design principles
-====================
+1.1 Requirements
+----------------
 
-**One OS thread is in one network namespace for its
-lifetime.** Membership lives on the kernel ``nsproxy``.
-``fork(ns)`` and ``system(ns, ...)`` join in the child
-process; ``spawn(ns, ...)`` joins on the new OS thread before
-any Icon code runs. The runtime never migrates a live thread
-between namespaces.
+* Programs that do not ask for anything new behave exactly as before:
+  the same seeds give the same sequences, and ``&random`` is an
+  integer.
+* A program can choose a modern generator for ``?x``, seed it
+  repeatably, and choose a cryptographically secure one when it
+  needs to.
+* Generators are values the program can hold, so several can be in
+  use at once and each can also be read as a byte stream.
+* Nothing in the design is specific to one generator or one user.
+* No new built-in functions or keywords.
 
-**Existing verbs, not new globals.** Mode ``j`` and trailing
-``name=value`` attributes follow SSL and SSH. ``fork``,
-``spawn``, and ``system`` take an optional leading namespace
-file, the same role a window plays in ``DrawPoint(w, x, y)``.
-Link configuration that ``ip(8)`` already expresses stays in
-``package net``.
+.. _sec-engines:
 
-**Status is peeked; ``Attrib()`` does not set netns
-fields.** ``ns["name"]`` and ``key(ns)`` match sockets, TLS,
-SSH, and crypto handles. Writes for interfaces, addresses,
-and routes are deferred; use ``package net``.
+2. Engines Are Crypto Handles
+=============================
 
-**Create needs privilege or a user namespace.**
-``unshare(CLONE_NEWNET)`` requires ``CAP_NET_ADMIN``, or a
-successful unprivileged user-namespace bootstrap
-(:ref:`section 6 <sec-userns>`).
+UTR 27 introduced ``op=rand`` crypto handles, which produce random
+bytes. The ``open()`` target names the source, and the source decides
+their strength:
+
+.. code-block:: unicon
+
+   r := open("default", "e", "op=rand")
+   key := reads(r, 32)
+
+Any such handle is an *engine*. It owns its state, so a program can
+hold several engines, including several of the same kind, and read
+bytes from any of them with ``read()`` and ``reads()`` whether or not
+it drives ``?x``.
+
+.. list-table:: Built-in engines
+   :header-rows: 1
+
+   * - Target
+     - Source
+     - Seedable
+     - ``&random`` tracks state
+   * - ``default``
+     - OpenSSL's shared DRBG (``RAND_bytes``)
+     - no
+     - no
+   * - ``os``
+     - The operating system's CSPRNG
+     - no
+     - no
+   * - ``rdrand``, ``rdseed``
+     - The x86-64 instructions, raw
+     - no
+     - no
+   * - ``ctr-drbg``, ``hash-drbg``, ``hmac-drbg``, ``seed-src``, ...
+     - A private OpenSSL 3 ``EVP_RAND`` instance
+     - no
+     - no
+   * - ``splitmix64``
+     - SplitMix64 (64-bit builds)
+     - yes
+     - yes
+
+``splitmix64`` is the one built-in engine meant for repeatable
+sequences: 64 bits of state, period ``2^64``, passes BigCrush, and
+every 64-bit value is a valid seed. It exists only in 64-bit builds,
+so a program that uses it does not run on a 32-bit build. The others
+are secure sources; they are seeded by the operating system and cannot
+be made to repeat. The names that go to OpenSSL (``ctr-drbg`` and the
+rest) need OpenSSL 3.
+
+``r["source"]`` names an engine, as for any ``op=rand`` handle; for an
+OpenSSL source it is OpenSSL's spelling, such as ``CTR-DRBG``.
+``r["state"]`` is the engine's state, an integer, for an engine whose
+whole state is one integer (``splitmix64``); for the others it fails.
+``Attrib(r, "seed=" || s)`` seeds an engine whether or not it is
+installed, and ``open()`` takes ``seed=`` too; ``s`` is read as a
+string seed is in :ref:`sec-random`. Seeding an engine that cannot be
+seeded this way fails with error text 1319, as other crypto handle
+settings do. ``read()``, ``reads()`` and
+``seed=`` on one handle draw from, and change, the same state that
+``?x`` uses when the handle is installed.
+
+.. code-block:: unicon
+
+   r := open("splitmix64", "e", "op=rand", "seed=2026")
+   Attrib(r, "seed=" || r["state"])    # no change
+
+.. _sec-random:
+
+3. ``&random`` Selects and Seeds
+================================
+
+The engine behind ``?x`` is chosen by assigning to ``&random``. What
+the assignment does depends on the type of the value assigned, and
+each case keeps the meaning ``&random`` has today: *assigning to
+``&random`` seeds the generator in use*.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Assignment
+     - No engine installed
+     - Engine ``r`` installed
+   * - ``&random := r``
+     - install ``r``
+     - replace it with ``r``
+   * - ``&random := 42``
+     - seed the built-in generator (as before)
+     - seed ``r`` with the integer; error 1319 if ``r`` cannot be
+       seeded
+   * - ``&random := "..."``
+     - as before: ``"123"`` seeds with 123, ``"abc"`` is an error
+     - ``"123"`` seeds ``r`` with 123; any other string seeds it with
+       its bytes; error 1319 if ``r`` cannot be seeded
+   * - ``&random := &null``
+     - no effect (formerly error 101)
+     - uninstall ``r``; the built-in generator resumes where it was
+
+Installing an engine affects only the current thread; see
+:ref:`sec-threads`.
+
+With an engine installed, a string is first converted to an integer,
+as for the built-in generator, so ``&random := "123"`` and
+``&random := 123`` give the same sequence. A string that does not
+convert, or converts to an integer too large for a word, seeds the
+engine with its bytes, so a hex key such as ``"9f86d081884c7d65"`` is
+used as bytes. A string that reads as a number is converted, however
+it is written: ``" 42"``, ``"42.0"``, ``"4.2e1"`` and ``"16r2A"`` all
+seed with 42, and ``"3.7"`` with 3. A key that must be used as bytes
+should therefore not look like a number. Other types (reals, csets)
+are converted to an integer as they are today.
+
+Assigning a seed to an engine that cannot be seeded is run-time error
+1319, with the engine as the offending value. A seed is nearly always
+a statement of its own, where a failure would go unnoticed and a
+program that expects repeatability would silently not get it. As with
+any run-time error, setting ``&error`` turns it into failure.
+
+The value of ``&random := r`` is ``&random`` afterwards, an integer,
+not ``r``.
+
+``splitmix64`` takes an integer seed as its state. A string seed is
+folded into the state eight bytes at a time (little-endian, the last
+chunk zero-padded), each chunk mixed with SplitMix64's output
+function, and the length is mixed in last, so ``"a"`` and ``"a\0"``
+differ; the same string always gives the same state.
+
+Reversible assignment undoes all of this. When ``&random <- x`` or
+``&random <-> y`` is resumed, the engine that was installed before,
+the built-in generator's state and ``&random`` all come back. An
+engine installed both before and after gets its old state back if it
+can be seeded, as the built-in generator does, even if other threads
+drew from it meanwhile; draws already taken are not returned to a
+secure source. A swap with ``&random`` that would raise 1319 because
+the engine cannot be seeded raises it before either variable changes;
+one
+that meets a closed engine or a value of the wrong type raises the
+error as an assignment would.
+
+.. _sec-reading:
+
+4. Reading ``&random``
+======================
+
+``&random`` is always an integer.
+
+* With no engine installed it is the built-in generator's state, as
+  before.
+* With an engine whose state is a single integer (``splitmix64``) it
+  is that engine's state, and it follows every draw. Saving it and
+  assigning it back resumes the sequence exactly, as with the
+  built-in generator. The state is a signed word, so it is negative
+  half the time.
+* With any other engine it keeps the built-in generator's state at
+  the time the engine was installed, since such an engine cannot be
+  seeded. Saving and assigning back is meaningful only for an engine
+  whose ``r["state"]`` succeeds.
+
+Earlier drafts let reading ``&random`` produce a string snapshot for
+engines with larger state, or fail for engines whose state cannot be
+exported. Neither is possible without changing dereferencing, which
+cannot fail and must not allocate, in every part of the runtime that
+reads a variable. An engine with larger state saves and restores it
+through its handle instead (:ref:`sec-open`).
+
+For the built-in generator and ``splitmix64`` the integer is
+maintained as draws happen, so reading ``&random`` costs nothing
+extra, and ``?x`` with no engine installed costs one test.
+
+.. _sec-draws:
+
+5. How ``?x`` Uses an Engine
+============================
+
+The built-in generator keeps its historical mapping, a real in
+``[0,1)`` scaled by ``n``, so every existing sequence is unchanged.
+For an engine:
+
+* ``?n`` draws a full word and rejects the lowest
+  ``2^w mod n`` values, so every value in ``1..n`` is
+  equally likely for any ``n``;
+* ``?0`` uses the top 53 bits of a word as the fraction of a real
+  (on a 32-bit platform, 27 and 26 bits of two words);
+* strings, csets, lists, sets, tables and records use ``?n`` on their
+  size;
+* large-integer ``?n`` builds its digits from successive reals, as
+  before, so it is not exactly uniform.
+
+Engines that produce bytes (all the secure sources) supply words from
+their byte stream, one source call per word, so ``?x`` on them is far
+slower than on the built-in generator or ``splitmix64``: they are for
+programs that need unpredictable draws, not fast ones. In one
+measurement on x86-64 Linux, twenty million ``?100`` took 0.7 seconds
+with the built-in generator, 1.1 with ``splitmix64``, 7 with ``os``
+and 17 with ``default``. If an engine cannot deliver, ``?x`` signals
+run-time error 1318.
+
+.. _sec-threads:
+
+6. Threads and Co-expressions
+=============================
+
+The installed engine is per thread, like ``&random`` itself. A new
+thread starts on the engine its creator had installed when it started
+the thread (``thread`` or ``spawn()``), so a program that chose a secure source keeps it in every
+thread it starts. Its built-in generator gets its own fresh seed,
+which it resumes from if it assigns ``&null``. A thread whose creator
+had no engine starts on the built-in generator. Draws from a shared
+handle are serialized, and their interleaving is unspecified; a
+thread that wants a repeatable stream of its own installs its own
+handle, as in
+
+.. code-block:: unicon
+
+   t := thread {
+      &random := open("splitmix64", "e", "op=rand", "seed=" || n)
+      work()
+      }
+
+A shared handle must stay open while other threads draw from it:
+closing it, like closing any crypto handle that another thread is
+using, is an error in the program.
+
+Co-expressions that share a thread share its engine, exactly as they
+share ``&random``.
+
+``keyword("random", ce)`` gives the ``&random`` variable of ``ce``'s
+thread. Assigning to it in the current thread is the same as assigning
+to ``&random``. Assigning an integer to another thread's, for
+debugging and monitoring, changes only the integer, and a draw from an
+engine installed there replaces it.
+
+In the interpreter, a ``trap()`` handler runs between instructions, in
+whichever thread reaches an instruction boundary first, so its ``?x``
+and ``&random := n`` act on that thread's engine. Programs compiled
+with iconc, and concurrent builds without C11 atomics, run a handler
+as soon as the signal arrives, which can be in the middle of a draw:
+there a handler should draw only from the built-in generator or
+``splitmix64``, because the OpenSSL sources cannot be entered again
+while a draw is under way, and such a draw may fail with error 1318.
+
+.. _sec-errors:
+
+7. Errors
+=========
+
+.. list-table::
+   :header-rows: 1
+
+   * - Code
+     - Raised when
+   * - 101
+     - Assigning a value that is neither a handle, ``&null``, a
+       string, nor convertible to an integer (unchanged); in a build
+       without OpenSSL, assigning any file
+   * - 1316
+     - Assigning a file that is not an open ``op=rand`` handle, or
+       drawing from or seeding the installed handle after it was
+       closed (the offending value is then the handle)
+   * - 1318
+     - The installed engine cannot produce bytes
+   * - 1319
+     - Assigning a seed to ``&random`` while the installed engine cannot
+       be seeded (the offending value is the handle). ``Attrib()`` and
+       ``open()`` with ``seed=`` fail instead and set ``&errortext``
 
 .. _sec-open:
 
-4. Opening and closing
-======================
+8. Open Questions
+=================
 
-Mode ``"j"`` creates a namespace named ``s1``. The result is
-a file handle, not a read/write stream. Other mode letters
-combined with ``j`` are error 209.
+These are not decided and are not implemented.
 
-.. code-block:: unicon
+8.1 Loadable engines
+--------------------
 
-   procedure main()
-      local ns
-      ns := open("r1", "j") | stop(&errortext)
-      write(image(ns))
-      close(ns)
-   end
+PR #200's central aim was to let users add generators (Rabbit,
+RANLUX++, the GSL collection, the Mersenne Twister) without rebuilding
+Unicon. The design above leaves a single place for that: another source
+of ``op=rand`` engines next to the built-in ones and OpenSSL's. Two
+routes exist.
 
-Output::
+* **OpenSSL providers.** OpenSSL 3 loads ``EVP_RAND`` implementations
+  from providers; anything a provider adds is already reachable by
+  name. Writing a provider is heavier than PR #200's six-function
+  interface, and it requires OpenSSL 3.
+* **A Unicon engine interface.** A versioned table of entry points,
+  close to PR #200's (``startRng``, ``putSeed``, ``getRandomFpt``,
+  ``getRandomBits``, ``getRandomInt``, ``getErrorText``), with per-handle state owned by
+  the engine, explicit state export and import as bytes, ``dlopen``
+  with ``RTLD_NOW``, and engines identified by name. PR #200's
+  libraries would port almost unchanged.
 
-   netns(r1)
+The alternative is to build chosen generators into the runtime and
+add no loading mechanism at all. GSL cannot be built in: it is GPL.
 
-Implementation: a short-lived child calls
-``unshare(CLONE_NEWNET)``, bind-mounts ``/proc/self/ns/net``
-onto a private path under ``/tmp/unicon-netns-<uid>/``,
-brings ``lo`` up, and exits. The private mount pins the
-kernel namespace. ``Fs_NETNS`` (``040`` when the feature is
-built) marks the handle; state is a ``struct NetnsFile *``
-on the file block.
+8.2 Engine-supplied mappings
+----------------------------
 
-Trailing attributes are ``name=value`` strings. Booleans are
-exactly ``yes`` or ``no``. Unknown names or other boolean
-spellings are error 205.
+Some generators produce reals natively (RANLUX, many GSL generators),
+and PR #200's libraries supply their own real (``getRandomFpt``),
+which ``?x`` scales. Reproducing a PR #200 sequence exactly requires
+that mapping, not the unbiased one of :ref:`sec-draws`. An engine
+interface would let an engine supply a native real, used by ``?x`` in
+place of the word-based mapping.
 
-.. list-table::
-   :header-rows: 1
+8.3 State of larger engines
+---------------------------
 
-   * - Attribute
-     - Role
-   * - ``persist=yes|no``
-     - Also bind-mount at ``/var/run/netns/<name>`` so
-       ``ip netns list`` and ``ip netns exec`` can see it.
-       Default ``no``.
-   * - ``bridge=yes|no``
-     - Best-effort ``bridge0`` inside the new namespace.
-       Failure to create the bridge does not fail ``open()``.
-   * - ``userns=yes|no``
-     - Force or forbid the unprivileged bootstrap in
-       :ref:`section 6 <sec-userns>`. Omitted: try
-       privileged create, then retry once after bootstrap
-       on ``EPERM`` / ``EACCES``.
+Engines whose state does not fit an integer need another way to save
+and restore it: ``r["state"]`` producing a string, and
+``Attrib(r, "state=" || s)`` restoring it. The string would carry the
+engine's name, a length and a checksum, so a state from one engine is
+rejected by another.
 
-Ephemeral opens (no ``persist``) have no user-visible
-``ip netns`` name. Two ephemeral ``open("r1", "j")`` calls
-yield two independent objects. ``persist=yes`` uses
-``O_EXCL``; a second persist open of the same name fails.
+8.4 Engines without OpenSSL
+---------------------------
 
-``close(ns)`` always unmounts this handle's pins. It does
-not wait on ``ns["refcount"]``. Unmounting a pin does not
-destroy the kernel namespace: any process that already
-joined still holds an ``nsproxy`` reference. After
-``close()``, a persist name disappears from ``ip netns
-list``, and a later ``open()`` of that name creates a new
-namespace. Live handles are also unmounted at process exit
-and on ``SIGINT`` / ``SIGTERM`` when those signals still
-have the default disposition. Cleanup runs only in the
-creating process, so ``fork()`` children that exit do not
-tear down the parent's pins. ``SIGKILL`` can still leave
-orphan mounts.
+``op=rand`` handles exist only in builds with OpenSSL, because crypto
+handles do. ``os``, ``rdrand``, ``rdseed`` and ``splitmix64`` need
+nothing from OpenSSL and could be offered in every build.
 
-.. _sec-exec:
+8.5 Optimizing compiler
+-----------------------
 
-5. Joining a namespace
-======================
+The type abstraction of ``&random`` stays *integer*, so ``iconc``
+needs no change for reading it. Its type inference for
+``&random := r`` treats the assignment as converting ``r`` to an
+integer; the run-time behavior is correct, but ``iconc`` does not know
+that ``&random`` may hold a handle's effect.
 
-The namespace file leads when it is the scope of the call.
+.. _sec-tests:
 
-**``fork(ns)``** -- POSIX ``fork()`` with one optional
-argument. In the child, ``setns()`` runs before the function
-returns, so the first Icon statement is already namespaced.
-``fork()`` with no argument is unchanged. ``exec()`` is
-unchanged: a child that already joined does not need extra
-namespace awareness.
+9. Acceptance Tests
+===================
 
-**``spawn(ns, ce, ...)``** -- optional leading file, then the
-existing block/string/stack sizes. The argument after
-``ns`` must be a co-expression (``spawn(ns, create ...)``).
-A procedure is not launched. ``spawn()`` holds the
-namespace object, stores it on the co-expression, and starts
-the OS thread. The trampoline joins before any Icon code
-runs on that thread, then releases the hold, so
-``close(ns)`` from the parent cannot race the join. With
-concurrent threads, the OS thread starts immediately; no
-``@ce`` activation is required. ``wait(ce)`` waits for it to
-finish.
+* Every seeded sequence of the built-in generator is unchanged, for
+  every form of ``?x`` including large integers.
+* ``splitmix64`` reproduces the published test vector, and
+  ``saved := &random; ...; &random := saved`` resumes it exactly.
+* Installing, replacing and uninstalling engines; the built-in
+  generator resumes after uninstalling.
+* Seeding a secure engine through ``&random`` is error 1319; a string seed is the integer it
+  converts to, or else its bytes; ``Attrib(r, "seed=...")`` and
+  ``r["state"]`` agree with ``&random``.
+* ``?n`` is unbiased under an engine for ``n`` that fits a word;
+  ``?0`` is in ``[0,1)``.
+* A new thread starts on its creator's engine, or on the built-in
+  generator with its own seed if its creator had none.
+* Engines reproduce published reference output where it exists.
+  ``tests/rand/pr200-rabbit.out`` records PR #200's Rabbit generator
+  for six seeds; a Rabbit engine must reproduce it byte for byte.
 
-**``system(ns, argv, ...)``** -- same leading-file
-convention. The child joins before ``dup`` / ``exec``.
+.. _sec-examples:
+
+10. Examples
+============
+
+A repeatable simulation:
 
 .. code-block:: unicon
 
-   procedure main()
-      local ns, pid
-      ns := open("r1", "j") | stop(&errortext)
-      pid := fork(ns) | stop("fork failed: ", &errortext)
-      if pid = 0 then {
-         system(["ip", "link", "show"])
-         exit(0)
-         }
-      wait(pid)
-      system(ns, ["ip", "link", "show"])
-      close(ns)
-   end
+   sim := open("splitmix64", "e", "op=rand", "seed=2026")
+   &random := sim
+   every 1 to 1000 do roll := ?6
+   &random := &null
+   close(sim)
 
-``fork()`` fails (no value) only on the system-call error.
-A successful child result is ``0``, so discriminate with
-comparison, not ``else``.
-
-.. _sec-userns:
-
-6. Unprivileged bootstrap
-=========================
-
-Creating a network namespace needs ``CAP_NET_ADMIN`` in the
-current user namespace :cite:`user_namespaces7`.
-``userns=yes`` enters a new user namespace, maps the calling
-uid/gid to 0 inside it, enters a private mount namespace,
-and then creates the netns. The mapping is written by a
-short-lived ``fork()`` helper that stays in the host user
-namespace; writing ``uid_map`` from the same process that
-called ``unshare(CLONE_NEWUSER)`` is rejected on hosts that
-restrict unprivileged user namespaces.
-
-If ``userns=`` is omitted and the privileged create fails
-with ``EPERM`` or ``EACCES``, ``open(..., "j")`` retries
-once after the same bootstrap. Explicit ``userns=yes``
-bootstraps up front. Explicit ``userns=no`` never
-bootstraps.
-
-``unshare(CLONE_NEWUSER)`` fails with ``EINVAL`` if the
-process is already multithreaded. That must happen before
-any ``spawn()``-created thread exists; the ``&errortext``
-states the constraint.
-
-After a successful bootstrap the Unicon process is uid 0
-*inside* the user namespace for the rest of its life. Later
-``open(..., "j")``, ``fork(ns)``, ``spawn(ns, ...)``,
-``system(ns, ...)``, and ``ip`` via ``package net`` need no
-further host privilege. A private tmpfs is mounted on
-``/var/run/netns`` so ``persist=yes`` can create entries
-when the host directory is not writable to a mapped-root
-user namespace.
-
-Linux security modules may still deny further
-``CLONE_NEWNS`` / ``CLONE_NEWNET`` unshares for
-unprivileged callers. In that case ``open()`` fails with
-the system ``&errortext``; run with ``CAP_NET_ADMIN``, or
-relax the host policy.
-
-``ns["userns"]`` reports whether this handle was created
-after bootstrap. The choice is fixed at ``open()``.
-
-.. _sec-peek:
-
-7. Status peek
-==============
+Checkpoint and resume:
 
 .. code-block:: unicon
 
-   procedure main()
-      local ns, k
-      ns := open("r1", "j", "persist=yes") | stop(&errortext)
-      write("name=", ns["name"])
-      write("persist=", \ns["persist"] | "no")
-      write("userns=", \ns["userns"] | "no")
-      write("refcount=", ns["refcount"])
-      every k := key(ns) do
-         write("field ", k)
-      close(ns)
-   end
+   saved := &random
+   x := ?1000
+   &random := saved
+   x = ?1000                           # succeeds: same number
 
-Unknown names raise 1336 (``bad netns status field``). An
-unpopulated field fails. Boolean fields that answered
-succeed with ``"yes"`` or ``&null``. ``key(ns)`` generates
-every answerable field. ``ns["*"]`` snapshots those fields
-under one lock. Peeking a closed handle is error 174.
-``key(ns)`` that has not yet produced a name also raises
-174 if the handle is already closed.
-
-.. list-table::
-   :header-rows: 1
-
-   * - Name
-     - Value
-   * - ``name``
-     - Namespace name from ``open()``
-   * - ``persist``
-     - ``"yes"`` or ``&null``
-   * - ``userns``
-     - ``"yes"`` or ``&null``
-   * - ``refcount``
-     - Integer; the open file plus any ``spawn()`` hold
-       waiting to join. Informational only.
-
-``Attrib()`` has no netns setters. Interface, address, and
-route configuration lives in ``package net``.
-
-.. _sec-pkg:
-
-8. Link helpers
-===============
-
-``uni/lib/netns.icn`` is pure Unicon. It shells out to
-``ip`` / ``ip netns``. There is no rtnetlink binding.
-
-``Netns(name)`` prefers native
-``open(name, "j", "persist=yes")`` and keeps the file open
-so the persist mount stays pinned. If that fails it tries
-an ephemeral native open, then ``ip netns add``.
-``delete()`` closes the file or runs ``ip netns del``.
-
-``Link`` is the interface base. ``Veth``, ``Bridge``,
-``Vrf``, and ``Tun`` create devices; a bare ``Link(name)``
-wraps an existing interface. Every mutating method goes
-through ``run()``, which prefers ``system(nsfile, argv)``
-on a native handle and otherwise uses ``ip netns exec``.
-
-``Link.move(target)`` accepts a ``Netns`` instance, a
-string name, or a native file (``target["name"]``).
-``Veth.peer()`` returns a host-resident ``Link`` for the
-other end and does not copy ``ns``; the two ends usually
-move into different namespaces. Create a veth *inside* a
-namespace when running unprivileged: host RTNETLINK create
-is often denied after user-namespace bootstrap.
+Secure choices, such as a password from a word list:
 
 .. code-block:: unicon
 
-   import net
+   sec := open("os", "e", "op=rand")
+   &random := sec
+   pw := ""
+   every 1 to 6 do pw ||:= ?words
+   &random := &null                    # back to the built-in generator
+   close(sec)
 
-   procedure main()
-      local a, b, v, peer
-      a := Netns("r1") | stop(&errortext)
-      b := Netns("r2") | stop(&errortext)
-      v := Veth("v1", "v2", a) | stop(&errortext)
-      peer := v.peer()
-      peer.move(b) | stop(&errortext)
-      v.addr("10.0.0.1/24")
-      peer.addr("10.0.0.2/24")
-      v.up()
-      peer.up()
-      system(a.nsfile, ["ping", "-c", "1", "10.0.0.2"])
-      v.delete()
-      a.delete()
-      b.delete()
-   end
+For one expression only, reversible assignment puts the previous
+engine back when it is done:
 
-``uni/progs/unettopo.icn`` is that topology as a demo.
+.. code-block:: unicon
 
-.. _sec-impl:
+   (&random <- sec) & (pw := ?words) & &fail
 
-9. Runtime implementation
-=========================
+Several engines at once:
 
-**Open / close.** ``src/runtime/fsys.r`` parses mode ``j``
-and the trailing attributes, then calls ``netns_create()``.
-``close()`` releases the ``NetnsFile``.
+.. code-block:: unicon
 
-**Join.** ``src/runtime/fxposix.ri`` (``fork``),
-``src/runtime/fsys.r`` (``system``), and
-``src/runtime/rcoexpr.r`` (``nctramp`` for ``spawn``) call
-``netns_join()``. ``spawn()`` in ``fmisc.r`` uses
-``OptNetns`` (``grttin.h``), the same optional-leading-arg
-pattern as ``OptWindow``.
-
-**Helpers.** ``src/common/rnetns.c`` implements create,
-join, hold/release, userns bootstrap, and the exit/signal
-reaper. ``configure.ac`` link-checks ``unshare`` /
-``setns`` / ``CLONE_NEWNET``. ``Fs_NETNS`` is ``0`` when
-the feature is off so ``OptNetns`` still compiles.
-
-**Peek.** ``netns_peek`` in ``src/runtime/rposix.r`` uses
-the same ``filepeek`` table as sockets and SSH.
-``oref.r`` implements ``ns["name"]``; ``fstruct.r``
-implements ``key(ns)``. Unknown names are 1336.
-
-**Image.** ``image(ns)`` is ``netns(<name>)``.
-
-**CLOEXEC.** No long-lived namespace fd is held; pins are
-paths. ``netns_join`` opens with ``O_CLOEXEC``. Create and
-bootstrap pipes use ``pipe2(O_CLOEXEC)``.
-
-.. _sec-status:
-
-10. Status and remaining work
-=============================
-
-The language surface described here is implemented: mode
-``j``, persist/bridge/userns attributes, ``fork(ns)`` /
-``spawn(ns, ...)`` / ``system(ns, ...)``, status peek,
-``package net`` veth/bridge helpers, and the ``unettopo``
-demo.
-
-**Native rtnetlink.** Link helpers still shell out to
-``ip(8)``.
-
-**Other platforms.** No BSD jail or Windows backend.
-
-**PID and mount isolation.** ``fork(ns)`` joins only the
-network namespace.
-
-**``Attrib()`` writes** for interface, address, and route
-state. Use ``package net``.
-
-**``Netns.list()`` / ``Netns.current()``**, link
-statistics, and macvlan/ipvlan classes are not provided.
-
-.. _sec-coverage:
-
-Appendix: test coverage
-=======================
-
-``tests/posix/netns.icn`` drops to ``nobody`` when started
-as root, then opens with ``userns=yes``. It checks:
-
-- feature string and a successful ``open(..., "j")``
-- ``ns["name"]``, boolean ``persist`` / ``userns``,
-  ``refcount``, ``key(ns)``, and ``ns["*"]``
-- ``fork(ns)`` and ``system(ns, ...)`` see only ``lo``
-- ``spawn(ns, ...)`` when concurrent threads are present
-- persist listing in ``ip netns list``, gone after
-  ``close()``
-- ephemeral name reuse vs persist ``O_EXCL``
-
-Without a working userns or ``CAP_NET_ADMIN`` it prints
-``This Program Requires ...`` so ``Makefile.test`` does not
-treat the run as ``FAIL``.
-
-``tests/unicon/nettopo.icn`` covers ``package net``: two
-``Netns`` objects, a veth created inside the first
-namespace, peer move, addresses, and ``ip netns exec``
-iface lists.
-
-Expected output is ``tests/posix/stand/netns.std``:
-
-::
-
-   feature=yes
-   open=ok name=ut-ns persist=no userns=yes refcount=1
-   key=ok
-   fork-child: ifaces=lo
-   fork-parent: ok
-   system: ifaces=lo
-   spawn: ifaces=lo
-   close=ok
-   persist=ok name=ut-nsp persist=yes
-   bridge: ifaces=bridge0,lo
-   listed=yes
-   listed-after-close=no
-   dup-ephemeral=ok
-   dup-persist=eexist
-   done
-
-References
-==========
-
-.. bibliography:: utr30.bib
+   sim := open("splitmix64", "e", "op=rand")
+   sec := open("default", "e", "op=rand")
+   &random := sim
+   nonce := reads(sec, 12)             # bytes from another engine

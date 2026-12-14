@@ -2,7 +2,13 @@
 \documentclass[letterpaper,12pt]{article}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
+\makeatletter
+\ifdefined\UTFviii@undefined@err
+  \def\UTFviii@undefined@err#1{\PackageWarning{uscribe}{No glyph for a Unicode character; printed ?}\textbf{?}}
+\fi
+\makeatother
 \usepackage{graphicx}
+\usepackage{amsmath,amssymb}
 \usepackage{hyperref}
 \usepackage{xcolor}
 \usepackage{fancyvrb}
@@ -10,6 +16,13 @@
   \usepackage{fvextra}%
   \fvset{breaklines=true,breakanywhere=true}%
 }{}
+\IfFileExists{framed.sty}{%
+  \usepackage{framed}%
+  \definecolor{shadecolor}{RGB}{240,243,246}%
+  \newenvironment{uscribeshaded}{\shaded}{\endshaded}%
+}{%
+  \newenvironment{uscribeshaded}{}{}%
+}
 \usepackage{booktabs}
 \usepackage{longtable}
 \usepackage{array}
@@ -21,24 +34,33 @@
   \newcommand{\uscribecaptionstar}[1]{{\centering\small ##1\par}}%
 }
 \hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue}
+\setlength{\emergencystretch}{3em}
+\tolerance=1000
+\DeclareRobustCommand{\uscribettsp}{\ \hspace{0pt plus .2em minus .05em}}
+\pdfstringdefDisableCommands{\def\uscribettsp{ }}
+\makeatletter
+\newcommand{\uscribeterm}[1]{\sbox\z@{\normalfont\bfseries #1}%
+  \ifdim\wd\z@>\linewidth\item[]\hskip-\labelsep{\normalfont\bfseries\raggedright #1\par}%
+  \else\item[{#1}]\fi}
+\makeatother
 \begin{document}
 \begin{titlepage}
 \null\vfil\vskip 40pt
 \begin{center}
-{\LARGE\bfseries Network Namespaces in Unicon \par}
+{\LARGE\bfseries Selectable Random Number Engines in Unicon \par}
 \vskip 3em
 {\large\bfseries Jafar Al-Gharaibeh \par}
 \vskip 1.0em
 {\bfseries Unicon Technical Report: 30\par}
 \vskip 1.0em
-{\large\bfseries July 2026\par}
+{\large\bfseries November 2026\par}
 \vskip 5.5em
 {\bfseries Abstract}\par
 \begin{quote}
-Linux network namespaces isolate a process's network stack -- interfaces, addresses, and routes -- without a full container. This report describes native support in Unicon: open() mode "j" creates a namespace handle; an optional leading handle on fork(), spawn(), and system() runs the child inside that namespace; ns["name"] / key(ns) peek status. Trailing persist=, bridge=, and userns= attributes cover ip(8) visibility, a pre-created bridge, and unprivileged bootstrap. Package net supplies link helpers (veth, bridge) on top of those handles.
+Unicon's random operator ``?x`` and its seed ``\&random`` have always been driven by one 31-bit linear congruential generator. This report describes how a program selects a different generator, an *engine*, without new functions or keywords and without changing what ``\&random`` is. Engines are crypto handles opened with ``op=rand``; assigning one to ``\&random`` makes ``?x`` draw from it in the current thread, assigning an integer or string seeds it, and assigning ``\&null`` returns to the built-in generator. ``\&random`` remains an integer. The report also records the design questions that are still open, chiefly whether engines can be loaded from shared libraries.
 \end{quote}
 \begin{quote}
-{\bfseries Keywords:} Unicon, network namespaces, Linux, open, fork, spawn, system, runtime, technical report.
+{\bfseries Keywords:} Unicon, random numbers, \&random, random operator, PRNG, CSPRNG, SplitMix64, OpenSSL, runtime, technical report.
 \end{quote}
 \vskip 0.8in
 {\large\bfseries
@@ -56,366 +78,394 @@ Moscow, ID, 83844, USA
 \section{1. Introduction}
 \label{utr30-sec-intro}
 
-This report describes Linux network namespaces [15] in Unicon: how a handle is opened, how a child process or thread joins it, how status is peeked, and what remains out of scope. It is formatted as a Unicon Technical Report [1]. The language-facing reference lives in \emph{Programming with Unicon} [7] (Chapter 5, "Network Namespaces"; Chapter 14, \texttt{unettopo}) and the language reference (\texttt{open} mode \texttt{j}, optional leading namespace file on \texttt{fork} / \texttt{spawn} / \texttt{system}, subscript peek, \texttt{key()}). Automated tests live in \texttt{tests/\allowbreak{}posix/\allowbreak{}netns.\allowbreak{}icn} and \texttt{tests/\allowbreak{}unicon/\allowbreak{}nettopo.\allowbreak{}icn}.
+\texttt{?x} produces a random element of \texttt{x}: an integer in \texttt{1.\allowbreak{}.\allowbreak{}n} for \texttt{?n}, a real in \texttt{[\allowbreak{}0,\allowbreak{}1)} for \texttt{?0}, a character, element or field for a string, cset, list, set, table or record. Every one of these draws from the same generator, a linear congruential generator whose whole state is the integer value of \texttt{\&random}. Assigning \texttt{\&random} seeds it; reading \texttt{\&random} gives its current state, so
 
-
-The feature is optional and Linux-only. A build with \texttt{unshare()} / \texttt{setns()} and \texttt{CLONE\_\allowbreak{}NEWNET} reports \texttt{Network~namespaces} in \texttt{\&features} (the \texttt{\_\allowbreak{}NETNS} flag). Other hosts omit the feature; mode \texttt{j} fails with error 1045.
-
-\section{2. Motivation}
-\label{utr30-sec-motivation}
-
-Test topologies on Linux are often a handful of network namespaces, veth pairs, and optional bridges: isolated stacks wired together, cheap enough to create per test run. Unicon already treats \texttt{open()} as the constructor for files, sockets, TLS, SSH, and crypto handles. Namespace membership is the same kind of resource: create it, pass it, close it. Shelling out to \texttt{ip~netns} works, but it cannot join the Unicon process itself, and it cannot put \texttt{fork()} / \texttt{spawn()} / \texttt{system()} children into a namespace without a second \texttt{ip~netns~exec} wrapper.
-
-\section{3. Design principles}
-\label{utr30-sec-principles}
-
-\textbf{One OS thread is in one network namespace for its lifetime.} Membership lives on the kernel \texttt{nsproxy}. \texttt{fork(ns)} and \texttt{system(ns,\allowbreak{}~.\allowbreak{}.\allowbreak{}.\allowbreak{})} join in the child process; \texttt{spawn(ns,\allowbreak{}~.\allowbreak{}.\allowbreak{}.\allowbreak{})} joins on the new OS thread before any Icon code runs. The runtime never migrates a live thread between namespaces.
-
-
-\textbf{Existing verbs, not new globals.} Mode \texttt{j} and trailing \texttt{name=value} attributes follow SSL and SSH. \texttt{fork}, \texttt{spawn}, and \texttt{system} take an optional leading namespace file, the same role a window plays in \texttt{DrawPoint(w,\allowbreak{}~x,\allowbreak{}~y)}. Link configuration that \texttt{ip(8)} already expresses stays in \texttt{package~net}.
-
-
-\textbf{Status is peeked; \texttt{Attrib()} does not set netns fields.} \texttt{ns["name"]} and \texttt{key(ns)} match sockets, TLS, SSH, and crypto handles. Writes for interfaces, addresses, and routes are deferred; use \texttt{package~net}.
-
-
-\textbf{Create needs privilege or a user namespace.} \texttt{unshare(CLONE\_\allowbreak{}NEWNET)} requires \texttt{CAP\_\allowbreak{}NET\_\allowbreak{}ADMIN}, or a successful unprivileged user-namespace bootstrap (\hyperref[utr30-sec-userns]{section 6}).
-
-\section{4. Opening and closing}
-\label{utr30-sec-open}
-
-Mode \texttt{"j"} creates a namespace named \texttt{s1}. The result is a file handle, not a read/write stream. Other mode letters combined with \texttt{j} are error 209.
-
-\begin{Verbatim}[fontsize=\small,frame=single,commandchars=\\\{\}]
-procedure main()
-   local ns
-   ns := open("r1", "j") | stop(&errortext)
-   write(image(ns))
-   close(ns)
-end
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+saved := &random
+...                      # draw some numbers
+&random := saved         # and replay them
 \end{Verbatim}
+\end{uscribeshaded}
 
 
-Output:
+replays a sequence. The initial value comes from the operating system (\texttt{getentropy}, \texttt{arc4random\_\allowbreak{}buf}, \texttt{/\allowbreak{}dev/\allowbreak{}urandom} or \texttt{RtlGenRandom}) rather than the clock, so different runs draw different numbers unless the program seeds \texttt{\&random} itself.
 
-\begin{Verbatim}[fontsize=\small,frame=single,commandchars=\\\{\}]
-netns(r1)
+
+The generator has two well-known limits. Its state is 31 bits, so it has at most \texttt{2\textasciicircum{}31} distinct sequences and \texttt{?n} can reach at most \texttt{2\textasciicircum{}31} distinct values whatever \texttt{n} is; and its low bits are weak, as in every power-of-two LCG. It is fine for games and quick simulations and unsuitable for statistics-heavy work. It must never produce secrets: anyone who sees a few outputs can compute the rest.
+
+
+PR \#200 (Don Ward) addressed this with loadable generator libraries and a \texttt{\&random} whose value became the loaded generator's state, a list. That design changed the type of \texttt{\&random} and exposed the live state through ordinary values, which broke the save-and-restore idiom above in several ways. This report keeps the goal of PR \#200, a choice of generators behind \texttt{?x}, and reaches it through mechanisms Unicon already has.
+
+\subsection{1.1 Requirements}
+\label{utr30-1-1-requirements}
+\begin{itemize}
+\item 
+
+Programs that do not ask for anything new behave exactly as before: the same seeds give the same sequences, and \texttt{\&random} is an integer.
+
+
+\item 
+
+A program can choose a modern generator for \texttt{?x}, seed it repeatably, and choose a cryptographically secure one when it needs to.
+
+
+\item 
+
+Generators are values the program can hold, so several can be in use at once and each can also be read as a byte stream.
+
+
+\item 
+
+Nothing in the design is specific to one generator or one user.
+
+
+\item 
+
+No new built-in functions or keywords.
+
+
+\end{itemize}
+\section{2. Engines Are Crypto Handles}
+\label{utr30-sec-engines}
+
+UTR 27 introduced \texttt{op=\allowbreak{}rand} crypto handles, which produce random bytes. The \texttt{open(\allowbreak{})} target names the source, and the source decides their strength:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+r := open("default", "e", "op=rand")
+key := reads(r, 32)
 \end{Verbatim}
+\end{uscribeshaded}
 
 
-Implementation: a short-lived child calls \texttt{unshare(CLONE\_\allowbreak{}NEWNET)}, bind-mounts \texttt{/\allowbreak{}proc/\allowbreak{}self/\allowbreak{}ns/\allowbreak{}net} onto a private path under \texttt{/\allowbreak{}tmp/\allowbreak{}unicon-\allowbreak{}netns-\allowbreak{}<uid>/\allowbreak{}}, brings \texttt{lo} up, and exits. The private mount pins the kernel namespace. \texttt{Fs\_\allowbreak{}NETNS} (\texttt{040} when the feature is built) marks the handle; state is a \texttt{struct~NetnsFile~*} on the file block.
+Any such handle is an \emph{engine}. It owns its state, so a program can hold several engines, including several of the same kind, and read bytes from any of them with \texttt{read(\allowbreak{})} and \texttt{reads(\allowbreak{})} whether or not it drives \texttt{?x}.
 
-
-Trailing attributes are \texttt{name=value} strings. Booleans are exactly \texttt{yes} or \texttt{no}. Unknown names or other boolean spellings are error 205.
-
-\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}}
+\caption{Built-in engines} \\
 \hline
-Attribute & Role \\
+Target & Source & Seedable & \texttt{\&random} tracks state \\
 \hline
 \endfirsthead
 \hline
-Attribute & Role \\
+Target & Source & Seedable & \texttt{\&random} tracks state \\
 \hline
 \endhead
 \hline
 \endfoot
 \hline
 \endlastfoot
-\texttt{persist=yes|no} & Also bind-mount at \texttt{/\allowbreak{}var/\allowbreak{}run/\allowbreak{}netns/\allowbreak{}<name>} so \\
-\texttt{bridge=yes|no} & Best-effort \texttt{bridge0} inside the new namespace. \\
-\texttt{userns=yes|no} & Force or forbid the unprivileged bootstrap in \\
+\texttt{default} & OpenSSL's shared DRBG (\texttt{RAND\_\allowbreak{}bytes}) & no & no \\
+\texttt{os} & The operating system's CSPRNG & no & no \\
+\texttt{rdrand}, \texttt{rdseed} & The x86-64 instructions, raw & no & no \\
+\texttt{ctr-\allowbreak{}drbg}, \texttt{hash-\allowbreak{}drbg}, \texttt{hmac-\allowbreak{}drbg}, \texttt{seed-\allowbreak{}src}, ... & A private OpenSSL 3 \texttt{EVP\_\allowbreak{}RAND} instance & no & no \\
+\texttt{splitmix64} & SplitMix64 (64-bit builds) & yes & yes \\
 \end{longtable}
 
 
-Ephemeral opens (no \texttt{persist}) have no user-visible \texttt{ip~netns} name. Two ephemeral \texttt{open("r1",\allowbreak{}~"j")} calls yield two independent objects. \texttt{persist=yes} uses \texttt{O\_\allowbreak{}EXCL}; a second persist open of the same name fails.
+\texttt{splitmix64} is the one built-in engine meant for repeatable sequences: 64 bits of state, period \texttt{2\textasciicircum{}64}, passes BigCrush, and every 64-bit value is a valid seed. It exists only in 64-bit builds, so a program that uses it does not run on a 32-bit build. The others are secure sources; they are seeded by the operating system and cannot be made to repeat. The names that go to OpenSSL (\texttt{ctr-\allowbreak{}drbg} and the rest) need OpenSSL 3.
 
 
-\texttt{close(ns)} always unmounts this handle's pins. It does not wait on \texttt{ns["refcount"]}. Unmounting a pin does not destroy the kernel namespace: any process that already joined still holds an \texttt{nsproxy} reference. After \texttt{close()}, a persist name disappears from \texttt{ip~netns~list}, and a later \texttt{open()} of that name creates a new namespace. Live handles are also unmounted at process exit and on \texttt{SIGINT} / \texttt{SIGTERM} when those signals still have the default disposition. Cleanup runs only in the creating process, so \texttt{fork()} children that exit do not tear down the parent's pins. \texttt{SIGKILL} can still leave orphan mounts.
+\texttt{r[\allowbreak{}"source"]\allowbreak{}} names an engine, as for any \texttt{op=\allowbreak{}rand} handle; for an OpenSSL source it is OpenSSL's spelling, such as \texttt{CTR-\allowbreak{}DRBG}. \texttt{r[\allowbreak{}"state"]\allowbreak{}} is the engine's state, an integer, for an engine whose whole state is one integer (\texttt{splitmix64}); for the others it fails. \texttt{Attrib(\allowbreak{}r,\allowbreak{}\uscribettsp{}"seed=\allowbreak{}"\uscribettsp{}|\allowbreak{}|\allowbreak{}\uscribettsp{}s)} seeds an engine whether or not it is installed, and \texttt{open(\allowbreak{})} takes \texttt{seed=\allowbreak{}} too; \texttt{s} is read as a string seed is in \hyperref[utr30-sec-random]{3. ``\&random`` Selects and Seeds}. Seeding an engine that cannot be seeded this way fails with error text 1319, as other crypto handle settings do. \texttt{read(\allowbreak{})}, \texttt{reads(\allowbreak{})} and \texttt{seed=\allowbreak{}} on one handle draw from, and change, the same state that \texttt{?x} uses when the handle is installed.
 
-\section{5. Joining a namespace}
-\label{utr30-sec-exec}
-
-The namespace file leads when it is the scope of the call.
-
-
-\textbf{\texttt{fork(ns)}} -- POSIX \texttt{fork()} with one optional argument. In the child, \texttt{setns()} runs before the function returns, so the first Icon statement is already namespaced. \texttt{fork()} with no argument is unchanged. \texttt{exec()} is unchanged: a child that already joined does not need extra namespace awareness.
-
-
-\textbf{\texttt{spawn(ns,\allowbreak{}~ce,\allowbreak{}~.\allowbreak{}.\allowbreak{}.\allowbreak{})}} -- optional leading file, then the existing block/string/stack sizes. The argument after \texttt{ns} must be a co-expression (\texttt{spawn(ns,\allowbreak{}~create~.\allowbreak{}.\allowbreak{}.\allowbreak{})}). A procedure is not launched. \texttt{spawn()} holds the namespace object, stores it on the co-expression, and starts the OS thread. The trampoline joins before any Icon code runs on that thread, then releases the hold, so \texttt{close(ns)} from the parent cannot race the join. With concurrent threads, the OS thread starts immediately; no \texttt{@\allowbreak{}ce} activation is required. \texttt{wait(ce)} waits for it to finish.
-
-
-\textbf{\texttt{system(ns,\allowbreak{}~argv,\allowbreak{}~.\allowbreak{}.\allowbreak{}.\allowbreak{})}} -- same leading-file convention. The child joins before \texttt{dup} / \texttt{exec}.
-
-\begin{Verbatim}[fontsize=\small,frame=single,commandchars=\\\{\}]
-procedure main()
-   local ns, pid
-   ns := open("r1", "j") | stop(&errortext)
-   pid := fork(ns) | stop("fork failed: ", &errortext)
-   if pid = 0 then \{
-      system(["ip", "link", "show"])
-      exit(0)
-      \}
-   wait(pid)
-   system(ns, ["ip", "link", "show"])
-   close(ns)
-end
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+r := open("splitmix64", "e", "op=rand", "seed=2026")
+Attrib(r, "seed=" || r["state"])    # no change
 \end{Verbatim}
+\end{uscribeshaded}
 
+\section{3. \texttt{\&random} Selects and Seeds}
+\label{utr30-sec-random}
 
-\texttt{fork()} fails (no value) only on the system-call error. A successful child result is \texttt{0}, so discriminate with comparison, not \texttt{else}.
+The engine behind \texttt{?x} is chosen by assigning to \texttt{\&random}. What the assignment does depends on the type of the value assigned, and each case keeps the meaning \texttt{\&random} has today: \emph{assigning to \texttt{\&random} seeds the generator in use}.
 
-\section{6. Unprivileged bootstrap}
-\label{utr30-sec-userns}
-
-Creating a network namespace needs \texttt{CAP\_\allowbreak{}NET\_\allowbreak{}ADMIN} in the current user namespace [16]. \texttt{userns=yes} enters a new user namespace, maps the calling uid/gid to 0 inside it, enters a private mount namespace, and then creates the netns. The mapping is written by a short-lived \texttt{fork()} helper that stays in the host user namespace; writing \texttt{uid\_\allowbreak{}map} from the same process that called \texttt{unshare(CLONE\_\allowbreak{}NEWUSER)} is rejected on hosts that restrict unprivileged user namespaces.
-
-
-If \texttt{userns=} is omitted and the privileged create fails with \texttt{EPERM} or \texttt{EACCES}, \texttt{open(.\allowbreak{}.\allowbreak{}.\allowbreak{},\allowbreak{}~"j")} retries once after the same bootstrap. Explicit \texttt{userns=yes} bootstraps up front. Explicit \texttt{userns=no} never bootstraps.
-
-
-\texttt{unshare(CLONE\_\allowbreak{}NEWUSER)} fails with \texttt{EINVAL} if the process is already multithreaded. That must happen before any \texttt{spawn()}-created thread exists; the \texttt{\&errortext} states the constraint.
-
-
-After a successful bootstrap the Unicon process is uid 0 \emph{inside} the user namespace for the rest of its life. Later \texttt{open(.\allowbreak{}.\allowbreak{}.\allowbreak{},\allowbreak{}~"j")}, \texttt{fork(ns)}, \texttt{spawn(ns,\allowbreak{}~.\allowbreak{}.\allowbreak{}.\allowbreak{})}, \texttt{system(ns,\allowbreak{}~.\allowbreak{}.\allowbreak{}.\allowbreak{})}, and \texttt{ip} via \texttt{package~net} need no further host privilege. A private tmpfs is mounted on \texttt{/\allowbreak{}var/\allowbreak{}run/\allowbreak{}netns} so \texttt{persist=yes} can create entries when the host directory is not writable to a mapped-root user namespace.
-
-
-Linux security modules may still deny further \texttt{CLONE\_\allowbreak{}NEWNS} / \texttt{CLONE\_\allowbreak{}NEWNET} unshares for unprivileged callers. In that case \texttt{open()} fails with the system \texttt{\&errortext}; run with \texttt{CAP\_\allowbreak{}NET\_\allowbreak{}ADMIN}, or relax the host policy.
-
-
-\texttt{ns["userns"]} reports whether this handle was created after bootstrap. The choice is fixed at \texttt{open()}.
-
-\section{7. Status peek}
-\label{utr30-sec-peek}
-\begin{Verbatim}[fontsize=\small,frame=single,commandchars=\\\{\}]
-procedure main()
-   local ns, k
-   ns := open("r1", "j", "persist=yes") | stop(&errortext)
-   write("name=", ns["name"])
-   write("persist=", \\ns["persist"] | "no")
-   write("userns=", \\ns["userns"] | "no")
-   write("refcount=", ns["refcount"])
-   every k := key(ns) do
-      write("field ", k)
-   close(ns)
-end
-\end{Verbatim}
-
-
-Unknown names raise 1336 (\texttt{bad~netns~status~field}). An unpopulated field fails. Boolean fields that answered succeed with \texttt{"yes"} or \texttt{\&null}. \texttt{key(ns)} generates every answerable field. \texttt{ns["*"]} snapshots those fields under one lock. Peeking a closed handle is error 174. \texttt{key(ns)} that has not yet produced a name also raises 174 if the handle is already closed.
-
-\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}}
 \hline
-Name & Value \\
+Assignment & No engine installed & Engine \texttt{r} installed \\
 \hline
 \endfirsthead
 \hline
-Name & Value \\
+Assignment & No engine installed & Engine \texttt{r} installed \\
 \hline
 \endhead
 \hline
 \endfoot
 \hline
 \endlastfoot
-\texttt{name} & Namespace name from \texttt{open()} \\
-\texttt{persist} & \texttt{"yes"} or \texttt{\&null} \\
-\texttt{userns} & \texttt{"yes"} or \texttt{\&null} \\
-\texttt{refcount} & Integer; the open file plus any \texttt{spawn()} hold \\
+\texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}r} & install \texttt{r} & replace it with \texttt{r} \\
+\texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}42} & seed the built-in generator (as before) & seed \texttt{r} with the integer; error 1319 if \texttt{r} cannot be seeded \\
+\texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}".\allowbreak{}.\allowbreak{}.\allowbreak{}"} & as before: \texttt{"123"} seeds with 123, \texttt{"abc"} is an error & \texttt{"123"} seeds \texttt{r} with 123; any other string seeds it with its bytes; error 1319 if \texttt{r} cannot be seeded \\
+\texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}\&null} & no effect (formerly error 101) & uninstall \texttt{r}; the built-in generator resumes where it was \\
 \end{longtable}
 
 
-\texttt{Attrib()} has no netns setters. Interface, address, and route configuration lives in \texttt{package~net}.
-
-\section{8. Link helpers}
-\label{utr30-sec-pkg}
-
-\texttt{uni/\allowbreak{}lib/\allowbreak{}netns.\allowbreak{}icn} is pure Unicon. It shells out to \texttt{ip} / \texttt{ip~netns}. There is no rtnetlink binding.
+Installing an engine affects only the current thread; see \hyperref[utr30-sec-threads]{6. Threads and Co-expressions}.
 
 
-\texttt{Netns(name)} prefers native \texttt{open(name,\allowbreak{}~"j",\allowbreak{}~"persist=yes")} and keeps the file open so the persist mount stays pinned. If that fails it tries an ephemeral native open, then \texttt{ip~netns~add}. \texttt{delete()} closes the file or runs \texttt{ip~netns~del}.
+With an engine installed, a string is first converted to an integer, as for the built-in generator, so \texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}"123"} and \texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}123} give the same sequence. A string that does not convert, or converts to an integer too large for a word, seeds the engine with its bytes, so a hex key such as \texttt{"9f86d081884c7d65"} is used as bytes. A string that reads as a number is converted, however it is written: \texttt{"\uscribettsp{}42"}, \texttt{"42.\allowbreak{}0"}, \texttt{"4.\allowbreak{}2e1"} and \texttt{"16r2A"} all seed with 42, and \texttt{"3.\allowbreak{}7"} with 3. A key that must be used as bytes should therefore not look like a number. Other types (reals, csets) are converted to an integer as they are today.
 
 
-\texttt{Link} is the interface base. \texttt{Veth}, \texttt{Bridge}, \texttt{Vrf}, and \texttt{Tun} create devices; a bare \texttt{Link(name)} wraps an existing interface. Every mutating method goes through \texttt{run()}, which prefers \texttt{system(nsfile,\allowbreak{}~argv)} on a native handle and otherwise uses \texttt{ip~netns~exec}.
+Assigning a seed to an engine that cannot be seeded is run-time error 1319, with the engine as the offending value. A seed is nearly always a statement of its own, where a failure would go unnoticed and a program that expects repeatability would silently not get it. As with any run-time error, setting \texttt{\&error} turns it into failure.
 
 
-\texttt{Link.\allowbreak{}move(target)} accepts a \texttt{Netns} instance, a string name, or a native file (\texttt{target["name"]}). \texttt{Veth.\allowbreak{}peer()} returns a host-resident \texttt{Link} for the other end and does not copy \texttt{ns}; the two ends usually move into different namespaces. Create a veth \emph{inside} a namespace when running unprivileged: host RTNETLINK create is often denied after user-namespace bootstrap.
-
-\begin{Verbatim}[fontsize=\small,frame=single,commandchars=\\\{\}]
-import net
-
-procedure main()
-   local a, b, v, peer
-   a := Netns("r1") | stop(&errortext)
-   b := Netns("r2") | stop(&errortext)
-   v := Veth("v1", "v2", a) | stop(&errortext)
-   peer := v.peer()
-   peer.move(b) | stop(&errortext)
-   v.addr("10.0.0.1/24")
-   peer.addr("10.0.0.2/24")
-   v.up()
-   peer.up()
-   system(a.nsfile, ["ping", "-c", "1", "10.0.0.2"])
-   v.delete()
-   a.delete()
-   b.delete()
-end
-\end{Verbatim}
+The value of \texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}r} is \texttt{\&random} afterwards, an integer, not \texttt{r}.
 
 
-\texttt{uni/\allowbreak{}progs/\allowbreak{}unettopo.\allowbreak{}icn} is that topology as a demo.
-
-\section{9. Runtime implementation}
-\label{utr30-sec-impl}
-
-\textbf{Open / close.} \texttt{src/\allowbreak{}runtime/\allowbreak{}fsys.\allowbreak{}r} parses mode \texttt{j} and the trailing attributes, then calls \texttt{netns\_\allowbreak{}create()}. \texttt{close()} releases the \texttt{NetnsFile}.
+\texttt{splitmix64} takes an integer seed as its state. A string seed is folded into the state eight bytes at a time (little-endian, the last chunk zero-padded), each chunk mixed with SplitMix64's output function, and the length is mixed in last, so \texttt{"a"} and \texttt{"a\allowbreak{}\textbackslash{}0"} differ; the same string always gives the same state.
 
 
-\textbf{Join.} \texttt{src/\allowbreak{}runtime/\allowbreak{}fxposix.\allowbreak{}ri} (\texttt{fork}), \texttt{src/\allowbreak{}runtime/\allowbreak{}fsys.\allowbreak{}r} (\texttt{system}), and \texttt{src/\allowbreak{}runtime/\allowbreak{}rcoexpr.\allowbreak{}r} (\texttt{nctramp} for \texttt{spawn}) call \texttt{netns\_\allowbreak{}join()}. \texttt{spawn()} in \texttt{fmisc.\allowbreak{}r} uses \texttt{OptNetns} (\texttt{grttin.\allowbreak{}h}), the same optional-leading-arg pattern as \texttt{OptWindow}.
+Reversible assignment undoes all of this. When \texttt{\&random\uscribettsp{}<-\allowbreak{}\uscribettsp{}x} or \texttt{\&random\uscribettsp{}<-\allowbreak{}>\uscribettsp{}y} is resumed, the engine that was installed before, the built-in generator's state and \texttt{\&random} all come back. An engine installed both before and after gets its old state back if it can be seeded, as the built-in generator does, even if other threads drew from it meanwhile; draws already taken are not returned to a secure source. A swap with \texttt{\&random} that would raise 1319 because the engine cannot be seeded raises it before either variable changes; one that meets a closed engine or a value of the wrong type raises the error as an assignment would.
 
+\section{4. Reading \texttt{\&random}}
+\label{utr30-sec-reading}
 
-\textbf{Helpers.} \texttt{src/\allowbreak{}common/\allowbreak{}rnetns.\allowbreak{}c} implements create, join, hold/release, userns bootstrap, and the exit/signal reaper. \texttt{configure.\allowbreak{}ac} link-checks \texttt{unshare} / \texttt{setns} / \texttt{CLONE\_\allowbreak{}NEWNET}. \texttt{Fs\_\allowbreak{}NETNS} is \texttt{0} when the feature is off so \texttt{OptNetns} still compiles.
-
-
-\textbf{Peek.} \texttt{netns\_\allowbreak{}peek} in \texttt{src/\allowbreak{}runtime/\allowbreak{}rposix.\allowbreak{}r} uses the same \texttt{filepeek} table as sockets and SSH. \texttt{oref.\allowbreak{}r} implements \texttt{ns["name"]}; \texttt{fstruct.\allowbreak{}r} implements \texttt{key(ns)}. Unknown names are 1336.
-
-
-\textbf{Image.} \texttt{image(ns)} is \texttt{netns(<name>)}.
-
-
-\textbf{CLOEXEC.} No long-lived namespace fd is held; pins are paths. \texttt{netns\_\allowbreak{}join} opens with \texttt{O\_\allowbreak{}CLOEXEC}. Create and bootstrap pipes use \texttt{pipe2(O\_\allowbreak{}CLOEXEC)}.
-
-\section{10. Status and remaining work}
-\label{utr30-sec-status}
-
-The language surface described here is implemented: mode \texttt{j}, persist/bridge/userns attributes, \texttt{fork(ns)} / \texttt{spawn(ns,\allowbreak{}~.\allowbreak{}.\allowbreak{}.\allowbreak{})} / \texttt{system(ns,\allowbreak{}~.\allowbreak{}.\allowbreak{}.\allowbreak{})}, status peek, \texttt{package~net} veth/bridge helpers, and the \texttt{unettopo} demo.
-
-
-\textbf{Native rtnetlink.} Link helpers still shell out to \texttt{ip(8)}.
-
-
-\textbf{Other platforms.} No BSD jail or Windows backend.
-
-
-\textbf{PID and mount isolation.} \texttt{fork(ns)} joins only the network namespace.
-
-
-\textbf{\texttt{Attrib()} writes} for interface, address, and route state. Use \texttt{package~net}.
-
-
-\textbf{\texttt{Netns.\allowbreak{}list()} / \texttt{Netns.\allowbreak{}current()}}, link statistics, and macvlan/ipvlan classes are not provided.
-
-\section{Appendix: test coverage}
-\label{utr30-sec-coverage}
-
-\texttt{tests/\allowbreak{}posix/\allowbreak{}netns.\allowbreak{}icn} drops to \texttt{nobody} when started as root, then opens with \texttt{userns=yes}. It checks:
+\texttt{\&random} is always an integer.
 
 \begin{itemize}
 \item 
 
-feature string and a successful \texttt{open(.\allowbreak{}.\allowbreak{}.\allowbreak{},\allowbreak{}~"j")}
+With no engine installed it is the built-in generator's state, as before.
 
 
 \item 
 
-\texttt{ns["name"]}, boolean \texttt{persist} / \texttt{userns}, \texttt{refcount}, \texttt{key(ns)}, and \texttt{ns["*"]}
+With an engine whose state is a single integer (\texttt{splitmix64}) it is that engine's state, and it follows every draw. Saving it and assigning it back resumes the sequence exactly, as with the built-in generator. The state is a signed word, so it is negative half the time.
 
 
 \item 
 
-\texttt{fork(ns)} and \texttt{system(ns,\allowbreak{}~.\allowbreak{}.\allowbreak{}.\allowbreak{})} see only \texttt{lo}
-
-
-\item 
-
-\texttt{spawn(ns,\allowbreak{}~.\allowbreak{}.\allowbreak{}.\allowbreak{})} when concurrent threads are present
-
-
-\item 
-
-persist listing in \texttt{ip~netns~list}, gone after \texttt{close()}
-
-
-\item 
-
-ephemeral name reuse vs persist \texttt{O\_\allowbreak{}EXCL}
+With any other engine it keeps the built-in generator's state at the time the engine was installed, since such an engine cannot be seeded. Saving and assigning back is meaningful only for an engine whose \texttt{r[\allowbreak{}"state"]\allowbreak{}} succeeds.
 
 
 \end{itemize}
 
-Without a working userns or \texttt{CAP\_\allowbreak{}NET\_\allowbreak{}ADMIN} it prints \texttt{This~Program~Requires~.\allowbreak{}.\allowbreak{}.\allowbreak{}} so \texttt{Makefile.\allowbreak{}test} does not treat the run as \texttt{FAIL}.
+Earlier drafts let reading \texttt{\&random} produce a string snapshot for engines with larger state, or fail for engines whose state cannot be exported. Neither is possible without changing dereferencing, which cannot fail and must not allocate, in every part of the runtime that reads a variable. An engine with larger state saves and restores it through its handle instead (\hyperref[utr30-sec-open]{8. Open Questions}).
 
 
-\texttt{tests/\allowbreak{}unicon/\allowbreak{}nettopo.\allowbreak{}icn} covers \texttt{package~net}: two \texttt{Netns} objects, a veth created inside the first namespace, peer move, addresses, and \texttt{ip~netns~exec} iface lists.
+For the built-in generator and \texttt{splitmix64} the integer is maintained as draws happen, so reading \texttt{\&random} costs nothing extra, and \texttt{?x} with no engine installed costs one test.
+
+\section{5. How \texttt{?x} Uses an Engine}
+\label{utr30-sec-draws}
+
+The built-in generator keeps its historical mapping, a real in \texttt{[\allowbreak{}0,\allowbreak{}1)} scaled by \texttt{n}, so every existing sequence is unchanged. For an engine:
+
+\begin{itemize}
+\item 
+
+\texttt{?n} draws a full word and rejects the lowest \texttt{2\textasciicircum{}w\uscribettsp{}mod\uscribettsp{}n} values, so every value in \texttt{1.\allowbreak{}.\allowbreak{}n} is equally likely for any \texttt{n};
 
 
-Expected output is \texttt{tests/\allowbreak{}posix/\allowbreak{}stand/\allowbreak{}netns.\allowbreak{}std}:
+\item 
 
-\begin{Verbatim}[fontsize=\small,frame=single,commandchars=\\\{\}]
-feature=yes
-open=ok name=ut-ns persist=no userns=yes refcount=1
-key=ok
-fork-child: ifaces=lo
-fork-parent: ok
-system: ifaces=lo
-spawn: ifaces=lo
-close=ok
-persist=ok name=ut-nsp persist=yes
-bridge: ifaces=bridge0,lo
-listed=yes
-listed-after-close=no
-dup-ephemeral=ok
-dup-persist=eexist
-done
+\texttt{?0} uses the top 53 bits of a word as the fraction of a real (on a 32-bit platform, 27 and 26 bits of two words);
+
+
+\item 
+
+strings, csets, lists, sets, tables and records use \texttt{?n} on their size;
+
+
+\item 
+
+large-integer \texttt{?n} builds its digits from successive reals, as before, so it is not exactly uniform.
+
+
+\end{itemize}
+
+Engines that produce bytes (all the secure sources) supply words from their byte stream, one source call per word, so \texttt{?x} on them is far slower than on the built-in generator or \texttt{splitmix64}: they are for programs that need unpredictable draws, not fast ones. In one measurement on x86-64 Linux, twenty million \texttt{?100} took 0.7 seconds with the built-in generator, 1.1 with \texttt{splitmix64}, 7 with \texttt{os} and 17 with \texttt{default}. If an engine cannot deliver, \texttt{?x} signals run-time error 1318.
+
+\section{6. Threads and Co-expressions}
+\label{utr30-sec-threads}
+
+The installed engine is per thread, like \texttt{\&random} itself. A new thread starts on the engine its creator had installed when it started the thread (\texttt{thread} or \texttt{spawn(\allowbreak{})}), so a program that chose a secure source keeps it in every thread it starts. Its built-in generator gets its own fresh seed, which it resumes from if it assigns \texttt{\&null}. A thread whose creator had no engine starts on the built-in generator. Draws from a shared handle are serialized, and their interleaving is unspecified; a thread that wants a repeatable stream of its own installs its own handle, as in
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+t := thread \{
+   &random := open("splitmix64", "e", "op=rand", "seed=" || n)
+   work()
+   \}
 \end{Verbatim}
+\end{uscribeshaded}
 
-\section{References}
-\label{utr30-references}
-\begin{thebibliography}{99}
-\bibitem[1]{cite-jeffery-utr15}
-Clinton Jeffery. "How to Write a Unicon Technical Report". doc/utr/utr15.tex. 2013.
 
-\bibitem[2]{cite-libssh}
-The libssh Project. "libssh -- The SSH Library". https://www.libssh.org/. 2026.
+A shared handle must stay open while other threads draw from it: closing it, like closing any crypto handle that another thread is using, is an error in the program.
 
-\bibitem[3]{cite-jeffery-utr13}
-Clinton Jeffery. "The Unicon Messaging Facilities". doc/utr/utr13.odt.
 
-\bibitem[4]{cite-openssl}
-The OpenSSL Project. "OpenSSL -- Cryptography and SSL/TLS Toolkit". https://www.openssl.org/. 2026.
+Co-expressions that share a thread share its engine, exactly as they share \texttt{\&random}.
 
-\bibitem[5]{cite-rfc2104}
-H. Krawczyk and M. Bellare and R. Canetti. "HMAC: Keyed-Hashing for Message Authentication". RFC 2104. 1997.
 
-\bibitem[6]{cite-rfc1112}
-S. Deering. "Host Extensions for IP Multicasting". RFC 1112. 1989.
+\texttt{keyword(\allowbreak{}"random",\allowbreak{}\uscribettsp{}ce)} gives the \texttt{\&random} variable of \texttt{ce}'s thread. Assigning to it in the current thread is the same as assigning to \texttt{\&random}. Assigning an integer to another thread's, for debugging and monitoring, changes only the integer, and a draw from an engine installed there replaces it.
 
-\bibitem[7]{cite-jeffery-pwu}
-Clinton Jeffery and Shamim Mohamed and Jafar Al-Gharaibeh. "Programming with Unicon". doc/book/. 2026.
 
-\bibitem[8]{cite-rfc4607}
-H. Holbrook and B. Cain. "Source-Specific Multicast for IP". RFC 4607. 2006.
+In the interpreter, a \texttt{trap(\allowbreak{})} handler runs between instructions, in whichever thread reaches an instruction boundary first, so its \texttt{?x} and \texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}n} act on that thread's engine. Programs compiled with iconc, and concurrent builds without C11 atomics, run a handler as soon as the signal arrives, which can be in the middle of a draw: there a handler should draw only from the built-in generator or \texttt{splitmix64}, because the OpenSSL sources cannot be entered again while a draw is under way, and such a draw may fail with error 1318.
 
-\bibitem[9]{cite-algharaibeh-utr29}
-Jafar Al-Gharaibeh. "Raw Sockets and Packet Layouts in Unicon". doc/utr/utr29.rst. 2026.
+\section{7. Errors}
+\label{utr30-sec-errors}
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
+\hline
+Code & Raised when \\
+\hline
+\endfirsthead
+\hline
+Code & Raised when \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+101 & Assigning a value that is neither a handle, \texttt{\&null}, a string, nor convertible to an integer (unchanged); in a build without OpenSSL, assigning any file \\
+1316 & Assigning a file that is not an open \texttt{op=\allowbreak{}rand} handle, or drawing from or seeding the installed handle after it was closed (the offending value is then the handle) \\
+1318 & The installed engine cannot produce bytes \\
+1319 & Assigning a seed to \texttt{\&random} while the installed engine cannot be seeded (the offending value is the handle). \texttt{Attrib(\allowbreak{})} and \texttt{open(\allowbreak{})} with \texttt{seed=\allowbreak{}} fail instead and set \texttt{\&errortext} \\
+\end{longtable}
 
-\bibitem[10]{cite-algharaibeh-utr28}
-Jafar Al-Gharaibeh. "Multicast and Socket Attributes in Unicon". doc/utr/utr28.rst. 2026.
+\section{8. Open Questions}
+\label{utr30-sec-open}
 
-\bibitem[11]{cite-rfc792}
-J. Postel. "Internet Control Message Protocol". RFC 792. 1981.
+These are not decided and are not implemented.
 
-\bibitem[12]{cite-rfc2236}
-W. Fenner. "Internet Group Management Protocol, Version 2". RFC 2236. 1997.
+\subsection{8.1 Loadable engines}
+\label{utr30-8-1-loadable-engines}
 
-\bibitem[13]{cite-rfc3376}
-B. Cain and S. Deering and I. Kouvelas and B. Fenner and A. Thyagarajan. "Internet Group Management Protocol, Version 3". RFC 3376. 2002.
+PR \#200's central aim was to let users add generators (Rabbit, RANLUX++, the GSL collection, the Mersenne Twister) without rebuilding Unicon. The design above leaves a single place for that: another source of \texttt{op=\allowbreak{}rand} engines next to the built-in ones and OpenSSL's. Two routes exist.
 
-\bibitem[14]{cite-rfc1071}
-R. Braden and D. Borman and C. Partridge. "Computing the Internet Checksum". RFC 1071. 1988.
+\begin{itemize}
+\item 
 
-\bibitem[15]{cite-namespaces7}
-"namespaces(7)". Linux man-pages. 2024.
+\textbf{OpenSSL providers.} OpenSSL 3 loads \texttt{EVP\_\allowbreak{}RAND} implementations from providers; anything a provider adds is already reachable by name. Writing a provider is heavier than PR \#200's six-function interface, and it requires OpenSSL 3.
 
-\bibitem[16]{cite-user-namespaces7}
-"user\textbackslash{}\_namespaces(7)". Linux man-pages. 2024.
 
-\end{thebibliography}
+\item 
+
+\textbf{A Unicon engine interface.} A versioned table of entry points, close to PR \#200's (\texttt{startRng}, \texttt{putSeed}, \texttt{getRandomFpt}, \texttt{getRandomBits}, \texttt{getRandomInt}, \texttt{getErrorText}), with per-handle state owned by the engine, explicit state export and import as bytes, \texttt{dlopen} with \texttt{RTLD\_\allowbreak{}NOW}, and engines identified by name. PR \#200's libraries would port almost unchanged.
+
+
+\end{itemize}
+
+The alternative is to build chosen generators into the runtime and add no loading mechanism at all. GSL cannot be built in: it is GPL.
+
+\subsection{8.2 Engine-supplied mappings}
+\label{utr30-8-2-engine-supplied-mappings}
+
+Some generators produce reals natively (RANLUX, many GSL generators), and PR \#200's libraries supply their own real (\texttt{getRandomFpt}), which \texttt{?x} scales. Reproducing a PR \#200 sequence exactly requires that mapping, not the unbiased one of \hyperref[utr30-sec-draws]{5. How ``?x`` Uses an Engine}. An engine interface would let an engine supply a native real, used by \texttt{?x} in place of the word-based mapping.
+
+\subsection{8.3 State of larger engines}
+\label{utr30-8-3-state-of-larger-engines}
+
+Engines whose state does not fit an integer need another way to save and restore it: \texttt{r[\allowbreak{}"state"]\allowbreak{}} producing a string, and \texttt{Attrib(\allowbreak{}r,\allowbreak{}\uscribettsp{}"state=\allowbreak{}"\uscribettsp{}|\allowbreak{}|\allowbreak{}\uscribettsp{}s)} restoring it. The string would carry the engine's name, a length and a checksum, so a state from one engine is rejected by another.
+
+\subsection{8.4 Engines without OpenSSL}
+\label{utr30-8-4-engines-without-openssl}
+
+\texttt{op=\allowbreak{}rand} handles exist only in builds with OpenSSL, because crypto handles do. \texttt{os}, \texttt{rdrand}, \texttt{rdseed} and \texttt{splitmix64} need nothing from OpenSSL and could be offered in every build.
+
+\subsection{8.5 Optimizing compiler}
+\label{utr30-8-5-optimizing-compiler}
+
+The type abstraction of \texttt{\&random} stays \emph{integer}, so \texttt{iconc} needs no change for reading it. Its type inference for \texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}r} treats the assignment as converting \texttt{r} to an integer; the run-time behavior is correct, but \texttt{iconc} does not know that \texttt{\&random} may hold a handle's effect.
+
+\section{9. Acceptance Tests}
+\label{utr30-sec-tests}
+\begin{itemize}
+\item 
+
+Every seeded sequence of the built-in generator is unchanged, for every form of \texttt{?x} including large integers.
+
+
+\item 
+
+\texttt{splitmix64} reproduces the published test vector, and \texttt{saved\uscribettsp{}:=\allowbreak{}\uscribettsp{}\&random;\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{};\uscribettsp{}\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}saved} resumes it exactly.
+
+
+\item 
+
+Installing, replacing and uninstalling engines; the built-in generator resumes after uninstalling.
+
+
+\item 
+
+Seeding a secure engine through \texttt{\&random} is error 1319; a string seed is the integer it converts to, or else its bytes; \texttt{Attrib(\allowbreak{}r,\allowbreak{}\uscribettsp{}"seed=\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{}")} and \texttt{r[\allowbreak{}"state"]\allowbreak{}} agree with \texttt{\&random}.
+
+
+\item 
+
+\texttt{?n} is unbiased under an engine for \texttt{n} that fits a word; \texttt{?0} is in \texttt{[\allowbreak{}0,\allowbreak{}1)}.
+
+
+\item 
+
+A new thread starts on its creator's engine, or on the built-in generator with its own seed if its creator had none.
+
+
+\item 
+
+Engines reproduce published reference output where it exists. \texttt{tests/\allowbreak{}rand/\allowbreak{}pr200-\allowbreak{}rabbit.\allowbreak{}out} records PR \#200's Rabbit generator for six seeds; a Rabbit engine must reproduce it byte for byte.
+
+
+\end{itemize}
+\section{10. Examples}
+\label{utr30-sec-examples}
+
+A repeatable simulation:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+sim := open("splitmix64", "e", "op=rand", "seed=2026")
+&random := sim
+every 1 to 1000 do roll := ?6
+&random := &null
+close(sim)
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+Checkpoint and resume:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+saved := &random
+x := ?1000
+&random := saved
+x = ?1000                           # succeeds: same number
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+Secure choices, such as a password from a word list:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+sec := open("os", "e", "op=rand")
+&random := sec
+pw := ""
+every 1 to 6 do pw ||:= ?words
+&random := &null                    # back to the built-in generator
+close(sec)
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+For one expression only, reversible assignment puts the previous engine back when it is done:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+(&random <- sec) & (pw := ?words) & &fail
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+Several engines at once:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+sim := open("splitmix64", "e", "op=rand")
+sec := open("default", "e", "op=rand")
+&random := sim
+nonce := reads(sec, 12)             # bytes from another engine
+\end{Verbatim}
+\end{uscribeshaded}
+
 \end{document}
