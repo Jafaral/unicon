@@ -100,9 +100,7 @@ costs nothing. ``read()`` finalizes and resets, so the next
 **``Attrib()`` reconfigures only in the idle window** -- before
 the first ``write()``, or after a ``read()`` and before the next
 ``write()``. Changing ``op=``, ``alg=``, ``cipher=``, or
-``iv=`` mid-operation fails. When every setting is applied,
-``Attrib()`` produces each assigned value, as it does for sockets.
-Handles are accepted by ``open()``.
+``iv=`` mid-operation fails. Handles are accepted by ``open()``.
 
 .. _sec-modes:
 
@@ -199,10 +197,6 @@ sockets take no ``op=``.
      - Symmetric decrypt
      - ``e`` / ``er``, or ``re``
      - ``cipher=``; ``key=`` or a handle for ``re``
-   * - ``rand``
-     - Secure random bytes
-     - ``e``
-     - Target names the source; ``cipher=`` / ``alg=`` for DRBGs
 
 HMAC is the construction of RFC 2104 :cite:`RFC2104` over the
 digest named by ``alg=``. Algorithm and cipher names are
@@ -210,60 +204,6 @@ OpenSSL's own (``sha256``, ``aes-256-gcm``) and are passed
 through rather than mapped to a Unicon-defined set.
 
 Defaults are ``alg=sha256`` and ``cipher=aes-256-gcm``.
-
-``op=rand`` produces random bytes. The ``open()`` target names the
-source, and the source decides their strength: all but
-``splitmix64`` are cryptographically secure.
-
-.. list-table::
-   :header-rows: 1
-
-   * - Target
-     - Source
-   * - ``default``
-     - OpenSSL's shared DRBG (``RAND_bytes``), seeded by the OS
-   * - ``os``
-     - The operating system's CSPRNG directly (``getentropy``,
-       ``arc4random_buf``, ``/dev/urandom`` or ``RtlGenRandom``)
-   * - ``rdrand`` / ``rdseed``
-     - The x86-64 instructions, raw; unavailable on other CPUs
-   * - ``splitmix64``
-     - SplitMix64, a fast generator for repeatable sequences, not for
-       secrets (64-bit builds); see UTR 32
-   * - ``ctr-drbg``, ``hash-drbg``, ``hmac-drbg``, ``seed-src``
-     - A private OpenSSL 3 ``EVP_RAND`` instance; any name a loaded
-       provider adds also works
-
-``ctr-drbg`` takes ``cipher=`` (default ``aes-256-ctr``); ``hash-drbg``
-and ``hmac-drbg`` take ``alg=`` (default ``sha256``). Names are
-case-insensitive. An unknown source, one this machine lacks, or a
-rejected ``cipher=`` / ``alg=`` fails ``open()`` with 1311.
-
-``reads(r, n)`` produces exactly ``n`` bytes and ``read(r)`` produces
-32, enough for an ``aes-256-gcm`` key. The stream has no end, so
-``reads(r, -1)`` fails, as does ``write()``. If the source cannot
-produce bytes the read fails with 1318. ``r["source"]`` names the
-source in use. Other attributes are fixed by ``open()``, except
-``seed=`` on ``splitmix64``, which UTR 32 describes with
-``r["state"]``.
-
-.. code-block:: unicon
-
-   r := open("default", "e", "op=rand") | stop(&errortext)
-   ky := open(reads(r, 32), "er")          # a fresh 256-bit key
-   c := open(ky, "e", "op=encrypt")
-
-   d := open("ctr-drbg", "e", "op=rand", "cipher=aes-128-ctr")
-
-Use ``default`` unless there is a reason not to. ``rdrand`` and
-``rdseed`` are raw hardware output with no conditioning by Unicon,
-for programs that specifically want them.
-
-This is the source to use for keys, nonces, salts and tokens.
-``&random`` and ``?x`` are for simulation and games; their state
-can be read and assigned, so they must never produce secrets unless
-a secure source is installed as their engine (UTR 32). The engine is
-per thread: a new thread starts on its creator's engine.
 
 .. _sec-attrs:
 
@@ -498,21 +438,6 @@ Certificate names fail on a key-only handle.
      - IV that was set or generated (bytes)
    * - ``bytecount``
      - Bytes processed (integer)
-
-**Random** (``op=rand``).
-
-.. list-table::
-   :header-rows: 1
-
-   * - Name
-     - Value
-   * - ``op``
-     - ``rand``
-   * - ``source``
-     - ``default``, ``os``, ``rdrand``, ``rdseed``, ``splitmix64``, or
-       the ``EVP_RAND`` name as OpenSSL reports it (``CTR-DRBG``)
-   * - ``state``
-     - ``splitmix64`` only: its state, an integer (UTR 32)
 
 **TLS socket** (after handshake). These are not ``open()``
 attributes.
@@ -1065,12 +990,6 @@ Error numbers, defined in ``src/runtime/data.r``:
    * - 1317
      - cryptographic material could not be loaded
      - Unreadable path, parse failure, allocation
-   * - 1318
-     - random bytes unavailable
-     - The ``op=rand`` source could not produce bytes
-   * - 1319
-     - random source cannot be seeded
-     - ``seed=`` on an ``op=rand`` source other than ``splitmix64``
 
 .. _sec-build:
 
