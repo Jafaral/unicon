@@ -70,6 +70,10 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#sec-ex-tls">8.6 TLS identity reuse and DTLS
 </a></li>
+<li class="toc-l2"><a href="#8-7-starttls">8.7 STARTTLS
+</a></li>
+<li class="toc-l2"><a href="#8-8-one-shot-procedures">8.8 One-shot procedures
+</a></li>
 <li class="toc-l1"><a href="#sec-io">9. I/O and 
 <code>Attrib()</code>
 </a></li>
@@ -285,9 +289,7 @@ Initialization is lazy.
 <code>cipher=</code>
 , or 
 <code>iv=</code>
- mid-operation fails. When every setting is applied, 
-<code>Attrib()</code>
- produces each assigned value, as it does for sockets. Handles are accepted by 
+ mid-operation fails. Handles are accepted by 
 <code>open()</code>
 .
 </p>
@@ -373,20 +375,6 @@ Digest name, e.g.
 </tr>
 <tr>
 <td>
-<code>e?</code>
-</td>
-<td>
-Random bytes; no 
-<code>op=</code>
- needed
-</td>
-<td>
-Source name, e.g. 
-<code>default</code>
-</td>
-</tr>
-<tr>
-<td>
 <code>re</code>
 </td>
 <td>
@@ -443,9 +431,7 @@ data-pipe
 </strong>
  shape: write payload in, read the result out. 
 <code>eh</code>
- and 
-<code>e?</code>
- are separate because their target is an algorithm or source name, not material. 
+ is separate because its target is an algorithm name, not material. 
 <code>re</code>
  / 
 <code>we</code>
@@ -491,8 +477,6 @@ Mode
 <code>op=</code>
 ), hashing in memory (
 <code>eh</code>
-), random bytes (
-<code>e?</code>
 ), and TLS / DTLS sockets take no 
 <code>op=</code>
 .
@@ -623,30 +607,6 @@ Symmetric decrypt
 <code>re</code>
 </td>
 </tr>
-<tr>
-<td>
-<code>rand</code>
-</td>
-<td>
-Secure random bytes
-</td>
-<td>
-<code>e?</code>
-, or 
-<code>e</code>
- with 
-<code>op=rand</code>
-</td>
-<td>
-Target names the source; 
-<code>provider=</code>
-; 
-<code>cipher=</code>
- / 
-<code>alg=</code>
- for DRBGs
-</td>
-</tr>
 </tbody>
 </table>
 <p>
@@ -666,189 +626,6 @@ Defaults are
 <code>cipher=aes-256-gcm</code>
 .
 </p>
-<p>
-The mode 
-<code>e?</code>
-, or 
-<code>e</code>
- with 
-<code>op=rand</code>
-, produces random bytes. The 
-<code>open()</code>
- target names the source, and the source decides their strength: all but 
-<code>splitmix64</code>
- are cryptographically secure.
-</p>
-<table>
-<thead>
-<tr>
-<th>
-Target
-</th>
-<th>
-Source
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>
-<code>default</code>
-</td>
-<td>
-OpenSSL's shared DRBG (
-<code>RAND_bytes</code>
-), seeded by the OS
-</td>
-</tr>
-<tr>
-<td>
-<code>os</code>
-</td>
-<td>
-The operating system's CSPRNG directly (
-<code>getentropy</code>
-, 
-<code>arc4random_buf</code>
-, 
-<code>/dev/urandom</code>
- or 
-<code>RtlGenRandom</code>
-)
-</td>
-</tr>
-<tr>
-<td>
-<code>rdrand</code>
- / 
-<code>rdseed</code>
-</td>
-<td>
-The x86-64 instructions, raw; unavailable on other CPUs
-</td>
-</tr>
-<tr>
-<td>
-<code>splitmix64</code>
-</td>
-<td>
-SplitMix64, a fast generator for repeatable sequences, not for secrets (64-bit builds); see UTR 32
-</td>
-</tr>
-<tr>
-<td>
-<code>ctr-drbg</code>
-, 
-<code>hash-drbg</code>
-, 
-<code>hmac-drbg</code>
-, 
-<code>seed-src</code>
-</td>
-<td>
-A private OpenSSL 3 
-<code>EVP_RAND</code>
- instance; any name a loaded provider adds also works
-</td>
-</tr>
-</tbody>
-</table>
-<p>
-<code>ctr-drbg</code>
- takes 
-<code>cipher=</code>
- (default 
-<code>aes-256-ctr</code>
-); 
-<code>hash-drbg</code>
- and 
-<code>hmac-drbg</code>
- take 
-<code>alg=</code>
- (default 
-<code>sha256</code>
-). Names are case-insensitive. An unknown source, one this machine lacks, or a rejected 
-<code>cipher=</code>
- / 
-<code>alg=</code>
- fails 
-<code>open()</code>
- with 1311.
-</p>
-<p>
-Unicon's own sources (
-<code>default</code>
-, 
-<code>os</code>
-, 
-<code>rdrand</code>
-, 
-<code>rdseed</code>
-, 
-<code>splitmix64</code>
-) come before OpenSSL's names. 
-<code>provider=</code>
- says where the name is looked up: 
-<code>unicon</code>
- takes only Unicon's own sources, 
-<code>openssl</code>
- only OpenSSL's 
-<code>EVP_RAND</code>
- names, and any other value names the OpenSSL provider to fetch from, such as 
-<code>fips</code>
- or a provider loaded through OpenSSL's configuration. An unknown provider, or a name the provider does not supply, fails 
-<code>open()</code>
- with 1311.
-</p>
-<p>
-<code>reads(r, n)</code>
- produces exactly 
-<code>n</code>
- bytes and 
-<code>read(r)</code>
- produces 32, enough for an 
-<code>aes-256-gcm</code>
- key. The stream has no end, so 
-<code>reads(r, -1)</code>
- fails, as does 
-<code>write()</code>
-. If the source cannot produce bytes the read fails with 1318. 
-<code>r[&quot;source&quot;]</code>
- names the source in use and 
-<code>r[&quot;provider&quot;]</code>
- where it came from. Other attributes are fixed by 
-<code>open()</code>
-, except 
-<code>seed=</code>
- on 
-<code>splitmix64</code>
-, which UTR 32 describes with 
-<code>r[&quot;state&quot;]</code>
-.
-</p>
-<pre><code class="language-unicon">r := open(&quot;default&quot;, &quot;e?&quot;) | stop(&amp;errortext)
-ky := open(reads(r, 32), &quot;er&quot;)          # a fresh 256-bit key
-c := open(ky, &quot;e&quot;, &quot;op=encrypt&quot;)
-
-d := open(&quot;ctr-drbg&quot;, &quot;e?&quot;, &quot;cipher=aes-128-ctr&quot;)
-f := open(&quot;ctr-drbg&quot;, &quot;e?&quot;, &quot;provider=fips&quot;)
-</code></pre>
-<p>
-Use 
-<code>default</code>
- unless there is a reason not to. 
-<code>rdrand</code>
- and 
-<code>rdseed</code>
- are raw hardware output with no conditioning by Unicon, for programs that specifically want them.
-</p>
-<p>
-This is the source to use for keys, nonces, salts and tokens. 
-<code>&amp;random</code>
- and 
-<code>?x</code>
- are for simulation and games; their state can be read and assigned, so they must never produce secrets unless a secure source is installed as their engine (UTR 32). The engine is per thread: a new thread starts on its creator's engine.
-</p>
 <h2 id="sec-attrs">
 6. Attributes
 </h2>
@@ -857,7 +634,17 @@ Trailing
 <code>open()</code>
  arguments are 
 <code>name=value</code>
- strings or crypto handles. Empty values and unknown names fail (TLS attribute errors use 1302; crypto state/name mistakes use 1316).
+ strings or crypto handles. Names match in any case (
+<code>verifypeer=</code>
+ is 
+<code>verifyPeer=</code>
+). Empty values and unknown names fail with 1302; setting an attribute while an operation is under way is 1316. 
+<code>f[&quot;kind&quot;]</code>
+ names the kind of handle: 
+<code>&quot;crypto&quot;</code>
+ here, 
+<code>&quot;tls&quot;</code>
+ on a TLS socket.
 </p>
 <h3 id="sec-attrs-tls">
 6.1 TLS / DTLS attributes
@@ -890,7 +677,7 @@ Meaning
 <code>cert=</code>
 </td>
 <td>
-Certificate file path
+Certificate file path; intermediate certificates that follow the leaf in the file are sent as the chain
 </td>
 </tr>
 <tr>
@@ -918,7 +705,11 @@ Passphrase for an encrypted private key
 <code>caStore=</code>
 </td>
 <td>
-Trust store
+Trust store: a file, a directory, or an OpenSSL store URI such as 
+<code>org.openssl.winstore:</code>
+ (
+<code>caStore=</code>
+ needs OpenSSL 3 or later; error 1305 otherwise)
 </td>
 </tr>
 <tr>
@@ -980,7 +771,11 @@ Socket attributes (
 <code>join</code>
 , 
 <code>proto</code>
-, ...) are applied separately and are unaffected. Live-session status is 
+, 
+<code>timeout</code>
+, ...) are applied separately, and a TLS socket answers their peeks too: 
+<code>conn[&quot;rcvbuf&quot;]</code>
+ reads the socket's receive buffer size. Live-session status is 
 <a href="utr27.html#sec-peek">section 6.4</a>
 .
 </p>
@@ -1179,7 +974,13 @@ Without
 <code>key=</code>
  is a private-key path on TLS, crypto, and SSH. 
 <code>keypass=</code>
- is the shared name for a key-file passphrase. SSH
+ is the key-file passphrase on all three. On SSH, 
+<code>password=</code>
+ is the login password; crypto and TLS take no 
+<code>password=</code>
+. An SSH 
+<code>key=</code>
+ may also be a crypto handle that holds a private key, so one loaded key serves TLS, signing and SSH.
 </p>
 <p>
 <code>verifyPeer=yes|no</code>
@@ -1224,9 +1025,9 @@ did
 <code>&quot;yes&quot;</code>
  for true, 
 <code>&amp;null</code>
- for false , which would make things like 
+ for false, so 
 <code>if \h[&quot;expired&quot;]</code>
- succeed on a valid certificate. 
+ succeeds only on an expired certificate. 
 <code>key(h)</code>
  generates every 
 <em>
@@ -1630,78 +1431,6 @@ Bytes processed (integer)
 </table>
 <p>
 <strong>
-Random
-</strong>
- (
-<code>op=rand</code>
-).
-</p>
-<table>
-<thead>
-<tr>
-<th>
-Name
-</th>
-<th>
-Value
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>
-<code>op</code>
-</td>
-<td>
-<code>rand</code>
-</td>
-</tr>
-<tr>
-<td>
-<code>source</code>
-</td>
-<td>
-<code>default</code>
-, 
-<code>os</code>
-, 
-<code>rdrand</code>
-, 
-<code>rdseed</code>
-, 
-<code>splitmix64</code>
-, or the 
-<code>EVP_RAND</code>
- name as OpenSSL reports it (
-<code>CTR-DRBG</code>
-)
-</td>
-</tr>
-<tr>
-<td>
-<code>provider</code>
-</td>
-<td>
-<code>unicon</code>
-, 
-<code>openssl</code>
-, or the OpenSSL provider named by 
-<code>provider=</code>
-</td>
-</tr>
-<tr>
-<td>
-<code>state</code>
-</td>
-<td>
-<code>splitmix64</code>
- only: its state, an integer (UTR 32)
-</td>
-</tr>
-</tbody>
-</table>
-<p>
-<strong>
 TLS socket
 </strong>
  (after handshake). These are not 
@@ -1870,15 +1599,17 @@ Handshake failure means
 <code>&amp;errornumber</code>
  1320--1325. A leading integer in 
 <code>open()</code>
- limits the handshake in milliseconds, for 
-<code>&quot;ne&quot;</code>
- and 
-<code>&quot;nae&quot;</code>
- alike. 
-<code>&quot;nae&quot;</code>
- limits it to 30 seconds when no integer is given (0 or less means no limit).  A handshake that runs out of time fails with 1327, so a client that connects and says nothing cannot hold a server's 
+, or 
+<code>timeout=</code>
+ (which is used when both are given), limits the handshake in milliseconds, for clients and servers alike. With neither, the limit is 30 seconds (0 or less means no limit). A handshake that runs out of time fails with 1327, so a peer that connects and says nothing cannot hold an 
 <code>open()</code>
-.
+. A DTLS server binds its cookies to the client's address.
+</p>
+<p>
+<code>select()</code>
+ and 
+<code>ready()</code>
+ count input the TLS library has already decrypted and buffered, so a record that arrived with an earlier one does not wait for more network data.
 </p>
 <pre><code class="language-unicon">cert := open(&quot;client.crt&quot;, &quot;e&quot;) | stop(&amp;errortext)
 write(&quot;material &quot;, cert[&quot;type&quot;], &quot; &quot;, cert[&quot;subject&quot;])
@@ -1924,7 +1655,7 @@ A raw key is still a file value;
 </p>
 <pre><code class="language-unicon">procedure main()
    local k
-   k := open(&quot;sixteen-byte-key-material-here!!&quot;, &quot;er&quot;) |
+   k := open(&quot;thirty-two-byte-key-material-ok!&quot;, &quot;er&quot;) |
       stop(&amp;errortext)
    write(type(k))
    write(k[&quot;type&quot;])
@@ -1943,6 +1674,14 @@ Material split across files can be merged:
 <pre><code class="language-unicon">idh := open(&quot;client.pem&quot;, &quot;e&quot;)
 Attrib(idh, &quot;key=client.key&quot;)
 </code></pre>
+<p>
+<code>image(h)</code>
+ names a handle by its role or operation (
+<code>file(symkey)</code>
+, 
+<code>file(sha256)</code>
+), never by its key bytes.
+</p>
 <p>
 A handle is a file value (
 <code>type(h)</code>
@@ -2190,7 +1929,7 @@ The idle-window
 </p>
 <pre><code class="language-unicon">procedure main()
    local ky, c, ct, pt
-   ky := open(&quot;sixteen-byte-key-material-here!!&quot;, &quot;er&quot;) |
+   ky := open(&quot;thirty-two-byte-key-material-ok!&quot;, &quot;er&quot;) |
       stop(&amp;errortext)
    c := open(ky, &quot;e&quot;, &quot;op=encrypt&quot;) | stop(&amp;errortext)
    write(c, &quot;hello&quot;)
@@ -2217,7 +1956,7 @@ With no
 </p>
 <pre><code class="language-unicon">procedure main()
    local ky, c, msg, ct
-   ky := open(&quot;sixteen-byte-key-material-here!!&quot;, &quot;er&quot;) |
+   ky := open(&quot;thirty-two-byte-key-material-ok!&quot;, &quot;er&quot;) |
       stop(&amp;errortext)
    c := open(ky, &quot;e&quot;, &quot;op=encrypt&quot;) | stop(&amp;errortext)
    every msg := ![&quot;alpha&quot;, &quot;beta&quot;, &quot;gamma&quot;] do {
@@ -2263,7 +2002,7 @@ final
 </p>
 <pre><code class="language-unicon">procedure main()
    local ky, f, chunk, pending
-   ky := open(&quot;sixteen-byte-key-material-here!!&quot;, &quot;er&quot;) |
+   ky := open(&quot;thirty-two-byte-key-material-ok!&quot;, &quot;er&quot;) |
       stop(&amp;errortext)
    f := open(&quot;secrets.dat&quot;, &quot;we&quot;, &quot;op=encrypt&quot;, ky) |
       stop(&amp;errortext)
@@ -2340,6 +2079,70 @@ Encrypted UDP (DTLS) uses
 <code>&quot;naue&quot;</code>
 . The runtime selects a DTLS context when the socket is datagram.
 </p>
+<h3 id="8-7-starttls">
+8.7 STARTTLS
+</h3>
+<p>
+A protocol that starts in the clear and then switches to TLS opens a TLS file on the connected socket: 
+<code>open(sock, &quot;e&quot;, ...)</code>
+ for the client side and 
+<code>open(sock, &quot;ea&quot;, ...)</code>
+ for the server side. Both take the TLS attributes of 
+<a href="utr27.html#sec-attrs-tls">section 6.1</a>
+ and a leading integer or 
+<code>timeout=</code>
+ for the handshake. The new file takes the connection over: the plain socket can no longer be read or written, and closing it has no effect. A handshake that fails or runs out of time closes the connection, so the plain socket is no longer usable either.
+</p>
+<pre><code class="language-unicon">c := open(&quot;mail.example:587&quot;, &quot;n&quot;) | stop(&amp;errortext)
+write(c, &quot;STARTTLS&quot;)
+read(c)
+t := open(c, &quot;e&quot;, 5000, &quot;ca=ca.crt&quot;) | stop(&amp;errortext)
+write(t, &quot;EHLO client.example&quot;)
+</code></pre>
+<h3 id="8-8-one-shot-procedures">
+8.8 One-shot procedures
+</h3>
+<p>
+Package 
+<code>crypto</code>
+ wraps the open / write / read / close cycle for short messages: 
+<code>hash(s, alg)</code>
+, 
+<code>hmac(key, s, alg)</code>
+, 
+<code>sign(key, s, alg)</code>
+, 
+<code>verify(key, s, sig, alg)</code>
+, 
+<code>encrypt(key, s, cipher)</code>
+ and 
+<code>decrypt(key, s, cipher)</code>
+. A key is a handle, or a string: raw bytes for 
+<code>hmac</code>
+, 
+<code>encrypt</code>
+ and 
+<code>decrypt</code>
+, a PEM file name for 
+<code>sign</code>
+ and 
+<code>verify</code>
+. Each fails with 
+<code>&amp;errortext</code>
+ set when the operation does (
+<code>tests/crypto/oneshot.icn</code>
+).
+</p>
+<pre><code class="language-unicon">import crypto
+
+procedure main()
+   local k, c
+   write(hexencode(hash(&quot;abc&quot;)))
+   k := &quot;thirty-two-byte-key-material-ok!&quot;
+   c := encrypt(k, &quot;attack at dawn&quot;)
+   write(decrypt(k, c))
+end
+</code></pre>
 <h2 id="sec-io">
 9. I/O and 
 <code>Attrib()</code>
@@ -2431,7 +2234,9 @@ fail
 <code>&amp;errortext</code>
 , tear down what was allocated, and fail, so callers write 
 <code>if h := open(...) then ... else ...</code>
-. Runtime errors are reserved for type mistakes (a bad mode letter, a non-file where a handle is required).
+. Runtime errors are reserved for mistakes in the program: a mode letter that means nothing for the kind of file (209), a non-file where a handle is required, or a peek or 
+<code>key()</code>
+ walk on a closed handle (174).
 </p>
 <p>
 Error numbers, defined in 
@@ -2462,6 +2267,19 @@ SSL / certificate / cipher errors
 </td>
 <td>
 TLS context and handshake
+</td>
+</tr>
+<tr>
+<td>
+1302
+</td>
+<td>
+bad ssl attribute
+</td>
+<td>
+Unknown attribute name, bad 
+<code>op=</code>
+ value, empty value
 </td>
 </tr>
 <tr>
@@ -2533,8 +2351,6 @@ invalid cryptographic operation state
 <td>
 Mid-operation 
 <code>Attrib()</code>
-, bad 
-<code>op=</code>
 , empty read
 </td>
 </tr>
@@ -2547,34 +2363,6 @@ cryptographic material could not be loaded
 </td>
 <td>
 Unreadable path, parse failure, allocation
-</td>
-</tr>
-<tr>
-<td>
-1318
-</td>
-<td>
-random bytes unavailable
-</td>
-<td>
-The 
-<code>op=rand</code>
- source could not produce bytes
-</td>
-</tr>
-<tr>
-<td>
-1319
-</td>
-<td>
-random source cannot be seeded
-</td>
-<td>
-<code>seed=</code>
- on an 
-<code>op=rand</code>
- source other than 
-<code>splitmix64</code>
 </td>
 </tr>
 </tbody>
@@ -2649,7 +2437,7 @@ The language surface described here is implemented: modes
  / 
 <code>verifyPeer=</code>
  alignment with SSH, and the error numbers in 
-<a href="utr32.html#sec-errors">section 10</a>
+<a href="utr27.html#sec-errors">section 10</a>
 .
 </p>
 <p>
