@@ -34,6 +34,8 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l1"><a href="#sec-motivation">2. Motivation and history
 </a></li>
+<li class="toc-l2"><a href="#sec-oldnew">2.1 What changed
+</a></li>
 <li class="toc-l1"><a href="#sec-principles">3. Design principles
 </a></li>
 <li class="toc-l1"><a href="#sec-use">4. Calling C functions with loadfunc()
@@ -50,7 +52,7 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#sec-libs">4.6 Finding libraries
 </a></li>
-<li class="toc-l2"><a href="#4-7-builds-with-and-without-libffi">4.7 Builds with and without libffi
+<li class="toc-l2"><a href="#sec-ffibuild">4.7 Builds with and without libffi
 </a></li>
 <li class="toc-l2"><a href="#sec-errno">4.8 &amp;errno
 </a></li>
@@ -82,11 +84,11 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#sec-convention">7.3 The loadfunc convention
 </a></li>
-<li class="toc-l2"><a href="#7-4-cinclude">7.4 $cinclude
+<li class="toc-l2"><a href="#sec-cfiles">7.4 C files in $include
 </a></li>
 <li class="toc-l2"><a href="#sec-structlines">7.5 Struct lines
 </a></li>
-<li class="toc-l2"><a href="#7-6-how-the-c-is-built">7.6 How the C is built
+<li class="toc-l2"><a href="#sec-howbuilt">7.6 How the C is built
 </a></li>
 <li class="toc-l2"><a href="#7-7-translator-errors">7.7 Translator errors
 </a></li>
@@ -133,10 +135,10 @@ placeholder="Search..." aria-label="Filter section list">
 <p class="report-authors">Jafar Al-Gharaibeh</p>
 <p class="report-tr">Unicon Technical Report: 31</p>
 <p class="report-date">December 2026</p>
-<p class="report-pdf"><a href="_sources/utr31.rst.txt">txt</a></p>
+<p class="report-pdf"><a href="utr31.pdf">pdf</a> | <a href="_sources/utr31.rst.txt">txt</a></p>
 <div class="report-abstract">
 <p class="report-abstract-label">Abstract</p>
-<p>Unicon could call C only through functions written for it by hand, in a calling convention of its own. This report describes a foreign function interface in two layers. In the first, loadfunc() takes a third argument, the C prototype of a function in any shared library, and returns a procedure that calls it through libffi: no wrapper is written or generated and no C compiler is needed. In the second, C functions written in a $C block of a Unicon source file, or read by $cinclude, are compiled by the translator and bound through the first layer. Integers of every width, reals, strings, numeric arrays and typed pointers are converted and checked. C structs are records, and a procedure can be passed where C takes a pointer to a function. A new optional argument of array() gives the elements of an array a C type. Every array that array() makes lives outside the block region and never moves, so C can work on it in place and keep pointers to it; list(n, 0) still makes its arrays in the block region. Other threads run and collect garbage while one is in C. The interpreter and the compiler behave the same.</p>
+<p>Unicon could call C only through functions written for it by hand, in a calling convention of its own. This report describes a foreign function interface in two layers. In the first, loadfunc() takes a third argument, the C prototype of a function in any shared library, and returns a procedure that calls it through libffi: no wrapper is written or generated and no C compiler is needed. In the second, C functions written in a $C block of a Unicon source file, or in a C file named by $include, are compiled by the translator and bound through the first layer. Integers of every width, reals, strings, numeric arrays and typed pointers are converted and checked. C structs are records, and a procedure can be passed where C takes a pointer to a function. A new optional argument of array() gives the elements of an array a C type. Every array that array() makes lives outside the block region and never moves, so C can work on it in place and keep pointers to it; list(n, 0) still makes its arrays in the block region. Other threads run and collect garbage while one is in C. The interpreter and the compiler behave the same.</p>
 <p class="report-keywords"><span class="report-keywords-label">Keywords:</span> Unicon, foreign function interface, FFI, C, libffi, loadfunc, inline C, arrays, garbage collection, threads, technical report.</p>
 </div>
 </header>
@@ -152,8 +154,12 @@ The interface has two layers. The first is a third argument of
 <code>loadfunc()</code>
 : the C prototype of a function in a shared library. The second is C source in a Unicon program, in a 
 <code>$C</code>
- block or a file named by 
-<code>$cinclude</code>
+ block or a 
+<code>.c</code>
+ or 
+<code>.h</code>
+ file named by 
+<code>$include</code>
 , which the translator compiles and binds through the first layer. Two additions to arrays serve both: 
 <code>array(n, x, ctype)</code>
  makes an array whose elements have a C type, and arrays made by 
@@ -173,8 +179,10 @@ Programming with Unicon
 , 
 <code>$C</code>
 , 
-<code>$cinclude</code>
- and run-time error 220. This report gives the reasons, the details and the examples that do not fit there.
+<code>$include</code>
+ and run-time error 220. This report gives the reasons, the details and the examples that do not fit there. 
+<a href="utr31.html#sec-oldnew">Section 2.1</a>
+ sets it beside the earlier ways of calling C, and says when a C compiler is needed.
 </p>
 <p>
 The prototype parser and the libffi call are in 
@@ -193,9 +201,9 @@ The prototype parser and the libffi call are in
 <code>ralc.r</code>
 . The 
 <code>$C</code>
- and 
-<code>$cinclude</code>
- directives are in 
+ directive and the C side of 
+<code>$include</code>
+ are in 
 <code>uni/unicon/preproce.icn</code>
 , and 
 <code>uni/unicon/unicon.icn</code>
@@ -338,6 +346,283 @@ the run-time system does the conversions, so every type is checked in one place,
 <p>
 libffi is a small library under the MIT license, packaged on every platform where Unicon's CI runs.
 </p>
+<h3 id="sec-oldnew">
+2.1 What changed
+</h3>
+<p>
+The table sets the earlier ways of calling C beside this interface.
+</p>
+<table>
+<caption>The old interfaces and this one</caption>
+<thead>
+<tr>
+<th>
+</th>
+<th>
+Before
+</th>
+<th>
+Now
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+Calling a function in an existing library
+</td>
+<td>
+a wrapper in C for each function, written with 
+<code>icall.h</code>
+, compiled into a shared library and installed for the two-argument 
+<code>loadfunc()</code>
+</td>
+<td>
+<code>loadfunc(lib, name, prototype)</code>
+ or a 
+<code>$C</code>
+ declaration; nothing is compiled (
+<a href="utr31.html#sec-use">section 4</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+<code>$C</code>
+ blocks
+</td>
+<td>
+only in a separate translator built in 
+<code>uni/cint</code>
+; the translator of the main tree stopped with error 106
+</td>
+<td>
+part of the translator, for the interpreter and 
+<code>iconc</code>
+ alike (
+<a href="utr31.html#sec-cblocks">section 7</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+Types
+</td>
+<td>
+<code>int</code>
+, 
+<code>double</code>
+, 
+<code>char</code>
+, and arrays followed by their size
+</td>
+<td>
+integers of every width, 
+<code>_Bool</code>
+, 
+<code>float</code>
+, 
+<code>double</code>
+, strings, typed pointers, numeric arrays, structs as records, pointers to functions, and 
+<code>...</code>
+ (
+<a href="utr31.html#sec-protos">section 4.2</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+Arrays
+</td>
+<td>
+a list copied into a C array and back
+</td>
+<td>
+arrays from 
+<code>array()</code>
+ passed in place, with a C element type if wanted; lists still copied (
+<a href="utr31.html#sec-arrays">section 5</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+<code>errno</code>
+</td>
+<td>
+whatever a wrapper chose to return
+</td>
+<td>
+<code>&amp;errno</code>
+ after each call (
+<a href="utr31.html#sec-errno">section 4.8</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+Other threads
+</td>
+<td>
+run, but none can collect garbage until the thread in C returns
+</td>
+<td>
+run and collect garbage while one thread is in C (
+<a href="utr31.html#sec-threads">section 6</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+C files and headers
+</td>
+<td>
+object files listed in a 
+<code>$C</code>
+ block
+</td>
+<td>
+also 
+<code>$include</code>
+ of a 
+<code>.c</code>
+ or 
+<code>.h</code>
+ file, whose constants become 
+<code>$define</code>
+ symbols (
+<a href="utr31.html#sec-cfiles">section 7.4</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+Where a program's own C is found
+</td>
+<td>
+the directory where it was built
+</td>
+<td>
+beside the program; system libraries by bare names such as 
+<code>&quot;m&quot;</code>
+ (
+<a href="utr31.html#sec-libs">section 4.6</a>
+)
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+<strong>
+When a C compiler is needed.
+</strong>
+ The old interfaces always needed one: every wrapper for the two-argument 
+<code>loadfunc()</code>
+ had to be compiled, and the old 
+<code>$C</code>
+ ran the compiler while the program was preprocessed. Now most programs need none:
+</p>
+<ul>
+<li>
+<p>
+<strong>
+Never:
+</strong>
+ a prototype given to 
+<code>loadfunc()</code>
+, a 
+<code>$C</code>
+ block that only declares library functions, a 
+<code>[type, value]</code>
+ list after 
+<code>...</code>
+, and 
+<code>$include</code>
+ of a header with no 
+<code>.c</code>
+ file beside it, which gives only constants.
+</p>
+</li>
+<li>
+<p>
+<strong>
+When the program is translated:
+</strong>
+ C written in a 
+<code>$C</code>
+ block, struct lines (
+<a href="utr31.html#sec-structlines">section 7.5</a>
+), 
+<code>$include</code>
+ of a 
+<code>.c</code>
+ file or of a header with one beside it, and object files listed in a block. The translator runs the compiler named by 
+<code>CC</code>
+, or the one that built Unicon, and puts the C into 
+<code>prog-c.so</code>
+ beside the program (
+<a href="utr31.html#sec-howbuilt">section 7.6</a>
+).
+</p>
+</li>
+<li>
+<p>
+<strong>
+When the program runs:
+</strong>
+ never. It needs 
+<code>prog-c.so</code>
+ if it has C of its own, and libffi, which is part of Unicon's build (
+<a href="utr31.html#sec-ffibuild">section 4.7</a>
+).
+</p>
+</li>
+</ul>
+<p>
+<code>iconc</code>
+ needs a C compiler for every program, as it always has; for C in a 
+<code>$C</code>
+ block it uses the same 
+<code>prog-c.so</code>
+.
+</p>
+<p>
+A program whose C is in a 
+<code>$C</code>
+ block needs the compiler each time it is translated, even where its 
+<code>prog-c.so</code>
+ already exists (
+<a href="utr31.html#sec-portability">section 10</a>
+).
+</p>
+<p>
+<strong>
+What stays the same.
+</strong>
+ The two-argument 
+<code>loadfunc()</code>
+, the 
+<code>icall.h</code>
+ macros and the libraries in 
+<code>plugins</code>
+ work as they did. A 
+<code>$C</code>
+ block in the old form, object files followed by their prototypes in braces, still translates: the programs 
+<code>test1</code>
+, 
+<code>test3</code>
+ and 
+<code>test4</code>
+ in 
+<code>uni/cint</code>
+ were written for the old parser and still build; 
+<code>test1</code>
+ only gained the 
+<code>link lists</code>
+ that its call of 
+<code>limage()</code>
+ was missing.
+</p>
 <h2 id="sec-principles">
 3. Design principles
 </h2>
@@ -376,10 +661,14 @@ Little new surface.
 </li>
 <li>
 <p>
-<code>$cinclude</code>
- is the one new directive, the 
 <code>$include</code>
- of C.
+ of a 
+<code>.c</code>
+ or 
+<code>.h</code>
+ file reads it as C, and a header's constants become 
+<code>$define</code>
+ symbols.
 </p>
 </li>
 </ul>
@@ -1148,7 +1437,7 @@ The three-argument form does not call the library's
 <code>init()</code>
  function, which the two-argument form calls to hand a library the entry points of the run-time system.
 </p>
-<h3 id="4-7-builds-with-and-without-libffi">
+<h3 id="sec-ffibuild">
 4.7 Builds with and without libffi
 </h3>
 <p>
@@ -1406,9 +1695,13 @@ The value decides, not the format:
 <code>printf()</code>
  reads a 
 <code>double</code>
-, as the same call in C does, so the program writes 
+, as the same call in C does, so what it writes is undefined (on x86-64, usually 
+<code>0.000000</code>
+); 
 <code>1.0</code>
-. The string 
+ or 
+<code>[&quot;double&quot;, 1]</code>
+, below, is right. The string 
 <code>&quot;12&quot;</code>
  is a 
 <code>char *</code>
@@ -1419,6 +1712,60 @@ The value decides, not the format:
  shares its buffer with 
 <code>write()</code>
 , so the two come out in order. A call can have at most 32 arguments in all; error 205 names the first one past that.
+</p>
+<p>
+When the value's own type is not the one C reads, a list 
+<code>[type, value]</code>
+ names it. The type is written as in a prototype, and the value is converted as for a parameter of that type, with the promotions that C gives arguments after the parameters: a 
+<code>float</code>
+ goes as a 
+<code>double</code>
+, and an integer narrower than 
+<code>int</code>
+ as an 
+<code>int</code>
+. A pointer to numbers takes an array or a list, which C may fill in, so 
+<code>sscanf()</code>
+ works:
+</p>
+<pre><code class="language-unicon">sscanf := loadfunc(&quot;c&quot;, &quot;sscanf&quot;, &quot;int sscanf(const char *, const char *, ...)&quot;)
+n := array(1, 0, &quot;int&quot;)
+x := array(1, 0.0, &quot;double&quot;)
+sscanf(&quot;12 3.5&quot;, &quot;%d %lf&quot;, [&quot;int *&quot;, n], [&quot;double *&quot;, x])
+write(n[1], &quot; &quot;, x[1])
+</code></pre>
+<p>
+writes 
+<code>12 3.5</code>
+. 
+<code>[&quot;double&quot;, 1]</code>
+ passes 
+<code>1.0</code>
+, 
+<code>[&quot;long&quot;, 5]</code>
+ passes a 
+<code>long</code>
+ for 
+<code>%ld</code>
+ on every platform, 
+<code>[&quot;unsigned&quot;, 4294967295]</code>
+ an 
+<code>unsigned int</code>
+ for 
+<code>%u</code>
+, and 
+<code>[&quot;struct tm *&quot;, p]</code>
+ checks that the external value 
+<code>p</code>
+ is a 
+<code>struct tm *</code>
+. A type that is not a number, string or pointer type, such as a struct, is error 205, and so is one that does not parse; a value that does not fit is error 101 or 102. The form comes from Brian Tiffin's 
+<code>uniffi</code>
+ (
+<a href="utr31.html#sec-motivation">section 2</a>
+), which wrote it 
+<code>[value, TYPE]</code>
+; here the type comes first, as in a C cast.
 </p>
 <h3 id="sec-structs">
 4.11 Structures
@@ -2292,11 +2639,19 @@ This is the way out for C that the prototype layer cannot express: a function th
 <a href="utr31.html#sec-threads">section 6</a>
 ).
 </p>
-<h3 id="7-4-cinclude">
-7.4 $cinclude
+<h3 id="sec-cfiles">
+7.4 C files in $include
 </h3>
 <p>
-<code>$cinclude &quot;file.c&quot;</code>
+<code>$include</code>
+ decides by the name's extension: a file whose name ends in 
+<code>.c</code>
+ or 
+<code>.h</code>
+ is C. No new directive is needed, and nothing has to guess from a file's text which language it is in.
+</p>
+<p>
+<code>$include &quot;file.c&quot;</code>
  reads a C file as if its text stood in a 
 <code>$C</code>
  block at that line: each function in it that is not 
@@ -2304,30 +2659,59 @@ This is the way out for C that the prototype layer cannot express: a function th
  becomes a procedure, and the file is compiled with the program's other C.
 </p>
 <p>
-<code>$cinclude &quot;file.h&quot;</code>
- is for C that is kept as a module. Each function prototype in the header becomes a procedure, and the 
+<code>$include &quot;file.h&quot;</code>
+ defines the header's constants. Each 
+<code>#define</code>
+ whose value is one literal (an integer in any C base, a real, a string or a character) or a constant defined before it, and each 
+<code>enum</code>
+ member, becomes a symbol as if by 
+<code>$define</code>
+. A character becomes its code. A name the program has already defined keeps the program's value, so a program can override a header. Only the named header is read, not the headers it includes, and anything under 
+<code>#if</code>
+, 
+<code>#ifdef</code>
+ or 
+<code>#ifndef</code>
+ is left out, except the header's include guard, because the translator cannot know which way the C compiler would take them. Expressions such as 
+<code>(A + 1)</code>
+, casts and macros with arguments are left out too, and so is an enum member whose value is one of them, and the members after it until one with a literal value.
+</p>
+<p>
+When the 
 <code>.c</code>
- file of the same name beside the header is compiled into the program's library. Functions of the 
+ file of the same name is beside the header, the header is also C that is kept as a module: each function prototype in it becomes a procedure, and the 
 <code>.c</code>
- file that the header does not declare are not bound.
+ file is compiled into the program's library. Functions of the 
+<code>.c</code>
+ file that the header does not declare are not bound. A header with no 
+<code>.c</code>
+ file beside it gives only its constants, so a library's installed header can be read for them: it is looked for beside the source file, then where 
+<code>$include</code>
+ looks, then in 
+<code>CPATH</code>
+, 
+<code>C_INCLUDE_PATH</code>
+ and the usual include directories.
 </p>
 <pre><code class="language-c">/* stats.h -- the functions of stats.c */
+#define STATS_MAX 1024
+enum stats_scale { STATS_UNIT = 1, STATS_PERCENT = 100 };
 double mean(const double v[], int n);
 void normalize(double v[], int n);
 </code></pre>
-<pre><code class="language-unicon">$cinclude &quot;stats.h&quot;
+<pre><code class="language-unicon">$include &quot;stats.h&quot;
 
 procedure main()
    local v
    v := [1.0, 3.0, 4.0]
    write(mean(v, *v))
    normalize(v, *v)
-   every writes(&quot; &quot;, !v)
-   write()
+   every writes(&quot; &quot;, !v * STATS_PERCENT)
+   write(&quot; (at most &quot;, STATS_MAX, &quot; values)&quot;)
 end
 </code></pre>
 <pre><code class="language-text">2.666666666666667
- 0.125 0.375 0.5
+ 12.5 37.5 50.0 (at most 1024 values)
 </code></pre>
 <p>
 <code>mean()</code>
@@ -2426,9 +2810,9 @@ For each struct line the translator adds a small C function to the program's lib
 , at the first call of a function that uses the struct, and a bit-field does not compile.
 </p>
 <p>
-A struct line comes before the functions that use it, including the prototypes of a 
-<code>$cinclude</code>
- header. A record name that is also the name of a bound function, as with 
+A struct line comes before the functions that use it, including the prototypes of a header named by 
+<code>$include</code>
+. A record name that is also the name of a bound function, as with 
 <code>struct stat</code>
  and 
 <code>stat()</code>
@@ -2471,7 +2855,7 @@ Without the first
 <code>stat(&quot;notes.txt&quot;)</code>
  makes a record instead of reading the file's status.
 </p>
-<h3 id="7-6-how-the-c-is-built">
+<h3 id="sec-howbuilt">
 7.6 How the C is built
 </h3>
 <p>
@@ -2592,7 +2976,7 @@ The library is rebuilt each time the file is translated. The same shared library
 7.7 Translator errors
 </h3>
 <table>
-<caption>Messages for $C and $cinclude</caption>
+<caption>Messages for $C and C files</caption>
 <thead>
 <tr>
 <th>
@@ -2682,7 +3066,7 @@ two struct lines for one struct in a source file
 </tr>
 <tr>
 <td>
-<code>$cinclude: cannot open &quot;file&quot;</code>
+<code>$include: cannot open &quot;file&quot;</code>
 </td>
 <td>
 the file was not found
@@ -2690,18 +3074,18 @@ the file was not found
 </tr>
 <tr>
 <td>
-<code>$cinclude: no function prototypes in &quot;file.h&quot;</code>
+<code>$include: no function prototypes or constants in &quot;file.h&quot;</code>
 </td>
 <td>
-a header with nothing to bind
+a header beside its C file with nothing to bind or define
 </td>
 </tr>
 <tr>
 <td>
-<code>$cinclude: no &quot;file.c&quot; beside &quot;file.h&quot;</code>
+<code>$include: no constants in &quot;file.h&quot; and no &quot;file.c&quot; beside it</code>
 </td>
 <td>
-a header without its C file
+a header that gives nothing
 </td>
 </tr>
 <tr>
@@ -2975,9 +3359,15 @@ Each row is a typed array, so it is outside the block region and C fills it in p
 libgpiod 
 [<a class="cite" href="#cite-libgpiod">9</a>] drives the GPIO lines of Linux boards such as the Raspberry Pi through the kernel's character devices. Version 2 of its interface is a set of opaque objects: a chip, the settings of a line, a line configuration, a request for lines, and a buffer of edge events. A 
 <code>$C</code>
- block declares the functions, and nothing is compiled. Each object comes back as a typed external value, a NULL result fails, and the enums are ints whose values the program repeats with 
+ block declares the functions, and nothing is compiled. Each object comes back as a typed external value, a NULL result fails, and the enums are ints. The program repeats the values it uses with 
 <code>$define</code>
-.
+, so that it builds where 
+<code>gpiod.h</code>
+ is not installed; where it is, 
+<code>$include &quot;gpiod.h&quot;</code>
+ defines them all (
+<a href="utr31.html#sec-cfiles">section 7.4</a>
+).
 </p>
 <pre><code class="language-unicon">$C
 &quot;gpiod&quot; {
@@ -3685,7 +4075,11 @@ a
 <code>int</code>
  and 
 <code>long long</code>
- at their edges, reals, strings, NULL, wrong and out-of-range values
+ at their edges, reals, strings, NULL, 
+<code>[type, value]</code>
+ lists with promotions, typed pointers and 
+<code>sscanf()</code>
+ into an array and a list, wrong and out-of-range values
 </td>
 </tr>
 <tr>
@@ -3772,10 +4166,15 @@ inline C,
 <code>cinclude</code>
 </td>
 <td>
-<code>$cinclude</code>
+<code>$include</code>
  of a 
 <code>.c</code>
- file and of a header
+ file and of headers with and without a 
+<code>.c</code>
+ file; constants from 
+<code>#define</code>
+ and 
+<code>enum</code>
 </td>
 </tr>
 <tr>
@@ -3961,6 +4360,10 @@ Programming with Unicon
 <em>
 Unicon Programming
 </em>
+, and the lists that give an argument after 
+<code>...</code>
+ its C type come from his 
+<code>uniffi</code>
 . Don Ward wrote the 
 <code>sqlite</code>
 , 

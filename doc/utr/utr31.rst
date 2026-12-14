@@ -11,7 +11,8 @@
    that calls it through libffi: no wrapper is written or
    generated and no C compiler is needed. In the second, C
    functions written in a $C block of a Unicon source file, or
-   read by $cinclude, are compiled by the translator and bound
+   in a C file named by $include, are compiled by the translator
+   and bound
    through the first layer. Integers of every width, reals,
    strings, numeric arrays and typed pointers are converted and
    checked. C structs are records, and a procedure can be passed
@@ -41,7 +42,8 @@ not do yet. It is formatted as a Unicon Technical Report
 The interface has two layers. The first is a third argument of
 ``loadfunc()``: the C prototype of a function in a shared
 library. The second is C source in a Unicon program, in a
-``$C`` block or a file named by ``$cinclude``, which the
+``$C`` block or a ``.c`` or ``.h`` file named by ``$include``,
+which the
 translator compiles and binds through the first layer. Two
 additions to arrays serve both: ``array(n, x, ctype)`` makes an
 array whose elements have a C type, and arrays made by
@@ -49,16 +51,17 @@ array whose elements have a C type, and arrays made by
 
 The reference text is in the language reference of *Programming
 with Unicon* :cite:`Jeffery:PwU`, under ``loadfunc()``,
-``array()``, ``$C``, ``$cinclude`` and run-time error 220. This
+``array()``, ``$C``, ``$include`` and run-time error 220. This
 report gives the reasons, the details and the examples that do
-not fit there.
+not fit there. :ref:`Section 2.1 <sec-oldnew>` sets it beside the
+earlier ways of calling C, and says when a C compiler is needed.
 
 The prototype parser and the libffi call are in
 ``src/common/uffi.c`` and ``src/h/uffi.h``. ``loadfunc()``, the
 library search and the conversion of arguments and results are
 in ``src/runtime/fload.r``. Arrays are in
 ``src/runtime/rstruct.r``, ``fstruct.r`` and ``ralc.r``. The
-``$C`` and ``$cinclude`` directives are in
+``$C`` directive and the C side of ``$include`` are in
 ``uni/unicon/preproce.icn``, and ``uni/unicon/unicon.icn``
 compiles their C. The tests are in ``tests/ffi``, and seven
 example programs are in ``uni/cint``.
@@ -161,6 +164,80 @@ types made at run time. With it:
 libffi is a small library under the MIT license, packaged on
 every platform where Unicon's CI runs.
 
+.. _sec-oldnew:
+
+2.1 What changed
+----------------
+
+The table sets the earlier ways of calling C beside this
+interface.
+
+.. list-table:: The old interfaces and this one
+   :header-rows: 1
+
+   * -
+     - Before
+     - Now
+   * - Calling a function in an existing library
+     - a wrapper in C for each function, written with ``icall.h``, compiled into a shared library and installed for the two-argument ``loadfunc()``
+     - ``loadfunc(lib, name, prototype)`` or a ``$C`` declaration; nothing is compiled (:ref:`section 4 <sec-use>`)
+   * - ``$C`` blocks
+     - only in a separate translator built in ``uni/cint``; the translator of the main tree stopped with error 106
+     - part of the translator, for the interpreter and ``iconc`` alike (:ref:`section 7 <sec-cblocks>`)
+   * - Types
+     - ``int``, ``double``, ``char``, and arrays followed by their size
+     - integers of every width, ``_Bool``, ``float``, ``double``, strings, typed pointers, numeric arrays, structs as records, pointers to functions, and ``...`` (:ref:`section 4.2 <sec-protos>`)
+   * - Arrays
+     - a list copied into a C array and back
+     - arrays from ``array()`` passed in place, with a C element type if wanted; lists still copied (:ref:`section 5 <sec-arrays>`)
+   * - ``errno``
+     - whatever a wrapper chose to return
+     - ``&errno`` after each call (:ref:`section 4.8 <sec-errno>`)
+   * - Other threads
+     - run, but none can collect garbage until the thread in C returns
+     - run and collect garbage while one thread is in C (:ref:`section 6 <sec-threads>`)
+   * - C files and headers
+     - object files listed in a ``$C`` block
+     - also ``$include`` of a ``.c`` or ``.h`` file, whose constants become ``$define`` symbols (:ref:`section 7.4 <sec-cfiles>`)
+   * - Where a program's own C is found
+     - the directory where it was built
+     - beside the program; system libraries by bare names such as ``"m"`` (:ref:`section 4.6 <sec-libs>`)
+
+**When a C compiler is needed.** The old interfaces always
+needed one: every wrapper for the two-argument ``loadfunc()``
+had to be compiled, and the old ``$C`` ran the compiler while the
+program was preprocessed. Now most programs need none:
+
+- **Never:** a prototype given to ``loadfunc()``, a ``$C``
+  block that only declares library functions, a ``[type,
+  value]`` list after ``...``, and ``$include`` of a header with
+  no ``.c`` file beside it, which gives only constants.
+- **When the program is translated:** C written in a ``$C``
+  block, struct lines (:ref:`section 7.5 <sec-structlines>`),
+  ``$include`` of a ``.c`` file or of a header with one beside
+  it, and object files listed in a block. The translator runs the
+  compiler named by ``CC``, or the one that built Unicon, and
+  puts the C into ``prog-c.so`` beside the program
+  (:ref:`section 7.6 <sec-howbuilt>`).
+- **When the program runs:** never. It needs ``prog-c.so`` if it
+  has C of its own, and libffi, which is part of Unicon's build
+  (:ref:`section 4.7 <sec-ffibuild>`).
+
+``iconc`` needs a C compiler for every program, as it always
+has; for C in a ``$C`` block it uses the same ``prog-c.so``.
+
+A program whose C is in a ``$C`` block needs the compiler each
+time it is translated, even where its ``prog-c.so`` already
+exists (:ref:`section 10 <sec-portability>`).
+
+**What stays the same.** The two-argument ``loadfunc()``, the
+``icall.h`` macros and the libraries in ``plugins`` work as
+they did. A ``$C`` block in the old form, object files followed
+by their prototypes in braces, still translates: the programs
+``test1``, ``test3`` and ``test4`` in ``uni/cint`` were written
+for the old parser and still build; ``test1`` only gained the
+``link lists`` that its call of ``limage()`` was missing.
+
 .. _sec-principles:
 
 3. Design principles
@@ -180,7 +257,8 @@ syntax:
 - ``array()`` gains an optional third argument;
 - ``$C`` ... ``$Cend`` keeps the syntax it had, and now also
   takes C source;
-- ``$cinclude`` is the one new directive, the ``$include`` of C.
+- ``$include`` of a ``.c`` or ``.h`` file reads it as C, and a
+  header's constants become ``$define`` symbols.
 
 ``loadfunc()`` was already the door from Unicon into C: it finds
 the library, keeps it open, and makes a procedure value whose
@@ -483,6 +561,8 @@ The three-argument form does not call the library's ``init()``
 function, which the two-argument form calls to hand a library
 the entry points of the run-time system.
 
+.. _sec-ffibuild:
+
 4.7 Builds with and without libffi
 ----------------------------------
 
@@ -671,11 +751,39 @@ passes after the parameters, so a function reads them with
 
 The value decides, not the format: ``printf("%f\n", 1)`` passes an
 ``int`` where ``printf()`` reads a ``double``, as the same call
-in C does, so the program writes ``1.0``. The string ``"12"`` is a
+in C does, so what it writes is undefined (on x86-64, usually
+``0.000000``); ``1.0`` or ``["double", 1]``, below, is right. The string ``"12"`` is a
 ``char *`` for ``%s``, never a number. Output that C writes
 through ``stdout`` shares its buffer with ``write()``, so the two
 come out in order. A call can have at most 32 arguments in all;
 error 205 names the first one past that.
+
+When the value's own type is not the one C reads, a list
+``[type, value]`` names it. The type is written as in a
+prototype, and the value is converted as for a parameter of that
+type, with the promotions that C gives arguments after the
+parameters: a ``float`` goes as a ``double``, and an integer
+narrower than ``int`` as an ``int``. A pointer to numbers takes
+an array or a list, which C may fill in, so ``sscanf()`` works:
+
+.. code-block:: unicon
+
+   sscanf := loadfunc("c", "sscanf", "int sscanf(const char *, const char *, ...)")
+   n := array(1, 0, "int")
+   x := array(1, 0.0, "double")
+   sscanf("12 3.5", "%d %lf", ["int *", n], ["double *", x])
+   write(n[1], " ", x[1])
+
+writes ``12 3.5``. ``["double", 1]`` passes ``1.0``,
+``["long", 5]`` passes a ``long`` for ``%ld``
+on every platform, ``["unsigned", 4294967295]`` an ``unsigned
+int`` for ``%u``, and ``["struct tm *", p]`` checks that the
+external value ``p`` is a ``struct tm *``. A type that is not a
+number, string or pointer type, such as a struct, is error 205,
+and so is one that does not parse; a value that does not fit is
+error 101 or 102. The form comes from Brian Tiffin's ``uniffi``
+(:ref:`section 2 <sec-motivation>`), which wrote it ``[value,
+TYPE]``; here the type comes first, as in a C cast.
 
 .. _sec-structs:
 
@@ -1273,19 +1381,44 @@ plain arrays. Its ``LeaveRuntime()`` and ``EnterRuntime()`` let
 other threads collect during a long wait (:ref:`section 6
 <sec-threads>`).
 
-7.4 $cinclude
--------------
+.. _sec-cfiles:
 
-``$cinclude "file.c"`` reads a C file as if its text stood in a
+7.4 C files in $include
+-----------------------
+
+``$include`` decides by the name's extension: a file whose name
+ends in ``.c`` or ``.h`` is C. No new directive is needed, and
+nothing has to guess from a file's text which language it is in.
+
+``$include "file.c"`` reads a C file as if its text stood in a
 ``$C`` block at that line: each function in it that is not
 ``static`` becomes a procedure, and the file is compiled with
 the program's other C.
 
-``$cinclude "file.h"`` is for C that is kept as a module. Each
-function prototype in the header becomes a procedure, and the
-``.c`` file of the same name beside the header is compiled into
-the program's library. Functions of the ``.c`` file that the
-header does not declare are not bound.
+``$include "file.h"`` defines the header's constants. Each
+``#define`` whose value is one literal (an integer in any C base,
+a real, a string or a character) or a constant defined before it,
+and each ``enum`` member, becomes a symbol as if by ``$define``.
+A character becomes its code. A name the program has already
+defined keeps the program's value, so a program can override a
+header. Only the named header is read, not the headers it
+includes, and anything under ``#if``, ``#ifdef`` or ``#ifndef``
+is left out, except the header's include guard, because the
+translator cannot know which way the C compiler would take them.
+Expressions such as ``(A + 1)``, casts and macros with arguments
+are left out too, and so is an enum member whose value is one of
+them, and the members after it until one with a literal value.
+
+When the ``.c`` file of the same name is beside the header, the
+header is also C that is kept as a module: each function
+prototype in it becomes a procedure, and the ``.c`` file is
+compiled into the program's library. Functions of the ``.c``
+file that the header does not declare are not bound. A header
+with no ``.c`` file beside it gives only its constants, so a
+library's installed header can be read for them: it is looked
+for beside the source file, then where ``$include`` looks, then
+in ``CPATH``, ``C_INCLUDE_PATH`` and the usual include
+directories.
 
 .. literalinclude:: utr31/stats.h
    :language: c
@@ -1296,7 +1429,7 @@ header does not declare are not bound.
 ::
 
    2.666666666666667
-    0.125 0.375 0.5
+    12.5 37.5 50.0 (at most 1024 values)
 
 ``mean()`` is declared ``const``, so the list it gets is not
 copied back; ``normalize()`` is not, so the list comes back with
@@ -1351,7 +1484,7 @@ not supported``, at the first call of a function that uses the
 struct, and a bit-field does not compile.
 
 A struct line comes before the functions that use it, including
-the prototypes of a ``$cinclude`` header. A record name that is
+the prototypes of a header named by ``$include``. A record name that is
 also the name of a bound function, as with ``struct stat`` and
 ``stat()``, needs ``as``. Here both get other names, the record
 because Unicon has a ``stat()`` of its own and the C function
@@ -1379,6 +1512,8 @@ Without the first ``as``, the record ``stat`` and the procedure
 the record ``stat`` hides Unicon's ``stat()``, and
 ``stat("notes.txt")`` makes a record instead of reading the
 file's status.
+
+.. _sec-howbuilt:
 
 7.6 How the C is built
 ----------------------
@@ -1456,7 +1591,7 @@ same shared library serves the interpreter and ``iconc``.
 7.7 Translator errors
 ---------------------
 
-.. list-table:: Messages for $C and $cinclude
+.. list-table:: Messages for $C and C files
    :header-rows: 1
 
    * - Message
@@ -1479,12 +1614,12 @@ same shared library serves the interpreter and ``iconc``.
      - a field named twice in a struct line
    * - ``$C: a second struct line for struct s``
      - two struct lines for one struct in a source file
-   * - ``$cinclude: cannot open "file"``
+   * - ``$include: cannot open "file"``
      - the file was not found
-   * - ``$cinclude: no function prototypes in "file.h"``
-     - a header with nothing to bind
-   * - ``$cinclude: no "file.c" beside "file.h"``
-     - a header without its C file
+   * - ``$include: no function prototypes or constants in "file.h"``
+     - a header beside its C file with nothing to bind or define
+   * - ``$include: no constants in "file.h" and no "file.c" beside it``
+     - a header that gives nothing
    * - ``file: the C in $C did not compile``
      - the C compiler or the linker reported an error
 
@@ -1752,8 +1887,11 @@ Version 2 of its interface is a set of opaque objects: a chip, the
 settings of a line, a line configuration, a request for lines, and
 a buffer of edge events. A ``$C`` block declares the functions,
 and nothing is compiled. Each object comes back as a typed
-external value, a NULL result fails, and the enums are ints whose
-values the program repeats with ``$define``.
+external value, a NULL result fails, and the enums are ints. The
+program repeats the values it uses with ``$define``, so that it
+builds where ``gpiod.h`` is not installed; where it is,
+``$include "gpiod.h"`` defines them all (:ref:`section 7.4
+<sec-cfiles>`).
 
 .. code-block:: unicon
 
@@ -2248,7 +2386,7 @@ with a message in a build without the interface.
    * - ``ffifree``
      - a ``void *`` result read through a C helper and freed
    * - ``ffivarargs``
-     - ``...``: ``int`` and ``long long`` at their edges, reals, strings, NULL, wrong and out-of-range values
+     - ``...``: ``int`` and ``long long`` at their edges, reals, strings, NULL, ``[type, value]`` lists with promotions, typed pointers and ``sscanf()`` into an array and a list, wrong and out-of-range values
    * - ``ffistruct``
      - structs by value and by pointer, results, ``as``, ``const``, a field the struct does not list, ``char`` arrays, ``void *`` fields, a layout written by hand, wrong records and field values
    * - ``fficallback``
@@ -2264,7 +2402,7 @@ with a message in a build without the interface.
    * - ``cinline``
      - inline C, ``static``, two blocks in one file, the loadfunc convention, ``#include`` beside the source
    * - ``cinclude``
-     - ``$cinclude`` of a ``.c`` file and of a header
+     - ``$include`` of a ``.c`` file and of headers with and without a ``.c`` file; constants from ``#define`` and ``enum``
    * - ``cthreadgc``
      - ``LeaveRuntime()`` and ``EnterRuntime()``: other threads collect during a wait in the loadfunc convention, and the argument is read again after
    * - ``cerrors``
@@ -2358,7 +2496,8 @@ procedures and the ``pqueue`` and ``doptions`` packages of
 :cite:`Jeffery:PwU` says of him and Phillip Thomas that "in
 many ways this is their book". Brian Tiffin called C from
 Unicon through libffi years before this interface, in his book
-*Unicon Programming*. Don Ward wrote the ``sqlite``, ``SHA``
+*Unicon Programming*, and the lists that give an argument after
+``...`` its C type come from his ``uniffi``. Don Ward wrote the ``sqlite``, ``SHA``
 and ``bitman`` plugins, is one of the authors of ``icall.h``,
 and has worked with libgpiod v2; this interface was influenced
 by his work and what it needed. Anthony Green and the other
