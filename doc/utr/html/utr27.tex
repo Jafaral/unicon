@@ -112,7 +112,7 @@ No new external dependency is introduced. The implementation uses OpenSSL's EVP 
 \textbf{Initialization is lazy.} \texttt{open(\allowbreak{})} does not create the underlying EVP context until the first \texttt{write(\allowbreak{})} (or the first transforming \texttt{read(\allowbreak{})} on a file). A handle that is never used costs nothing. \texttt{read(\allowbreak{})} finalizes and resets, so the next \texttt{write(\allowbreak{})} initializes again.
 
 
-\textbf{\texttt{Attrib(\allowbreak{})} reconfigures only in the idle window} -- before the first \texttt{write(\allowbreak{})}, or after a \texttt{read(\allowbreak{})} and before the next \texttt{write(\allowbreak{})}. Changing \texttt{op=\allowbreak{}}, \texttt{alg=\allowbreak{}}, \texttt{cipher=\allowbreak{}}, or \texttt{iv=\allowbreak{}} mid-operation fails. Handles are accepted by \texttt{open(\allowbreak{})}.
+\textbf{\texttt{Attrib(\allowbreak{})} reconfigures only in the idle window} -- before the first \texttt{write(\allowbreak{})}, or after a \texttt{read(\allowbreak{})} and before the next \texttt{write(\allowbreak{})}. Changing \texttt{op=\allowbreak{}}, \texttt{alg=\allowbreak{}}, \texttt{cipher=\allowbreak{}}, or \texttt{iv=\allowbreak{}} mid-operation fails. When every setting is applied, \texttt{Attrib(\allowbreak{})} produces each assigned value, as it does for sockets. Handles are accepted by \texttt{open(\allowbreak{})}.
 
 \section{4. Modes}
 \label{utr27-sec-modes}
@@ -202,7 +202,7 @@ Target & Source \\
 \texttt{default} & OpenSSL's shared DRBG (\texttt{RAND\_\allowbreak{}bytes}), seeded by the OS \\
 \texttt{os} & The operating system's CSPRNG directly (\texttt{getentropy}, \texttt{arc4random\_\allowbreak{}buf}, \texttt{/\allowbreak{}dev/\allowbreak{}urandom} or \texttt{RtlGenRandom}) \\
 \texttt{rdrand} / \texttt{rdseed} & The x86-64 instructions, raw; unavailable on other CPUs \\
-\texttt{splitmix64} & SplitMix64, a fast generator for repeatable sequences, not for secrets (64-bit builds); see UTR 30 \\
+\texttt{splitmix64} & SplitMix64, a fast generator for repeatable sequences, not for secrets (64-bit builds); see UTR 32 \\
 \texttt{ctr-\allowbreak{}drbg}, \texttt{hash-\allowbreak{}drbg}, \texttt{hmac-\allowbreak{}drbg}, \texttt{seed-\allowbreak{}src} & A private OpenSSL 3 \texttt{EVP\_\allowbreak{}RAND} instance; any name a loaded provider adds also works \\
 \end{longtable}
 
@@ -210,7 +210,7 @@ Target & Source \\
 \texttt{ctr-\allowbreak{}drbg} takes \texttt{cipher=\allowbreak{}} (default \texttt{aes-\allowbreak{}256-\allowbreak{}ctr}); \texttt{hash-\allowbreak{}drbg} and \texttt{hmac-\allowbreak{}drbg} take \texttt{alg=\allowbreak{}} (default \texttt{sha256}). Names are case-insensitive. An unknown source, one this machine lacks, or a rejected \texttt{cipher=\allowbreak{}} / \texttt{alg=\allowbreak{}} fails \texttt{open(\allowbreak{})} with 1311.
 
 
-\texttt{reads(\allowbreak{}r,\allowbreak{}\uscribettsp{}n)} produces exactly \texttt{n} bytes and \texttt{read(\allowbreak{}r)} produces 32, enough for an \texttt{aes-\allowbreak{}256-\allowbreak{}gcm} key. The stream has no end, so \texttt{reads(\allowbreak{}r,\allowbreak{}\uscribettsp{}-\allowbreak{}1)} fails, as does \texttt{write(\allowbreak{})}. If the source cannot produce bytes the read fails with 1318. \texttt{r[\allowbreak{}"source"]\allowbreak{}} names the source in use. Other attributes are fixed by \texttt{open(\allowbreak{})}, except \texttt{seed=\allowbreak{}} on \texttt{splitmix64}, which UTR 30 describes with \texttt{r[\allowbreak{}"state"]\allowbreak{}}.
+\texttt{reads(\allowbreak{}r,\allowbreak{}\uscribettsp{}n)} produces exactly \texttt{n} bytes and \texttt{read(\allowbreak{}r)} produces 32, enough for an \texttt{aes-\allowbreak{}256-\allowbreak{}gcm} key. The stream has no end, so \texttt{reads(\allowbreak{}r,\allowbreak{}\uscribettsp{}-\allowbreak{}1)} fails, as does \texttt{write(\allowbreak{})}. If the source cannot produce bytes the read fails with 1318. \texttt{r[\allowbreak{}"source"]\allowbreak{}} names the source in use. Other attributes are fixed by \texttt{open(\allowbreak{})}, except \texttt{seed=\allowbreak{}} on \texttt{splitmix64}, which UTR 32 describes with \texttt{r[\allowbreak{}"state"]\allowbreak{}}.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -226,7 +226,7 @@ d := open("ctr-drbg", "e", "op=rand", "cipher=aes-128-ctr")
 Use \texttt{default} unless there is a reason not to. \texttt{rdrand} and \texttt{rdseed} are raw hardware output with no conditioning by Unicon, for programs that specifically want them.
 
 
-This is the source to use for keys, nonces, salts and tokens. \texttt{\&random} and \texttt{?x} are for simulation and games; their state can be read and assigned, so they must never produce secrets unless a secure source is installed as their engine (UTR 30). The engine is per thread: a new thread starts on its creator's engine.
+This is the source to use for keys, nonces, salts and tokens. \texttt{\&random} and \texttt{?x} are for simulation and games; their state can be read and assigned, so they must never produce secrets unless a secure source is installed as their engine (UTR 32). The engine is per thread: a new thread starts on its creator's engine.
 
 \section{6. Attributes}
 \label{utr27-sec-attrs}
@@ -428,7 +428,7 @@ Name & Value \\
 \endlastfoot
 \texttt{op} & \texttt{rand} \\
 \texttt{source} & \texttt{default}, \texttt{os}, \texttt{rdrand}, \texttt{rdseed}, \texttt{splitmix64}, or the \texttt{EVP\_\allowbreak{}RAND} name as OpenSSL reports it (\texttt{CTR-\allowbreak{}DRBG}) \\
-\texttt{state} & \texttt{splitmix64} only: its state, an integer (UTR 30) \\
+\texttt{state} & \texttt{splitmix64} only: its state, an integer (UTR 32) \\
 \end{longtable}
 
 
@@ -973,7 +973,7 @@ Guards are \texttt{\#if\uscribettsp{}HAVE\_\allowbreak{}LIBSSL} in \texttt{rstru
 \section{12. Status and remaining work}
 \label{utr27-sec-status}
 
-The language surface described here is implemented: modes \texttt{e} / \texttt{er} / \texttt{eh} / \texttt{re} / \texttt{we}, TLS handle reuse, DTLS context selection and handshake, \texttt{keypass=\allowbreak{}} / \texttt{verifyPeer=\allowbreak{}} alignment with SSH, and the error numbers in \hyperref[utr30-sec-errors]{section 10}.
+The language surface described here is implemented: modes \texttt{e} / \texttt{er} / \texttt{eh} / \texttt{re} / \texttt{we}, TLS handle reuse, DTLS context selection and handshake, \texttt{keypass=\allowbreak{}} / \texttt{verifyPeer=\allowbreak{}} alignment with SSH, and the error numbers in \hyperref[utr32-sec-errors]{section 10}.
 
 
 \textbf{Separate configure switch.} Crypto cannot be compiled out while leaving TLS sockets on. A \texttt{Unicon\_\allowbreak{}Crypto} / \texttt{NoCrypto} guard driven by \texttt{-\allowbreak{}-\allowbreak{}disable-\allowbreak{}crypto} is the obvious next step if a distribution wants encrypted sockets without the new \texttt{open(\allowbreak{})} modes.

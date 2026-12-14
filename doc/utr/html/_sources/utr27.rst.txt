@@ -100,7 +100,9 @@ costs nothing. ``read()`` finalizes and resets, so the next
 **``Attrib()`` reconfigures only in the idle window** -- before
 the first ``write()``, or after a ``read()`` and before the next
 ``write()``. Changing ``op=``, ``alg=``, ``cipher=``, or
-``iv=`` mid-operation fails. Handles are accepted by ``open()``.
+``iv=`` mid-operation fails. When every setting is applied,
+``Attrib()`` produces each assigned value, as it does for sockets.
+Handles are accepted by ``open()``.
 
 .. _sec-modes:
 
@@ -227,7 +229,7 @@ source, and the source decides their strength: all but
      - The x86-64 instructions, raw; unavailable on other CPUs
    * - ``splitmix64``
      - SplitMix64, a fast generator for repeatable sequences, not for
-       secrets (64-bit builds); see UTR 30
+       secrets (64-bit builds); see UTR 32
    * - ``ctr-drbg``, ``hash-drbg``, ``hmac-drbg``, ``seed-src``
      - A private OpenSSL 3 ``EVP_RAND`` instance; any name a loaded
        provider adds also works
@@ -242,7 +244,7 @@ rejected ``cipher=`` / ``alg=`` fails ``open()`` with 1311.
 ``reads(r, -1)`` fails, as does ``write()``. If the source cannot
 produce bytes the read fails with 1318. ``r["source"]`` names the
 source in use. Other attributes are fixed by ``open()``, except
-``seed=`` on ``splitmix64``, which UTR 30 describes with
+``seed=`` on ``splitmix64``, which UTR 32 describes with
 ``r["state"]``.
 
 .. code-block:: unicon
@@ -260,7 +262,7 @@ for programs that specifically want them.
 This is the source to use for keys, nonces, salts and tokens.
 ``&random`` and ``?x`` are for simulation and games; their state
 can be read and assigned, so they must never produce secrets unless
-a secure source is installed as their engine (UTR 30). The engine is
+a secure source is installed as their engine (UTR 32). The engine is
 per thread: a new thread starts on its creator's engine.
 
 .. _sec-attrs:
@@ -510,7 +512,7 @@ Certificate names fail on a key-only handle.
      - ``default``, ``os``, ``rdrand``, ``rdseed``, ``splitmix64``, or
        the ``EVP_RAND`` name as OpenSSL reports it (``CTR-DRBG``)
    * - ``state``
-     - ``splitmix64`` only: its state, an integer (UTR 30)
+     - ``splitmix64`` only: its state, an integer (UTR 32)
 
 **TLS socket** (after handshake). These are not ``open()``
 attributes.
