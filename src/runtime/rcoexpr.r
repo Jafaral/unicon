@@ -537,8 +537,14 @@ int co_chng(struct b_coexpr *ncp,
        * switch unless that combination is tightened elsewhere.
        * Kywd_err (&error) and Kywd_trc (&trace) live in progstate.  Mirror the rest
        * of the keyword/scanner TLS that native coswitch shares through one tstate.
+       * Only within a program: native coswitch gives each program its own
+       * tstate (see ENTERPSTATE above), so &subject etc. stay apart.
        */
-      if (ccp->tstate && ncp->tstate && ccp->tstate != ncp->tstate) {
+      if (ccp->tstate && ncp->tstate && ccp->tstate != ncp->tstate
+#ifdef MultiProgram
+          && ccp->program == ncp->program
+#endif                                  /* MultiProgram */
+          ) {
          struct threadstate *const from = ccp->tstate;
          struct threadstate *const to = ncp->tstate;
          to->ksub = from->ksub;

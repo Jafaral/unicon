@@ -852,6 +852,36 @@ static void markthread(struct threadstate *tcp)
    /* ??? */
 }
 
+#if defined(PthreadCoswitch) && !defined(NativeCoswitch)
+/*
+ * markcotls - mark the keywords that co_chng() copies into the thread
+ *  state of a co-expression that is not a thread, so that a collection
+ *  keeps them.  Only those: the rest of such a state is not kept up to
+ *  date.
+ */
+static void markcotls(struct threadstate *tcp)
+{
+   if(!is:null(tcp->ksub)) {
+      PostDescrip(tcp->ksub);
+      }
+   if(!is:null(tcp->Kywd_pos)) {
+      PostDescrip(tcp->Kywd_pos);
+      }
+   if(!is:null(tcp->Kywd_ran)) {
+      PostDescrip(tcp->Kywd_ran);
+      }
+   if(!is:null(tcp->K_errortext)) {
+      PostDescrip(tcp->K_errortext);
+      }
+   if(!is:null(tcp->K_errorvalue)) {
+      PostDescrip(tcp->K_errorvalue);
+      }
+   if(!is:null(tcp->T_errorvalue)) {
+      PostDescrip(tcp->T_errorvalue);
+      }
+}
+#endif                                  /* PthreadCoswitch && !NativeCoswitch */
+
 #ifdef Concurrent
 /*
  * Mark all the threads, because hey, they are live even if we don't
@@ -865,6 +895,14 @@ static void markthreads()
       if (t->c && (IS_TS_THREAD(t->c->status))){
          markthread(t);
          }
+#if defined(PthreadCoswitch) && !defined(NativeCoswitch)
+      /*
+       * A co-expression's own state.  A loaded program's is marked by
+       *  markprogram(); marking a descriptor twice would move it twice.
+       */
+      else if (!(t->c && t->c->isProghead))
+         markcotls(t);
+#endif                                  /* PthreadCoswitch && !NativeCoswitch */
 }
 #endif                                  /* Concurrent */
 #endif                                  /* MultiProgram || ConcurrentCOMPILER */
