@@ -102,7 +102,7 @@ placeholder="Search..." aria-label="Filter section list">
 <p class="report-pdf"><a href="utr32.pdf">pdf</a> | <a href="_sources/utr32.rst.txt">txt</a></p>
 <div class="report-abstract">
 <p class="report-abstract-label">Abstract</p>
-<p>Unicon's random operator ?x has always drawn from one 31-bit linear congruential generator whose state is the keyword &amp;random. This report describes how a program selects a different generator, an engine, for ?x. Engines are crypto handles opened with op=rand. Assigning one to &amp;random makes ?x draw from it in the current thread, assigning an integer or string seeds it, and assigning &amp;null returns to the built-in generator. &amp;random remains an integer. The report covers the available engines, seeding, saving and restoring state, threads, errors and tests, and records the design questions that are still open, chiefly whether engines can be loaded from shared libraries.</p>
+<p>Unicon's random operator ?x has always drawn from one 31-bit linear congruential generator whose state is the keyword &amp;random. This report describes how a program selects a different generator, an engine, for ?x. Engines are crypto handles opened with mode &quot;e?&quot;. Assigning one to &amp;random makes ?x draw from it in the current thread, assigning an integer or string seeds it, and assigning &amp;null returns to the built-in generator. &amp;random remains an integer. The report covers the available engines, seeding, saving and restoring state, threads, errors and tests, and records the design questions that are still open, chiefly whether engines can be loaded from shared libraries.</p>
 <p class="report-keywords"><span class="report-keywords-label">Keywords:</span> Unicon, random numbers, &amp;random, random operator, PRNG, CSPRNG, SplitMix64, OpenSSL, runtime, technical report.</p>
 </div>
 </header>
@@ -130,13 +130,13 @@ This report describes how a Unicon program chooses the generator behind
 <em>
 engine
 </em>
-. An engine is a crypto handle opened with 
-<code>op=rand</code>
+. An engine is a crypto handle opened with mode 
+<code>e?</code>
  (UTR 27), and it is put to work by assigning it to 
 <code>&amp;random</code>
 :
 </p>
-<pre><code class="language-unicon">r := open(&quot;splitmix64&quot;, &quot;e&quot;, &quot;op=rand&quot;)
+<pre><code class="language-unicon">r := open(&quot;splitmix64&quot;, &quot;e?&quot;)
 &amp;random := r             # ?x now draws from r
 &amp;random := 2026          # seed r
 roll := ?6
@@ -298,13 +298,17 @@ This report pursues the same goals on top of crypto handles. The library interfa
 3.1 Opening an engine
 </h3>
 <p>
-UTR 27 introduced 
+Mode 
+<code>e?</code>
+ of UTR 27, the short form of 
+<code>e</code>
+ with 
 <code>op=rand</code>
- crypto handles, which produce random bytes. The 
+, opens crypto handles that produce random bytes. The 
 <code>open()</code>
  target names the source:
 </p>
-<pre><code class="language-unicon">r := open(&quot;default&quot;, &quot;e&quot;, &quot;op=rand&quot;)
+<pre><code class="language-unicon">r := open(&quot;default&quot;, &quot;e?&quot;)
 key := reads(r, 32)
 </code></pre>
 <p>
@@ -431,6 +435,23 @@ The other engines are secure sources. They are seeded by the operating system or
  with error text 1311.
 </p>
 <p>
+Unicon's own names come before OpenSSL's. 
+<code>provider=</code>
+ names where the target is looked up: 
+<code>unicon</code>
+ for Unicon's own engines, 
+<code>openssl</code>
+ for OpenSSL's 
+<code>EVP_RAND</code>
+ names, and any other value for one OpenSSL provider, such as 
+<code>fips</code>
+. 
+<code>r[&quot;provider&quot;]</code>
+ reports which one supplied the engine (UTR 27).
+</p>
+<pre><code class="language-unicon">r := open(&quot;ctr-drbg&quot;, &quot;e?&quot;, &quot;provider=fips&quot;)
+</code></pre>
+<p>
 Engines exist only in builds with OpenSSL, because crypto handles do (
 <a href="utr32.html#sec-noopenssl">section 10.4</a>
 ).
@@ -500,7 +521,7 @@ Seeds the engine with
 </tr>
 <tr>
 <td>
-<code>open(name, &quot;e&quot;, &quot;op=rand&quot;, &quot;seed=&quot; || s)</code>
+<code>open(name, &quot;e?&quot;, &quot;seed=&quot; || s)</code>
 </td>
 <td>
 Opens the engine and seeds it with 
@@ -550,17 +571,17 @@ Like the other
  and 
 <code>&amp;errortext</code>
  to 1319. The other attributes of an 
-<code>op=rand</code>
+<code>e?</code>
  handle are fixed by 
 <code>open()</code>
 ; setting one with 
 <code>Attrib()</code>
  fails with 1316.
 </p>
-<pre><code class="language-unicon">r := open(&quot;splitmix64&quot;, &quot;e&quot;, &quot;op=rand&quot;, &quot;seed=2026&quot;)
+<pre><code class="language-unicon">r := open(&quot;splitmix64&quot;, &quot;e?&quot;, &quot;seed=2026&quot;)
 write(r[&quot;source&quot;], &quot; &quot;, r[&quot;state&quot;])     # splitmix64 2026
 Attrib(r, &quot;seed=&quot; || r[&quot;state&quot;])        # no change; produces &quot;2026&quot;
-Attrib(open(&quot;os&quot;, &quot;e&quot;, &quot;op=rand&quot;), &quot;seed=1&quot;) |
+Attrib(open(&quot;os&quot;, &quot;e?&quot;), &quot;seed=1&quot;) |
    write(&amp;errortext)                    # cannot be seeded
 </code></pre>
 <h2 id="sec-selecting">
@@ -602,7 +623,7 @@ The value of the expression
 <p>
 <code>r</code>
  must be an open 
-<code>op=rand</code>
+<code>e?</code>
  handle. Any other file, or a closed handle, is run-time error 1316.
 </p>
 <p>
@@ -750,7 +771,7 @@ This is an error rather than a failure because a seed is nearly always a stateme
 <code>&amp;error</code>
  converts it to failure:
 </p>
-<pre><code class="language-unicon">&amp;random := open(&quot;os&quot;, &quot;e&quot;, &quot;op=rand&quot;)
+<pre><code class="language-unicon">&amp;random := open(&quot;os&quot;, &quot;e?&quot;)
 &amp;error := 1
 if not (&amp;random := 42) then
    write(&quot;not seeded: &quot;, &amp;errortext)
@@ -817,7 +838,7 @@ With the built-in generator or
 <code>&amp;random</code>
  and assigning it back resumes the sequence exactly:
 </p>
-<pre><code class="language-unicon">&amp;random := open(&quot;splitmix64&quot;, &quot;e&quot;, &quot;op=rand&quot;, &quot;seed=2026&quot;)
+<pre><code class="language-unicon">&amp;random := open(&quot;splitmix64&quot;, &quot;e?&quot;, &quot;seed=2026&quot;)
 saved := &amp;random
 x := ?1000
 &amp;random := saved
@@ -964,7 +985,7 @@ The creator and the new thread share one handle, and so one state. Draws from a 
  each draw takes its own step of the engine, so the threads together draw exactly the values one thread would draw from the same seed, in some order. A thread that wants a repeatable stream of its own installs its own handle:
 </p>
 <pre><code class="language-unicon">t := thread {
-   &amp;random := open(&quot;splitmix64&quot;, &quot;e&quot;, &quot;op=rand&quot;, &quot;seed=&quot; || n)
+   &amp;random := open(&quot;splitmix64&quot;, &quot;e?&quot;, &quot;seed=&quot; || n)
    work()
    }
 </code></pre>
@@ -1034,7 +1055,7 @@ Assigning to
 </td>
 <td>
 Assigning a file that is not an open 
-<code>op=rand</code>
+<code>e?</code>
  handle (the offending value is that file); seeding through 
 <code>&amp;random</code>
  after the installed handle was closed (the offending value is the handle); drawing with 
@@ -1097,7 +1118,7 @@ The following are not decided and are not implemented.
 </h3>
 <p>
 A central aim of PR #200 is to let users add generators without rebuilding Unicon. The design in this report has one natural place for that: another source of 
-<code>op=rand</code>
+<code>e?</code>
  engines next to the built-in ones and OpenSSL's. Two routes exist.
 </p>
 <ul>
@@ -1110,7 +1131,9 @@ OpenSSL providers.
 <code>EVP_RAND</code>
  implementations from providers. 
 <code>open()</code>
- passes any name it does not know to OpenSSL, so a generator added by a loaded provider can already be opened by name. It cannot be seeded, and its state cannot be read, through Unicon. Writing a provider is heavier than PR #200's six-function interface, and it requires OpenSSL 3.
+ passes any name it does not know to OpenSSL, so a generator added by a loaded provider can already be opened by name, and 
+<code>provider=</code>
+ selects that provider by name. It cannot be seeded, and its state cannot be read, through Unicon. Writing a provider is heavier than PR #200's six-function interface, and it requires OpenSSL 3.
 </p>
 </li>
 <li>
@@ -1169,7 +1192,7 @@ Today
 10.4 Engines without OpenSSL
 </h3>
 <p>
-<code>op=rand</code>
+<code>e?</code>
  handles exist only in builds with OpenSSL, because crypto handles do. 
 <code>os</code>
 , 
@@ -1320,7 +1343,7 @@ The seeded sequences of the built-in generator are checked by the existing tests
 <p>
 A repeatable simulation:
 </p>
-<pre><code class="language-unicon">sim := open(&quot;splitmix64&quot;, &quot;e&quot;, &quot;op=rand&quot;, &quot;seed=2026&quot;)
+<pre><code class="language-unicon">sim := open(&quot;splitmix64&quot;, &quot;e?&quot;, &quot;seed=2026&quot;)
 &amp;random := sim
 every 1 to 1000 do roll := ?6
 &amp;random := &amp;null
@@ -1329,7 +1352,7 @@ close(sim)
 <p>
 Checkpoint and resume:
 </p>
-<pre><code class="language-unicon">&amp;random := open(&quot;splitmix64&quot;, &quot;e&quot;, &quot;op=rand&quot;)
+<pre><code class="language-unicon">&amp;random := open(&quot;splitmix64&quot;, &quot;e?&quot;)
 saved := &amp;random
 x := ?1000
 &amp;random := saved
@@ -1338,7 +1361,7 @@ x = ?1000                           # succeeds: the same number
 <p>
 Secure choices, such as a password from a word list:
 </p>
-<pre><code class="language-unicon">sec := open(&quot;os&quot;, &quot;e&quot;, &quot;op=rand&quot;)
+<pre><code class="language-unicon">sec := open(&quot;os&quot;, &quot;e?&quot;)
 &amp;random := sec
 pw := &quot;&quot;
 every 1 to 6 do pw ||:= ?words
@@ -1353,8 +1376,8 @@ For one expression only, reversible assignment puts the previous generator back 
 <p>
 Several engines at once:
 </p>
-<pre><code class="language-unicon">sim := open(&quot;splitmix64&quot;, &quot;e&quot;, &quot;op=rand&quot;)
-sec := open(&quot;default&quot;, &quot;e&quot;, &quot;op=rand&quot;)
+<pre><code class="language-unicon">sim := open(&quot;splitmix64&quot;, &quot;e?&quot;)
+sec := open(&quot;default&quot;, &quot;e?&quot;)
 &amp;random := sim
 nonce := reads(sec, 12)             # bytes from another engine
 </code></pre>

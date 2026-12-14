@@ -57,7 +57,7 @@
 \vskip 5.5em
 {\bfseries Abstract}\par
 \begin{quote}
-Unicon's random operator ?x has always drawn from one 31-bit linear congruential generator whose state is the keyword \&random. This report describes how a program selects a different generator, an engine, for ?x. Engines are crypto handles opened with op=rand. Assigning one to \&random makes ?x draw from it in the current thread, assigning an integer or string seeds it, and assigning \&null returns to the built-in generator. \&random remains an integer. The report covers the available engines, seeding, saving and restoring state, threads, errors and tests, and records the design questions that are still open, chiefly whether engines can be loaded from shared libraries.
+Unicon's random operator ?x has always drawn from one 31-bit linear congruential generator whose state is the keyword \&random. This report describes how a program selects a different generator, an engine, for ?x. Engines are crypto handles opened with mode "e?". Assigning one to \&random makes ?x draw from it in the current thread, assigning an integer or string seeds it, and assigning \&null returns to the built-in generator. \&random remains an integer. The report covers the available engines, seeding, saving and restoring state, threads, errors and tests, and records the design questions that are still open, chiefly whether engines can be loaded from shared libraries.
 \end{quote}
 \begin{quote}
 {\bfseries Keywords:} Unicon, random numbers, \&random, random operator, PRNG, CSPRNG, SplitMix64, OpenSSL, runtime, technical report.
@@ -81,11 +81,11 @@ Moscow, ID, 83844, USA
 \texttt{?x} produces a random element of \texttt{x}: an integer in \texttt{1.\allowbreak{}.\allowbreak{}n} for \texttt{?n}, a real in \texttt{[\allowbreak{}0,\allowbreak{}1)} for \texttt{?0}, and a character, element or field for a string, cset, list, set, table or record. All of these draw from one generator, by default a small built-in one.
 
 
-This report describes how a Unicon program chooses the generator behind \texttt{?x}. A generator that can be chosen is called an \emph{engine}. An engine is a crypto handle opened with \texttt{op=\allowbreak{}rand} (UTR 27), and it is put to work by assigning it to \texttt{\&random}:
+This report describes how a Unicon program chooses the generator behind \texttt{?x}. A generator that can be chosen is called an \emph{engine}. An engine is a crypto handle opened with mode \texttt{e?} (UTR 27), and it is put to work by assigning it to \texttt{\&random}:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-r := open("splitmix64", "e", "op=rand")
+r := open("splitmix64", "e?")
 &random := r             # ?x now draws from r
 &random := 2026          # seed r
 roll := ?6
@@ -159,11 +159,11 @@ This report pursues the same goals on top of crypto handles. The library interfa
 \subsection{3.1 Opening an engine}
 \label{utr32-3-1-opening-an-engine}
 
-UTR 27 introduced \texttt{op=\allowbreak{}rand} crypto handles, which produce random bytes. The \texttt{open(\allowbreak{})} target names the source:
+Mode \texttt{e?} of UTR 27, the short form of \texttt{e} with \texttt{op=\allowbreak{}rand}, opens crypto handles that produce random bytes. The \texttt{open(\allowbreak{})} target names the source:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-r := open("default", "e", "op=rand")
+r := open("default", "e?")
 key := reads(r, 32)
 \end{Verbatim}
 \end{uscribeshaded}
@@ -199,6 +199,15 @@ Target & Source & Can be seeded & \texttt{\&random} is its state \\
 The other engines are secure sources. They are seeded by the operating system or by OpenSSL and cannot be made to repeat. The names that go to OpenSSL need OpenSSL 3. An unknown name, or a source this machine lacks, fails \texttt{open(\allowbreak{})} with error text 1311.
 
 
+Unicon's own names come before OpenSSL's. \texttt{provider=\allowbreak{}} names where the target is looked up: \texttt{unicon} for Unicon's own engines, \texttt{openssl} for OpenSSL's \texttt{EVP\_\allowbreak{}RAND} names, and any other value for one OpenSSL provider, such as \texttt{fips}. \texttt{r[\allowbreak{}"provider"]\allowbreak{}} reports which one supplied the engine (UTR 27).
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+r := open("ctr-drbg", "e?", "provider=fips")
+\end{Verbatim}
+\end{uscribeshaded}
+
+
 Engines exist only in builds with OpenSSL, because crypto handles do (\hyperref[utr32-sec-noopenssl]{section 10.4}).
 
 \subsection{3.2 Operations on the handle}
@@ -223,7 +232,7 @@ Operation & Result \\
 \texttt{r[\allowbreak{}"source"]\allowbreak{}} & The engine's name. For an OpenSSL source it is OpenSSL's spelling, such as \texttt{CTR-\allowbreak{}DRBG} \\
 \texttt{r[\allowbreak{}"state"]\allowbreak{}} & The engine's state, an integer, for an engine whose whole state is one integer (\texttt{splitmix64}). Fails for the other engines \\
 \texttt{Attrib(\allowbreak{}r,\allowbreak{}\uscribettsp{}"seed=\allowbreak{}"\uscribettsp{}|\allowbreak{}|\allowbreak{}\uscribettsp{}s)} & Seeds the engine with \texttt{s}, which is read as a string seed is in \hyperref[utr32-sec-seedforms]{section 5.1} \\
-\texttt{open(\allowbreak{}name,\allowbreak{}\uscribettsp{}"e",\allowbreak{}\uscribettsp{}"op=\allowbreak{}rand",\allowbreak{}\uscribettsp{}"seed=\allowbreak{}"\uscribettsp{}|\allowbreak{}|\allowbreak{}\uscribettsp{}s)} & Opens the engine and seeds it with \texttt{s} \\
+\texttt{open(\allowbreak{}name,\allowbreak{}\uscribettsp{}"e?",\allowbreak{}\uscribettsp{}"seed=\allowbreak{}"\uscribettsp{}|\allowbreak{}|\allowbreak{}\uscribettsp{}s)} & Opens the engine and seeds it with \texttt{s} \\
 \end{longtable}
 
 
@@ -233,14 +242,14 @@ On \texttt{splitmix64} the bytes that \texttt{reads(\allowbreak{})} produces are
 \texttt{read(\allowbreak{})}, \texttt{reads(\allowbreak{})} and \texttt{seed=\allowbreak{}} act on the same state that \texttt{?x} uses when the handle is installed. If the handle is installed in the current thread, \texttt{\&random} follows them.
 
 
-Like the other \texttt{Attrib(\allowbreak{})} settings of crypto handles, \texttt{Attrib(\allowbreak{}r,\allowbreak{}\uscribettsp{}"seed=\allowbreak{}"\uscribettsp{}|\allowbreak{}|\allowbreak{}\uscribettsp{}s)} produces \texttt{s} when the engine takes the seed. On an engine that cannot be seeded, \texttt{open(\allowbreak{})} with \texttt{seed=\allowbreak{}} and \texttt{Attrib(\allowbreak{})} with \texttt{seed=\allowbreak{}} fail and leave the engine as it is. Both set \texttt{\&errornumber} and \texttt{\&errortext} to 1319. The other attributes of an \texttt{op=\allowbreak{}rand} handle are fixed by \texttt{open(\allowbreak{})}; setting one with \texttt{Attrib(\allowbreak{})} fails with 1316.
+Like the other \texttt{Attrib(\allowbreak{})} settings of crypto handles, \texttt{Attrib(\allowbreak{}r,\allowbreak{}\uscribettsp{}"seed=\allowbreak{}"\uscribettsp{}|\allowbreak{}|\allowbreak{}\uscribettsp{}s)} produces \texttt{s} when the engine takes the seed. On an engine that cannot be seeded, \texttt{open(\allowbreak{})} with \texttt{seed=\allowbreak{}} and \texttt{Attrib(\allowbreak{})} with \texttt{seed=\allowbreak{}} fail and leave the engine as it is. Both set \texttt{\&errornumber} and \texttt{\&errortext} to 1319. The other attributes of an \texttt{e?} handle are fixed by \texttt{open(\allowbreak{})}; setting one with \texttt{Attrib(\allowbreak{})} fails with 1316.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-r := open("splitmix64", "e", "op=rand", "seed=2026")
+r := open("splitmix64", "e?", "seed=2026")
 write(r["source"], " ", r["state"])     # splitmix64 2026
 Attrib(r, "seed=" || r["state"])        # no change; produces "2026"
-Attrib(open("os", "e", "op=rand"), "seed=1") |
+Attrib(open("os", "e?"), "seed=1") |
    write(&errortext)                    # cannot be seeded
 \end{Verbatim}
 \end{uscribeshaded}
@@ -267,7 +276,7 @@ write(&random)           # 5
 The value of the expression \texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}r} is \texttt{\&random} after the assignment, which is an integer, not \texttt{r}.
 
 
-\texttt{r} must be an open \texttt{op=\allowbreak{}rand} handle. Any other file, or a closed handle, is run-time error 1316.
+\texttt{r} must be an open \texttt{e?} handle. Any other file, or a closed handle, is run-time error 1316.
 
 
 Installing an engine affects only the current thread and the threads it starts afterwards (\hyperref[utr32-sec-threads]{section 8}). The installed engine is kept alive by \texttt{\&random}: a program does not need to keep the handle in a variable of its own.
@@ -327,7 +336,7 @@ This is an error rather than a failure because a seed is nearly always a stateme
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-&random := open("os", "e", "op=rand")
+&random := open("os", "e?")
 &error := 1
 if not (&random := 42) then
    write("not seeded: ", &errortext)
@@ -371,7 +380,7 @@ With the built-in generator or \texttt{splitmix64} in use, saving \texttt{\&rand
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-&random := open("splitmix64", "e", "op=rand", "seed=2026")
+&random := open("splitmix64", "e?", "seed=2026")
 saved := &random
 x := ?1000
 &random := saved
@@ -449,7 +458,7 @@ The creator and the new thread share one handle, and so one state. Draws from a 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
 t := thread \{
-   &random := open("splitmix64", "e", "op=rand", "seed=" || n)
+   &random := open("splitmix64", "e?", "seed=" || n)
    work()
    \}
 \end{Verbatim}
@@ -483,7 +492,7 @@ Code & Raised when \\
 \hline
 \endlastfoot
 101 & Assigning to \texttt{\&random} a value that is neither a handle, \texttt{\&null}, a string, nor convertible to an integer; with no engine installed, a string that does not convert to an integer. In a build without OpenSSL, assigning any file \\
-1316 & Assigning a file that is not an open \texttt{op=\allowbreak{}rand} handle (the offending value is that file); seeding through \texttt{\&random} after the installed handle was closed (the offending value is the handle); drawing with \texttt{?x} after the installed handle was closed (no offending value) \\
+1316 & Assigning a file that is not an open \texttt{e?} handle (the offending value is that file); seeding through \texttt{\&random} after the installed handle was closed (the offending value is the handle); drawing with \texttt{?x} after the installed handle was closed (no offending value) \\
 1318 & The installed engine cannot produce bytes \\
 1319 & Assigning a seed to \texttt{\&random} while the installed engine cannot be seeded (the offending value is the handle) \\
 \end{longtable}
@@ -502,12 +511,12 @@ The following are not decided and are not implemented.
 \subsection{10.1 Loadable engines}
 \label{utr32-sec-loadable}
 
-A central aim of PR \#200 is to let users add generators without rebuilding Unicon. The design in this report has one natural place for that: another source of \texttt{op=\allowbreak{}rand} engines next to the built-in ones and OpenSSL's. Two routes exist.
+A central aim of PR \#200 is to let users add generators without rebuilding Unicon. The design in this report has one natural place for that: another source of \texttt{e?} engines next to the built-in ones and OpenSSL's. Two routes exist.
 
 \begin{itemize}
 \item 
 
-\textbf{OpenSSL providers.} OpenSSL 3 loads \texttt{EVP\_\allowbreak{}RAND} implementations from providers. \texttt{open(\allowbreak{})} passes any name it does not know to OpenSSL, so a generator added by a loaded provider can already be opened by name. It cannot be seeded, and its state cannot be read, through Unicon. Writing a provider is heavier than PR \#200's six-function interface, and it requires OpenSSL 3.
+\textbf{OpenSSL providers.} OpenSSL 3 loads \texttt{EVP\_\allowbreak{}RAND} implementations from providers. \texttt{open(\allowbreak{})} passes any name it does not know to OpenSSL, so a generator added by a loaded provider can already be opened by name, and \texttt{provider=\allowbreak{}} selects that provider by name. It cannot be seeded, and its state cannot be read, through Unicon. Writing a provider is heavier than PR \#200's six-function interface, and it requires OpenSSL 3.
 
 
 \item 
@@ -532,7 +541,7 @@ Today \texttt{r[\allowbreak{}"state"]\allowbreak{}} exists only for \texttt{spli
 \subsection{10.4 Engines without OpenSSL}
 \label{utr32-sec-noopenssl}
 
-\texttt{op=\allowbreak{}rand} handles exist only in builds with OpenSSL, because crypto handles do. \texttt{os}, \texttt{rdrand}, \texttt{rdseed} and \texttt{splitmix64} use nothing from OpenSSL and could be offered in every build.
+\texttt{e?} handles exist only in builds with OpenSSL, because crypto handles do. \texttt{os}, \texttt{rdrand}, \texttt{rdseed} and \texttt{splitmix64} use nothing from OpenSSL and could be offered in every build.
 
 \subsection{10.5 Optimizing compiler}
 \label{utr32-10-5-optimizing-compiler}
@@ -612,7 +621,7 @@ A repeatable simulation:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-sim := open("splitmix64", "e", "op=rand", "seed=2026")
+sim := open("splitmix64", "e?", "seed=2026")
 &random := sim
 every 1 to 1000 do roll := ?6
 &random := &null
@@ -625,7 +634,7 @@ Checkpoint and resume:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-&random := open("splitmix64", "e", "op=rand")
+&random := open("splitmix64", "e?")
 saved := &random
 x := ?1000
 &random := saved
@@ -638,7 +647,7 @@ Secure choices, such as a password from a word list:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-sec := open("os", "e", "op=rand")
+sec := open("os", "e?")
 &random := sec
 pw := ""
 every 1 to 6 do pw ||:= ?words
@@ -661,8 +670,8 @@ Several engines at once:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-sim := open("splitmix64", "e", "op=rand")
-sec := open("default", "e", "op=rand")
+sim := open("splitmix64", "e?")
+sec := open("default", "e?")
 &random := sim
 nonce := reads(sec, 12)             # bytes from another engine
 \end{Verbatim}

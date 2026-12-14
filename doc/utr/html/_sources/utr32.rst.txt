@@ -7,7 +7,7 @@
    31-bit linear congruential generator whose state is the keyword
    &random. This report describes how a program selects a
    different generator, an engine, for ?x. Engines are crypto
-   handles opened with op=rand. Assigning one to &random makes
+   handles opened with mode "e?". Assigning one to &random makes
    ?x draw from it in the current thread, assigning an integer or
    string seeds it, and assigning &null returns to the built-in
    generator. &random remains an integer. The report covers the
@@ -30,12 +30,12 @@ draw from one generator, by default a small built-in one.
 
 This report describes how a Unicon program chooses the generator
 behind ``?x``. A generator that can be chosen is called an *engine*.
-An engine is a crypto handle opened with ``op=rand`` (UTR 27), and it
+An engine is a crypto handle opened with mode ``e?`` (UTR 27), and it
 is put to work by assigning it to ``&random``:
 
 .. code-block:: unicon
 
-   r := open("splitmix64", "e", "op=rand")
+   r := open("splitmix64", "e?")
    &random := r             # ?x now draws from r
    &random := 2026          # seed r
    roll := ?6
@@ -134,12 +134,13 @@ PR #200's Rabbit generator is the reference data for a Rabbit engine
 3.1 Opening an engine
 ---------------------
 
-UTR 27 introduced ``op=rand`` crypto handles, which produce random
-bytes. The ``open()`` target names the source:
+Mode ``e?`` of UTR 27, the short form of ``e`` with ``op=rand``, opens
+crypto handles that produce random bytes. The ``open()`` target names
+the source:
 
 .. code-block:: unicon
 
-   r := open("default", "e", "op=rand")
+   r := open("default", "e?")
    key := reads(r, 32)
 
 Every such handle is an engine. A handle owns its state, so a program
@@ -187,6 +188,16 @@ operating system or by OpenSSL and cannot be made to repeat. The names
 that go to OpenSSL need OpenSSL 3. An unknown name, or a source this
 machine lacks, fails ``open()`` with error text 1311.
 
+Unicon's own names come before OpenSSL's. ``provider=`` names where
+the target is looked up: ``unicon`` for Unicon's own engines,
+``openssl`` for OpenSSL's ``EVP_RAND`` names, and any other value for
+one OpenSSL provider, such as ``fips``.
+``r["provider"]`` reports which one supplied the engine (UTR 27).
+
+.. code-block:: unicon
+
+   r := open("ctr-drbg", "e?", "provider=fips")
+
 Engines exist only in builds with OpenSSL, because crypto handles do
 (:ref:`section 10.4 <sec-noopenssl>`).
 
@@ -214,7 +225,7 @@ is installed in ``&random``.
    * - ``Attrib(r, "seed=" || s)``
      - Seeds the engine with ``s``, which is read as a string seed is
        in :ref:`section 5.1 <sec-seedforms>`
-   * - ``open(name, "e", "op=rand", "seed=" || s)``
+   * - ``open(name, "e?", "seed=" || s)``
      - Opens the engine and seeds it with ``s``
 
 On ``splitmix64`` the bytes that ``reads()`` produces are the engine's
@@ -230,15 +241,15 @@ Like the other ``Attrib()`` settings of crypto handles,
 seed. On an engine that cannot be seeded, ``open()`` with ``seed=`` and
 ``Attrib()`` with ``seed=`` fail and leave the engine as it is. Both
 set ``&errornumber`` and ``&errortext`` to 1319. The other attributes
-of an ``op=rand`` handle are fixed by ``open()``; setting one with
+of an ``e?`` handle are fixed by ``open()``; setting one with
 ``Attrib()`` fails with 1316.
 
 .. code-block:: unicon
 
-   r := open("splitmix64", "e", "op=rand", "seed=2026")
+   r := open("splitmix64", "e?", "seed=2026")
    write(r["source"], " ", r["state"])     # splitmix64 2026
    Attrib(r, "seed=" || r["state"])        # no change; produces "2026"
-   Attrib(open("os", "e", "op=rand"), "seed=1") |
+   Attrib(open("os", "e?"), "seed=1") |
       write(&errortext)                    # cannot be seeded
 
 .. _sec-selecting:
@@ -267,7 +278,7 @@ by them. With no engine installed, ``&random := &null`` has no effect.
 The value of the expression ``&random := r`` is ``&random`` after the
 assignment, which is an integer, not ``r``.
 
-``r`` must be an open ``op=rand`` handle. Any other file, or a closed
+``r`` must be an open ``e?`` handle. Any other file, or a closed
 handle, is run-time error 1316.
 
 Installing an engine affects only the current thread and the threads
@@ -354,7 +365,7 @@ As with any run-time error, setting ``&error`` converts it to failure:
 
 .. code-block:: unicon
 
-   &random := open("os", "e", "op=rand")
+   &random := open("os", "e?")
    &error := 1
    if not (&random := 42) then
       write("not seeded: ", &errortext)
@@ -393,7 +404,7 @@ With the built-in generator or ``splitmix64`` in use, saving
 
 .. code-block:: unicon
 
-   &random := open("splitmix64", "e", "op=rand", "seed=2026")
+   &random := open("splitmix64", "e?", "seed=2026")
    saved := &random
    x := ?1000
    &random := saved
@@ -487,7 +498,7 @@ wants a repeatable stream of its own installs its own handle:
 .. code-block:: unicon
 
    t := thread {
-      &random := open("splitmix64", "e", "op=rand", "seed=" || n)
+      &random := open("splitmix64", "e?", "seed=" || n)
       work()
       }
 
@@ -531,7 +542,7 @@ entered again while a draw is under way.
        engine installed, a string that does not convert to an integer.
        In a build without OpenSSL, assigning any file
    * - 1316
-     - Assigning a file that is not an open ``op=rand`` handle (the
+     - Assigning a file that is not an open ``e?`` handle (the
        offending value is that file); seeding through ``&random``
        after the installed handle was closed (the offending value is
        the handle); drawing with ``?x`` after the installed handle was
@@ -565,13 +576,14 @@ The following are not decided and are not implemented.
 
 A central aim of PR #200 is to let users add generators without
 rebuilding Unicon. The design in this report has one natural place for
-that: another source of ``op=rand`` engines next to the built-in ones
+that: another source of ``e?`` engines next to the built-in ones
 and OpenSSL's. Two routes exist.
 
 * **OpenSSL providers.** OpenSSL 3 loads ``EVP_RAND`` implementations
   from providers. ``open()`` passes any name it does not know to
   OpenSSL, so a generator added by a loaded provider can already be
-  opened by name. It cannot be seeded, and its state cannot be read,
+  opened by name, and ``provider=`` selects that provider by name.
+  It cannot be seeded, and its state cannot be read,
   through Unicon. Writing a provider is heavier than PR #200's
   six-function interface, and it requires OpenSSL 3.
 * **A Unicon engine interface.** A versioned table of entry points
@@ -613,7 +625,7 @@ a state from one engine is rejected by another.
 10.4 Engines without OpenSSL
 ----------------------------
 
-``op=rand`` handles exist only in builds with OpenSSL, because crypto
+``e?`` handles exist only in builds with OpenSSL, because crypto
 handles do. ``os``, ``rdrand``, ``rdseed`` and ``splitmix64`` use
 nothing from OpenSSL and could be offered in every build.
 
@@ -678,7 +690,7 @@ A repeatable simulation:
 
 .. code-block:: unicon
 
-   sim := open("splitmix64", "e", "op=rand", "seed=2026")
+   sim := open("splitmix64", "e?", "seed=2026")
    &random := sim
    every 1 to 1000 do roll := ?6
    &random := &null
@@ -688,7 +700,7 @@ Checkpoint and resume:
 
 .. code-block:: unicon
 
-   &random := open("splitmix64", "e", "op=rand")
+   &random := open("splitmix64", "e?")
    saved := &random
    x := ?1000
    &random := saved
@@ -698,7 +710,7 @@ Secure choices, such as a password from a word list:
 
 .. code-block:: unicon
 
-   sec := open("os", "e", "op=rand")
+   sec := open("os", "e?")
    &random := sec
    pw := ""
    every 1 to 6 do pw ||:= ?words
@@ -716,8 +728,8 @@ Several engines at once:
 
 .. code-block:: unicon
 
-   sim := open("splitmix64", "e", "op=rand")
-   sec := open("default", "e", "op=rand")
+   sim := open("splitmix64", "e?")
+   sec := open("default", "e?")
    &random := sim
    nonce := reads(sec, 12)             # bytes from another engine
 
