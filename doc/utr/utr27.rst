@@ -240,8 +240,9 @@ alignments in :ref:`section 6.3 <sec-attrs-shared>`.
      - Passphrase for an encrypted private key
    * - ``ca=`` / ``caDir=`` / ``caStore=``
      - Trust store: a file, a directory, or an OpenSSL store
-       URI such as ``org.openssl.winstore:`` (``caStore=``
-       needs OpenSSL 3 or later; error 1305 otherwise)
+       URI such as ``file:/etc/ssl/certs`` (``caStore=``
+       needs OpenSSL 1.1.1 or later, and ``org.openssl.winstore:``
+       OpenSSL 3.2; error 1305 otherwise)
    * - ``ciphers=`` / ``ciphers1.3=``
      - TLS 1.2 list (e.g. ``HIGH``, ``ECDHE-RSA-AES256-GCM-SHA384``)
        and TLS 1.3 suites (e.g. ``TLS_AES_256_GCM_SHA384``)
