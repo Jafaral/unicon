@@ -49,7 +49,7 @@
 \begin{center}
 {\LARGE\bfseries A Foreign Function Interface for Unicon \par}
 \vskip 3em
-{\large\bfseries Jafar Al-Gharaibeh \par}
+{\large\bfseries Jafar Al-Gharaibeh\\Don Ward \par}
 \vskip 1.0em
 {\bfseries Unicon Technical Report: 31\par}
 \vskip 1.0em
@@ -65,11 +65,7 @@ Calling C from Unicon has required a hand-written wrapper for every function, in
 \vskip 0.8in
 {\large\bfseries
 Unicon Project\\
-\url{http://unicon.org}\\
-\ \
-University of Idaho\\
-Department of Computer Science\\
-Moscow, ID, 83844, USA
+\url{http://unicon.org}
 }
 \end{center}
 \vfil\null
@@ -107,7 +103,7 @@ The function receives Unicon descriptors, converts them with the macros of \text
 \textbf{The original \$C.} The \texttt{\$C} ... \texttt{\$Cend} block was designed to generate those wrappers. It originated in a technical report by U. Batchu [3] and was reimplemented by Kostas Oikonomou as a literate program, \texttt{cip.\allowbreak{}nw} [4], added to the distribution in 2012. A block listed C object files and the prototypes of their functions; the parser generated a wrapper for each function, invoked the C compiler, and emitted a call to \texttt{loadfunc(\allowbreak{})}.
 
 
-Much of the present design derives from that work. The \texttt{\$C} notation, a library followed by the prototypes of its functions in braces, is retained. The parser distinguished a \texttt{const} array parameter from a writable one and copied a modified C array back into the Unicon list after the call, which remains the behavior for lists passed as arrays (\hyperref[utr31-sec-arrayargs]{section 5.3}). For each function it generated a Unicon procedure that loads the C function on its first call, which is how a \texttt{\$C} declaration is bound (\hyperref[utr31-sec-cblocks]{section 7}). Oikonomou is also a co-author of \texttt{icall.\allowbreak{}h}, the macro set used by functions in the loadfunc convention, including inline C that operates on Unicon values.
+Much of the present design derives from that work. The \texttt{\$C} notation is retained: a library followed by the prototypes of its functions in braces. The parser distinguished a \texttt{const} array parameter from a writable one and copied a modified C array back into the Unicon list after the call, which remains the behavior for lists passed as arrays (\hyperref[utr31-sec-arrayargs]{section 5.3}). For each function, it generated a Unicon procedure that loads the C function on its first call, which is how a \texttt{\$C} declaration is bound (\hyperref[utr31-sec-cblocks]{section 7}). Oikonomou is also a co-author of \texttt{icall.\allowbreak{}h}, the macro set used by functions in the loadfunc convention, including inline C that operates on Unicon values.
 
 
 That implementation was not available from the standard translator. The preprocessor recognized \texttt{\$C} and invoked the parser, but the parser was built only into a separate translator with its own makefile; the standard translator rejected any \texttt{\$C} block with run-time error 106. The parser supported a small set of types (\texttt{int}, \texttt{double}, \texttt{char}, and arrays followed by their size), compiled C as a side effect of preprocessing, so that no tool could preprocess a program without building it, and located the resulting library only relative to the directory in which it was built.
@@ -156,7 +152,7 @@ libffi is a small library under the MIT license, packaged for every platform in 
 \endlastfoot
 Calling a function in an existing library & a C wrapper per function, written with \texttt{icall.\allowbreak{}h}, compiled into a shared library and loaded with the two-argument \texttt{loadfunc(\allowbreak{})} & \texttt{loadfunc(\allowbreak{}lib,\allowbreak{}\uscribettsp{}name,\allowbreak{}\uscribettsp{}prototype)} or a \texttt{\$C} declaration; nothing is compiled (\hyperref[utr31-sec-use]{section 4}) \\
 \texttt{\$C} blocks & supported only by a separately built translator; the standard translator reported error 106 & supported by the standard translator, for the interpreter and \texttt{iconc} (\hyperref[utr31-sec-cblocks]{section 7}) \\
-Types & \texttt{int}, \texttt{double}, \texttt{char}, and arrays followed by their size & integers of every width, \texttt{\_\allowbreak{}Bool}, \texttt{float}, \texttt{double}, strings, typed pointers, numeric arrays, structs as records, pointers to functions, and \texttt{.\allowbreak{}.\allowbreak{}.\allowbreak{}} (\hyperref[utr31-sec-protos]{section 4.2}) \\
+Types & \texttt{int}, \texttt{double}, \texttt{char}, and arrays followed by their size & integers of every width the C compiler provides, \texttt{\_\allowbreak{}Bool}, \texttt{float}, \texttt{double}, strings, typed pointers, numeric arrays, structs as records, pointers to functions, and \texttt{.\allowbreak{}.\allowbreak{}.\allowbreak{}} (\hyperref[utr31-sec-protos]{section 4.2}) \\
 Arrays & lists copied into a C array and back & arrays created by \texttt{array(\allowbreak{})} passed in place, optionally with a C element type; lists copied (\hyperref[utr31-sec-arrays]{section 5}) \\
 \texttt{errno} & available only if a wrapper returned it & \texttt{\&errno} after each call (\hyperref[utr31-sec-errno]{section 4.8}) \\
 Other threads & continue to run, but cannot collect garbage while a thread is in C & continue to run and collect garbage while a thread is in C (\hyperref[utr31-sec-threads]{section 6}) \\
@@ -185,6 +181,9 @@ Location of a program's own C library & the directory in which it was built & th
 
 \end{itemize}
 
+Any C compiler that builds shared libraries is suitable. The code generated for struct lines uses \texttt{\_\allowbreak{}Alignof} and therefore requires C11, which current gcc and clang accept by default.
+
+
 \texttt{iconc} requires a C compiler for every program, as always; it uses the same \texttt{prog-\allowbreak{}c.\allowbreak{}so} for C in a \texttt{\$C} block. A program with C in a \texttt{\$C} block requires the compiler on every translation, even when \texttt{prog-\allowbreak{}c.\allowbreak{}so} exists (\hyperref[utr31-sec-portability]{section 10}).
 
 
@@ -196,7 +195,7 @@ Location of a program's own C library & the directory in which it was built & th
 \textbf{Two layers, the second built on the first.} Layer 1 calls a function in an existing library, given its prototype. Layer 2 compiles C code embedded in the program and binds each function through layer 1 using its own declaration. No code is generated between the C function and the call, so the C compiler and the interface agree on every type.
 
 
-\textbf{Minimal new surface.} The interface adds no function and no syntax:
+\textbf{Minimal new surface.} The interface adds no built-in function and no syntax:
 
 \begin{itemize}
 \item 
@@ -221,7 +220,7 @@ Location of a program's own C library & the directory in which it was built & th
 
 \end{itemize}
 
-\texttt{loadfunc(\allowbreak{})} is the existing entry point from Unicon into C: it locates the library, keeps it open, and returns a procedure whose calls pass through a glue routine. A call through a prototype differs only in its conversion step, so it belongs there.
+\texttt{loadfunc(\allowbreak{})} is the existing entry point from Unicon into C: it locates the library, keeps it open, and returns a procedure whose calls pass through a glue routine. A call through a prototype differs from a call in the loadfunc convention only in how arguments and results are converted, so the prototype is a third argument of \texttt{loadfunc(\allowbreak{})} rather than a new function.
 
 
 \textbf{Pointers are values, not integers.} A C pointer is returned as an external value that carries its C type. A program cannot construct one by arithmetic, and cannot pass a \texttt{FILE\uscribettsp{}*} where a \texttt{sqlite3\uscribettsp{}*} is declared.
@@ -274,7 +273,7 @@ function hypot procedure
 \end{uscribeshaded}
 
 
-\texttt{"m"} and \texttt{"c"} denote the math library and the C library, regardless of their file names on the host (\hyperref[utr31-sec-libs]{section 4.6}). The integers 3 and 4 are converted to \texttt{double}. \texttt{strlen(\allowbreak{})} counts the bytes of the UTF-8 string. \texttt{getenv(\allowbreak{})} returns NULL for an unset variable, and the call fails. The value returned by \texttt{loadfunc(\allowbreak{})} is a procedure whose image is that of a built-in function.
+\texttt{"m"} and \texttt{"c"} denote the math library and the C library, regardless of their file names on the host (\hyperref[utr31-sec-libs]{section 4.6}). The integers 3 and 4 are converted to \texttt{double}. A Unicon string is a sequence of bytes, and the UTF-8 text of the source file is stored as written, so \texttt{strlen(\allowbreak{})} counts 14 bytes for the seven Arabic letters. \texttt{getenv(\allowbreak{})} returns NULL for an unset variable, and the call fails. The value returned by \texttt{loadfunc(\allowbreak{})} is a procedure whose image is that of a built-in function. The local variable \texttt{getenv} hides Unicon's built-in \texttt{getenv(\allowbreak{})} within \texttt{main}.
 
 \subsection{4.2 Prototypes}
 \label{utr31-sec-protos}
@@ -335,7 +334,7 @@ any other pointer, such as \texttt{FILE\uscribettsp{}*}, \texttt{struct\uscribet
 \texttt{const}, \texttt{volatile} and \texttt{restrict} are accepted. \texttt{const} has one effect: a \texttt{const} array parameter is not copied back (\hyperref[utr31-sec-arrayargs]{section 5.3}). An array size between brackets is ignored.
 
 
-Type sizes are those of the C compiler that built Unicon: \texttt{long} occupies 8 bytes on 64-bit Linux and macOS and 4 on Windows, and the signedness of plain \texttt{char} follows the platform.
+Only the type names listed above are recognized. Any other name is error 205 (\texttt{unknown\uscribettsp{}type}), except before \texttt{*}, where it names an opaque pointer type. Types and type sizes are those of the C compiler that built Unicon: \texttt{long} occupies 8 bytes on 64-bit Linux and macOS and 4 on Windows, and the signedness of plain \texttt{char} follows the platform.
 
 
 A prototype may declare at most 32 parameters. It may end with \texttt{.\allowbreak{}.\allowbreak{}.\allowbreak{}} after at least one parameter, for a function such as \texttt{printf(\allowbreak{})} (\hyperref[utr31-sec-varargs]{section 4.10}).
@@ -358,11 +357,11 @@ C type & Unicon argument & Unicon result \\
 \endlastfoot
 integer types, \texttt{enum} & an integer, or a value convertible to one; error 101 if it is not, or if it is out of range for the type & an integer, or a large integer where required \\
 \texttt{\_\allowbreak{}Bool} & 0 or 1; any other value is error 101 & 0 or 1 \\
-\texttt{float}, \texttt{double} & a real, or a value convertible to one; error 102 if it is not, or if it is finite and exceeds the range of \texttt{float} & a real \\
+\texttt{float}, \texttt{double} & a real, or a value convertible to one; error 102 if it is not, or, for \texttt{float}, if it is finite and exceeds the range of \texttt{float}. Infinities and NaNs pass unchanged & a real \\
 \texttt{char\uscribettsp{}*} & a string, or a value convertible to one (error 103); C receives a NUL-terminated copy. \texttt{\&null} passes NULL & a string, copied up to the first NUL byte. A NULL result fails \\
-\texttt{T\uscribettsp{}*}, \texttt{T[\allowbreak{}]\allowbreak{}} for a numeric type \texttt{T} & a list or an array, passed in place or copied (\hyperref[utr31-sec-arrayargs]{section 5.3}); any other value is error 108. \texttt{\&null} passes NULL & not supported \\
+\texttt{T\uscribettsp{}*}, \texttt{T[\allowbreak{}]\allowbreak{}} for a numeric type \texttt{T} & a list or an array, passed in place or copied (\hyperref[utr31-sec-arrayargs]{section 5.3}); any other value is error 108. \texttt{\&null} passes NULL & not allowed: the prototype is error 205 (\hyperref[utr31-sec-limits]{section 11}) \\
 \texttt{struct} \emph{name}, \texttt{struct} \emph{name} \texttt{*} with a layout & a record (\hyperref[utr31-sec-structs]{section 4.11}); any other value is error 107. \texttt{\&null} passes zeros, or NULL for a pointer & a new record. A NULL result fails \\
-a pointer to a function & a procedure, which C may call for the duration of the call (\hyperref[utr31-sec-callbacks]{section 4.12}), or an external value; any other value is error 106. \texttt{\&null} passes NULL & not supported \\
+a pointer to a function & a procedure, which C may call for the duration of the call (\hyperref[utr31-sec-callbacks]{section 4.12}), or an external value; any other value is error 106. \texttt{\&null} passes NULL & not allowed: the prototype is error 205 \\
 other pointers & an external value of the same pointer type; any other value is error 123. \texttt{\&null} passes NULL & an external value. A NULL result fails \\
 \texttt{void} & not supported & \texttt{\&null} \\
 \end{longtable}
@@ -371,7 +370,7 @@ other pointers & an external value of the same pointer type; any other value is 
 Range checks are exact. An \texttt{unsigned\uscribettsp{}char} accepts 0 to 255, an \texttt{int32\_\allowbreak{}t} accepts -2147483648 to 2147483647, and a \texttt{uint64\_\allowbreak{}t} accepts 0 to 18446744073709551615, returned as a large integer where necessary. A \texttt{char} parameter is an integer, not a one-character string.
 
 
-Integer and real arguments follow the conversion rules of built-in functions: the string \texttt{"40"} converts to 40, and the real 1.5 passed for an \texttt{int} converts to 1.
+Integer and real arguments follow the conversion rules of built-in functions: the string \texttt{"40"} converts to 40, and a real passed for an \texttt{int} loses its fraction, as with \texttt{integer(\allowbreak{})}: 1.5 converts to 1 and -1.5 to -1.
 
 
 A procedure returned by \texttt{loadfunc(\allowbreak{})} accepts any number of arguments. A missing argument is \texttt{\&null}, which passes NULL for a string, an array or a pointer and is an error for a number. Surplus arguments are ignored.
@@ -593,7 +592,7 @@ Programs compiled by \texttt{iconc} link libffi, so the compiler packages depend
 \subsection{4.8 \&errno}
 \label{utr31-sec-errno}
 
-After each call through a prototype, \texttt{\&errno} holds the value the function left in C's \texttt{errno}, or 0 if it set none; \texttt{errno} is cleared immediately before the call. A call that fails, for example because of a NULL result, also sets it. The keyword is per thread.
+After each call through a prototype, \texttt{\&errno} holds the value the function left in C's \texttt{errno}, or 0 if it set none; \texttt{errno} is cleared immediately before the call. A call that fails, for example because of a NULL result, also sets it. In the interpreter the keyword is per thread; in a program compiled by \texttt{iconc} it is shared by all threads, as it is for the built-in functions that set it.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -850,10 +849,10 @@ C libraries operate on buffers of numbers. \texttt{array(\allowbreak{}n,\allowbr
 An array created by \texttt{array(\allowbreak{})} is allocated outside the block region, regardless of its size. Its storage is obtained from \texttt{malloc(\allowbreak{})} and has a fixed address for its whole lifetime. The collector marks it in place and frees it when it becomes unreachable (\hyperref[utr31-sec-offheap]{section 5.4}).
 
 
-Arrays created by other means reside in the block region and move like other blocks: \texttt{list(\allowbreak{}n,\allowbreak{}\uscribettsp{}0)}, \texttt{list(\allowbreak{}n,\allowbreak{}\uscribettsp{}0.\allowbreak{}0)}, \texttt{list(\allowbreak{}L)} of numbers, and the sections, copies and results of operations on arrays. A program that requires an array to which C can retain a pointer creates it with \texttt{array(\allowbreak{})}.
+Arrays created by other means reside in the block region and move like other blocks: \texttt{list(\allowbreak{}n,\allowbreak{}\uscribettsp{}0)}, \texttt{list(\allowbreak{}n,\allowbreak{}\uscribettsp{}0.\allowbreak{}0)}, \texttt{list(\allowbreak{}L)} of numbers, and the sections, copies and results of operations on arrays. A program that requires an array to which C can retain a pointer must create it with \texttt{array(\allowbreak{})}.
 
 
-The placement is not observable from Unicon, except that collections do not copy such arrays. An array created by \texttt{array(\allowbreak{})} is still converted to a list when required, unless it has a C element type.
+The placement is not observable from Unicon, except that collections do not copy such arrays. An array created by \texttt{array(\allowbreak{})} is still converted to a list when required, unless it has a C element type, in which case such an operation raises error 220 (\hyperref[utr31-sec-typed]{section 5.2}).
 
 \subsection{5.2 Arrays with a C element type}
 \label{utr31-sec-typed}
@@ -1053,10 +1052,10 @@ A registry records every array block outside the region. It is an open-addressin
 The collector treats a registered block as it treats a block in a region not being collected: it marks the block in place and traces the pointers it contains. After marking, the sweep of the registry frees every unmarked block and clears the marks of the remainder.
 
 
-Only references from Unicon keep an array alive. A pointer that C retains does not: the collector frees an unreachable array even if C still holds a pointer to its elements, so a program keeps such an array reachable for as long as C may use it (\hyperref[utr31-sec-examples]{section 8.5}).
+Only references from Unicon keep an array alive. A pointer that C retains does not: the collector frees an unreachable array even if C still holds a pointer to its elements, and the memory may then be reused. A program must therefore keep such an array reachable for as long as C may use it (\hyperref[utr31-sec-examples]{section 8.5}).
 
 
-Memory outside the block region does not consume the region, so it requires its own collection trigger. The run-time system counts the bytes allocated outside the region since the last collection; when a new array would raise that count above the size of the current block region, a collection runs first. A program that repeatedly creates and discards arrays with \texttt{array(\allowbreak{})} therefore collects at approximately the same rate as one allocating them in the region.
+Allocating outside the block region does not fill the region, so it would never cause a collection by itself. The run-time system therefore counts the bytes allocated outside the region since the last collection, and treats them as if they had been allocated in it: when a new array would raise that count above the size of the current block region, a collection runs first. A program that repeatedly creates and discards arrays with \texttt{array(\allowbreak{})} thus collects at approximately the same rate as one that allocates the same arrays in the region.
 
 
 If \texttt{malloc(\allowbreak{})} fails, the program terminates with error 307, as when the block region cannot be expanded.
@@ -1115,6 +1114,11 @@ An array created by \texttt{list(\allowbreak{})} with a matching element type is
 \item 
 
 Lists, and arrays of another element type, are copied as usual.
+
+
+\item 
+
+A record passed for a struct parameter is copied into a C struct and copied back after the call (\hyperref[utr31-sec-structs]{section 4.11}).
 
 
 \end{itemize}
@@ -1228,7 +1232,7 @@ library \{ prototype, prototype as name, ... \}
 declares functions in a shared library. Each becomes a Unicon procedure named after the function, or after the name following \texttt{as}. \texttt{as} serves C names that would shadow a Unicon function or that are Unicon reserved words. The braces may span several lines.
 
 
-\texttt{getenv(\allowbreak{})} and \texttt{abs(\allowbreak{})} are Unicon functions, and \texttt{link} is a reserved word, so a program that requires the C library's versions binds them under other names:
+\texttt{getenv(\allowbreak{})} and \texttt{abs(\allowbreak{})} are Unicon functions, and \texttt{link} is a reserved word, so a program that requires the C library's versions binds them under other names, or binds them with \texttt{loadfunc(\allowbreak{})} to local variables, which hide the built-in functions within the procedure, as in the first example of \hyperref[utr31-sec-use]{section 4}:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -1303,13 +1307,13 @@ Everything in a block that is not a library declaration is C. Each function defi
 Parameters and results follow \hyperref[utr31-sec-types]{section 4.3}, because the binding is an ordinary \texttt{loadfunc(\allowbreak{})} call with the function's declaration as the prototype. A function whose declaration the prototype parser does not accept, such as one with a \texttt{union} parameter passed by value, compiles, but its first call from Unicon raises error 205. Such a function should be declared \texttt{static} if it is used only from C.
 
 
-The C code sees only the headers it includes. The types of \texttt{<stdint.\allowbreak{}h>} are known to the prototype parser but not to the C compiler unless the block includes that header.
+The C code sees only the headers it includes. The types of \texttt{<stdint.\allowbreak{}h>} are known to the prototype parser but not to the C compiler unless the C includes that header. All the C of one source file is compiled as one unit, in source order (\hyperref[utr31-sec-howbuilt]{section 7.6}), so a header included in one block is visible in the blocks that follow it.
 
 
 \texttt{\#include\uscribettsp{}"file"} searches the directory of the Unicon source file.
 
 
-A C function named after a Unicon reserved word, such as \texttt{next} or \texttt{end}, cannot become a procedure, and the translator reports an error. Such a function is declared \texttt{static} and called from another function, or, for a library function, bound under another name with \texttt{as} (\hyperref[utr31-sec-declare]{section 7.1}). The block
+A C function named after a Unicon reserved word, such as \texttt{next} or \texttt{end}, cannot become a procedure, and the translator reports an error. Such a function can be declared \texttt{static} and called from another function, or, for a library function, bound under another name with \texttt{as} (\hyperref[utr31-sec-declare]{section 7.1}). The block
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -1369,7 +1373,7 @@ This convention covers what the prototype layer cannot express: a function that 
 \texttt{\$include\uscribettsp{}"file.\allowbreak{}c"} reads a C file as if its text appeared in a \texttt{\$C} block at that line: each non-\texttt{static} function becomes a procedure, and the file is compiled with the program's other C.
 
 
-\texttt{\$include\uscribettsp{}"file.\allowbreak{}h"} defines the header's constants. Each \texttt{\#define} whose value is a single literal (an integer in any C base, a real, a string or a character) or a previously defined constant, and each \texttt{enum} member, becomes a symbol as if by \texttt{\$define}. A character constant becomes its code. A name already defined by the program keeps the program's value, so a program can override a header's constants. Only the named header is read, not the headers it includes, and conditional sections under \texttt{\#if}, \texttt{\#ifdef} or \texttt{\#ifndef} are skipped, except the header's include guard, because the translator cannot determine which branch the C compiler would take. Expressions such as \texttt{(\allowbreak{}A\uscribettsp{}+\uscribettsp{}1)}, casts and function-like macros are also skipped, as is an enum member whose value is one of these, together with the following members up to the next one with a literal value.
+\texttt{\$include\uscribettsp{}"file.\allowbreak{}h"} defines the header's constants. Each \texttt{\#define} whose value is a single literal (an integer in any C base, a real, a string or a character) or a previously defined constant, and each \texttt{enum} member, becomes a symbol as if by \texttt{\$define}. A character constant becomes its code. A name already defined by the program keeps the program's value, so a program can override a header's constants. Only the named header is read, not the headers it includes, and conditional sections under \texttt{\#if}, \texttt{\#ifdef} or \texttt{\#ifndef} are skipped, except the header's include guard, because the translator cannot determine which branch the C compiler would take. Expressions such as \texttt{(\allowbreak{}A\uscribettsp{}+\uscribettsp{}1)}, casts and function-like macros are also skipped, as is an enum member whose value is one of these, together with the following members up to the next one with a literal value. A system header such as \texttt{<sys/\allowbreak{}types.\allowbreak{}h>} defines most of its contents in the headers it includes and under conditions, so \texttt{\$include} of it yields few symbols; C code obtains its types with \texttt{\#include} in a \texttt{\$C} block.
 
 
 When a \texttt{.\allowbreak{}c} file of the same name accompanies the header, the header is treated as the interface of a C module: each function prototype in it becomes a procedure, and the \texttt{.\allowbreak{}c} file is compiled into the program's library. Functions of the \texttt{.\allowbreak{}c} file not declared in the header are not bound. A header without a corresponding \texttt{.\allowbreak{}c} file yields only its constants, so a library's installed header can be read for them. The header is searched for in the directory of the source file, then in the \texttt{\$include} search path, then in \texttt{CPATH}, \texttt{C\_\allowbreak{}INCLUDE\_\allowbreak{}PATH} and the standard include directories.
@@ -1669,6 +1673,9 @@ sqlite3_open(":memory:", h) = 0 | stop("cannot open database")
 db := h[1]
 \end{Verbatim}
 \end{uscribeshaded}
+
+
+The program declares these functions in the \texttt{\$C} block rather than with \texttt{\$include} of \texttt{sqlite3.\allowbreak{}h}, because a header without a corresponding \texttt{.\allowbreak{}c} file yields only constants (\hyperref[utr31-sec-cfiles]{section 7.4}) and the handles are declared here as \texttt{intptr\_\allowbreak{}t}.
 
 
 This approach forgoes type checking: \texttt{db} is a plain integer. A two-line C function in the block that calls \texttt{sqlite3\_\allowbreak{}open(\allowbreak{})} and returns the \texttt{sqlite3\uscribettsp{}*} would preserve it.
@@ -2188,6 +2195,12 @@ every x := !data do write(cbrt(x))
 A \texttt{\$C} declaration binds at the first call and retains the procedure (\hyperref[utr31-sec-declare]{section 7.1}).
 
 
+\textbf{Sets and tables.} No C type corresponds to a set or a table. Passed for a number, a string or an array, one raises error 101, 102, 103 or 108, as any value of the wrong type does. A cset converts to a string for a \texttt{char\uscribettsp{}*} parameter, as it does for a built-in function.
+
+
+\textbf{Digraphs and trigraphs.} The prototype parser does not accept them, and the translator does not recognize them when it finds the functions defined in a \texttt{\$C} block: a function written with them compiles but does not become a procedure.
+
+
 \textbf{C is not checked.} An incorrect prototype, an excessive length, or a pointer used after it is freed crashes the program or corrupts its memory, as in C. Here the length is incorrect, and \texttt{memset(\allowbreak{})} writes far past the end of the array:
 
 \begin{uscribeshaded}
@@ -2284,7 +2297,12 @@ The CI jobs run the tests on the other Linux distributions, Alpine on x86 and em
 \section{Acknowledgments}
 \label{utr31-acknowledgments}
 
-This interface builds on the work of others. U. Batchu designed the first \texttt{\$C} interface. Kostas N. Oikonomou, who joined Bell Labs in 1982 and was at AT\&T Labs Research from 2003 to 2020, rebuilt it as \texttt{cip.\allowbreak{}nw}, gave \texttt{\$C} its present form, and is one of the authors of \texttt{icall.\allowbreak{}h} with Gregg Townsend and others. Brian Tiffin called C from Unicon through libffi in his book \emph{Unicon Programming}, and the lists that give an argument after \texttt{.\allowbreak{}.\allowbreak{}.\allowbreak{}} its C type come from his \texttt{uniffi}. Don Ward wrote the \texttt{sqlite}, \texttt{SHA} and \texttt{bitman} plugins, is one of the authors of \texttt{icall.\allowbreak{}h}, and has worked with libgpiod v2; his work and its requirements influenced this interface. This work is also made possible by libffi [6].
+This interface builds on the work of others. U. Batchu designed the first \texttt{\$C} interface. Kostas N. Oikonomou, who joined Bell Labs in 1982 and was at AT\&T Labs Research from 2003 to 2020, rebuilt it as \texttt{cip.\allowbreak{}nw}, gave \texttt{\$C} its present form, and is one of the authors of \texttt{icall.\allowbreak{}h} with Gregg Townsend and others. Brian Tiffin called C from Unicon through libffi in his book \emph{Unicon Programming}, and the lists that give an argument after \texttt{.\allowbreak{}.\allowbreak{}.\allowbreak{}} its C type come from his \texttt{uniffi}. The \texttt{sqlite}, \texttt{SHA} and \texttt{bitman} plugins and the libgpiod v2 work of Don Ward, one of the authors of \texttt{icall.\allowbreak{}h}, and their requirements, influenced this interface. This work is also made possible by libffi [6].
+
+\section{License}
+\label{utr31-license}
+
+Permission is granted to copy, distribute and/or modify this document under the terms of the GNU Free Documentation License, Version 1.2 or any later version published by the Free Software Foundation; with no Invariant Sections, no Front-Cover Texts, and no Back-Cover Texts. The license is available at \href{https://www.gnu.org/licenses/fdl-1.2.html}{https://www.gnu.org/licenses/fdl-1.2.html}.
 
 \section{References}
 \label{utr31-references}

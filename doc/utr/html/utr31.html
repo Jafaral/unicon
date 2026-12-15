@@ -124,6 +124,8 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l1"><a href="#acknowledgments">Acknowledgments
 </a></li>
+<li class="toc-l1"><a href="#license">License
+</a></li>
 <li class="toc-l1"><a href="#references">References
 </a></li>
 </ol>
@@ -132,7 +134,7 @@ placeholder="Search..." aria-label="Filter section list">
 <div class="main">
 <header class="report-masthead">
 <h1 class="report-title">A Foreign Function Interface for Unicon</h1>
-<p class="report-authors">Jafar Al-Gharaibeh</p>
+<p class="report-authors">Jafar Al-Gharaibeh, Don Ward</p>
 <p class="report-tr">Unicon Technical Report: 31</p>
 <p class="report-date">October 2026</p>
 <p class="report-pdf"><a href="utr31.pdf">pdf</a> | <a href="_sources/utr31.rst.txt">txt</a></p>
@@ -236,11 +238,11 @@ The original $C.
 <p>
 Much of the present design derives from that work. The 
 <code>$C</code>
- notation, a library followed by the prototypes of its functions in braces, is retained. The parser distinguished a 
+ notation is retained: a library followed by the prototypes of its functions in braces. The parser distinguished a 
 <code>const</code>
  array parameter from a writable one and copied a modified C array back into the Unicon list after the call, which remains the behavior for lists passed as arrays (
 <a href="utr31.html#sec-arrayargs">section 5.3</a>
-). For each function it generated a Unicon procedure that loads the C function on its first call, which is how a 
+). For each function, it generated a Unicon procedure that loads the C function on its first call, which is how a 
 <code>$C</code>
  declaration is bound (
 <a href="utr31.html#sec-cblocks">section 7</a>
@@ -383,7 +385,7 @@ Types
 , and arrays followed by their size
 </td>
 <td>
-integers of every width, 
+integers of every width the C compiler provides, 
 <code>_Bool</code>
 , 
 <code>float</code>
@@ -545,6 +547,11 @@ At run time:
 </li>
 </ul>
 <p>
+Any C compiler that builds shared libraries is suitable. The code generated for struct lines uses 
+<code>_Alignof</code>
+ and therefore requires C11, which current gcc and clang accept by default.
+</p>
+<p>
 <code>iconc</code>
  requires a C compiler for every program, as always; it uses the same 
 <code>prog-c.so</code>
@@ -587,7 +594,7 @@ Two layers, the second built on the first.
 <strong>
 Minimal new surface.
 </strong>
- The interface adds no function and no syntax:
+ The interface adds no built-in function and no syntax:
 </p>
 <ul>
 <li>
@@ -625,7 +632,9 @@ Minimal new surface.
 </ul>
 <p>
 <code>loadfunc()</code>
- is the existing entry point from Unicon into C: it locates the library, keeps it open, and returns a procedure whose calls pass through a glue routine. A call through a prototype differs only in its conversion step, so it belongs there.
+ is the existing entry point from Unicon into C: it locates the library, keeps it open, and returns a procedure whose calls pass through a glue routine. A call through a prototype differs from a call in the loadfunc convention only in how arguments and results are converted, so the prototype is a third argument of 
+<code>loadfunc()</code>
+ rather than a new function.
 </p>
 <p>
 <strong>
@@ -712,13 +721,19 @@ function hypot procedure
 <a href="utr31.html#sec-libs">section 4.6</a>
 ). The integers 3 and 4 are converted to 
 <code>double</code>
-. 
+. A Unicon string is a sequence of bytes, and the UTF-8 text of the source file is stored as written, so 
 <code>strlen()</code>
- counts the bytes of the UTF-8 string. 
+ counts 14 bytes for the seven Arabic letters. 
 <code>getenv()</code>
  returns NULL for an unset variable, and the call fails. The value returned by 
 <code>loadfunc()</code>
- is a procedure whose image is that of a built-in function.
+ is a procedure whose image is that of a built-in function. The local variable 
+<code>getenv</code>
+ hides Unicon's built-in 
+<code>getenv()</code>
+ within 
+<code>main</code>
+.
 </p>
 <h3 id="sec-protos">
 4.2 Prototypes
@@ -873,7 +888,11 @@ any other pointer, such as
 ). An array size between brackets is ignored.
 </p>
 <p>
-Type sizes are those of the C compiler that built Unicon: 
+Only the type names listed above are recognized. Any other name is error 205 (
+<code>unknown type</code>
+), except before 
+<code>*</code>
+, where it names an opaque pointer type. Types and type sizes are those of the C compiler that built Unicon: 
 <code>long</code>
  occupies 8 bytes on 64-bit Linux and macOS and 4 on Windows, and the signedness of plain 
 <code>char</code>
@@ -937,8 +956,11 @@ an integer, or a large integer where required
 <code>double</code>
 </td>
 <td>
-a real, or a value convertible to one; error 102 if it is not, or if it is finite and exceeds the range of 
+a real, or a value convertible to one; error 102 if it is not, or, for 
 <code>float</code>
+, if it is finite and exceeds the range of 
+<code>float</code>
+. Infinities and NaNs pass unchanged
 </td>
 <td>
 a real
@@ -973,7 +995,9 @@ a list or an array, passed in place or copied (
  passes NULL
 </td>
 <td>
-not supported
+not allowed: the prototype is error 205 (
+<a href="utr31.html#sec-limits">section 11</a>
+)
 </td>
 </tr>
 <tr>
@@ -1016,7 +1040,7 @@ a procedure, which C may call for the duration of the call (
  passes NULL
 </td>
 <td>
-not supported
+not allowed: the prototype is error 205
 </td>
 </tr>
 <tr>
@@ -1059,9 +1083,11 @@ Range checks are exact. An
 <p>
 Integer and real arguments follow the conversion rules of built-in functions: the string 
 <code>&quot;40&quot;</code>
- converts to 40, and the real 1.5 passed for an 
+ converts to 40, and a real passed for an 
 <code>int</code>
- converts to 1.
+ loses its fraction, as with 
+<code>integer()</code>
+: 1.5 converts to 1 and -1.5 to -1.
 </p>
 <p>
 A procedure returned by 
@@ -1439,7 +1465,9 @@ After each call through a prototype,
 <code>errno</code>
 , or 0 if it set none; 
 <code>errno</code>
- is cleared immediately before the call. A call that fails, for example because of a NULL result, also sets it. The keyword is per thread.
+ is cleared immediately before the call. A call that fails, for example because of a NULL result, also sets it. In the interpreter the keyword is per thread; in a program compiled by 
+<code>iconc</code>
+ it is shared by all threads, as it is for the built-in functions that set it.
 </p>
 <pre><code class="language-unicon">strtol := loadfunc(&quot;c&quot;, &quot;strtol&quot;,
                    &quot;long strtol(const char *, void *, int)&quot;)
@@ -1917,14 +1945,16 @@ Arrays created by other means reside in the block region and move like other blo
 <code>list(n, 0.0)</code>
 , 
 <code>list(L)</code>
- of numbers, and the sections, copies and results of operations on arrays. A program that requires an array to which C can retain a pointer creates it with 
+ of numbers, and the sections, copies and results of operations on arrays. A program that requires an array to which C can retain a pointer must create it with 
 <code>array()</code>
 .
 </p>
 <p>
 The placement is not observable from Unicon, except that collections do not copy such arrays. An array created by 
 <code>array()</code>
- is still converted to a list when required, unless it has a C element type.
+ is still converted to a list when required, unless it has a C element type, in which case such an operation raises error 220 (
+<a href="utr31.html#sec-typed">section 5.2</a>
+).
 </p>
 <h3 id="sec-typed">
 5.2 Arrays with a C element type
@@ -2199,14 +2229,14 @@ A registry records every array block outside the region. It is an open-addressin
 The collector treats a registered block as it treats a block in a region not being collected: it marks the block in place and traces the pointers it contains. After marking, the sweep of the registry frees every unmarked block and clears the marks of the remainder.
 </p>
 <p>
-Only references from Unicon keep an array alive. A pointer that C retains does not: the collector frees an unreachable array even if C still holds a pointer to its elements, so a program keeps such an array reachable for as long as C may use it (
+Only references from Unicon keep an array alive. A pointer that C retains does not: the collector frees an unreachable array even if C still holds a pointer to its elements, and the memory may then be reused. A program must therefore keep such an array reachable for as long as C may use it (
 <a href="utr31.html#sec-examples">section 8.5</a>
 ).
 </p>
 <p>
-Memory outside the block region does not consume the region, so it requires its own collection trigger. The run-time system counts the bytes allocated outside the region since the last collection; when a new array would raise that count above the size of the current block region, a collection runs first. A program that repeatedly creates and discards arrays with 
+Allocating outside the block region does not fill the region, so it would never cause a collection by itself. The run-time system therefore counts the bytes allocated outside the region since the last collection, and treats them as if they had been allocated in it: when a new array would raise that count above the size of the current block region, a collection runs first. A program that repeatedly creates and discards arrays with 
 <code>array()</code>
- therefore collects at approximately the same rate as one allocating them in the region.
+ thus collects at approximately the same rate as one that allocates the same arrays in the region.
 </p>
 <p>
 If 
@@ -2270,6 +2300,13 @@ An array created by
 <li>
 <p>
 Lists, and arrays of another element type, are copied as usual.
+</p>
+</li>
+<li>
+<p>
+A record passed for a struct parameter is copied into a C struct and copied back after the call (
+<a href="utr31.html#sec-structs">section 4.11</a>
+).
 </p>
 </li>
 </ul>
@@ -2410,7 +2447,11 @@ declares functions in a shared library. Each becomes a Unicon procedure named af
 <code>abs()</code>
  are Unicon functions, and 
 <code>link</code>
- is a reserved word, so a program that requires the C library's versions binds them under other names:
+ is a reserved word, so a program that requires the C library's versions binds them under other names, or binds them with 
+<code>loadfunc()</code>
+ to local variables, which hide the built-in functions within the procedure, as in the first example of 
+<a href="utr31.html#sec-use">section 4</a>
+:
 </p>
 <pre><code class="language-unicon">procedure main()
    write(getenv(&quot;HOME&quot;))      # Unicon's getenv()
@@ -2508,7 +2549,9 @@ Parameters and results follow
 <p>
 The C code sees only the headers it includes. The types of 
 <code>&lt;stdint.h&gt;</code>
- are known to the prototype parser but not to the C compiler unless the block includes that header.
+ are known to the prototype parser but not to the C compiler unless the C includes that header. All the C of one source file is compiled as one unit, in source order (
+<a href="utr31.html#sec-howbuilt">section 7.6</a>
+), so a header included in one block is visible in the blocks that follow it.
 </p>
 <p>
 <code>#include &quot;file&quot;</code>
@@ -2519,7 +2562,7 @@ A C function named after a Unicon reserved word, such as
 <code>next</code>
  or 
 <code>end</code>
-, cannot become a procedure, and the translator reports an error. Such a function is declared 
+, cannot become a procedure, and the translator reports an error. Such a function can be declared 
 <code>static</code>
  and called from another function, or, for a library function, bound under another name with 
 <code>as</code>
@@ -2620,7 +2663,15 @@ This convention covers what the prototype layer cannot express: a function that 
 <code>#ifndef</code>
  are skipped, except the header's include guard, because the translator cannot determine which branch the C compiler would take. Expressions such as 
 <code>(A + 1)</code>
-, casts and function-like macros are also skipped, as is an enum member whose value is one of these, together with the following members up to the next one with a literal value.
+, casts and function-like macros are also skipped, as is an enum member whose value is one of these, together with the following members up to the next one with a literal value. A system header such as 
+<code>&lt;sys/types.h&gt;</code>
+ defines most of its contents in the headers it includes and under conditions, so 
+<code>$include</code>
+ of it yields few symbols; C code obtains its types with 
+<code>#include</code>
+ in a 
+<code>$C</code>
+ block.
 </p>
 <p>
 When a 
@@ -3155,6 +3206,21 @@ h := array(1, 0, &quot;intptr_t&quot;)
 sqlite3_open(&quot;:memory:&quot;, h) = 0 | stop(&quot;cannot open database&quot;)
 db := h[1]
 </code></pre>
+<p>
+The program declares these functions in the 
+<code>$C</code>
+ block rather than with 
+<code>$include</code>
+ of 
+<code>sqlite3.h</code>
+, because a header without a corresponding 
+<code>.c</code>
+ file yields only constants (
+<a href="utr31.html#sec-cfiles">section 7.4</a>
+) and the handles are declared here as 
+<code>intptr_t</code>
+.
+</p>
 <p>
 This approach forgoes type checking: 
 <code>db</code>
@@ -3849,6 +3915,22 @@ A
 </p>
 <p>
 <strong>
+Sets and tables.
+</strong>
+ No C type corresponds to a set or a table. Passed for a number, a string or an array, one raises error 101, 102, 103 or 108, as any value of the wrong type does. A cset converts to a string for a 
+<code>char *</code>
+ parameter, as it does for a built-in function.
+</p>
+<p>
+<strong>
+Digraphs and trigraphs.
+</strong>
+ The prototype parser does not accept them, and the translator does not recognize them when it finds the functions defined in a 
+<code>$C</code>
+ block: a function written with them compiles but does not become a procedure.
+</p>
+<p>
+<strong>
 C is not checked.
 </strong>
  An incorrect prototype, an excessive length, or a pointer used after it is freed crashes the program or corrupts its memory, as in C. Here the length is incorrect, and 
@@ -4260,16 +4342,24 @@ Unicon Programming
 <code>...</code>
  its C type come from his 
 <code>uniffi</code>
-. Don Ward wrote the 
+. The 
 <code>sqlite</code>
 , 
 <code>SHA</code>
  and 
 <code>bitman</code>
- plugins, is one of the authors of 
+ plugins and the libgpiod v2 work of Don Ward, one of the authors of 
 <code>icall.h</code>
-, and has worked with libgpiod v2; his work and its requirements influenced this interface. This work is also made possible by libffi 
+, and their requirements, influenced this interface. This work is also made possible by libffi 
 [<a class="cite" href="#cite-libffi">6</a>].
+</p>
+<h2 id="license">
+License
+</h2>
+<p>
+Permission is granted to copy, distribute and/or modify this document under the terms of the GNU Free Documentation License, Version 1.2 or any later version published by the Free Software Foundation; with no Invariant Sections, no Front-Cover Texts, and no Back-Cover Texts. The license is available at 
+<a href="https://www.gnu.org/licenses/fdl-1.2.html" rel="noopener">https://www.gnu.org/licenses/fdl-1.2.html</a>
+.
 </p>
 <h2 id="references">
 References

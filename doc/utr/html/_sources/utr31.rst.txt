@@ -1,8 +1,9 @@
 :title: A Foreign Function Interface for Unicon
 :author: Jafar Al-Gharaibeh
+:author: Don Ward
 :trnumber: 31
 :date: October 2026
-:copyright: 2026, Jafar Al-Gharaibeh
+:copyright: 2026, Jafar Al-Gharaibeh and Don Ward
 :abstract: Calling C from Unicon has required a hand-written
    wrapper for every function, in a calling convention specific
    to Unicon. This report describes a foreign function interface
@@ -94,12 +95,12 @@ parser generated a wrapper for each function, invoked the C
 compiler, and emitted a call to ``loadfunc()``.
 
 Much of the present design derives from that work. The ``$C``
-notation, a library followed by the prototypes of its functions
-in braces, is retained. The parser distinguished a ``const``
+notation is retained: a library followed by the prototypes of
+its functions in braces. The parser distinguished a ``const``
 array parameter from a writable one and copied a modified C
 array back into the Unicon list after the call, which remains
 the behavior for lists passed as arrays
-(:ref:`section 5.3 <sec-arrayargs>`). For each function it
+(:ref:`section 5.3 <sec-arrayargs>`). For each function, it
 generated a Unicon procedure that loads the C function on its
 first call, which is how a ``$C`` declaration is bound
 (:ref:`section 7 <sec-cblocks>`). Oikonomou is also a co-author
@@ -172,7 +173,7 @@ every platform in Unicon's CI.
      - supported by the standard translator, for the interpreter and ``iconc`` (:ref:`section 7 <sec-cblocks>`)
    * - Types
      - ``int``, ``double``, ``char``, and arrays followed by their size
-     - integers of every width, ``_Bool``, ``float``, ``double``, strings, typed pointers, numeric arrays, structs as records, pointers to functions, and ``...`` (:ref:`section 4.2 <sec-protos>`)
+     - integers of every width the C compiler provides, ``_Bool``, ``float``, ``double``, strings, typed pointers, numeric arrays, structs as records, pointers to functions, and ``...`` (:ref:`section 4.2 <sec-protos>`)
    * - Arrays
      - lists copied into a C array and back
      - arrays created by ``array()`` passed in place, optionally with a C element type; lists copied (:ref:`section 5 <sec-arrays>`)
@@ -209,6 +210,10 @@ interface most programs require none:
   it contains C code, and libffi, which is part of Unicon's build
   (:ref:`section 4.7 <sec-ffibuild>`).
 
+Any C compiler that builds shared libraries is suitable. The
+code generated for struct lines uses ``_Alignof`` and therefore
+requires C11, which current gcc and clang accept by default.
+
 ``iconc`` requires a C compiler for every program, as always; it
 uses the same ``prog-c.so`` for C in a ``$C`` block. A program
 with C in a ``$C`` block requires the compiler on every
@@ -233,8 +238,8 @@ through layer 1 using its own declaration. No code is generated
 between the C function and the call, so the C compiler and the
 interface agree on every type.
 
-**Minimal new surface.** The interface adds no function and no
-syntax:
+**Minimal new surface.** The interface adds no built-in function
+and no syntax:
 
 - ``loadfunc()`` accepts an optional third argument;
 - ``array()`` accepts an optional third argument;
@@ -246,7 +251,9 @@ syntax:
 ``loadfunc()`` is the existing entry point from Unicon into C: it
 locates the library, keeps it open, and returns a procedure whose
 calls pass through a glue routine. A call through a prototype
-differs only in its conversion step, so it belongs there.
+differs from a call in the loadfunc convention only in how
+arguments and results are converted, so the prototype is a third
+argument of ``loadfunc()`` rather than a new function.
 
 **Pointers are values, not integers.** A C pointer is returned
 as an external value that carries its C type. A program cannot
@@ -298,10 +305,13 @@ function's C prototype.
 ``"m"`` and ``"c"`` denote the math library and the C library,
 regardless of their file names on the host
 (:ref:`section 4.6 <sec-libs>`). The integers 3 and 4 are
-converted to ``double``. ``strlen()`` counts the bytes of the
-UTF-8 string. ``getenv()`` returns NULL for an unset variable,
-and the call fails. The value returned by ``loadfunc()`` is a
-procedure whose image is that of a built-in function.
+converted to ``double``. A Unicon string is a sequence of bytes,
+and the UTF-8 text of the source file is stored as written, so
+``strlen()`` counts 14 bytes for the seven Arabic letters.
+``getenv()`` returns NULL for an unset variable, and the call
+fails. The value returned by ``loadfunc()`` is a procedure whose
+image is that of a built-in function. The local variable
+``getenv`` hides Unicon's built-in ``getenv()`` within ``main``.
 
 .. _sec-protos:
 
@@ -341,10 +351,12 @@ has one effect: a ``const`` array parameter is not copied back
 (:ref:`section 5.3 <sec-arrayargs>`). An array size between
 brackets is ignored.
 
-Type sizes are those of the C compiler that built Unicon:
-``long`` occupies 8 bytes on 64-bit Linux and macOS and 4 on
-Windows, and the signedness of plain ``char`` follows the
-platform.
+Only the type names listed above are recognized. Any other name
+is error 205 (``unknown type``), except before ``*``, where it
+names an opaque pointer type. Types and type sizes are those of
+the C compiler that built Unicon: ``long`` occupies 8 bytes on
+64-bit Linux and macOS and 4 on Windows, and the signedness of
+plain ``char`` follows the platform.
 
 A prototype may declare at most 32 parameters. It may end with
 ``...`` after at least one parameter, for a function such as
@@ -368,20 +380,20 @@ A prototype may declare at most 32 parameters. It may end with
      - 0 or 1; any other value is error 101
      - 0 or 1
    * - ``float``, ``double``
-     - a real, or a value convertible to one; error 102 if it is not, or if it is finite and exceeds the range of ``float``
+     - a real, or a value convertible to one; error 102 if it is not, or, for ``float``, if it is finite and exceeds the range of ``float``. Infinities and NaNs pass unchanged
      - a real
    * - ``char *``
      - a string, or a value convertible to one (error 103); C receives a NUL-terminated copy. ``&null`` passes NULL
      - a string, copied up to the first NUL byte. A NULL result fails
    * - ``T *``, ``T[]`` for a numeric type ``T``
      - a list or an array, passed in place or copied (:ref:`section 5.3 <sec-arrayargs>`); any other value is error 108. ``&null`` passes NULL
-     - not supported
+     - not allowed: the prototype is error 205 (:ref:`section 11 <sec-limits>`)
    * - ``struct`` *name*, ``struct`` *name* ``*`` with a layout
      - a record (:ref:`section 4.11 <sec-structs>`); any other value is error 107. ``&null`` passes zeros, or NULL for a pointer
      - a new record. A NULL result fails
    * - a pointer to a function
      - a procedure, which C may call for the duration of the call (:ref:`section 4.12 <sec-callbacks>`), or an external value; any other value is error 106. ``&null`` passes NULL
-     - not supported
+     - not allowed: the prototype is error 205
    * - other pointers
      - an external value of the same pointer type; any other value is error 123. ``&null`` passes NULL
      - an external value. A NULL result fails
@@ -396,8 +408,9 @@ where necessary. A ``char`` parameter is an integer, not a
 one-character string.
 
 Integer and real arguments follow the conversion rules of
-built-in functions: the string ``"40"`` converts to 40, and the
-real 1.5 passed for an ``int`` converts to 1.
+built-in functions: the string ``"40"`` converts to 40, and a
+real passed for an ``int`` loses its fraction, as with
+``integer()``: 1.5 converts to 1 and -1.5 to -1.
 
 A procedure returned by ``loadfunc()`` accepts any number of
 arguments. A missing argument is ``&null``, which passes NULL for
@@ -585,8 +598,10 @@ packages depend on libffi's development files.
 After each call through a prototype, ``&errno`` holds the value
 the function left in C's ``errno``, or 0 if it set none;
 ``errno`` is cleared immediately before the call. A call that
-fails, for example because of a NULL result, also sets it. The
-keyword is per thread.
+fails, for example because of a NULL result, also sets it. In
+the interpreter the keyword is per thread; in a program compiled
+by ``iconc`` it is shared by all threads, as it is for the
+built-in functions that set it.
 
 .. code-block:: unicon
 
@@ -937,12 +952,13 @@ Arrays created by other means reside in the block region and move
 like other blocks: ``list(n, 0)``, ``list(n, 0.0)``,
 ``list(L)`` of numbers, and the sections, copies and results of
 operations on arrays. A program that requires an array to which C
-can retain a pointer creates it with ``array()``.
+can retain a pointer must create it with ``array()``.
 
 The placement is not observable from Unicon, except that
 collections do not copy such arrays. An array created by
 ``array()`` is still converted to a list when required, unless it
-has a C element type.
+has a C element type, in which case such an operation raises
+error 220 (:ref:`section 5.2 <sec-typed>`).
 
 .. _sec-typed:
 
@@ -1082,18 +1098,20 @@ remainder.
 
 Only references from Unicon keep an array alive. A pointer that C
 retains does not: the collector frees an unreachable array even
-if C still holds a pointer to its elements, so a program keeps
-such an array reachable for as long as C may use it
+if C still holds a pointer to its elements, and the memory may
+then be reused. A program must therefore keep such an array
+reachable for as long as C may use it
 (:ref:`section 8.5 <sec-examples>`).
 
-Memory outside the block region does not consume the region, so
-it requires its own collection trigger. The run-time system
-counts the bytes allocated outside the region since the last
-collection; when a new array would raise that count above the
-size of the current block region, a collection runs first. A
-program that repeatedly creates and discards arrays with
-``array()`` therefore collects at approximately the same rate as
-one allocating them in the region.
+Allocating outside the block region does not fill the region,
+so it would never cause a collection by itself. The run-time
+system therefore counts the bytes allocated outside the region
+since the last collection, and treats them as if they had been
+allocated in it: when a new array would raise that count above
+the size of the current block region, a collection runs first.
+A program that repeatedly creates and discards arrays with
+``array()`` thus collects at approximately the same rate as one
+that allocates the same arrays in the region.
 
 If ``malloc()`` fails, the program terminates with error 307, as
 when the block region cannot be expanded.
@@ -1140,6 +1158,9 @@ call, so arrays are passed as follows:
   copied, and copied back after the call.
 - Lists, and arrays of another element type, are copied as
   usual.
+- A record passed for a struct parameter is copied into a C
+  struct and copied back after the call
+  (:ref:`section 4.11 <sec-structs>`).
 
 Data passed to C in quantity should therefore be created with
 ``array()``.
@@ -1223,7 +1244,10 @@ lines.
 
 ``getenv()`` and ``abs()`` are Unicon functions, and ``link`` is
 a reserved word, so a program that requires the C library's
-versions binds them under other names:
+versions binds them under other names, or binds them with
+``loadfunc()`` to local variables, which hide the built-in
+functions within the procedure, as in the first example of
+:ref:`section 4 <sec-use>`:
 
 .. code-block:: unicon
 
@@ -1309,15 +1333,18 @@ be declared ``static`` if it is used only from C.
 
 The C code sees only the headers it includes. The types of
 ``<stdint.h>`` are known to the prototype parser but not to the C
-compiler unless the block includes that header.
+compiler unless the C includes that header. All the C of one
+source file is compiled as one unit, in source order
+(:ref:`section 7.6 <sec-howbuilt>`), so a header included in one
+block is visible in the blocks that follow it.
 
 ``#include "file"`` searches the directory of the Unicon source
 file.
 
 A C function named after a Unicon reserved word, such as ``next``
 or ``end``, cannot become a procedure, and the translator reports
-an error. Such a function is declared ``static`` and called from
-another function, or, for a library function, bound under another
+an error. Such a function can be declared ``static`` and called
+from another function, or, for a library function, bound under another
 name with ``as`` (:ref:`section 7.1 <sec-declare>`). The block
 
 .. code-block:: unicon
@@ -1400,7 +1427,11 @@ header's include guard, because the translator cannot determine
 which branch the C compiler would take. Expressions such as
 ``(A + 1)``, casts and function-like macros are also skipped, as
 is an enum member whose value is one of these, together with the
-following members up to the next one with a literal value.
+following members up to the next one with a literal value. A
+system header such as ``<sys/types.h>`` defines most of its
+contents in the headers it includes and under conditions, so
+``$include`` of it yields few symbols; C code obtains its types
+with ``#include`` in a ``$C`` block.
 
 When a ``.c`` file of the same name accompanies the header, the
 header is treated as the interface of a C module: each function
@@ -1724,6 +1755,12 @@ one-element ``intptr_t`` array:
    h := array(1, 0, "intptr_t")
    sqlite3_open(":memory:", h) = 0 | stop("cannot open database")
    db := h[1]
+
+The program declares these functions in the ``$C`` block rather
+than with ``$include`` of ``sqlite3.h``, because a header without
+a corresponding ``.c`` file yields only constants
+(:ref:`section 7.4 <sec-cfiles>`) and the handles are declared
+here as ``intptr_t``.
 
 This approach forgoes type checking: ``db`` is a plain integer.
 A two-line C function in the block that calls ``sqlite3_open()``
@@ -2312,6 +2349,17 @@ function once and retain the procedure:
 A ``$C`` declaration binds at the first call and retains the
 procedure (:ref:`section 7.1 <sec-declare>`).
 
+**Sets and tables.** No C type corresponds to a set or a table.
+Passed for a number, a string or an array, one raises error 101,
+102, 103 or 108, as any value of the wrong type does. A cset
+converts to a string for a ``char *`` parameter, as it does for a
+built-in function.
+
+**Digraphs and trigraphs.** The prototype parser does not accept
+them, and the translator does not recognize them when it finds
+the functions defined in a ``$C`` block: a function written with
+them compiles but does not become a procedure.
+
 **C is not checked.** An incorrect prototype, an excessive
 length, or a pointer used after it is freed crashes the program
 or corrupts its memory, as in C. Here the length is incorrect,
@@ -2466,11 +2514,21 @@ present form, and is one of the authors of ``icall.h`` with
 Gregg Townsend and others. Brian Tiffin called C from
 Unicon through libffi in his book *Unicon Programming*, and the
 lists that give an argument after ``...`` its C type come from
-his ``uniffi``. Don Ward wrote the ``sqlite``, ``SHA``
-and ``bitman`` plugins, is one of the authors of ``icall.h``,
-and has worked with libgpiod v2; his work and its requirements
-influenced this interface. This work is also made possible by
+his ``uniffi``. The ``sqlite``, ``SHA`` and ``bitman`` plugins
+and the libgpiod v2 work of Don Ward, one of the authors of
+``icall.h``, and their requirements, influenced this interface.
+This work is also made possible by
 libffi :cite:`libffi`.
+
+License
+=======
+
+Permission is granted to copy, distribute and/or modify this
+document under the terms of the GNU Free Documentation License,
+Version 1.2 or any later version published by the Free Software
+Foundation; with no Invariant Sections, no Front-Cover Texts, and
+no Back-Cover Texts. The license is available at
+`https://www.gnu.org/licenses/fdl-1.2.html <https://www.gnu.org/licenses/fdl-1.2.html>`_.
 
 References
 ==========

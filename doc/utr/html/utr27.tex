@@ -65,11 +65,7 @@ Unicon has long used OpenSSL for encrypted network sockets, but hashing, HMAC, s
 \vskip 0.8in
 {\large\bfseries
 Unicon Project\\
-\url{http://unicon.org}\\
-\ \
-University of Idaho\\
-Department of Computer Science\\
-Moscow, ID, 83844, USA
+\url{http://unicon.org}
 }
 \end{center}
 \vfil\null
@@ -109,7 +105,7 @@ No new external dependency is introduced. The implementation uses OpenSSL's EVP 
 \textbf{Material comes from a file, raw bytes, or a handle.} A file path is the target under mode \texttt{e}, or \texttt{key=\allowbreak{}} when the target is already spoken for (\texttt{re} / \texttt{we}, \texttt{n} + \texttt{e}). Raw bytes use mode \texttt{er}. A handle avoids re-parsing.
 
 
-\textbf{Initialization is lazy.} \texttt{open(\allowbreak{})} does not create the underlying EVP context until the first \texttt{write(\allowbreak{})} (or the first transforming \texttt{read(\allowbreak{})} on a file). A handle that is never used costs nothing. \texttt{read(\allowbreak{})} finalizes and resets, so the next \texttt{write(\allowbreak{})} initializes again. An empty result, such as the plaintext of an encrypted empty string, reads as \texttt{""}.
+\textbf{Initialization is lazy.} \texttt{open(\allowbreak{})} does not create the underlying EVP context until the first \texttt{write(\allowbreak{})} (or the first transforming \texttt{read(\allowbreak{})} on a file). A handle that is never used costs nothing. \texttt{read(\allowbreak{})} finalizes and resets, so the next \texttt{write(\allowbreak{})} initializes again.
 
 
 \textbf{\texttt{Attrib(\allowbreak{})} reconfigures only in the idle window} -- before the first \texttt{write(\allowbreak{})}, or after a \texttt{read(\allowbreak{})} and before the next \texttt{write(\allowbreak{})}. Changing \texttt{op=\allowbreak{}}, \texttt{alg=\allowbreak{}}, \texttt{cipher=\allowbreak{}}, or \texttt{iv=\allowbreak{}} mid-operation fails. Handles are accepted by \texttt{open(\allowbreak{})}.
@@ -185,7 +181,7 @@ Defaults are \texttt{alg=\allowbreak{}sha256} and \texttt{cipher=\allowbreak{}ae
 \section{6. Attributes}
 \label{utr27-sec-attrs}
 
-Trailing \texttt{open(\allowbreak{})} arguments are \texttt{name=\allowbreak{}value} strings or crypto handles. Names match in any case (\texttt{verifypeer=\allowbreak{}} is \texttt{verifyPeer=\allowbreak{}}). Empty values and unknown names fail with 1302; setting an attribute while an operation is under way is 1316. \texttt{f[\allowbreak{}"kind"]\allowbreak{}} names the kind of handle: \texttt{"crypto"} here, \texttt{"tls"} on a TLS socket.
+Trailing \texttt{open(\allowbreak{})} arguments are \texttt{name=\allowbreak{}value} strings or crypto handles. Empty values and unknown names fail (TLS attribute errors use 1302; crypto state/name mistakes use 1316).
 
 \subsection{6.1 TLS / DTLS attributes}
 \label{utr27-sec-attrs-tls}
@@ -205,17 +201,17 @@ Attribute & Meaning \\
 \endfoot
 \hline
 \endlastfoot
-\texttt{cert=\allowbreak{}} & Certificate file path; intermediate certificates that follow the leaf in the file are sent as the chain \\
+\texttt{cert=\allowbreak{}} & Certificate file path \\
 \texttt{key=\allowbreak{}} & Private key file path \\
 \texttt{keypass=\allowbreak{}} & Passphrase for an encrypted private key \\
-\texttt{ca=\allowbreak{}} / \texttt{caDir=\allowbreak{}} / \texttt{caStore=\allowbreak{}} & Trust store: a file, a directory, or an OpenSSL store URI such as \texttt{file:/\allowbreak{}etc/\allowbreak{}ssl/\allowbreak{}certs} (\texttt{caStore=\allowbreak{}} needs OpenSSL 1.1.1 or later, and \texttt{org.\allowbreak{}openssl.\allowbreak{}winstore:} OpenSSL 3.2; error 1305 otherwise) \\
+\texttt{ca=\allowbreak{}} / \texttt{caDir=\allowbreak{}} / \texttt{caStore=\allowbreak{}} & Trust store \\
 \texttt{ciphers=\allowbreak{}} / \texttt{ciphers1.\allowbreak{}3=\allowbreak{}} & TLS 1.2 list (e.g. \texttt{HIGH}, \texttt{ECDHE-\allowbreak{}RSA-\allowbreak{}AES256-\allowbreak{}GCM-\allowbreak{}SHA384}) and TLS 1.3 suites (e.g. \texttt{TLS\_\allowbreak{}AES\_\allowbreak{}256\_\allowbreak{}GCM\_\allowbreak{}SHA384}) \\
 \texttt{minProto=\allowbreak{}} / \texttt{maxProto=\allowbreak{}} & Protocol version bounds, e.g. \texttt{TLS1.\allowbreak{}2}, \texttt{TLS1.\allowbreak{}3} \\
 \texttt{verifyPeer=\allowbreak{}} & \texttt{yes} / \texttt{no}; \texttt{no} is the same as mode \texttt{-\allowbreak{}}. A verifying client also checks that the certificate names the host it dialed (DNS name or IP address); a mismatch fails \texttt{open(\allowbreak{})} with 1322. \\
 \end{longtable}
 
 
-Socket attributes (\texttt{reuseaddr}, \texttt{ttl}, \texttt{iface}, \texttt{join}, \texttt{proto}, \texttt{timeout}, ...) are applied separately, and a TLS socket answers their peeks too: \texttt{conn[\allowbreak{}"rcvbuf"]\allowbreak{}} reads the socket's receive buffer size. Live-session status is \hyperref[utr27-sec-peek]{section 6.4}.
+Socket attributes (\texttt{reuseaddr}, \texttt{ttl}, \texttt{iface}, \texttt{join}, \texttt{proto}, ...) are applied separately and are unaffected. Live-session status is \hyperref[utr27-sec-peek]{section 6.4}.
 
 \subsection{6.2 Crypto attributes}
 \label{utr27-sec-attrs-crypto}
@@ -251,7 +247,7 @@ Without \texttt{iv=\allowbreak{}}, \texttt{encrypt} generates a fresh random IV 
 \subsection{6.3 Shared names with SSH}
 \label{utr27-sec-attrs-shared}
 
-\texttt{key=\allowbreak{}} is a private-key path on TLS, crypto, and SSH. \texttt{keypass=\allowbreak{}} is the key-file passphrase on all three. On SSH, \texttt{password=\allowbreak{}} is the login password; crypto and TLS take no \texttt{password=\allowbreak{}}. An SSH \texttt{key=\allowbreak{}} may also be a crypto handle that holds a private key, so one loaded key serves TLS, signing and SSH.
+\texttt{key=\allowbreak{}} is a private-key path on TLS, crypto, and SSH. \texttt{keypass=\allowbreak{}} is the shared name for a key-file passphrase. SSH
 
 
 \texttt{verifyPeer=\allowbreak{}yes|\allowbreak{}no} and mode \texttt{-\allowbreak{}} mean the same thing on TLS and SSH. An explicit \texttt{verifyPeer=\allowbreak{}} overrides the mode flag. SSH alone also takes \texttt{verifyPeer=\allowbreak{}accept-\allowbreak{}new}, which trusts and records a host's key the first time it is seen. Trust stores stay distinct: TLS uses \texttt{ca=\allowbreak{}} (X.509); SSH uses \texttt{hostkeyfile=\allowbreak{}} (OpenSSH \texttt{known\_\allowbreak{}hosts}).
@@ -259,7 +255,7 @@ Without \texttt{iv=\allowbreak{}}, \texttt{encrypt} generates a fresh random IV 
 \subsection{6.4 Status peek (\texttt{[\allowbreak{}\uscribettsp{}]\allowbreak{}} and \texttt{key(\allowbreak{})})}
 \label{utr27-sec-peek}
 
-\texttt{h[\allowbreak{}"name"]\allowbreak{}} / \texttt{conn[\allowbreak{}"name"]\allowbreak{}} is a non-destructive get. \texttt{Attrib(\allowbreak{})} only assigns in the idle window (\texttt{op=\allowbreak{}}, \texttt{alg=\allowbreak{}}, \texttt{sig=\allowbreak{}}, ...). Unknown names raise 1302 on a crypto handle and 1326 on a TLS socket. An unpopulated field fails. A boolean field that \emph{did} answer succeeds: \texttt{"yes"} for true, \texttt{\&null} for false, so \texttt{if\uscribettsp{}\allowbreak{}\textbackslash{}h[\allowbreak{}"expired"]\allowbreak{}} succeeds only on an expired certificate. \texttt{key(\allowbreak{}h)} generates every \emph{answerable} field, including false booleans, so any \texttt{k} from \texttt{key(\allowbreak{}h)} makes \texttt{h[\allowbreak{}k]\allowbreak{}} succeed. Dump with \texttt{image(\allowbreak{}h[\allowbreak{}k]\allowbreak{})} so \texttt{\&null} is visible.
+\texttt{h[\allowbreak{}"name"]\allowbreak{}} / \texttt{conn[\allowbreak{}"name"]\allowbreak{}} is a non-destructive get. \texttt{Attrib(\allowbreak{})} only assigns in the idle window (\texttt{op=\allowbreak{}}, \texttt{alg=\allowbreak{}}, \texttt{sig=\allowbreak{}}, ...). Unknown names raise 1302 on a crypto handle and 1326 on a TLS socket. An unpopulated field fails. A boolean field that \emph{did} answer succeeds: \texttt{"yes"} for true, \texttt{\&null} for false , which would make things like \texttt{if\uscribettsp{}\allowbreak{}\textbackslash{}h[\allowbreak{}"expired"]\allowbreak{}} succeed on a valid certificate. \texttt{key(\allowbreak{}h)} generates every \emph{answerable} field, including false booleans, so any \texttt{k} from \texttt{key(\allowbreak{}h)} makes \texttt{h[\allowbreak{}k]\allowbreak{}} succeed. Dump with \texttt{image(\allowbreak{}h[\allowbreak{}k]\allowbreak{})} so \texttt{\&null} is visible.
 
 
 \texttt{h[\allowbreak{}"*"]\allowbreak{}} returns a table of those same fields captured under one lock. No status field is named \texttt{*}. Peeking a closed handle is error 174. \texttt{key(\allowbreak{}h)} that has not yet produced a name also raises 174 if the handle is already closed. After the first suspend, \texttt{close(\allowbreak{})} makes the generator fail instead of raising, so a walk does not turn a mid-generation close into an error.
@@ -394,10 +390,7 @@ Name & Value \\
 \end{longtable}
 
 
-Handshake failure means \texttt{open(\allowbreak{})} failed; there is no handle to subscript. Distinguish expired / untrusted CA / hostname mismatch / no shared cipher / protocol version via \texttt{\&errornumber} 1320--1325. A leading integer in \texttt{open(\allowbreak{})}, or \texttt{timeout=\allowbreak{}} (which is used when both are given), limits the handshake in milliseconds, for clients and servers alike. With neither, the limit is 30 seconds (0 or less means no limit). A handshake that runs out of time fails with 1327, so a peer that connects and says nothing cannot hold an \texttt{open(\allowbreak{})}. A DTLS server binds its cookies to the client's address.
-
-
-\texttt{select(\allowbreak{})} and \texttt{ready(\allowbreak{})} count input the TLS library has already decrypted and buffered, so a record that arrived with an earlier one does not wait for more network data.
+Handshake failure means \texttt{open(\allowbreak{})} failed; there is no handle to subscript. Distinguish expired / untrusted CA / hostname mismatch / no shared cipher / protocol version via \texttt{\&errornumber} 1320--1325. A leading integer in \texttt{open(\allowbreak{})} limits the handshake in milliseconds, for \texttt{"ne"} and \texttt{"nae"} alike. \texttt{"nae"} limits it to 30 seconds when no integer is given (0 or less means no limit).  A handshake that runs out of time fails with 1327, so a client that connects and says nothing cannot hold a server's \texttt{open(\allowbreak{})}.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -444,7 +437,7 @@ A raw key is still a file value; \texttt{h[\allowbreak{}"type"]\allowbreak{}} re
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
 procedure main()
    local k
-   k := open("thirty-two-byte-key-material-ok!", "er") |
+   k := open("sixteen-byte-key-material-here!!", "er") |
       stop(&errortext)
    write(type(k))
    write(k["type"])
@@ -472,9 +465,6 @@ idh := open("client.pem", "e")
 Attrib(idh, "key=client.key")
 \end{Verbatim}
 \end{uscribeshaded}
-
-
-\texttt{image(\allowbreak{}h)} names a handle by its role or operation (\texttt{file(\allowbreak{}symkey)}, \texttt{file(\allowbreak{}sha256)}), never by its key bytes.
 
 
 A handle is a file value (\texttt{type(\allowbreak{}h)} is \texttt{"file"}) carrying \texttt{Fs\_\allowbreak{}Crypto}, the same way a window or socket is a file that does not support every file operation. The underlying \texttt{CryptoFile} is malloc'd so pointers stay stable across garbage collection and are freed by \texttt{close(\allowbreak{})}.
@@ -703,7 +693,7 @@ The idle-window \texttt{Attrib(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowb
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
 procedure main()
    local ky, c, ct, pt
-   ky := open("thirty-two-byte-key-material-ok!", "er") |
+   ky := open("sixteen-byte-key-material-here!!", "er") |
       stop(&errortext)
    c := open(ky, "e", "op=encrypt") | stop(&errortext)
    write(c, "hello")
@@ -734,7 +724,7 @@ With no \texttt{iv=\allowbreak{}}, each \texttt{read(\allowbreak{})} generates a
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
 procedure main()
    local ky, c, msg, ct
-   ky := open("thirty-two-byte-key-material-ok!", "er") |
+   ky := open("sixteen-byte-key-material-here!!", "er") |
       stop(&errortext)
    c := open(ky, "e", "op=encrypt") | stop(&errortext)
    every msg := !["alpha", "beta", "gamma"] do \{
@@ -781,7 +771,7 @@ Writes encrypt and are finalized on \texttt{close(\allowbreak{})}. Reads decrypt
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
 procedure main()
    local ky, f, chunk, pending
-   ky := open("thirty-two-byte-key-material-ok!", "er") |
+   ky := open("sixteen-byte-key-material-here!!", "er") |
       stop(&errortext)
    f := open("secrets.dat", "we", "op=encrypt", ky) |
       stop(&errortext)
@@ -849,41 +839,7 @@ conn  := open("host:443", "ne", certh, keyh)
 After a handshake, \texttt{conn[\allowbreak{}"cipher"]\allowbreak{}} peeks the negotiated suite and \texttt{conn[\allowbreak{}"certchain"]\allowbreak{}} is a list of peer certificates as PEM strings; see \hyperref[utr27-sec-peek]{section 6.4} (\texttt{tests/\allowbreak{}crypto/\allowbreak{}tlspeek.\allowbreak{}icn}). \texttt{certh[\allowbreak{}"type"]\allowbreak{}} / \texttt{keyh[\allowbreak{}"type"]\allowbreak{}} are material-handle peeks, not session fields.
 
 
-Encrypted UDP (DTLS) uses \texttt{"nue"} / \texttt{"naue"}. The runtime selects a DTLS context when the socket is datagram. After the handshake, a read waits at most 5 seconds for a datagram on the client side and 1 second on the server side, then fails.
-
-\subsection{8.7 STARTTLS}
-\label{utr27-8-7-starttls}
-
-A protocol that starts in the clear and then switches to TLS opens a TLS file on the connected socket: \texttt{open(\allowbreak{}sock,\allowbreak{}\uscribettsp{}"e",\allowbreak{}\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{})} for the client side and \texttt{open(\allowbreak{}sock,\allowbreak{}\uscribettsp{}"ea",\allowbreak{}\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{})} for the server side. Both take the TLS attributes of \hyperref[utr27-sec-attrs-tls]{section 6.1} and a leading integer or \texttt{timeout=\allowbreak{}} for the handshake. The new file takes the connection over: the plain socket can no longer be read or written, and closing it has no effect. A handshake that fails or runs out of time closes the connection, so the plain socket is no longer usable either.
-
-\begin{uscribeshaded}
-\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-c := open("mail.example:587", "n") | stop(&errortext)
-write(c, "STARTTLS")
-read(c)
-t := open(c, "e", 5000, "ca=ca.crt") | stop(&errortext)
-write(t, "EHLO client.example")
-\end{Verbatim}
-\end{uscribeshaded}
-
-\subsection{8.8 One-shot procedures}
-\label{utr27-8-8-one-shot-procedures}
-
-Package \texttt{crypto} wraps the open / write / read / close cycle for short messages: \texttt{hash(\allowbreak{}s,\allowbreak{}\uscribettsp{}alg)}, \texttt{hmac(\allowbreak{}key,\allowbreak{}\uscribettsp{}s,\allowbreak{}\uscribettsp{}alg)}, \texttt{sign(\allowbreak{}key,\allowbreak{}\uscribettsp{}s,\allowbreak{}\uscribettsp{}alg)}, \texttt{verify(\allowbreak{}key,\allowbreak{}\uscribettsp{}s,\allowbreak{}\uscribettsp{}sig,\allowbreak{}\uscribettsp{}alg)}, \texttt{encrypt(\allowbreak{}key,\allowbreak{}\uscribettsp{}s,\allowbreak{}\uscribettsp{}cipher)} and \texttt{decrypt(\allowbreak{}key,\allowbreak{}\uscribettsp{}s,\allowbreak{}\uscribettsp{}cipher)}. A key is a handle, or a string: raw bytes for \texttt{hmac}, \texttt{encrypt} and \texttt{decrypt}, a PEM file name for \texttt{sign} and \texttt{verify}. Each fails with \texttt{\&errortext} set when the operation does.
-
-\begin{uscribeshaded}
-\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-import crypto
-
-procedure main()
-   local k, c
-   write(hexencode(hash("abc")))
-   k := "thirty-two-byte-key-material-ok!"
-   c := encrypt(k, "attack at dawn")
-   write(decrypt(k, c))
-end
-\end{Verbatim}
-\end{uscribeshaded}
+Encrypted UDP (DTLS) uses \texttt{"nue"} / \texttt{"naue"}. The runtime selects a DTLS context when the socket is datagram.
 
 \section{9. I/O and \texttt{Attrib(\allowbreak{})}}
 \label{utr27-sec-io}
@@ -902,7 +858,7 @@ Framing is owned by the runtime: IV prepended, tag appended, both fixed-length p
 \section{10. Error handling}
 \label{utr27-sec-errors}
 
-Crypto and TLS connect failures \textbf{fail}, they do not \texttt{runerr}. This matches the SSL connect path: set \texttt{\&errortext}, tear down what was allocated, and fail, so callers write \texttt{if\uscribettsp{}h\uscribettsp{}:=\allowbreak{}\uscribettsp{}open(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{})\uscribettsp{}then\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{}\uscribettsp{}else\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{}}. Runtime errors are reserved for mistakes in the program: a mode letter that means nothing for the kind of file (209), a non-file where a handle is required, or a peek or \texttt{key(\allowbreak{})} walk on a closed handle (174).
+Crypto and TLS connect failures \textbf{fail}, they do not \texttt{runerr}. This matches the SSL connect path: set \texttt{\&errortext}, tear down what was allocated, and fail, so callers write \texttt{if\uscribettsp{}h\uscribettsp{}:=\allowbreak{}\uscribettsp{}open(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{})\uscribettsp{}then\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{}\uscribettsp{}else\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{}}. Runtime errors are reserved for type mistakes (a bad mode letter, a non-file where a handle is required).
 
 
 Error numbers, defined in \texttt{src/\allowbreak{}runtime/\allowbreak{}data.\allowbreak{}r}:
@@ -921,13 +877,12 @@ Number & Text & Typical cause \\
 \hline
 \endlastfoot
 1300--1308 & SSL / certificate / cipher errors & TLS context and handshake \\
-1302 & bad ssl attribute & Unknown attribute name, bad \texttt{op=\allowbreak{}} value, empty value \\
 1311 & unknown cryptographic algorithm or cipher & Bad \texttt{alg=\allowbreak{}} or \texttt{cipher=\allowbreak{}} \\
 1312 & cryptographic handle lacks required material & Missing key, cert, or wrong role \\
 1313 & duplicate cryptographic material role & Two handles both supply the same role \\
 1314 & AEAD authentication failed & Tampered or truncated ciphertext \\
 1315 & signature verification failed & \texttt{op=\allowbreak{}verify} did not match \\
-1316 & invalid cryptographic operation state & Mid-operation \texttt{Attrib(\allowbreak{})}, empty read \\
+1316 & invalid cryptographic operation state & Mid-operation \texttt{Attrib(\allowbreak{})}, bad \texttt{op=\allowbreak{}}, empty read \\
 1317 & cryptographic material could not be loaded & Unreadable path, parse failure, allocation \\
 \end{longtable}
 
