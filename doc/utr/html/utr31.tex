@@ -592,7 +592,7 @@ Programs compiled by \texttt{iconc} link libffi, so the compiler packages depend
 \subsection{4.8 \&errno}
 \label{utr31-sec-errno}
 
-After each call through a prototype, \texttt{\&errno} holds the value the function left in C's \texttt{errno}, or 0 if it set none; \texttt{errno} is cleared immediately before the call. A call that fails, for example because of a NULL result, also sets it. In the interpreter the keyword is per thread; in a program compiled by \texttt{iconc} it is shared by all threads, as it is for the built-in functions that set it.
+After each call through a prototype, \texttt{\&errno} holds the value the function left in C's \texttt{errno}, or 0 if it set none; \texttt{errno} is cleared immediately before the call. A call that fails, for example because of a NULL result, also sets it. In the interpreter the keyword is per thread; in a program compiled by \texttt{iconc} it is shared by all threads, as it is for the built-in functions that set it. As after a failed system call, a nonzero value also sets \texttt{\&errortext} to the system's message, and \texttt{\&errornumber} and \texttt{\&errorvalue} then fail.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -600,6 +600,7 @@ strtol := loadfunc("c", "strtol",
                    "long strtol(const char *, void *, int)")
 n := strtol("99999999999999999999", &null, 10)
 e := &errno            # ERANGE: the number is too big for a long
+write(&errortext)      # Numerical result out of range
 \end{Verbatim}
 \end{uscribeshaded}
 

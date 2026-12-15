@@ -601,7 +601,9 @@ the function left in C's ``errno``, or 0 if it set none;
 fails, for example because of a NULL result, also sets it. In
 the interpreter the keyword is per thread; in a program compiled
 by ``iconc`` it is shared by all threads, as it is for the
-built-in functions that set it.
+built-in functions that set it. As after a failed system call, a
+nonzero value also sets ``&errortext`` to the system's message,
+and ``&errornumber`` and ``&errorvalue`` then fail.
 
 .. code-block:: unicon
 
@@ -609,6 +611,7 @@ built-in functions that set it.
                       "long strtol(const char *, void *, int)")
    n := strtol("99999999999999999999", &null, 10)
    e := &errno            # ERANGE: the number is too big for a long
+   write(&errortext)      # Numerical result out of range
 
 Every call through a prototype overwrites ``&errno``, so a
 program saves it before calling another C function, including

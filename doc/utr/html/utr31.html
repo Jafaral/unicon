@@ -1467,12 +1467,19 @@ After each call through a prototype,
 <code>errno</code>
  is cleared immediately before the call. A call that fails, for example because of a NULL result, also sets it. In the interpreter the keyword is per thread; in a program compiled by 
 <code>iconc</code>
- it is shared by all threads, as it is for the built-in functions that set it.
+ it is shared by all threads, as it is for the built-in functions that set it. As after a failed system call, a nonzero value also sets 
+<code>&amp;errortext</code>
+ to the system's message, and 
+<code>&amp;errornumber</code>
+ and 
+<code>&amp;errorvalue</code>
+ then fail.
 </p>
 <pre><code class="language-unicon">strtol := loadfunc(&quot;c&quot;, &quot;strtol&quot;,
                    &quot;long strtol(const char *, void *, int)&quot;)
 n := strtol(&quot;99999999999999999999&quot;, &amp;null, 10)
 e := &amp;errno            # ERANGE: the number is too big for a long
+write(&amp;errortext)      # Numerical result out of range
 </code></pre>
 <p>
 Every call through a prototype overwrites 
