@@ -182,7 +182,7 @@ Programming with Unicon
  / 
 <code>rename</code>
 ). 
-<a href="utr31.html#sec-examples">section 6</a>
+<a href="utr27.html#sec-examples">section 6</a>
  collects examples by mode and use case. Automated tests live in 
 <code>tests/posix/ssh.icn</code>
 .
@@ -596,7 +596,13 @@ Trailing
 <code>open()</code>
  arguments are 
 <code>name=value</code>
- strings. Empty values and unknown names fail (error 1331). Every attribute must contain 
+ strings, or a crypto handle for 
+<code>key=</code>
+. Names match in any case (
+<code>verifypeer=</code>
+ is 
+<code>verifyPeer=</code>
+). Empty values and unknown names fail (error 1331). Every attribute must contain 
 <code>=</code>
 .
 </p>
@@ -632,7 +638,7 @@ Overridden by
 <code>key=</code>
 </td>
 <td>
-Path to a private key file
+Path to a private key file, or a crypto handle that holds a private key
 </td>
 <td>
 Same convention as SSL's 
@@ -759,10 +765,23 @@ Default
 <code>rows=</code>
 </td>
 <td>
-PTY size
+PTY size, 1 to 10000
 </td>
 <td>
-Default from the local tty, else 80x24
+Default from the local tty, else 80x24; 
+<code>Attrib()</code>
+ resizes an open channel
+</td>
+</tr>
+<tr>
+<td>
+<code>timeout=</code>
+</td>
+<td>
+Connect limit in milliseconds
+</td>
+<td>
+Same as a leading integer
 </td>
 </tr>
 </tbody>
@@ -802,11 +821,28 @@ SSH also takes
 , else libssh's default), which is created if missing; a host whose key differs from the one on file still fails.
 </p>
 <p>
-A leading integer attribute is a connect timeout in milliseconds and is applied as libssh's 
+A leading integer attribute, or 
+<code>timeout=</code>
+, is a connect timeout in milliseconds and is applied as libssh's 
 <code>SSH_OPTIONS_TIMEOUT</code>
  / 
 <code>TIMEOUT_USEC</code>
-. The default port is 22 when 
+. Given both, 
+<code>timeout=</code>
+ is used.
+</p>
+<p>
+A crypto handle loaded with 
+<code>open(path, &quot;e&quot;)</code>
+ may stand in for 
+<code>key=</code>
+, so one key serves TLS, signing and SSH. The handle must hold a PEM private key that OpenSSL loads, such as an RSA or ECDSA key; a handle with no private key is error 1331:
+</p>
+<pre><code class="language-unicon">k := open(&quot;id_ecdsa.pem&quot;, &quot;e&quot;) | stop(&amp;errortext)
+s := open(&quot;user@host&quot;, &quot;hc&quot;, k, &quot;cmd=uptime&quot;) | stop(&amp;errortext)
+</code></pre>
+<p>
+The default port is 22 when 
 <code>:port</code>
  is omitted.
 </p>
@@ -1456,17 +1492,24 @@ stdout only
 <p>
 Writes to a channel call 
 <code>ssh_channel_write()</code>
- and retry short writes. Writes to a transport-only session (no channel) fail with
-</p>
-<ol start="1334">
-<li>
-<p>
-SFTP regular files use 
+ and retry short writes; SFTP regular files use 
 <code>sftp_write()</code>
- on the same path.
+ on the same path. Writes to a transport-only session (no channel) fail with 1334, and 
+<code>read()</code>
+ on one is error 212: it has no stream to read. 
+<code>read()</code>
+ produces a last line that has no newline, as for a local file.
 </p>
-</li>
-</ol>
+<p>
+<code>close()</code>
+ of a command channel sends end of file, waits up to five seconds for the remote command to finish, and produces its exit status, or -1 if the server sends none, so a one-shot command needs no peek. A shell does not end on end of file, so 
+<code>close()</code>
+ of a shell channel waits only when the shell has already ended, and otherwise produces -1 at once:
+</p>
+<pre><code class="language-unicon">c := open(&quot;user@host&quot;, &quot;hc&quot;, &quot;cmd=make test&quot;) | stop(&amp;errortext)
+while write(read(c))
+write(&quot;exit status: &quot;, close(c))
+</code></pre>
 <h3 id="sec-attrib">
 8.2 Peek fields (
 <code>[ ]</code>
@@ -1878,7 +1921,9 @@ An interactive channel requests a PTY before
 <code>TERM</code>
  are described in 
 <a href="utr26.html#sec-default">section 4.3</a>
-. The session file is also marked 
+. 
+<code>Attrib(c, &quot;cols=n&quot;, &quot;rows=n&quot;)</code>
+ resizes the PTY of an open channel, for example after the local window changes size. The session file is also marked 
 <code>Fs_Socket</code>
  so existing socket dispatch (including 
 <code>select()</code>
@@ -2098,7 +2143,30 @@ Mode
 <code>sftp_write()</code>
  / 
 <code>sftp_close()</code>
-. Structurally a plain file -- another variant feeding the existing dispatch. SFTP regular files are 
+. 
+<code>seek()</code>
+ and 
+<code>where()</code>
+ move and report the position in a remote file.
+</p>
+<p>
+Given a host instead of a session, 
+<code>&quot;hs&quot;</code>
+ opens the session and the file in one call, taking the session attributes along with 
+<code>path=</code>
+; closing the file closes that session too:
+</p>
+<pre><code class="language-unicon">f := open(&quot;user@host&quot;, &quot;hs&quot;, &quot;key=id_ed25519&quot;, &quot;path=/etc/hostname&quot;)
+write(read(f))
+close(f)
+</code></pre>
+<p>
+<code>f[&quot;kind&quot;]</code>
+ is 
+<code>&quot;sftp&quot;</code>
+ on an SFTP file and 
+<code>&quot;ssh&quot;</code>
+ on a session or channel. Structurally a plain file -- another variant feeding the existing dispatch. SFTP regular files are 
 <strong>
 not
 </strong>

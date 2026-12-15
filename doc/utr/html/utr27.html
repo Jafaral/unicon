@@ -70,6 +70,10 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#sec-ex-tls">8.6 TLS identity reuse and DTLS
 </a></li>
+<li class="toc-l2"><a href="#8-7-starttls">8.7 STARTTLS
+</a></li>
+<li class="toc-l2"><a href="#8-8-one-shot-procedures">8.8 One-shot procedures
+</a></li>
 <li class="toc-l1"><a href="#sec-io">9. I/O and 
 <code>Attrib()</code>
 </a></li>
@@ -630,7 +634,17 @@ Trailing
 <code>open()</code>
  arguments are 
 <code>name=value</code>
- strings or crypto handles. Empty values and unknown names fail (TLS attribute errors use 1302; crypto state/name mistakes use 1316).
+ strings or crypto handles. Names match in any case (
+<code>verifypeer=</code>
+ is 
+<code>verifyPeer=</code>
+). Empty values and unknown names fail with 1302; setting an attribute while an operation is under way is 1316. 
+<code>f[&quot;kind&quot;]</code>
+ names the kind of handle: 
+<code>&quot;crypto&quot;</code>
+ here, 
+<code>&quot;tls&quot;</code>
+ on a TLS socket.
 </p>
 <h3 id="sec-attrs-tls">
 6.1 TLS / DTLS attributes
@@ -663,7 +677,7 @@ Meaning
 <code>cert=</code>
 </td>
 <td>
-Certificate file path
+Certificate file path; intermediate certificates that follow the leaf in the file are sent as the chain
 </td>
 </tr>
 <tr>
@@ -691,7 +705,13 @@ Passphrase for an encrypted private key
 <code>caStore=</code>
 </td>
 <td>
-Trust store
+Trust store: a file, a directory, or an OpenSSL store URI such as 
+<code>file:/etc/ssl/certs</code>
+ (
+<code>caStore=</code>
+ needs OpenSSL 1.1.1 or later, and 
+<code>org.openssl.winstore:</code>
+ OpenSSL 3.2; error 1305 otherwise)
 </td>
 </tr>
 <tr>
@@ -753,7 +773,11 @@ Socket attributes (
 <code>join</code>
 , 
 <code>proto</code>
-, ...) are applied separately and are unaffected. Live-session status is 
+, 
+<code>timeout</code>
+, ...) are applied separately, and a TLS socket answers their peeks too: 
+<code>conn[&quot;rcvbuf&quot;]</code>
+ reads the socket's receive buffer size. Live-session status is 
 <a href="utr27.html#sec-peek">section 6.4</a>
 .
 </p>
@@ -952,7 +976,13 @@ Without
 <code>key=</code>
  is a private-key path on TLS, crypto, and SSH. 
 <code>keypass=</code>
- is the shared name for a key-file passphrase. SSH
+ is the key-file passphrase on all three. On SSH, 
+<code>password=</code>
+ is the login password; crypto and TLS take no 
+<code>password=</code>
+. An SSH 
+<code>key=</code>
+ may also be a crypto handle that holds a private key, so one loaded key serves TLS, signing and SSH.
 </p>
 <p>
 <code>verifyPeer=yes|no</code>
@@ -997,9 +1027,9 @@ did
 <code>&quot;yes&quot;</code>
  for true, 
 <code>&amp;null</code>
- for false , which would make things like 
+ for false, so 
 <code>if \h[&quot;expired&quot;]</code>
- succeed on a valid certificate. 
+ succeeds only on an expired certificate. 
 <code>key(h)</code>
  generates every 
 <em>
@@ -1571,15 +1601,17 @@ Handshake failure means
 <code>&amp;errornumber</code>
  1320--1325. A leading integer in 
 <code>open()</code>
- limits the handshake in milliseconds, for 
-<code>&quot;ne&quot;</code>
- and 
-<code>&quot;nae&quot;</code>
- alike. 
-<code>&quot;nae&quot;</code>
- limits it to 30 seconds when no integer is given (0 or less means no limit).  A handshake that runs out of time fails with 1327, so a client that connects and says nothing cannot hold a server's 
+, or 
+<code>timeout=</code>
+ (which is used when both are given), limits the handshake in milliseconds, for clients and servers alike. With neither, the limit is 30 seconds (0 or less means no limit). A handshake that runs out of time fails with 1327, so a peer that connects and says nothing cannot hold an 
 <code>open()</code>
-.
+. A DTLS server binds its cookies to the client's address.
+</p>
+<p>
+<code>select()</code>
+ and 
+<code>ready()</code>
+ count input the TLS library has already decrypted and buffered, so a record that arrived with an earlier one does not wait for more network data.
 </p>
 <pre><code class="language-unicon">cert := open(&quot;client.crt&quot;, &quot;e&quot;) | stop(&amp;errortext)
 write(&quot;material &quot;, cert[&quot;type&quot;], &quot; &quot;, cert[&quot;subject&quot;])
@@ -1625,7 +1657,7 @@ A raw key is still a file value;
 </p>
 <pre><code class="language-unicon">procedure main()
    local k
-   k := open(&quot;sixteen-byte-key-material-here!!&quot;, &quot;er&quot;) |
+   k := open(&quot;thirty-two-byte-key-material-ok!&quot;, &quot;er&quot;) |
       stop(&amp;errortext)
    write(type(k))
    write(k[&quot;type&quot;])
@@ -1644,6 +1676,14 @@ Material split across files can be merged:
 <pre><code class="language-unicon">idh := open(&quot;client.pem&quot;, &quot;e&quot;)
 Attrib(idh, &quot;key=client.key&quot;)
 </code></pre>
+<p>
+<code>image(h)</code>
+ names a handle by its role or operation (
+<code>file(symkey)</code>
+, 
+<code>file(sha256)</code>
+), never by its key bytes.
+</p>
 <p>
 A handle is a file value (
 <code>type(h)</code>
@@ -1891,7 +1931,7 @@ The idle-window
 </p>
 <pre><code class="language-unicon">procedure main()
    local ky, c, ct, pt
-   ky := open(&quot;sixteen-byte-key-material-here!!&quot;, &quot;er&quot;) |
+   ky := open(&quot;thirty-two-byte-key-material-ok!&quot;, &quot;er&quot;) |
       stop(&amp;errortext)
    c := open(ky, &quot;e&quot;, &quot;op=encrypt&quot;) | stop(&amp;errortext)
    write(c, &quot;hello&quot;)
@@ -1918,7 +1958,7 @@ With no
 </p>
 <pre><code class="language-unicon">procedure main()
    local ky, c, msg, ct
-   ky := open(&quot;sixteen-byte-key-material-here!!&quot;, &quot;er&quot;) |
+   ky := open(&quot;thirty-two-byte-key-material-ok!&quot;, &quot;er&quot;) |
       stop(&amp;errortext)
    c := open(ky, &quot;e&quot;, &quot;op=encrypt&quot;) | stop(&amp;errortext)
    every msg := ![&quot;alpha&quot;, &quot;beta&quot;, &quot;gamma&quot;] do {
@@ -1964,7 +2004,7 @@ final
 </p>
 <pre><code class="language-unicon">procedure main()
    local ky, f, chunk, pending
-   ky := open(&quot;sixteen-byte-key-material-here!!&quot;, &quot;er&quot;) |
+   ky := open(&quot;thirty-two-byte-key-material-ok!&quot;, &quot;er&quot;) |
       stop(&amp;errortext)
    f := open(&quot;secrets.dat&quot;, &quot;we&quot;, &quot;op=encrypt&quot;, ky) |
       stop(&amp;errortext)
@@ -2041,6 +2081,70 @@ Encrypted UDP (DTLS) uses
 <code>&quot;naue&quot;</code>
 . The runtime selects a DTLS context when the socket is datagram.
 </p>
+<h3 id="8-7-starttls">
+8.7 STARTTLS
+</h3>
+<p>
+A protocol that starts in the clear and then switches to TLS opens a TLS file on the connected socket: 
+<code>open(sock, &quot;e&quot;, ...)</code>
+ for the client side and 
+<code>open(sock, &quot;ea&quot;, ...)</code>
+ for the server side. Both take the TLS attributes of 
+<a href="utr27.html#sec-attrs-tls">section 6.1</a>
+ and a leading integer or 
+<code>timeout=</code>
+ for the handshake. The new file takes the connection over: the plain socket can no longer be read or written, and closing it has no effect. A handshake that fails or runs out of time closes the connection, so the plain socket is no longer usable either.
+</p>
+<pre><code class="language-unicon">c := open(&quot;mail.example:587&quot;, &quot;n&quot;) | stop(&amp;errortext)
+write(c, &quot;STARTTLS&quot;)
+read(c)
+t := open(c, &quot;e&quot;, 5000, &quot;ca=ca.crt&quot;) | stop(&amp;errortext)
+write(t, &quot;EHLO client.example&quot;)
+</code></pre>
+<h3 id="8-8-one-shot-procedures">
+8.8 One-shot procedures
+</h3>
+<p>
+Package 
+<code>crypto</code>
+ wraps the open / write / read / close cycle for short messages: 
+<code>hash(s, alg)</code>
+, 
+<code>hmac(key, s, alg)</code>
+, 
+<code>sign(key, s, alg)</code>
+, 
+<code>verify(key, s, sig, alg)</code>
+, 
+<code>encrypt(key, s, cipher)</code>
+ and 
+<code>decrypt(key, s, cipher)</code>
+. A key is a handle, or a string: raw bytes for 
+<code>hmac</code>
+, 
+<code>encrypt</code>
+ and 
+<code>decrypt</code>
+, a PEM file name for 
+<code>sign</code>
+ and 
+<code>verify</code>
+. Each fails with 
+<code>&amp;errortext</code>
+ set when the operation does (
+<code>tests/crypto/oneshot.icn</code>
+).
+</p>
+<pre><code class="language-unicon">import crypto
+
+procedure main()
+   local k, c
+   write(hexencode(hash(&quot;abc&quot;)))
+   k := &quot;thirty-two-byte-key-material-ok!&quot;
+   c := encrypt(k, &quot;attack at dawn&quot;)
+   write(decrypt(k, c))
+end
+</code></pre>
 <h2 id="sec-io">
 9. I/O and 
 <code>Attrib()</code>
@@ -2132,7 +2236,9 @@ fail
 <code>&amp;errortext</code>
 , tear down what was allocated, and fail, so callers write 
 <code>if h := open(...) then ... else ...</code>
-. Runtime errors are reserved for type mistakes (a bad mode letter, a non-file where a handle is required).
+. Runtime errors are reserved for mistakes in the program: a mode letter that means nothing for the kind of file (209), a non-file where a handle is required, or a peek or 
+<code>key()</code>
+ walk on a closed handle (174).
 </p>
 <p>
 Error numbers, defined in 
@@ -2163,6 +2269,19 @@ SSL / certificate / cipher errors
 </td>
 <td>
 TLS context and handshake
+</td>
+</tr>
+<tr>
+<td>
+1302
+</td>
+<td>
+bad ssl attribute
+</td>
+<td>
+Unknown attribute name, bad 
+<code>op=</code>
+ value, empty value
 </td>
 </tr>
 <tr>
@@ -2234,8 +2353,6 @@ invalid cryptographic operation state
 <td>
 Mid-operation 
 <code>Attrib()</code>
-, bad 
-<code>op=</code>
 , empty read
 </td>
 </tr>
