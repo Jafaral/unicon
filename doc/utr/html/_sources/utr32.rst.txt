@@ -1,7 +1,7 @@
 :title: Selectable Random Number Engines in Unicon
 :author: Jafar Al-Gharaibeh
 :trnumber: 32
-:date: December 2026
+:date: November 2026
 :copyright: 2026, Jafar Al-Gharaibeh
 :abstract: Unicon's random operator ?x has always drawn from one
    31-bit linear congruential generator whose state is the keyword
@@ -12,8 +12,8 @@
    string seeds it, and assigning &null returns to the built-in
    generator. &random remains an integer. The report covers the
    available engines, seeding, saving and restoring state, threads,
-   errors and tests, and records the design questions that are still
-   open, chiefly whether engines can be loaded from shared libraries.
+   errors and tests, engines that a program supplies in C, and the
+   design questions that are still open.
 :keywords: Unicon, random numbers, &random, random operator, PRNG,
    CSPRNG, SplitMix64, OpenSSL, runtime, technical report.
 :docclass: report
@@ -120,10 +120,10 @@ generator library supplies six entry points: ``startRng``,
 ``putSeed``, ``getRandomFpt``, ``getRandomBits``, ``getRandomInt`` and
 ``getErrorText``.
 
-This report pursues the same goals on top of crypto handles. The
-library interface of PR #200 is the model for the loadable engines
-discussed in :ref:`section 10.1 <sec-loadable>`, and the output of
-PR #200's Rabbit generator is the reference data for a Rabbit engine
+This report pursues the same goals on top of crypto handles. Engines
+written in C by the program (:ref:`section 3.3 <sec-custom>`) follow
+the model of PR #200's library interface, and a Rabbit engine written
+that way reproduces the output of PR #200's Rabbit generator exactly
 (:ref:`section 11 <sec-tests>`).
 
 .. _sec-engines:
@@ -175,6 +175,10 @@ names are case-insensitive.
      - SplitMix64 (64-bit builds)
      - yes
      - yes
+   * - Any name, with ``provider=custom``
+     - C functions in the program (:ref:`section 3.3 <sec-custom>`)
+     - yes
+     - no
 
 ``splitmix64`` is the one engine meant for repeatable sequences. It
 has 64 bits of state and period ``2^64``, it passes BigCrush, and
@@ -190,8 +194,9 @@ machine lacks, fails ``open()`` with error text 1311.
 
 Unicon's own names come before OpenSSL's. ``provider=`` names where
 the target is looked up: ``unicon`` for Unicon's own engines,
-``openssl`` for OpenSSL's ``EVP_RAND`` names, and any other value for
-one OpenSSL provider, such as ``fips``.
+``openssl`` for OpenSSL's ``EVP_RAND`` names, ``custom`` for an engine
+written in C in the program, and any other value for one OpenSSL
+provider, such as ``fips``.
 ``r["provider"]`` reports which one supplied the engine (UTR 27).
 
 .. code-block:: unicon
@@ -199,7 +204,7 @@ one OpenSSL provider, such as ``fips``.
    r := open("ctr-drbg", "e?", "provider=fips")
 
 Engines exist only in builds with OpenSSL, because crypto handles do
-(:ref:`section 10.4 <sec-noopenssl>`).
+(:ref:`section 10.2 <sec-noopenssl>`).
 
 .. _sec-handle:
 
@@ -251,6 +256,125 @@ of an ``e?`` handle are fixed by ``open()``; setting one with
    Attrib(r, "seed=" || r["state"])        # no change; produces "2026"
    Attrib(open("os", "e?"), "seed=1") |
       write(&errortext)                    # cannot be seeded
+
+.. _sec-custom:
+
+3.3 Engines written in C
+------------------------
+
+With ``provider=custom``, ``open()`` takes its target as the name of
+an engine written in C in the program itself, in ``$C`` blocks or in
+files that ``$cinclude`` binds (UTR 31). The engine is a set of C
+functions whose names start with the engine's name. ``open()`` finds
+them among the program's global procedures, as ``proc()`` finds a
+procedure, and the runtime then calls them directly.
+
+.. list-table:: Functions of an engine named NAME
+   :header-rows: 1
+
+   * - Function
+     - Purpose
+   * - ``size_t NAME_size(void)``
+     - Required. The size of the engine's state in bytes, from 1 to
+       ``2^30``
+   * - ``uint64_t NAME_next(void *s)``
+     - The next 64-bit word. An engine has ``NAME_next`` or
+       ``NAME_next32``
+   * - ``uint32_t NAME_next32(void *s)``
+     - The next 32-bit word, for an engine without ``NAME_next``. A
+       64-bit word is two calls, the first giving its low half
+   * - ``void NAME_seed(void *s, uint64_t v)``
+     - Seeds the engine with an integer. An engine has ``NAME_seed``,
+       ``NAME_seedbytes`` or both
+   * - ``void NAME_seedbytes(void *s, const char *b, size_t n)``
+     - Seeds the engine with ``n`` bytes
+   * - ``double NAME_real(void *s)``
+     - Optional. A real in ``[0,1)``, which ``?x`` then uses as
+       :ref:`section 7 <sec-draws>` describes
+
+``s`` is the engine's state: ``NAME_size()`` bytes, zero-filled, that
+``open()`` allocates for each handle. Only the engine's functions read
+it, so the parameter may be declared as any pointer type, such as
+``uint64_t *``. The state is cleared and freed with the handle.
+
+On a 32-bit build each result of ``NAME_next`` supplies two words,
+the low half first, so ``reads()`` produces the same bytes as on a
+64-bit build.
+
+``NAME_seed`` may take a ``uint32_t`` instead. ``NAME_seed`` and
+``NAME_seedbytes`` may return ``int``: any value other than 0 refuses
+the seed, with the result described for an engine that cannot be
+seeded (:ref:`section 5.3 <sec-unseedable>`). ``NAME_seedbytes`` may omit
+``n`` and take a NUL-terminated string; a seed that contains a NUL
+byte is then refused.
+
+Seeds reach the engine as follows:
+
+* An integer goes to ``NAME_seed``. An engine without ``NAME_seed``
+  receives the integer's decimal digits through ``NAME_seedbytes``, so
+  ``&random := 42`` and ``&random := "42"`` give it the same seed.
+* A string goes to ``NAME_seedbytes`` unchanged. An engine without
+  ``NAME_seedbytes`` receives the integer the string converts to, or
+  else the string folded to 64 bits, through ``NAME_seed``. An engine
+  that has both receives a string that converts to an integer through
+  ``NAME_seed``, as :ref:`section 5.1 <sec-seedforms>` describes for
+  other engines.
+* An engine that has not been seeded before its first draw is seeded
+  with bytes from the operating system.
+
+A name of the form ``pkg::NAME`` opens an engine whose functions are
+declared in package ``pkg``. ``r["source"]`` is the target as given,
+and ``r["provider"]`` is ``custom``.
+
+When a function is missing or its prototype does not match,
+``open()`` fails with ``&errortext`` 1311 and a detail that names the
+function, for example ``no C function mt_next`` or ``mt_next is not
+uint64_t mt_next(void *)``. A Unicon procedure with an engine
+function's name is not accepted in its place.
+
+Every call into an engine holds one lock, so a handle that several
+threads share takes each step of the engine once
+(:ref:`section 8 <sec-threads>`). Engines written in C need both
+OpenSSL and the foreign function interface in the build.
+
+A complete engine, xorshift64*:
+
+.. code-block:: unicon
+
+   procedure main()
+      &random := open("xs", "e?", "provider=custom", "seed=1") |
+         stop(&errortext)
+      every 1 to 5 do writes(?6, " ")
+      write()
+   end
+
+   $C
+   #include <stdint.h>
+   #include <stddef.h>
+
+   size_t xs_size(void) { return sizeof(uint64_t); }
+   void xs_seed(uint64_t *s, uint64_t v) { *s = v ? v : 1; }
+   uint64_t xs_next(uint64_t *s)
+   {
+      uint64_t x = *s;
+      x ^= x >> 12; x ^= x << 25; x ^= x >> 27;
+      *s = x;
+      return x * 0x2545F4914F6CDD1DULL;
+   }
+   $Cend
+
+Two complete engines are among the foreign function interface
+examples (UTR 31, section 8.8): ``mtengine``, the 64-bit Mersenne
+Twister, and ``rabbitengine``, the Rabbit stream cipher of PR #200's
+rngRbt plugin, which gives the same draws as that plugin.
+
+PR #200's six entry points correspond to these functions:
+``startRng`` to ``NAME_size`` and the allocation of the state,
+``putSeed`` to ``NAME_seed`` and ``NAME_seedbytes``,
+``getRandomBits`` and ``getRandomInt`` to ``NAME_next``, and
+``getRandomFpt`` to ``NAME_real``. ``getErrorText`` has no
+counterpart, because the runtime reports errors through
+``&errortext``.
 
 .. _sec-selecting:
 
@@ -417,9 +541,12 @@ With a secure engine installed there is no state to save. Reading
 ``&random`` still succeeds, but assigning the value back is a seed and
 raises error 1319.
 
+With an engine written in C installed, assigning the value back
+seeds the engine with it, which does not resume its sequence.
+
 ``&random`` reports only a state that is one integer. How an engine
 with larger state would save and restore it is an open question
-(:ref:`section 10.3 <sec-bigstate>`).
+(:ref:`section 10.1 <sec-bigstate>`).
 
 .. _sec-reversible:
 
@@ -461,6 +588,12 @@ unchanged. With an engine installed:
 * large-integer ``?n`` builds its digits from successive reals, as it
   does for the built-in generator, so it is not exactly uniform.
 
+An engine written in C that supplies ``NAME_real``
+(:ref:`section 3.3 <sec-custom>`) keeps its own mapping: ``?0`` is
+its real, and ``?n`` and the structure forms scale that real by ``n``
+as the built-in generator scales its own. A real outside ``[0,1)`` is
+run-time error 1318.
+
 ``splitmix64`` computes each word directly. The secure sources supply
 words from their byte stream, one source call per word, so ``?x`` on
 them is far slower. They are for programs that need unpredictable
@@ -490,8 +623,8 @@ whose creator had no engine starts on the built-in generator.
 
 The creator and the new thread share one handle, and so one state.
 Draws from a shared handle are safe, and their interleaving between
-threads is unspecified. On ``splitmix64`` each draw takes its own step
-of the engine, so the threads together draw exactly the values one
+threads is unspecified. On ``splitmix64`` and on engines written in C
+each draw takes its own step of the engine, so the threads together draw exactly the values one
 thread would draw from the same seed, in some order. A thread that
 wants a repeatable stream of its own installs its own handle:
 
@@ -548,7 +681,8 @@ entered again while a draw is under way.
        the handle); drawing with ``?x`` after the installed handle was
        closed (no offending value)
    * - 1318
-     - The installed engine cannot produce bytes
+     - The installed engine cannot produce bytes, or an engine written
+       in C produced a real outside ``[0,1)``
    * - 1319
      - Assigning a seed to ``&random`` while the installed engine
        cannot be seeded (the offending value is the handle)
@@ -557,7 +691,8 @@ These are run-time errors, and ``&error`` converts them to failure.
 
 Operations on the handle itself do not raise these errors. They set
 ``&errornumber`` and ``&errortext`` instead: 1311 when ``open()``
-meets an unknown or unavailable source, 1316 for an ``Attrib()``
+meets an unknown or unavailable source or an engine written in C with
+a missing or mistyped function, 1316 for an ``Attrib()``
 setting other than ``seed=``, 1318 when ``read()`` or ``reads()``
 cannot get bytes from the source, and 1319 for ``seed=`` on an engine
 that cannot be seeded.
@@ -569,52 +704,13 @@ that cannot be seeded.
 
 The following are not decided and are not implemented.
 
-.. _sec-loadable:
-
-10.1 Loadable engines
----------------------
-
-A central aim of PR #200 is to let users add generators without
-rebuilding Unicon. The design in this report has one natural place for
-that: another source of ``e?`` engines next to the built-in ones
-and OpenSSL's. Two routes exist.
-
-* **OpenSSL providers.** OpenSSL 3 loads ``EVP_RAND`` implementations
-  from providers. ``open()`` passes any name it does not know to
-  OpenSSL, so a generator added by a loaded provider can already be
-  opened by name, and ``provider=`` selects that provider by name.
-  It cannot be seeded, and its state cannot be read,
-  through Unicon. Writing a provider is heavier than PR #200's
-  six-function interface, and it requires OpenSSL 3.
-* **A Unicon engine interface.** A versioned table of entry points
-  modeled on PR #200's (``startRng``, ``putSeed``, ``getRandomFpt``,
-  ``getRandomBits``, ``getRandomInt``, ``getErrorText``), with
-  per-handle state owned by the engine, state export and import as
-  bytes, and engines identified by name. The libraries of PR #200
-  should port with little change.
-
-The alternative is to build chosen generators into the runtime and add
-no loading mechanism. GSL could not be built in, because it is
-licensed under the GPL.
-
-10.2 Engine-supplied mappings
------------------------------
-
-Some generators produce reals natively (RANLUX, many GSL generators),
-and the libraries of PR #200 supply their own real through
-``getRandomFpt``, which ``?x`` scales. Reproducing a PR #200 sequence
-exactly requires that mapping, not the word-based one of
-:ref:`section 7 <sec-draws>`. An engine interface could let an engine
-supply a native real for ``?x`` to use in place of the word-based
-mapping.
-
 .. _sec-bigstate:
 
-10.3 State of larger engines
+10.1 State of larger engines
 ----------------------------
 
 Today ``r["state"]`` exists only for ``splitmix64``, whose state is
-one integer. Engines whose state does not fit an integer need another
+one integer. Engines written in C have no way to export their state. Engines whose state does not fit an integer need another
 way to save and restore it. One proposal is for ``r["state"]`` to
 produce a string and ``Attrib(r, "state=" || s)`` to restore it, with
 the string carrying the engine's name, a length and a checksum so that
@@ -622,20 +718,24 @@ a state from one engine is rejected by another.
 
 .. _sec-noopenssl:
 
-10.4 Engines without OpenSSL
+10.2 Engines without OpenSSL
 ----------------------------
 
 ``e?`` handles exist only in builds with OpenSSL, because crypto
 handles do. ``os``, ``rdrand``, ``rdseed`` and ``splitmix64`` use
 nothing from OpenSSL and could be offered in every build.
 
-10.5 Optimizing compiler
+10.3 Optimizing compiler
 ------------------------
 
 For type inference in ``iconc``, ``&random`` stays an integer and an
-assignment to it has no effect on types, so the compiler needs no
-change. The run-time code is shared with the interpreter. The engine
-tests are not yet part of the compiler's test runs, and the timing of
+assignment to it has no effect on types. The procedures that bind an
+engine's C functions are reached only by name, from the runtime;
+``iconc`` keeps every procedure named in an ``invocable``
+declaration, as the procedures of ``$C`` are, and infers their types
+as if the runtime called them. The run-time code is shared with the interpreter. The tests of
+engines written in C run in the compiler's test runs; the other engine
+tests are not yet part of them, and the timing of
 ``trap()`` handlers differs under ``iconc``
 (:ref:`section 8 <sec-threads>`).
 
@@ -678,8 +778,28 @@ existing tests of ``?x``, whose expected output has not changed.
 
 ``tests/rand/pr200-rabbit.out`` records the output of PR #200's Rabbit
 generator for six seeds, produced by ``tests/rand/pr200-rabbit.icn``
-on a build of PR #200. It is reference data for a future Rabbit
-engine, which must reproduce it exactly. No engine uses it yet.
+on a build of PR #200.
+
+The tests of engines written in C, in ``tests/ffi``, run both
+interpreted and compiled with ``iconc``:
+
+* ``randcustom`` (64-bit builds): a Mersenne Twister engine
+  (MT19937-64) reproduces the published first output for seed 5489,
+  and draws through ``?x``, ``Attrib()`` and ``&random`` agree. Engines with only
+  ``NAME_next32`` or only ``NAME_seedbytes`` receive words and seeds
+  as :ref:`section 3.3 <sec-custom>` describes, and missing or
+  mistyped functions, and Unicon procedures in their place, are
+  rejected with the function named.
+* ``randrabbit``: a Rabbit engine (RFC 4503) with its own reals
+  reproduces ``tests/rand/pr200-rabbit.out`` exactly for all six
+  seeds.
+* ``randcthread``: three threads and the main one draw from one
+  shared Mersenne Twister handle. Sorted, their draws are exactly
+  those one thread makes from the same seed.
+* ``randpkg``: an engine declared in a package opens as
+  ``pkg::NAME`` and not as ``NAME``.
+* ``randcerr``: an engine's real outside ``[0,1)`` is error 1318, and
+  a refused seed is error 1319 (interpreter only).
 
 .. _sec-examples:
 
@@ -752,5 +872,6 @@ Don Ward's work on loadable random number generators in PR #200
 inspired this design. PR #200 made the case for choosing the generator
 behind ``?x`` and for letting users add generators without rebuilding
 Unicon. PR #200 also defined the compact library interface that
-:ref:`section 10.1 <sec-loadable>` builds on, and PR #200's Rabbit
-generator provides the reference output kept with the tests.
+engines written in C follow (:ref:`section 3.3 <sec-custom>`), and
+PR #200's Rabbit generator provides the reference output that the
+Rabbit engine in the tests reproduces.
