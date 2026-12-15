@@ -109,7 +109,7 @@ No new external dependency is introduced. The implementation uses OpenSSL's EVP 
 \textbf{Material comes from a file, raw bytes, or a handle.} A file path is the target under mode \texttt{e}, or \texttt{key=\allowbreak{}} when the target is already spoken for (\texttt{re} / \texttt{we}, \texttt{n} + \texttt{e}). Raw bytes use mode \texttt{er}. A handle avoids re-parsing.
 
 
-\textbf{Initialization is lazy.} \texttt{open(\allowbreak{})} does not create the underlying EVP context until the first \texttt{write(\allowbreak{})} (or the first transforming \texttt{read(\allowbreak{})} on a file). A handle that is never used costs nothing. \texttt{read(\allowbreak{})} finalizes and resets, so the next \texttt{write(\allowbreak{})} initializes again.
+\textbf{Initialization is lazy.} \texttt{open(\allowbreak{})} does not create the underlying EVP context until the first \texttt{write(\allowbreak{})} (or the first transforming \texttt{read(\allowbreak{})} on a file). A handle that is never used costs nothing. \texttt{read(\allowbreak{})} finalizes and resets, so the next \texttt{write(\allowbreak{})} initializes again. An empty result, such as the plaintext of an encrypted empty string, reads as \texttt{""}.
 
 
 \textbf{\texttt{Attrib(\allowbreak{})} reconfigures only in the idle window} -- before the first \texttt{write(\allowbreak{})}, or after a \texttt{read(\allowbreak{})} and before the next \texttt{write(\allowbreak{})}. Changing \texttt{op=\allowbreak{}}, \texttt{alg=\allowbreak{}}, \texttt{cipher=\allowbreak{}}, or \texttt{iv=\allowbreak{}} mid-operation fails. Handles are accepted by \texttt{open(\allowbreak{})}.
@@ -849,7 +849,7 @@ conn  := open("host:443", "ne", certh, keyh)
 After a handshake, \texttt{conn[\allowbreak{}"cipher"]\allowbreak{}} peeks the negotiated suite and \texttt{conn[\allowbreak{}"certchain"]\allowbreak{}} is a list of peer certificates as PEM strings; see \hyperref[utr27-sec-peek]{section 6.4} (\texttt{tests/\allowbreak{}crypto/\allowbreak{}tlspeek.\allowbreak{}icn}). \texttt{certh[\allowbreak{}"type"]\allowbreak{}} / \texttt{keyh[\allowbreak{}"type"]\allowbreak{}} are material-handle peeks, not session fields.
 
 
-Encrypted UDP (DTLS) uses \texttt{"nue"} / \texttt{"naue"}. The runtime selects a DTLS context when the socket is datagram.
+Encrypted UDP (DTLS) uses \texttt{"nue"} / \texttt{"naue"}. The runtime selects a DTLS context when the socket is datagram. After the handshake, a read waits at most 5 seconds for a datagram on the client side and 1 second on the server side, then fails.
 
 \subsection{8.7 STARTTLS}
 \label{utr27-8-7-starttls}
@@ -869,7 +869,7 @@ write(t, "EHLO client.example")
 \subsection{8.8 One-shot procedures}
 \label{utr27-8-8-one-shot-procedures}
 
-Package \texttt{crypto} wraps the open / write / read / close cycle for short messages: \texttt{hash(\allowbreak{}s,\allowbreak{}\uscribettsp{}alg)}, \texttt{hmac(\allowbreak{}key,\allowbreak{}\uscribettsp{}s,\allowbreak{}\uscribettsp{}alg)}, \texttt{sign(\allowbreak{}key,\allowbreak{}\uscribettsp{}s,\allowbreak{}\uscribettsp{}alg)}, \texttt{verify(\allowbreak{}key,\allowbreak{}\uscribettsp{}s,\allowbreak{}\uscribettsp{}sig,\allowbreak{}\uscribettsp{}alg)}, \texttt{encrypt(\allowbreak{}key,\allowbreak{}\uscribettsp{}s,\allowbreak{}\uscribettsp{}cipher)} and \texttt{decrypt(\allowbreak{}key,\allowbreak{}\uscribettsp{}s,\allowbreak{}\uscribettsp{}cipher)}. A key is a handle, or a string: raw bytes for \texttt{hmac}, \texttt{encrypt} and \texttt{decrypt}, a PEM file name for \texttt{sign} and \texttt{verify}. Each fails with \texttt{\&errortext} set when the operation does (\texttt{tests/\allowbreak{}crypto/\allowbreak{}oneshot.\allowbreak{}icn}).
+Package \texttt{crypto} wraps the open / write / read / close cycle for short messages: \texttt{hash(\allowbreak{}s,\allowbreak{}\uscribettsp{}alg)}, \texttt{hmac(\allowbreak{}key,\allowbreak{}\uscribettsp{}s,\allowbreak{}\uscribettsp{}alg)}, \texttt{sign(\allowbreak{}key,\allowbreak{}\uscribettsp{}s,\allowbreak{}\uscribettsp{}alg)}, \texttt{verify(\allowbreak{}key,\allowbreak{}\uscribettsp{}s,\allowbreak{}\uscribettsp{}sig,\allowbreak{}\uscribettsp{}alg)}, \texttt{encrypt(\allowbreak{}key,\allowbreak{}\uscribettsp{}s,\allowbreak{}\uscribettsp{}cipher)} and \texttt{decrypt(\allowbreak{}key,\allowbreak{}\uscribettsp{}s,\allowbreak{}\uscribettsp{}cipher)}. A key is a handle, or a string: raw bytes for \texttt{hmac}, \texttt{encrypt} and \texttt{decrypt}, a PEM file name for \texttt{sign} and \texttt{verify}. Each fails with \texttt{\&errortext} set when the operation does.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]

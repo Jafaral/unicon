@@ -95,7 +95,8 @@ bytes use mode ``er``. A handle avoids re-parsing.
 underlying EVP context until the first ``write()`` (or the first
 transforming ``read()`` on a file). A handle that is never used
 costs nothing. ``read()`` finalizes and resets, so the next
-``write()`` initializes again.
+``write()`` initializes again. An empty result, such as the
+plaintext of an encrypted empty string, reads as ``""``.
 
 **``Attrib()`` reconfigures only in the idle window** -- before
 the first ``write()``, or after a ``read()`` and before the next
@@ -926,7 +927,9 @@ as PEM strings; see :ref:`section 6.4 <sec-peek>`
 not session fields.
 
 Encrypted UDP (DTLS) uses ``"nue"`` / ``"naue"``. The runtime
-selects a DTLS context when the socket is datagram.
+selects a DTLS context when the socket is datagram. After the
+handshake, a read waits at most 5 seconds for a datagram on the
+client side and 1 second on the server side, then fails.
 
 8.7 STARTTLS
 ------------
@@ -958,8 +961,7 @@ short messages: ``hash(s, alg)``, ``hmac(key, s, alg)``,
 ``encrypt(key, s, cipher)`` and ``decrypt(key, s, cipher)``. A key
 is a handle, or a string: raw bytes for ``hmac``, ``encrypt`` and
 ``decrypt``, a PEM file name for ``sign`` and ``verify``. Each fails
-with ``&errortext`` set when the operation does
-(``tests/crypto/oneshot.icn``).
+with ``&errortext`` set when the operation does.
 
 .. code-block:: unicon
 

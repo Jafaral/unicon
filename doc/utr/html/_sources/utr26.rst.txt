@@ -678,8 +678,8 @@ distinguish stderr or preserve cross-stream order.
 
 Writes to a channel call ``ssh_channel_write()`` and retry short
 writes; SFTP regular files use ``sftp_write()`` on the same path.
-Writes to a transport-only session (no channel) fail with 1334,
-and ``read()`` on one is error 212: it has no stream to read.
+A transport-only session (no channel) has no stream: writing to it
+is run-time error 213 and reading from it is run-time error 212.
 ``read()`` produces a last line that has no newline, as for a
 local file.
 

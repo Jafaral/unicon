@@ -409,8 +409,9 @@ logarithms, 2.7182818...
 \texttt{\&errno} is the platform-specific error code for the previous
 failed system call, if there was one. The two error keywords stay in
 step with \texttt{\&errortext}: a run-time error, or a function that
-fails with its own message, sets \texttt{\&errno} to 0, and a failed
-system call sets \texttt{\&errornumber} to \texttt{\&null}.
+fails with its own message, sets \texttt{\&errno} to 0, and after a
+failed system call \texttt{\&errornumber} and \texttt{\&errorvalue}
+fail.
 
 \bigskip\hrule\vspace{0.1cm}
 \noindent
@@ -432,8 +433,8 @@ There is not one \texttt{\&error} integer for each thread \ConcurrencyIssue\
 
 \noindent
 \texttt{\&errornumber} is the error number of the last runtime error
-that was converted to failure, if there was one. A later failed
-system call sets it to \texttt{\&null}; see \texttt{\&errno}.
+that was converted to failure, if there was one. After a later failed
+system call it fails; see \texttt{\&errno}.
 
 \bigskip\hrule\vspace{0.1cm}
 \noindent
@@ -3127,13 +3128,20 @@ These rules hold for all of them:
 \item Attribute names match in any case: \texttt{RcvBuf=} and
   \texttt{rcvbuf=} are the same attribute.
 \item A mode letter that means nothing for the kind of file is
-  error 209, and an attribute that means nothing for it is error 1310
-  (socket), 1302 (TLS or crypto) or 1331 (SSH).
+  run-time error 209. An attribute that is unknown, means nothing for
+  the kind of file or has a bad value makes \texttt{open()} fail and
+  sets \texttt{\&errornumber}: 1310 for a socket attribute, 1302 for
+  a TLS or crypto attribute, 1331 for an SSH attribute. The same
+  mistakes in \texttt{Attrib()} are run-time errors with these
+  numbers.
 \item \texttt{timeout=\textit{ms}} is the named form of a leading
-  integer; given both, \texttt{timeout=} is used. On a socket it limits the connect; on a TLS or DTLS socket
-  it also limits the handshake, which otherwise waits 30 seconds
-  (error 1327 when the limit passes). On an SSH session it limits
-  the connect.
+  integer; given both, \texttt{timeout=} is used. A bad value is
+  1310. On a client socket it limits the connect; on a TLS or DTLS
+  socket it also limits the handshake, which otherwise waits 30
+  seconds (error 1327 when the limit passes). On a TLS or DTLS server
+  it limits the handshake of the accepted connection; a listener and
+  a plain accept take no \texttt{timeout=} (1310). On an SSH session
+  it limits the connect.
 \item \texttt{f["\textit{name}"]} reads a field of an open handle, and
   \texttt{Attrib(f, "\textit{name}")} with no value reads the same
   field on a socket. A TLS socket answers its TLS fields and the
