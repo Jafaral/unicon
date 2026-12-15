@@ -57,19 +57,15 @@
 \vskip 5.5em
 {\bfseries Abstract}\par
 \begin{quote}
-Unicon's random operator ?x has always drawn from one 31-bit linear congruential generator whose state is the keyword \&random. This report describes how a program selects a different generator, an engine, for ?x. Engines are crypto handles opened with mode "e?". Assigning one to \&random makes ?x draw from it in the current thread, assigning an integer or string seeds it, and assigning \&null returns to the built-in generator. \&random remains an integer. The report covers the available engines, seeding, saving and restoring state, threads, errors and tests, engines that a program supplies in C, and the design questions that are still open.
+Unicon's random operator ?x draws from a built-in 31-bit linear congruential generator whose state is the keyword \&random. This report describes how a program selects a different generator, an engine, for ?x. An engine is a random-byte handle opened with mode "e?". Its source is a secure generator of the operating system, the processor or OpenSSL, the seedable generator splitmix64, or a generator that the program supplies as C functions in its own source. Assigning an engine to \&random makes every ?x in the current thread draw from it, assigning an integer or a string seeds it, and assigning \&null returns to the built-in generator. \&random remains an integer. The report defines the engines, their seeding and state, the mapping from random words to the results of ?x, the interface for engines written in C, and the behavior under threads and errors.
 \end{quote}
 \begin{quote}
-{\bfseries Keywords:} Unicon, random numbers, \&random, random operator, PRNG, CSPRNG, SplitMix64, OpenSSL, runtime, technical report.
+{\bfseries Keywords:} Unicon, random numbers, \&random, random operator, PRNG, CSPRNG, SplitMix64, OpenSSL, foreign function interface, runtime, technical report.
 \end{quote}
 \vskip 0.8in
 {\large\bfseries
 Unicon Project\\
-\url{http://unicon.org}\\
-\ \
-University of Idaho\\
-Department of Computer Science\\
-Moscow, ID, 83844, USA
+\url{http://unicon.org}
 }
 \end{center}
 \vfil\null
@@ -78,62 +74,115 @@ Moscow, ID, 83844, USA
 \section{1. Introduction}
 \label{utr32-sec-intro}
 
-\texttt{?x} produces a random element of \texttt{x}: an integer in \texttt{1.\allowbreak{}.\allowbreak{}n} for \texttt{?n}, a real in \texttt{[\allowbreak{}0,\allowbreak{}1)} for \texttt{?0}, and a character, element or field for a string, cset, list, set, table or record. All of these draw from one generator, by default a small built-in one.
+The random operator \texttt{?x} produces an integer in \texttt{1.\allowbreak{}.\allowbreak{}n} for \texttt{?n}, a real in \texttt{[\allowbreak{}0,\allowbreak{}1)} for \texttt{?0}, and a random character, element or field of a string, cset, list, set, table or record [1]. Every form draws from one generator. By default that is a small generator built into the runtime, which suits games and quick simulations but neither statistical work nor secrets (\hyperref[utr32-sec-builtin]{section 2}).
 
 
-This report describes how a Unicon program chooses the generator behind \texttt{?x}. A generator that can be chosen is called an \emph{engine}. An engine is a crypto handle opened with mode \texttt{e?} (UTR 27), and it is put to work by assigning it to \texttt{\&random}:
+This report describes how a program chooses the generator behind \texttt{?x}. A generator that can be chosen is called an \emph{engine}. An engine is a random-byte handle of the cryptographic facilities [2], opened with mode \texttt{e?}, and it is put to work by assigning it to \texttt{\&random}:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-r := open("splitmix64", "e?")
-&random := r             # ?x now draws from r
-&random := 2026          # seed r
-roll := ?6
-&random := &null         # back to the built-in generator
+procedure main()
+   local r
+   r := open("splitmix64", "e?") | stop(&errortext)
+   &random := r             # ?x now draws from r
+   &random := 2026          # seed r
+   every 1 to 10 do writes(?6, " ")
+   write(?"abcdef", " ", ?["red", "green", "blue"])
+   &random := &null         # back to the built-in generator
+   close(r)
+end
 \end{Verbatim}
 \end{uscribeshaded}
 
 
-Four kinds of assignment do all the work:
+prints, on every run:
 
-\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+2 6 3 1 4 4 1 2 3 3 b green
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+Assignment to \texttt{\&random} does all the work. What it does depends on the value assigned:
+
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}}
+\caption{Assignment to \&random} \\
 \hline
-Assignment & Effect \\
+Assignment & Effect & Section \\
 \hline
 \endfirsthead
 \hline
-Assignment & Effect \\
+Assignment & Effect & Section \\
 \hline
 \endhead
 \hline
 \endfoot
 \hline
 \endlastfoot
-\texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}r} & Install engine \texttt{r} for \texttt{?x} in the current thread \\
-\texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}i} & Seed the generator in use with the integer \texttt{i} \\
-\texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}s} & Seed the generator in use with the string \texttt{s} \\
-\texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}\&null} & Return to the built-in generator \\
+\texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}r}, an engine & Install \texttt{r}: every \texttt{?x} in the current thread draws from it & \hyperref[utr32-sec-selecting]{4} \\
+\texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}i}, an integer & Seed the generator in use with \texttt{i} & \hyperref[utr32-sec-seeding]{5} \\
+\texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}s}, a string & Seed the generator in use with \texttt{s} & \hyperref[utr32-sec-seeding]{5} \\
+\texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}\&null} & Return to the built-in generator & \hyperref[utr32-sec-selecting]{4} \\
 \end{longtable}
 
 
-\texttt{\&random} is still an integer whenever it is read. A program that never assigns a handle to \texttt{\&random} behaves as it always has.
+Reading \texttt{\&random} always produces an integer. A program that never assigns an engine to \texttt{\&random} is unaffected by anything in this report.
 
 
-\hyperref[utr32-sec-background]{Section 2} describes the built-in generator and the work that led to this design. Sections 3 to 7 describe engines and how \texttt{\&random} selects, seeds and reports them. \hyperref[utr32-sec-threads]{Section 8} covers threads, \hyperref[utr32-sec-errors]{section 9} errors, and \hyperref[utr32-sec-open]{section 10} the questions that are not settled. Tests and examples close the report.
+Sections 2 to 7 are for every user of \texttt{?x}: the built-in generator, the engines Unicon provides, and how \texttt{\&random} selects, seeds and reports them. \hyperref[utr32-sec-custom]{Section 8} is for programs that supply an engine of their own, written in C. Sections 9 and 10 cover threads and errors, \hyperref[utr32-sec-examples]{section 11} gives further examples, and sections 12 and 13 state the limitations and the tests.
 
-\section{2. Background}
-\label{utr32-sec-background}
-\subsection{2.1 The built-in generator}
+\subsection{1.1 Terminology}
+\label{utr32-sec-terms}
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
+\hline
+Term & Meaning \\
+\hline
+\endfirsthead
+\hline
+Term & Meaning \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+Built-in generator & The linear congruential generator that \texttt{?x} uses when no engine is installed \\
+Engine & A handle opened with mode \texttt{e?}. It produces random bytes for \texttt{reads(\allowbreak{})} and, once installed, random words for \texttt{?x} \\
+Source & What an engine draws from, named by the \texttt{open(\allowbreak{})} target: \texttt{default}, \texttt{os}, \texttt{splitmix64} and so on \\
+Installed engine & The engine most recently assigned to \texttt{\&random} in a thread. A thread has at most one \\
+Generator in use & The installed engine, or the built-in generator when there is none \\
+Secure engine & An engine whose source is a cryptographically secure generator. It cannot be seeded and its output cannot be repeated \\
+Seedable engine & An engine that accepts a seed and then produces a sequence determined by it: \texttt{splitmix64} and engines written in C \\
+Word & An unsigned integer of the machine's word size \texttt{w}: 64 bits, or 32 bits on a 32-bit build \\
+\end{longtable}
+
+\section{2. The Built-in Generator}
 \label{utr32-sec-builtin}
 
 The built-in generator is a linear congruential generator. Its whole state is the integer value of \texttt{\&random}. Assigning an integer to \texttt{\&random} seeds it, and reading \texttt{\&random} gives its current state, so a sequence can be replayed:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-saved := &random
-x := ?1000               # draw some numbers
-&random := saved
-x = ?1000                # succeeds: the same number again
+procedure main()
+   local saved, x
+   &random := 42
+   saved := &random
+   x := ?1000
+   write(x, " ", &random)
+   &random := saved
+   write(?1000, " ", &random)
+end
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+prints:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+794 1704300376
+794 1704300376
 \end{Verbatim}
 \end{uscribeshaded}
 
@@ -141,82 +190,145 @@ x = ?1000                # succeeds: the same number again
 Each thread has its own \texttt{\&random}. Its initial value comes from the operating system (\texttt{getentropy}, \texttt{arc4random\_\allowbreak{}buf}, \texttt{/\allowbreak{}dev/\allowbreak{}urandom} or \texttt{RtlGenRandom}), or from the clock if the system offers none, so different runs draw different numbers unless the program seeds \texttt{\&random} itself.
 
 
-The generator has two limits. Its state is 31 bits, so it has at most \texttt{2\textasciicircum{}31} distinct sequences and \texttt{?n} can reach at most \texttt{2\textasciicircum{}31} distinct values however large \texttt{n} is. Its low bits are weak, as in every power-of-two linear congruential generator. It suits games and quick simulations. It does not suit statistics-heavy work, and it must never produce secrets: anyone who sees a few outputs can compute the rest.
-
-\subsection{2.2 PR \#200: loadable generator libraries}
-\label{utr32-sec-pr200}
-
-Don Ward's PR \#200, loadable random number generator libraries, inspired this work. PR \#200 showed what a choice of generators behind \texttt{?x} gives Unicon programs, with libraries for Rabbit, RANLUX++, the GSL collection and the Mersenne Twister. PR \#200 also showed that users can add generators of their own without rebuilding Unicon.
-
-
-PR \#200 defined a compact library interface for this purpose. A generator library supplies six entry points: \texttt{startRng}, \texttt{putSeed}, \texttt{getRandomFpt}, \texttt{getRandomBits}, \texttt{getRandomInt} and \texttt{getErrorText}.
-
-
-This report pursues the same goals on top of crypto handles. Engines written in C by the program (\hyperref[utr32-sec-custom]{section 3.3}) follow the model of PR \#200's library interface, and a Rabbit engine written that way reproduces the output of PR \#200's Rabbit generator exactly (\hyperref[utr32-sec-tests]{section 11}).
+The generator has two limits. Its state is 31 bits, so it has at most \texttt{2\textasciicircum{}31} distinct sequences, and \texttt{?n} reaches at most \texttt{2\textasciicircum{}31} distinct values however large \texttt{n} is. Its low bits are weak, as in every power-of-two linear congruential generator. It must never produce secrets: a few outputs are enough to compute the rest.
 
 \section{3. Engines}
 \label{utr32-sec-engines}
 \subsection{3.1 Opening an engine}
-\label{utr32-3-1-opening-an-engine}
+\label{utr32-sec-opening}
 
-Mode \texttt{e?} of UTR 27, the short form of \texttt{e} with \texttt{op=\allowbreak{}rand}, opens crypto handles that produce random bytes. The \texttt{open(\allowbreak{})} target names the source:
+Mode \texttt{e?} of \texttt{open(\allowbreak{})} creates an engine. It is the short form of mode \texttt{e} with the attribute \texttt{op=\allowbreak{}rand} [2]. The target names the source, and further arguments are \texttt{name=\allowbreak{}value} attributes:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-r := open("default", "e?")
-key := reads(r, 32)
+open(source, "e?", "provider=...", "seed=...")
 \end{Verbatim}
 \end{uscribeshaded}
 
-
-Every such handle is an engine. A handle owns its state, so a program can hold several engines, including several of the same kind. Source names are case-insensitive.
-
-\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}}
-\caption{Engines} \\
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
+\caption{Attributes of open() for an engine} \\
 \hline
-Target & Source & Can be seeded & \texttt{\&random} is its state \\
+Attribute & Meaning \\
 \hline
 \endfirsthead
 \hline
-Target & Source & Can be seeded & \texttt{\&random} is its state \\
+Attribute & Meaning \\
 \hline
 \endhead
 \hline
 \endfoot
 \hline
 \endlastfoot
-\texttt{default} & OpenSSL's shared DRBG (\texttt{RAND\_\allowbreak{}bytes}) & no & no \\
-\texttt{os} & The operating system's CSPRNG & no & no \\
-\texttt{rdrand}, \texttt{rdseed} & The x86-64 instructions, raw & no & no \\
-\texttt{ctr-\allowbreak{}drbg}, \texttt{hash-\allowbreak{}drbg}, \texttt{hmac-\allowbreak{}drbg}, \texttt{seed-\allowbreak{}src} and other OpenSSL names & A private OpenSSL 3 \texttt{EVP\_\allowbreak{}RAND} instance & no & no \\
-\texttt{splitmix64} & SplitMix64 (64-bit builds) & yes & yes \\
-Any name, with \texttt{provider=\allowbreak{}custom} & C functions in the program (\hyperref[utr32-sec-custom]{section 3.3}) & yes & no \\
+\texttt{provider=\allowbreak{}} & Where the source name is looked up (\hyperref[utr32-sec-providers]{section 3.3}) \\
+\texttt{seed=\allowbreak{}} & A seed for a seedable engine, read as a string seed is in \hyperref[utr32-sec-seedforms]{section 5.1} \\
+\texttt{cipher=\allowbreak{}}, \texttt{alg=\allowbreak{}} & The cipher or digest of an OpenSSL generator [2] \\
 \end{longtable}
 
 
-\texttt{splitmix64} is the one engine meant for repeatable sequences. It has 64 bits of state and period \texttt{2\textasciicircum{}64}, it passes BigCrush, and every 64-bit value is a valid seed. It is fast and it is not secure. Opened without \texttt{seed=\allowbreak{}}, it starts from a seed supplied by the operating system. It exists only in 64-bit builds; on a 32-bit build \texttt{open(\allowbreak{})} fails with error text 1311.
-
-
-The other engines are secure sources. They are seeded by the operating system or by OpenSSL and cannot be made to repeat. The names that go to OpenSSL need OpenSSL 3. An unknown name, or a source this machine lacks, fails \texttt{open(\allowbreak{})} with error text 1311.
-
-
-Unicon's own names come before OpenSSL's. \texttt{provider=\allowbreak{}} names where the target is looked up: \texttt{unicon} for Unicon's own engines, \texttt{openssl} for OpenSSL's \texttt{EVP\_\allowbreak{}RAND} names, \texttt{custom} for an engine written in C in the program, and any other value for one OpenSSL provider, such as \texttt{fips}. \texttt{r[\allowbreak{}"provider"]\allowbreak{}} reports which one supplied the engine (UTR 27).
+Attribute names are written in lower case. A handle owns its state, so a program can hold several engines at once, including several with the same source. \texttt{open(\allowbreak{})} fails if the source is unknown or is not available on this machine:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-r := open("ctr-drbg", "e?", "provider=fips")
+procedure main()
+   local r, key, name
+   r := open("default", "e?") | stop(&errortext)
+   key := reads(r, 32)
+   write(*key, " bytes from ", r["source"])
+   close(r)
+   every name := "os" | "ctr-drbg" | "splitmix64" | "mt19937" do
+      if r := open(name, "e?") then \{
+         write(name, ": source=", r["source"], " provider=", r["provider"])
+         close(r)
+         \}
+      else write(name, ": ", &errortext)
+end
 \end{Verbatim}
 \end{uscribeshaded}
 
 
-Engines exist only in builds with OpenSSL, because crypto handles do (\hyperref[utr32-sec-noopenssl]{section 10.2}).
+prints:
 
-\subsection{3.2 Operations on the handle}
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+32 bytes from default
+os: source=os provider=unicon
+ctr-drbg: source=CTR-DRBG provider=openssl
+splitmix64: source=splitmix64 provider=unicon
+mt19937: unknown cryptographic algorithm or cipher
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+Engines exist only in builds with OpenSSL [3], because the cryptographic handles do (\hyperref[utr32-sec-noopenssl]{section 12.2}).
+
+\subsection{3.2 Sources}
+\label{utr32-sec-sources}
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}}
+\caption{Sources} \\
+\hline
+Target & Source & Secure & Seedable \\
+\hline
+\endfirsthead
+\hline
+Target & Source & Secure & Seedable \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+\texttt{default} & OpenSSL's shared generator (\texttt{RAND\_\allowbreak{}bytes}) & yes & no \\
+\texttt{os} & The operating system's generator, read directly & yes & no \\
+\texttt{rdrand}, \texttt{rdseed} & The x86-64 instructions, unconditioned & yes & no \\
+\texttt{ctr-\allowbreak{}drbg}, \texttt{hash-\allowbreak{}drbg}, \texttt{hmac-\allowbreak{}drbg}, \texttt{seed-\allowbreak{}src} and any other OpenSSL \texttt{EVP\_\allowbreak{}RAND} name & A private OpenSSL generator for this handle; requires OpenSSL 3 & yes & no \\
+\texttt{splitmix64} & SplitMix64 [4]; 64-bit builds only & no & yes \\
+A name with \texttt{provider=\allowbreak{}custom} & C functions in the program (\hyperref[utr32-sec-custom]{section 8}) & as written & yes \\
+\end{longtable}
+
+
+The names in the first five rows are case-insensitive.
+
+
+The secure engines are seeded by the operating system or by OpenSSL. They are the engines to install when the results of \texttt{?x} must be unpredictable: passwords, tokens, shuffles that an observer must not reconstruct. \texttt{default} is the usual choice.
+
+
+\texttt{splitmix64} is the engine for repeatable sequences. Its state is one 64-bit integer and its period is \texttt{2\textasciicircum{}64}. It passes the BigCrush test battery [5], every 64-bit value is a valid seed, and a draw costs a few arithmetic operations. It is not secure. Opened without \texttt{seed=\allowbreak{}}, it starts from a seed supplied by the operating system, so two unseeded handles produce different sequences.
+
+\subsection{3.3 Providers}
+\label{utr32-sec-providers}
+
+Without \texttt{provider=\allowbreak{}}, a target is looked up among Unicon's own sources first (\texttt{default}, \texttt{os}, \texttt{rdrand}, \texttt{rdseed}, \texttt{splitmix64}) and then among OpenSSL's \texttt{EVP\_\allowbreak{}RAND} names. \texttt{provider=\allowbreak{}} restricts the lookup:
+
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
+\caption{Values of provider=} \\
+\hline
+Value & The target is \\
+\hline
+\endfirsthead
+\hline
+Value & The target is \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+\texttt{unicon} & One of Unicon's own sources \\
+\texttt{openssl} & An \texttt{EVP\_\allowbreak{}RAND} name from any loaded OpenSSL provider \\
+\texttt{custom} & An engine written in C in the program \\
+Any other name & An \texttt{EVP\_\allowbreak{}RAND} name from that OpenSSL provider, such as \texttt{default} or \texttt{fips} \\
+\end{longtable}
+
+
+\texttt{r[\allowbreak{}"provider"]\allowbreak{}} reports where an engine came from: \texttt{unicon}, \texttt{openssl}, \texttt{custom}, or the OpenSSL provider that was named.
+
+\subsection{3.4 Operations on the handle}
 \label{utr32-sec-handle}
 
-An engine handle supports the following operations, whether or not it is installed in \texttt{\&random}.
+An engine supports the following operations, whether or not it is installed.
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
+\caption{Operations on an engine r} \\
 \hline
 Operation & Result \\
 \hline
@@ -229,106 +341,432 @@ Operation & Result \\
 \endfoot
 \hline
 \endlastfoot
-\texttt{reads(\allowbreak{}r,\allowbreak{}\uscribettsp{}n)}, \texttt{read(\allowbreak{}r)} & \texttt{n} random bytes, or 32 for \texttt{read(\allowbreak{})}, as UTR 27 describes \\
-\texttt{r[\allowbreak{}"source"]\allowbreak{}} & The engine's name. For an OpenSSL source it is OpenSSL's spelling, such as \texttt{CTR-\allowbreak{}DRBG} \\
-\texttt{r[\allowbreak{}"state"]\allowbreak{}} & The engine's state, an integer, for an engine whose whole state is one integer (\texttt{splitmix64}). Fails for the other engines \\
-\texttt{Attrib(\allowbreak{}r,\allowbreak{}\uscribettsp{}"seed=\allowbreak{}"\uscribettsp{}|\allowbreak{}|\allowbreak{}\uscribettsp{}s)} & Seeds the engine with \texttt{s}, which is read as a string seed is in \hyperref[utr32-sec-seedforms]{section 5.1} \\
-\texttt{open(\allowbreak{}name,\allowbreak{}\uscribettsp{}"e?",\allowbreak{}\uscribettsp{}"seed=\allowbreak{}"\uscribettsp{}|\allowbreak{}|\allowbreak{}\uscribettsp{}s)} & Opens the engine and seeds it with \texttt{s} \\
+\texttt{reads(\allowbreak{}r,\allowbreak{}\uscribettsp{}n)} & A string of \texttt{n} random bytes, \texttt{n\uscribettsp{}>\uscribettsp{}0} \\
+\texttt{read(\allowbreak{}r)} & A string of 32 random bytes \\
+\texttt{r[\allowbreak{}"source"]\allowbreak{}} & The source. For an OpenSSL generator it is OpenSSL's spelling of the name, such as \texttt{CTR-\allowbreak{}DRBG}; for an engine written in C it is the target as given \\
+\texttt{r[\allowbreak{}"provider"]\allowbreak{}} & The provider (\hyperref[utr32-sec-providers]{section 3.3}) \\
+\texttt{r[\allowbreak{}"state"]\allowbreak{}} & The state of \texttt{splitmix64}, an integer. Fails for every other source \\
+\texttt{Attrib(\allowbreak{}r,\allowbreak{}\uscribettsp{}"seed=\allowbreak{}"\uscribettsp{}|\allowbreak{}|\allowbreak{}\uscribettsp{}s)} & Seeds the engine with \texttt{s} and produces \texttt{s}. Fails on an engine that does not take the seed \\
+\texttt{close(\allowbreak{}r)} & Closes the engine \\
 \end{longtable}
 
 
-On \texttt{splitmix64} the bytes that \texttt{reads(\allowbreak{})} produces are the engine's words in little-endian order. Each call consumes whole words, so \texttt{reads(\allowbreak{}r,\allowbreak{}\uscribettsp{}3)} advances the engine by one word.
+\texttt{Attrib(\allowbreak{})} and \texttt{open(\allowbreak{})} read the value of \texttt{seed=\allowbreak{}} as a string seed is read in \hyperref[utr32-sec-seedforms]{section 5.1}. \texttt{seed=\allowbreak{}} is the only attribute that \texttt{Attrib(\allowbreak{})} sets on an engine; the others are fixed by \texttt{open(\allowbreak{})}.
 
 
-\texttt{read(\allowbreak{})}, \texttt{reads(\allowbreak{})} and \texttt{seed=\allowbreak{}} act on the same state that \texttt{?x} uses when the handle is installed. If the handle is installed in the current thread, \texttt{\&random} follows them.
-
-
-Like the other \texttt{Attrib(\allowbreak{})} settings of crypto handles, \texttt{Attrib(\allowbreak{}r,\allowbreak{}\uscribettsp{}"seed=\allowbreak{}"\uscribettsp{}|\allowbreak{}|\allowbreak{}\uscribettsp{}s)} produces \texttt{s} when the engine takes the seed. On an engine that cannot be seeded, \texttt{open(\allowbreak{})} with \texttt{seed=\allowbreak{}} and \texttt{Attrib(\allowbreak{})} with \texttt{seed=\allowbreak{}} fail and leave the engine as it is. Both set \texttt{\&errornumber} and \texttt{\&errortext} to 1319. The other attributes of an \texttt{e?} handle are fixed by \texttt{open(\allowbreak{})}; setting one with \texttt{Attrib(\allowbreak{})} fails with 1316.
+On \texttt{splitmix64} and on engines written in C, the bytes of \texttt{reads(\allowbreak{})} are the engine's words, least significant byte first. Each call consumes whole words, so \texttt{reads(\allowbreak{}r,\allowbreak{}\uscribettsp{}3)} advances the engine by one word and discards the rest of it.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-r := open("splitmix64", "e?", "seed=2026")
-write(r["source"], " ", r["state"])     # splitmix64 2026
-Attrib(r, "seed=" || r["state"])        # no change; produces "2026"
-Attrib(open("os", "e?"), "seed=1") |
-   write(&errortext)                    # cannot be seeded
+procedure main()
+   local r, s, os
+   r := open("splitmix64", "e?", "seed=2026") | stop(&errortext)
+   write(r["source"], " ", r["state"])
+   s := r["state"]
+   write(image(reads(r, 4)), " ", r["state"])
+   write(image(Attrib(r, "seed=" || s)))          # rewind
+   write(image(reads(r, 4)))
+   os := open("os", "e?")
+   write(image(os["state"]) | "os: no state")
+   Attrib(os, "seed=1") | write("os: ", &errortext)
+   open("os", "e?", "seed=1") | write("os: ", &errortext)
+end
 \end{Verbatim}
 \end{uscribeshaded}
 
-\subsection{3.3 Engines written in C}
-\label{utr32-sec-custom}
 
-With \texttt{provider=\allowbreak{}custom}, \texttt{open(\allowbreak{})} takes its target as the name of an engine written in C in the program itself, in \texttt{\$C} blocks or in files that \texttt{\$cinclude} binds (UTR 31). The engine is a set of C functions whose names start with the engine's name. \texttt{open(\allowbreak{})} finds them among the program's global procedures, as \texttt{proc(\allowbreak{})} finds a procedure, and the runtime then calls them directly.
+prints:
 
-\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
-\caption{Functions of an engine named NAME} \\
-\hline
-Function & Purpose \\
-\hline
-\endfirsthead
-\hline
-Function & Purpose \\
-\hline
-\endhead
-\hline
-\endfoot
-\hline
-\endlastfoot
-\texttt{size\_\allowbreak{}t\uscribettsp{}NAME\_\allowbreak{}size(\allowbreak{}void)} & Required. The size of the engine's state in bytes, from 1 to \texttt{2\textasciicircum{}30} \\
-\texttt{uint64\_\allowbreak{}t\uscribettsp{}NAME\_\allowbreak{}next(\allowbreak{}void\uscribettsp{}*s)} & The next 64-bit word. An engine has \texttt{NAME\_\allowbreak{}next} or \texttt{NAME\_\allowbreak{}next32} \\
-\texttt{uint32\_\allowbreak{}t\uscribettsp{}NAME\_\allowbreak{}next32(\allowbreak{}void\uscribettsp{}*s)} & The next 32-bit word, for an engine without \texttt{NAME\_\allowbreak{}next}. A 64-bit word is two calls, the first giving its low half \\
-\texttt{void\uscribettsp{}NAME\_\allowbreak{}seed(\allowbreak{}void\uscribettsp{}*s,\allowbreak{}\uscribettsp{}uint64\_\allowbreak{}t\uscribettsp{}v)} & Seeds the engine with an integer. An engine has \texttt{NAME\_\allowbreak{}seed}, \texttt{NAME\_\allowbreak{}seedbytes} or both \\
-\texttt{void\uscribettsp{}NAME\_\allowbreak{}seedbytes(\allowbreak{}void\uscribettsp{}*s,\allowbreak{}\uscribettsp{}const\uscribettsp{}char\uscribettsp{}*b,\allowbreak{}\uscribettsp{}size\_\allowbreak{}t\uscribettsp{}n)} & Seeds the engine with \texttt{n} bytes \\
-\texttt{double\uscribettsp{}NAME\_\allowbreak{}real(\allowbreak{}void\uscribettsp{}*s)} & Optional. A real in \texttt{[\allowbreak{}0,\allowbreak{}1)}, which \texttt{?x} then uses as \hyperref[utr32-sec-draws]{section 7} describes \\
-\end{longtable}
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+splitmix64 2026
+"#\textbackslash{}x8d\textbackslash{}x94\textbackslash{}x91" -7046029254386351105
+"2026"
+"#\textbackslash{}x8d\textbackslash{}x94\textbackslash{}x91"
+os: no state
+os: random source cannot be seeded
+os: random source cannot be seeded
+\end{Verbatim}
+\end{uscribeshaded}
 
 
-\texttt{s} is the engine's state: \texttt{NAME\_\allowbreak{}size(\allowbreak{})} bytes, zero-filled, that \texttt{open(\allowbreak{})} allocates for each handle. Only the engine's functions read it, so the parameter may be declared as any pointer type, such as \texttt{uint64\_\allowbreak{}t\uscribettsp{}*}. The state is cleared and freed with the handle.
+\texttt{read(\allowbreak{})}, \texttt{reads(\allowbreak{})} and \texttt{seed=\allowbreak{}} act on the same state that \texttt{?x} uses when the engine is installed. A failed operation sets \texttt{\&errornumber} and \texttt{\&errortext}; \hyperref[utr32-sec-errors]{section 10} lists the codes.
+
+\section{4. Selecting an Engine}
+\label{utr32-sec-selecting}
+
+\texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}r} installs the engine \texttt{r}. From then on, every form of \texttt{?x} in the current thread draws from \texttt{r}. If another engine was installed, \texttt{r} replaces it, and the replaced engine keeps its state in its handle.
 
 
-On a 32-bit build each result of \texttt{NAME\_\allowbreak{}next} supplies two words, the low half first, so \texttt{reads(\allowbreak{})} produces the same bytes as on a 64-bit build.
+\texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}\&null} removes the installed engine. The built-in generator then resumes with the state it had when the first engine was installed: that state is set aside while engines are in use, and draws from engines do not disturb it. With no engine installed, \texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}\&null} has no effect.
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+procedure main()
+   local r
+   r := open("os", "e?") | stop(&errortext)
+   &random := 5
+   &random := r             # the built-in generator is set aside at 5
+   every 1 to 10 do ?100    # draws from r
+   &random := &null
+   write(&random)
+end
+\end{Verbatim}
+\end{uscribeshaded}
 
 
-\texttt{NAME\_\allowbreak{}seed} may take a \texttt{uint32\_\allowbreak{}t} instead. \texttt{NAME\_\allowbreak{}seed} and \texttt{NAME\_\allowbreak{}seedbytes} may return \texttt{int}: any value other than 0 refuses the seed, with the result described for an engine that cannot be seeded (\hyperref[utr32-sec-unseedable]{section 5.3}). \texttt{NAME\_\allowbreak{}seedbytes} may omit \texttt{n} and take a NUL-terminated string; a seed that contains a NUL byte is then refused.
+prints:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+5
+\end{Verbatim}
+\end{uscribeshaded}
 
 
-Seeds reach the engine as follows:
+The following rules complete the definition.
 
 \begin{itemize}
 \item 
 
-An integer goes to \texttt{NAME\_\allowbreak{}seed}. An engine without \texttt{NAME\_\allowbreak{}seed} receives the integer's decimal digits through \texttt{NAME\_\allowbreak{}seedbytes}, so \texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}42} and \texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}"42"} give it the same seed.
+\texttt{r} must be an open engine. Any other file, or a closed engine, is run-time error 1316.
 
 
 \item 
 
-A string goes to \texttt{NAME\_\allowbreak{}seedbytes} unchanged. An engine without \texttt{NAME\_\allowbreak{}seedbytes} receives the integer the string converts to, or else the string folded to 64 bits, through \texttt{NAME\_\allowbreak{}seed}. An engine that has both receives a string that converts to an integer through \texttt{NAME\_\allowbreak{}seed}, as \hyperref[utr32-sec-seedforms]{section 5.1} describes for other engines.
+The result of the expression \texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}r} is the variable \texttt{\&random}, whose value is an integer (\hyperref[utr32-sec-value]{section 6.1}), not \texttt{r}.
 
 
 \item 
 
-An engine that has not been seeded before its first draw is seeded with bytes from the operating system.
+The installed engine is referenced by \texttt{\&random}. The program need not keep the handle in a variable of its own, and the handle is not reclaimed while it is installed.
+
+
+\item 
+
+Installing an engine affects the current thread and the threads it creates afterwards (\hyperref[utr32-sec-threads]{section 9}).
+
+
+\item 
+
+If the installed engine is closed, the next \texttt{?x} is run-time error 1316.
 
 
 \end{itemize}
+\section{5. Seeding}
+\label{utr32-sec-seeding}
 
-A name of the form \texttt{pkg::NAME} opens an engine whose functions are declared in package \texttt{pkg}. \texttt{r[\allowbreak{}"source"]\allowbreak{}} is the target as given, and \texttt{r[\allowbreak{}"provider"]\allowbreak{}} is \texttt{custom}.
+Assigning an integer or a string to \texttt{\&random} seeds the generator in use.
+
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}}
+\caption{Seeding through \&random} \\
+\hline
+Assignment & No engine installed & Seedable engine installed & Secure engine installed \\
+\hline
+\endfirsthead
+\hline
+Assignment & No engine installed & Seedable engine installed & Secure engine installed \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+\texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}42} & Seeds the built-in generator with 42 & Seeds the engine with 42 & Error 1319 \\
+\texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}"42"} & Seeds the built-in generator with 42 & Seeds the engine with 42 & Error 1319 \\
+\texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}"a\uscribettsp{}key"} & Error 101 & Seeds the engine with the bytes of the string & Error 1319 \\
+\end{longtable}
+
+\subsection{5.1 Seed values}
+\label{utr32-sec-seedforms}
+
+With an engine installed, a seed is interpreted as follows.
+
+\begin{enumerate}
+\item 
+
+An integer is the seed.
 
 
-When a function is missing or its prototype does not match, \texttt{open(\allowbreak{})} fails with \texttt{\&errortext} 1311 and a detail that names the function, for example \texttt{no\uscribettsp{}C\uscribettsp{}function\uscribettsp{}mt\_\allowbreak{}next} or \texttt{mt\_\allowbreak{}next\uscribettsp{}is\uscribettsp{}not\uscribettsp{}uint64\_\allowbreak{}t\uscribettsp{}mt\_\allowbreak{}next(\allowbreak{}void\uscribettsp{}*)}. A Unicon procedure with an engine function's name is not accepted in its place.
+\item 
+
+A string that converts to an integer is that integer, however the number is written. \texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}"42"} and \texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}42} therefore give the same sequence, as they do for the built-in generator. \texttt{"\uscribettsp{}42"}, \texttt{"42.\allowbreak{}0"} and \texttt{"16r2A"} are also 42, and \texttt{"3.\allowbreak{}7"} is 3.
 
 
-Every call into an engine holds one lock, so a handle that several threads share takes each step of the engine once (\hyperref[utr32-sec-threads]{section 8}). Engines written in C need both OpenSSL and the foreign function interface in the build.
+\item 
+
+Any other string seeds the engine with its bytes. This includes a string of digits too long for a word, and a key such as \texttt{"9f86d081884c7d65"}. A key that must be used as bytes should not read as a number.
 
 
-A complete engine, xorshift64*:
+\item 
+
+A value of another type is converted to an integer as for the built-in generator. A real is truncated. A value that does not convert, including a large integer, is run-time error 101.
+
+
+\end{enumerate}
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+procedure main()
+   local s
+   &random := open("splitmix64", "e?") | stop(&errortext)
+   every s := 42 | "42" | " 42" | "42.0" | "16r2A" | 3.7 | "a key" |
+              "9f86d081884c7d65" do \{
+      &random := s
+      write(left(image(s), 20), &random)
+      \}
+end
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+prints each seed and the state of \texttt{splitmix64} that results:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+42                  42
+"42"                42
+" 42"               42
+"42.0"              42
+"16r2A"             42
+3.7                 3
+"a key"             -5064743501590428671
+"9f86d081884c7d65"  -3052329501272645711
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+\texttt{seed=\allowbreak{}} in \texttt{open(\allowbreak{})} and \texttt{Attrib(\allowbreak{})} supplies a string, read by rules 2 and 3.
+
+\subsection{5.2 Seeding \texttt{splitmix64}}
+\label{utr32-sec-seedsplitmix}
+
+An integer seed becomes the state of \texttt{splitmix64}. Seed 0 produces the published SplitMix64 sequence, whose first word is \texttt{16rE220A8397B1DCDAF}.
+
+
+A string seed is folded into the state eight bytes at a time, least significant byte first, with the last group padded with zeros. Each group is mixed with SplitMix64's output function, and the length of the string is mixed in last, so \texttt{"a"} and \texttt{"a\allowbreak{}\textbackslash{}0"} give different states. The same string always gives the same state.
+
+
+Engines written in C receive seeds through their own functions (\hyperref[utr32-sec-customseed]{section 8.4}).
+
+\subsection{5.3 Engines that cannot be seeded}
+\label{utr32-sec-unseedable}
+
+Assigning a seed to \texttt{\&random} while a secure engine is installed is run-time error 1319, \emph{random source cannot be seeded}, with the engine as the offending value. The same error results when an engine written in C refuses a seed.
+
+
+This is an error and not a failure because a seed is nearly always a statement of its own: a failure would go unnoticed, and a program that expects a repeatable sequence would silently not get one. As with any run-time error, \texttt{\&error} converts it to failure:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+procedure main()
+   &random := open("os", "e?") | stop(&errortext)
+   &error := 1
+   if not (&random := 42) then
+      write("not seeded: ", &errortext)
+end
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+prints:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+not seeded: random source cannot be seeded
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+Seeding through the handle follows the convention of \texttt{open(\allowbreak{})} and \texttt{Attrib(\allowbreak{})} instead: with \texttt{seed=\allowbreak{}} both fail on such an engine, set \texttt{\&errornumber} to 1319 and leave the engine as it was (\hyperref[utr32-sec-handle]{section 3.4}).
+
+\section{6. State}
+\label{utr32-sec-reading}
+\subsection{6.1 The value of \texttt{\&random}}
+\label{utr32-sec-value}
+
+\texttt{\&random} is always an integer.
+
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
+\caption{The value of \&random} \\
+\hline
+Generator in use & Value \\
+\hline
+\endfirsthead
+\hline
+Generator in use & Value \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+Built-in generator & Its state \\
+\texttt{splitmix64} & The engine's state, updated by every draw. The state is a signed 64-bit integer, so it is negative about half the time \\
+Any other engine & The state of the built-in generator that was set aside. It does not change as the engine draws \\
+\end{longtable}
+
+
+With \texttt{splitmix64} installed, \texttt{\&random} also follows \texttt{reads(\allowbreak{})}, \texttt{read(\allowbreak{})} and \texttt{seed=\allowbreak{}} on the handle, and equals \texttt{r[\allowbreak{}"state"]\allowbreak{}}. The exception is a handle shared between threads (\hyperref[utr32-sec-threads]{section 9}).
+
+\subsection{6.2 Saving and restoring}
+\label{utr32-6-2-saving-and-restoring}
+
+With the built-in generator or \texttt{splitmix64} in use, saving \texttt{\&random} and assigning it back resumes the sequence exactly:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+procedure main()
+   local saved, x
+   &random := open("splitmix64", "e?", "seed=2026") | stop(&errortext)
+   saved := &random
+   x := ?1000
+   &random := saved
+   write(x, " ", ?1000)
+end
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+prints:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+52 52
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+The same is done through the handle with \texttt{r[\allowbreak{}"state"]\allowbreak{}} and \texttt{Attrib(\allowbreak{}r,\allowbreak{}\uscribettsp{}"seed=\allowbreak{}"\uscribettsp{}|\allowbreak{}|\allowbreak{}\uscribettsp{}state)}, whether or not \texttt{r} is installed (\hyperref[utr32-sec-handle]{section 3.4}).
+
+
+The other engines have no state that \texttt{\&random} reports. Reading \texttt{\&random} still succeeds, but assigning the value back is a seed: it raises error 1319 on a secure engine, and it seeds an engine written in C with that integer, which does not resume its sequence.
+
+\subsection{6.3 Reversible assignment and swaps}
+\label{utr32-sec-reversible}
+
+Reversible assignment undoes what it changed. When \texttt{\&random\uscribettsp{}<-\allowbreak{}\uscribettsp{}x} or \texttt{\&random\uscribettsp{}<-\allowbreak{}>\uscribettsp{}y} is resumed, the engine that was installed before, the state of the built-in generator and the value of \texttt{\&random} are all restored. This confines an engine to one expression:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+procedure main()
+   local sec, words, pw
+   sec := open("os", "e?") | stop(&errortext)
+   words := ["amber", "birch", "cedar", "delta", "ember", "flint"]
+   &random := 7
+   (&random <- sec) & (pw := ?words) & &fail
+   write(&random)           # 7: the built-in generator is back
+end
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+prints:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+7
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+If the same \texttt{splitmix64} engine is installed before and after, as in \texttt{\&random\uscribettsp{}<-\allowbreak{}\uscribettsp{}99}, its earlier state is restored, as the built-in generator's is, even if other threads drew from it in the meantime. Draws taken from any other engine are not returned to it, and a seed given to an engine written in C stays in effect.
+
+
+A swap, \texttt{:=\allowbreak{}:} or \texttt{<-\allowbreak{}>}, that would raise error 1319 raises it before either operand changes. A swap that meets a closed engine or a value of the wrong type raises the error of the corresponding assignment; if \texttt{\&random} is the right operand, the left operand has been assigned by then.
+
+\section{7. How \texttt{?x} Draws}
+\label{utr32-sec-draws}
+
+Every form of \texttt{?x} reduces to one of two draws: a real \texttt{u} in \texttt{[\allowbreak{}0,\allowbreak{}1)}, or an index in \texttt{0.\allowbreak{}.\allowbreak{}n-\allowbreak{}1}. The generator in use decides how each is made.
+
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}}
+\caption{Draws} \\
+\hline
+Generator in use & Real \texttt{u} & Index in \texttt{0.\allowbreak{}.\allowbreak{}n-\allowbreak{}1} \\
+\hline
+\endfirsthead
+\hline
+Generator in use & Real \texttt{u} & Index in \texttt{0.\allowbreak{}.\allowbreak{}n-\allowbreak{}1} \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+Built-in generator & The next state, scaled into \texttt{[\allowbreak{}0,\allowbreak{}1)} & \texttt{u\uscribettsp{}*\uscribettsp{}n}, truncated \\
+Engine & The top 53 bits of a word, divided by \texttt{2\textasciicircum{}53} & A word modulo \texttt{n}, after rejecting the lowest \texttt{2\textasciicircum{}w\uscribettsp{}mod\uscribettsp{}n} words \\
+Engine written in C that supplies reals (\hyperref[utr32-sec-customdraws]{section 8.5}) & The engine's real & \texttt{u\uscribettsp{}*\uscribettsp{}n}, truncated \\
+\end{longtable}
+
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
+\caption{Results of ?x} \\
+\hline
+Expression & Result \\
+\hline
+\endfirsthead
+\hline
+Expression & Result \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+\texttt{?0} & \texttt{u} \\
+\texttt{?n}, \texttt{n\uscribettsp{}>\uscribettsp{}0} & An index plus 1 \\
+\texttt{?x} for a string, cset, list, set, table or record of size \texttt{n} & The element or variable at an index; fails if \texttt{n} is 0 \\
+\texttt{?n}, \texttt{n} a large integer & Digits built from successive reals \\
+\end{longtable}
+
+
+The mapping of the built-in generator is fixed: a program that seeds it gets the same results in every release of Unicon. With an engine, rejection makes every value of \texttt{?n} equally likely for any \texttt{n} that fits a word. On a 32-bit build a real takes 27 and 26 bits of two words. Large-integer \texttt{?n} is not exactly uniform under any generator.
+
+
+\texttt{splitmix64} computes each word directly. The secure engines supply each word from their byte stream with one call to the source, so \texttt{?x} on them is far slower. They are for programs that need unpredictable draws, not fast ones. The following times are one measurement in the interpreter on x86-64 Linux.
+
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
+\caption{Seconds for twenty million ?100} \\
+\hline
+Generator in use & Seconds \\
+\hline
+\endfirsthead
+\hline
+Generator in use & Seconds \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+Built-in generator & 0.7 \\
+\texttt{splitmix64} & 0.9 \\
+\texttt{os} & 5.2 \\
+\texttt{ctr-\allowbreak{}drbg} & 8.9 \\
+\texttt{default} & 11.7 \\
+\end{longtable}
+
+
+With no engine installed, engines cost \texttt{?x} one test per draw.
+
+\section{8. Engines Written in C}
+\label{utr32-sec-custom}
+
+With \texttt{provider=\allowbreak{}custom}, the target of \texttt{open(\allowbreak{})} names an engine that the program itself supplies as C functions: in \texttt{\$C} blocks of its source, or in \texttt{.\allowbreak{}c} and \texttt{.\allowbreak{}h} files named by \texttt{\$include} [6]. Nothing is built or installed separately. The resulting handle is an engine like any other: it serves \texttt{reads(\allowbreak{})}, it can be installed in \texttt{\&random}, and it can be seeded.
+
+
+Engines written in C require a build with both OpenSSL and the foreign function interface.
+
+\subsection{8.1 A complete engine}
+\label{utr32-8-1-a-complete-engine}
+
+The following program supplies and uses \texttt{xorshift64*} [7], a generator with 64 bits of state:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
 procedure main()
    &random := open("xs", "e?", "provider=custom", "seed=1") |
       stop(&errortext)
-   every 1 to 5 do writes(?6, " ")
+   every 1 to 10 do writes(?6, " ")
    write()
 end
 
@@ -350,447 +788,436 @@ $Cend
 \end{uscribeshaded}
 
 
-Two complete engines are among the foreign function interface examples (UTR 31, section 8.8): \texttt{mtengine}, the 64-bit Mersenne Twister, and \texttt{rabbitengine}, the Rabbit stream cipher of PR \#200's rngRbt plugin, which gives the same draws as that plugin.
-
-
-PR \#200's six entry points correspond to these functions: \texttt{startRng} to \texttt{NAME\_\allowbreak{}size} and the allocation of the state, \texttt{putSeed} to \texttt{NAME\_\allowbreak{}seed} and \texttt{NAME\_\allowbreak{}seedbytes}, \texttt{getRandomBits} and \texttt{getRandomInt} to \texttt{NAME\_\allowbreak{}next}, and \texttt{getRandomFpt} to \texttt{NAME\_\allowbreak{}real}. \texttt{getErrorText} has no counterpart, because the runtime reports errors through \texttt{\&errortext}.
-
-\section{4. Selecting an Engine}
-\label{utr32-sec-selecting}
-
-\texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}r} installs the engine \texttt{r}. From then on, every form of \texttt{?x} in the current thread draws from \texttt{r}. If another engine was installed, \texttt{r} replaces it; the replaced engine keeps its own state in its handle.
-
-
-\texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}\&null} removes the installed engine. The built-in generator resumes where it was when the first engine was installed: its state is set aside while engines are in use and is not disturbed by them. With no engine installed, \texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}\&null} has no effect.
+prints:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-&random := 5
-&random := r             # the built-in generator is set aside at 5
-every 1 to 10 do ?100    # draws from r
-&random := &null
-write(&random)           # 5
+2 6 2 4 3 2 4 2 3 6
 \end{Verbatim}
 \end{uscribeshaded}
 
 
-The value of the expression \texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}r} is \texttt{\&random} after the assignment, which is an integer, not \texttt{r}.
+The engine named \texttt{xs} is the three functions \texttt{xs\_\allowbreak{}size}, \texttt{xs\_\allowbreak{}seed} and \texttt{xs\_\allowbreak{}next}. \texttt{open(\allowbreak{})} finds them by name, and the runtime calls them directly.
 
+\subsection{8.2 Engine functions}
+\label{utr32-sec-customfuncs}
 
-\texttt{r} must be an open \texttt{e?} handle. Any other file, or a closed handle, is run-time error 1316.
-
-
-Installing an engine affects only the current thread and the threads it starts afterwards (\hyperref[utr32-sec-threads]{section 8}). The installed engine is kept alive by \texttt{\&random}: a program does not need to keep the handle in a variable of its own.
-
-\section{5. Seeding}
-\label{utr32-sec-seeding}
-
-Assigning an integer or a string to \texttt{\&random} seeds the generator in use. With no engine installed that is the built-in generator, and the assignment behaves as it always has. With an engine installed, the seed goes to the engine.
+An engine named \texttt{NAME} is a set of C functions whose names begin with \texttt{NAME\_\allowbreak{}}.
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}}
+\caption{Functions of an engine named NAME} \\
 \hline
-Assignment & No engine installed & Engine \texttt{r} installed \\
+Function & Required & Purpose \\
 \hline
 \endfirsthead
 \hline
-Assignment & No engine installed & Engine \texttt{r} installed \\
+Function & Required & Purpose \\
 \hline
 \endhead
 \hline
 \endfoot
 \hline
 \endlastfoot
-\texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}42} & Seed the built-in generator & Seed \texttt{r} with 42; error 1319 if \texttt{r} cannot be seeded \\
-\texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}"123"} & Seed the built-in generator with 123 & Seed \texttt{r} with 123; error 1319 if \texttt{r} cannot be seeded \\
-\texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}"abc"} & Error 101 & Seed \texttt{r} with the bytes of the string; error 1319 if \texttt{r} cannot be seeded \\
+\texttt{size\_\allowbreak{}t\uscribettsp{}NAME\_\allowbreak{}size(\allowbreak{}void)} & yes & The size of the engine's state in bytes, from 1 to \texttt{2\textasciicircum{}30} \\
+\texttt{uint64\_\allowbreak{}t\uscribettsp{}NAME\_\allowbreak{}next(\allowbreak{}void\uscribettsp{}*s)} & this or \texttt{NAME\_\allowbreak{}next32} & The next 64 random bits \\
+\texttt{uint32\_\allowbreak{}t\uscribettsp{}NAME\_\allowbreak{}next32(\allowbreak{}void\uscribettsp{}*s)} & this or \texttt{NAME\_\allowbreak{}next} & The next 32 random bits. Used when there is no \texttt{NAME\_\allowbreak{}next} \\
+\texttt{void\uscribettsp{}NAME\_\allowbreak{}seed(\allowbreak{}void\uscribettsp{}*s,\allowbreak{}\uscribettsp{}uint64\_\allowbreak{}t\uscribettsp{}v)} & this, \texttt{NAME\_\allowbreak{}seedbytes} or both & Seeds the engine with an integer \\
+\texttt{void\uscribettsp{}NAME\_\allowbreak{}seedbytes(\allowbreak{}void\uscribettsp{}*s,\allowbreak{}\uscribettsp{}const\uscribettsp{}char\uscribettsp{}*b,\allowbreak{}\uscribettsp{}size\_\allowbreak{}t\uscribettsp{}n)} & this, \texttt{NAME\_\allowbreak{}seed} or both & Seeds the engine with the \texttt{n} bytes at \texttt{b} \\
+\texttt{double\uscribettsp{}NAME\_\allowbreak{}real(\allowbreak{}void\uscribettsp{}*s)} & no & The next real in \texttt{[\allowbreak{}0,\allowbreak{}1)} \\
 \end{longtable}
 
-\subsection{5.1 Integer and string seeds}
-\label{utr32-sec-seedforms}
 
-With an engine installed, a string is first converted to an integer, as for the built-in generator. \texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}"123"} and \texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}123} therefore give the same sequence.
-
-
-A string that does not convert, or that converts to an integer too large for a word, seeds the engine with its bytes. A hex key such as \texttt{"9f86d081884c7d65"} is used as bytes.
-
-
-Any string that reads as a number is converted, however it is written. \texttt{"\uscribettsp{}42"}, \texttt{"42.\allowbreak{}0"}, \texttt{"4.\allowbreak{}2e1"} and \texttt{"16r2A"} all seed with 42, and \texttt{"3.\allowbreak{}7"} seeds with 3. A key that must be used as bytes should therefore not look like a number.
-
-
-Values of other types are converted to an integer as they are for the built-in generator: a real is truncated, and a value that does not convert, including a large integer, is error 101.
-
-\subsection{5.2 Seeding \texttt{splitmix64}}
-\label{utr32-5-2-seeding-splitmix64}
-
-\texttt{splitmix64} takes an integer seed as its state. Seed 0 produces the published SplitMix64 sequence, whose first word is \texttt{16rE220A8397B1DCDAF}.
-
-
-A string seed is folded into the state eight bytes at a time, little-endian, with the last chunk zero-padded. Each chunk is mixed with SplitMix64's output function, and the length is mixed in last, so \texttt{"a"} and \texttt{"a\allowbreak{}\textbackslash{}0"} give different states. The same string always gives the same state.
-
-\subsection{5.3 Engines that cannot be seeded}
-\label{utr32-sec-unseedable}
-
-\texttt{splitmix64} is the only engine that can be seeded. Assigning a seed to \texttt{\&random} while any other engine is installed is run-time error 1319, \emph{random source cannot be seeded}, with the engine handle as the offending value.
-
-
-This is an error rather than a failure because a seed is nearly always a statement of its own. A failure there would go unnoticed, and a program that expects a repeatable sequence would silently not get one. As with any run-time error, setting \texttt{\&error} converts it to failure:
-
-\begin{uscribeshaded}
-\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-&random := open("os", "e?")
-&error := 1
-if not (&random := 42) then
-   write("not seeded: ", &errortext)
-\end{Verbatim}
-\end{uscribeshaded}
-
-
-Seeding through the handle follows the convention of crypto handle settings instead (\hyperref[utr32-sec-handle]{section 3.2}): \texttt{open(\allowbreak{})} and \texttt{Attrib(\allowbreak{})} with \texttt{seed=\allowbreak{}} fail and set \texttt{\&errornumber} and \texttt{\&errortext} to 1319, without a run-time error.
-
-\section{6. Reading and Restoring State}
-\label{utr32-sec-reading}
-\subsection{6.1 The value of \texttt{\&random}}
-\label{utr32-6-1-the-value-of-random}
-
-\texttt{\&random} is always an integer.
+The prototypes may vary as follows.
 
 \begin{itemize}
 \item 
 
-With no engine installed it is the built-in generator's state.
+The state parameter \texttt{s} may be declared as any pointer type, such as \texttt{uint64\_\allowbreak{}t\uscribettsp{}*} or a pointer to a struct.
 
 
 \item 
 
-With an engine whose state is a single integer (\texttt{splitmix64}) it is that engine's state, and it follows every draw. The state is a signed word, so it is negative about half the time.
+\texttt{NAME\_\allowbreak{}seed} may take a \texttt{uint32\_\allowbreak{}t}, and then receives the low 32 bits of the seed.
 
 
 \item 
 
-With any other engine it is the state of the built-in generator that was set aside, and it does not change as the engine draws.
+\texttt{NAME\_\allowbreak{}seed} and \texttt{NAME\_\allowbreak{}seedbytes} may return \texttt{int}. A result other than 0 refuses the seed (\hyperref[utr32-sec-unseedable]{section 5.3}).
+
+
+\item 
+
+\texttt{NAME\_\allowbreak{}seedbytes} may omit \texttt{n} and take a NUL-terminated string. A seed that contains a NUL byte is then refused.
 
 
 \end{itemize}
+\subsection{8.3 State}
+\label{utr32-8-3-state}
 
-For the built-in generator and \texttt{splitmix64} the integer is maintained as draws happen, so reading \texttt{\&random} costs nothing extra.
-
-\subsection{6.2 Saving and restoring}
-\label{utr32-6-2-saving-and-restoring}
-
-With the built-in generator or \texttt{splitmix64} in use, saving \texttt{\&random} and assigning it back resumes the sequence exactly:
-
-\begin{uscribeshaded}
-\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-&random := open("splitmix64", "e?", "seed=2026")
-saved := &random
-x := ?1000
-&random := saved
-x = ?1000                # succeeds: the same number again
-\end{Verbatim}
-\end{uscribeshaded}
+Each handle has its own state: \texttt{NAME\_\allowbreak{}size(\allowbreak{})} bytes, filled with zeros, that \texttt{open(\allowbreak{})} allocates and passes to every other function as \texttt{s}. Only the engine's functions read or write it. The state is cleared and freed when the handle is closed or reclaimed.
 
 
-The same can be done through the handle, with \texttt{r[\allowbreak{}"state"]\allowbreak{}} and \texttt{Attrib(\allowbreak{}r,\allowbreak{}\uscribettsp{}"seed=\allowbreak{}"\uscribettsp{}|\allowbreak{}|\allowbreak{}\uscribettsp{}state)}, whether or not \texttt{r} is installed.
+Two handles opened on the same engine name are independent generators. \texttt{r[\allowbreak{}"state"]\allowbreak{}} fails for an engine written in C (\hyperref[utr32-sec-bigstate]{section 12.1}).
+
+\subsection{8.4 Seeding}
+\label{utr32-sec-customseed}
+
+A seed, interpreted as in \hyperref[utr32-sec-seedforms]{section 5.1}, reaches the engine according to the seed functions it has.
+
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}}
+\caption{Delivery of a seed to an engine written in C} \\
+\hline
+Seed & \texttt{NAME\_\allowbreak{}seed} only & \texttt{NAME\_\allowbreak{}seedbytes} only & Both \\
+\hline
+\endfirsthead
+\hline
+Seed & \texttt{NAME\_\allowbreak{}seed} only & \texttt{NAME\_\allowbreak{}seedbytes} only & Both \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+Integer \texttt{i} & \texttt{NAME\_\allowbreak{}seed(\allowbreak{}s,\allowbreak{}\uscribettsp{}i)} & The decimal digits of \texttt{i}, as bytes & \texttt{NAME\_\allowbreak{}seed(\allowbreak{}s,\allowbreak{}\uscribettsp{}i)} \\
+String that converts to an integer \texttt{i} & \texttt{NAME\_\allowbreak{}seed(\allowbreak{}s,\allowbreak{}\uscribettsp{}i)} & The bytes of the string & \texttt{NAME\_\allowbreak{}seed(\allowbreak{}s,\allowbreak{}\uscribettsp{}i)} \\
+Any other string & \texttt{NAME\_\allowbreak{}seed} with the string folded to 64 bits as \hyperref[utr32-sec-seedsplitmix]{section 5.2} describes & The bytes of the string & The bytes of the string \\
+None before the first draw & 64 bits from the operating system & 32 bytes from the operating system & 64 bits from the operating system \\
+\end{longtable}
 
 
-With a secure engine installed there is no state to save. Reading \texttt{\&random} still succeeds, but assigning the value back is a seed and raises error 1319.
+An engine with only \texttt{NAME\_\allowbreak{}seedbytes} therefore gets the same seed from \texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}42} and \texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}"42"}. An engine that is drawn from before the program has seeded it is seeded from the operating system at that first draw. A \texttt{NAME\_\allowbreak{}seedbytes} that takes a NUL-terminated string receives those 32 bytes as 64 hexadecimal digits.
 
+\subsection{8.5 Words, bytes and reals}
+\label{utr32-sec-customdraws}
 
-With an engine written in C installed, assigning the value back seeds the engine with it, which does not resume its sequence.
-
-
-\texttt{\&random} reports only a state that is one integer. How an engine with larger state would save and restore it is an open question (\hyperref[utr32-sec-bigstate]{section 10.1}).
-
-\subsection{6.3 Reversible assignment and swaps}
-\label{utr32-sec-reversible}
-
-Reversible assignment undoes everything it changed. When \texttt{\&random\uscribettsp{}<-\allowbreak{}\uscribettsp{}x} or \texttt{\&random\uscribettsp{}<-\allowbreak{}>\uscribettsp{}y} is resumed, the engine that was installed before, the state of the built-in generator and the value of \texttt{\&random} all come back.
-
-
-An engine that is installed both before and after gets its old state back if it can be seeded, as the built-in generator does, even if other threads drew from it in the meantime. Draws already taken from a secure source are not returned to it.
-
-
-A swap, \texttt{:=\allowbreak{}:} or \texttt{<-\allowbreak{}>}, that would raise error 1319 raises it before either operand changes. A swap that meets a closed engine or a value of the wrong type raises its error as the corresponding assignment would; if \texttt{\&random} is the right operand, the left operand has been assigned by then.
-
-\section{7. How \texttt{?x} Draws}
-\label{utr32-sec-draws}
-
-The built-in generator keeps its historical mapping, a real in \texttt{[\allowbreak{}0,\allowbreak{}1)} scaled by \texttt{n}, so every existing seeded sequence is unchanged. With an engine installed:
+The runtime builds words from the engine's results so that the engine's byte stream is the same on every build.
 
 \begin{itemize}
 \item 
 
-\texttt{?n} draws a full word and rejects the lowest \texttt{2\textasciicircum{}w\uscribettsp{}mod\uscribettsp{}n} values, where \texttt{w} is the word size, so every value in \texttt{1.\allowbreak{}.\allowbreak{}n} is equally likely for any \texttt{n} that fits a word;
+On a 64-bit build with \texttt{NAME\_\allowbreak{}next32}, a word is two calls, the first giving its low half.
 
 
 \item 
 
-\texttt{?0} uses the top 53 bits of a word as the fraction of a real (on a 32-bit platform, 27 and 26 bits of two words);
-
-
-\item 
-
-strings, csets, lists, sets, tables and records use the mapping of \texttt{?n} on their size;
-
-
-\item 
-
-large-integer \texttt{?n} builds its digits from successive reals, as it does for the built-in generator, so it is not exactly uniform.
+On a 32-bit build with \texttt{NAME\_\allowbreak{}next}, each result supplies two words, the low half first.
 
 
 \end{itemize}
 
-An engine written in C that supplies \texttt{NAME\_\allowbreak{}real} (\hyperref[utr32-sec-custom]{section 3.3}) keeps its own mapping: \texttt{?0} is its real, and \texttt{?n} and the structure forms scale that real by \texttt{n} as the built-in generator scales its own. A real outside \texttt{[\allowbreak{}0,\allowbreak{}1)} is run-time error 1318.
+\texttt{reads(\allowbreak{})} delivers these words least significant byte first.
 
 
-\texttt{splitmix64} computes each word directly. The secure sources supply words from their byte stream, one source call per word, so \texttt{?x} on them is far slower. They are for programs that need unpredictable draws, not fast ones. In one measurement on x86-64 Linux, twenty million \texttt{?100} took 0.7 seconds with the built-in generator, 1.1 with \texttt{splitmix64}, 7 with \texttt{os} and 17 with \texttt{default}.
+An engine without \texttt{NAME\_\allowbreak{}real} serves \texttt{?x} from its words, as every built-in engine does (\hyperref[utr32-sec-draws]{section 7}). An engine with \texttt{NAME\_\allowbreak{}real} serves \texttt{?x} from its reals alone: \texttt{?0} is the engine's real, and \texttt{?n} and the structure forms scale one real by \texttt{n}. \texttt{reads(\allowbreak{})} still delivers words. A real outside \texttt{[\allowbreak{}0,\allowbreak{}1)} is run-time error 1318.
 
 
-With no engine installed, the only cost of this design to \texttt{?x} is one test per draw.
+The following engine uses the optional forms. It is the 32-bit PCG generator [8], with a state of two integers, a seed function that takes bytes and refuses an empty seed, and reals of its own:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+procedure main()
+   local r
+   r := open("pcg", "e?", "provider=custom") | stop(&errortext)
+   write(r["source"], " ", r["provider"])
+   &random := r
+   &random := "a pass phrase"
+   every 1 to 5 do writes(?100, " ")
+   write(?0)
+   &error := 1
+   (&random := "") | write(&errortext)
+end
+
+$C
+#include <stdint.h>
+#include <stddef.h>
+
+typedef struct \{ uint64_t state, inc; \} pcg;
+
+size_t pcg_size(void) \{ return sizeof(pcg); \}
+
+uint32_t pcg_next32(pcg *p)
+\{
+   uint64_t old = p->state;
+   uint32_t x = (uint32_t)(((old >> 18) ^ old) >> 27), rot = old >> 59;
+   p->state = old * 6364136223846793005ULL + p->inc;
+   return (x >> rot) | (x << ((-rot) & 31));
+\}
+
+/* FNV-1a of the seed bytes; an empty seed is refused */
+int pcg_seedbytes(pcg *p, const char *b, size_t n)
+\{
+   uint64_t h = 14695981039346656037ULL;
+   size_t i;
+   if (n == 0) return 1;
+   for (i = 0; i < n; i++)
+      h = (h ^ (unsigned char)b[i]) * 1099511628211ULL;
+   p->state = 0; p->inc = (h << 1) | 1;
+   pcg_next32(p); p->state += h; pcg_next32(p);
+   return 0;
+\}
+
+double pcg_real(pcg *p) \{ return pcg_next32(p) / 4294967296.0; \}
+$Cend
+\end{Verbatim}
+\end{uscribeshaded}
 
 
-If the installed engine cannot deliver, \texttt{?x} is run-time error 1318. If its handle has been closed, \texttt{?x} is run-time error 1316.
+prints:
 
-\section{8. Threads and Co-expressions}
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+pcg custom
+99 17 73 8 48 0.9528309749439359
+random source cannot be seeded
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+Two larger engines are among the examples of the foreign function interface ([6], section 8.8): \texttt{mtengine}, the 64-bit Mersenne Twister [9], and \texttt{rabbitengine}, the Rabbit stream cipher [10].
+
+\subsection{8.6 Names, lookup and errors}
+\label{utr32-8-6-names-lookup-and-errors}
+
+An engine name consists of letters, digits and underscores, does not begin with a digit, and is case-sensitive. A target of the form \texttt{pkg::NAME} names an engine whose functions are declared in package \texttt{pkg}.
+
+
+\texttt{open(\allowbreak{})} looks the functions up among the program's global procedures, as \texttt{proc(\allowbreak{})} looks up a procedure by name. Only C functions qualify: a Unicon procedure with the name of an engine function is not accepted in its place.
+
+
+When a required function is missing, a prototype does not match, or \texttt{NAME\_\allowbreak{}size(\allowbreak{})} is out of range, \texttt{open(\allowbreak{})} fails with \texttt{\&errornumber} 1311 and an \texttt{\&errortext} that names the function:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+unknown cryptographic algorithm or cipher: no C function mt_next
+unknown cryptographic algorithm or cipher: mt_next is not uint64_t mt_next(void *)
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+Every call into an engine written in C is made while holding one lock, shared by all such engines. A handle that several threads use therefore takes each step of the engine once, and an engine's functions need no locking of their own (\hyperref[utr32-sec-threads]{section 9}).
+
+\subsection{8.7 Relation to PR \#200}
+\label{utr32-sec-pr200}
+
+Don Ward's PR \#200 [11] gives Unicon loadable random number generator libraries, with libraries for Rabbit, RANLUX++ and the GSL collection of generators. PR \#200 showed what a choice of generators behind \texttt{?x} gives Unicon programs, and that users can add generators of their own without rebuilding Unicon. PR \#200 defined a compact library interface of six entry points for that purpose, and the functions of an engine written in C follow its model:
+
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
+\caption{PR \#200 entry points and engine functions} \\
+\hline
+PR \#200 entry point & Engine function \\
+\hline
+\endfirsthead
+\hline
+PR \#200 entry point & Engine function \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+\texttt{startRng} & \texttt{NAME\_\allowbreak{}size}, with the state allocated by \texttt{open(\allowbreak{})} \\
+\texttt{putSeed} & \texttt{NAME\_\allowbreak{}seed}, \texttt{NAME\_\allowbreak{}seedbytes} \\
+\texttt{getRandomBits}, \texttt{getRandomInt} & \texttt{NAME\_\allowbreak{}next}, \texttt{NAME\_\allowbreak{}next32} \\
+\texttt{getRandomFpt} & \texttt{NAME\_\allowbreak{}real} \\
+\texttt{getErrorText} & None; errors are reported through \texttt{\&errornumber} and \texttt{\&errortext} \\
+\end{longtable}
+
+
+\texttt{rabbitengine} is the Rabbit generator of PR \#200's \texttt{rngRbt} library written as an engine. For the same seeds it produces the same results from \texttt{?x} as that library.
+
+\section{9. Threads and Co-expressions}
 \label{utr32-sec-threads}
 
-The installed engine is per thread, like \texttt{\&random} itself.
+The installed engine is a property of a thread, like \texttt{\&random} itself.
 
 
-A new thread starts on the engine its creator had installed when it started the thread, with \texttt{thread} or \texttt{spawn(\allowbreak{})}. A program that chose a secure source therefore keeps it in every thread it starts. The new thread's built-in generator gets a fresh seed of its own, and the thread resumes from that seed if it assigns \texttt{\&null}. A thread whose creator had no engine starts on the built-in generator.
+\textbf{Inheritance.} A new thread, created with \texttt{thread} or \texttt{spawn(\allowbreak{})}, starts with the engine its creator had installed at that moment. A program that installs a secure engine therefore keeps it in every thread it creates afterwards. The new thread's built-in generator has a fresh seed of its own, which the thread uses if it assigns \texttt{\&null}. A thread whose creator had no engine starts on the built-in generator.
 
 
-The creator and the new thread share one handle, and so one state. Draws from a shared handle are safe, and their interleaving between threads is unspecified. On \texttt{splitmix64} and on engines written in C each draw takes its own step of the engine, so the threads together draw exactly the values one thread would draw from the same seed, in some order. A thread that wants a repeatable stream of its own installs its own handle:
+\textbf{Shared handles.} The creator and the new thread share one handle, and so one state. Draws from a shared handle are safe, and their interleaving between threads is unspecified. On \texttt{splitmix64} and on engines written in C each draw takes its own step of the engine, so the threads together draw exactly the values that one thread would draw from the same seed, in some order:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-t := thread \{
-   &random := open("splitmix64", "e?", "seed=" || n)
-   work()
-   \}
+procedure main()
+   local shared, solo, T, i
+   &random := open("splitmix64", "e?", "seed=7") | stop(&errortext)
+   shared := mutex([])
+   T := []
+   every 1 to 4 do
+      put(T, thread every 1 to 1000 do put(shared, ?1000000))
+   every wait(!T)
+
+   &random := 7                        # the same 4000 draws, one thread
+   solo := []
+   every 1 to 4000 do put(solo, ?1000000)
+
+   shared := sort(shared)
+   solo := sort(solo)
+   every i := 1 to 4000 do
+      if shared[i] ~= solo[i] then stop("different")
+   write("same ", *shared, " draws")
+end
 \end{Verbatim}
 \end{uscribeshaded}
 
 
-A shared handle must stay open while other threads draw from it. Closing it, like closing any crypto handle that another thread is using, is an error in the program.
+prints:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+same 4000 draws
+\end{Verbatim}
+\end{uscribeshaded}
 
 
-Co-expressions that run in one thread share its engine, exactly as they share \texttt{\&random}.
+With a shared \texttt{splitmix64} handle, \texttt{\&random} in each thread is the engine's state as of that thread's own last draw or seed; \texttt{r[\allowbreak{}"state"]\allowbreak{}} is the state now.
 
 
-\texttt{keyword(\allowbreak{}"random",\allowbreak{}\uscribettsp{}ce)} gives the \texttt{\&random} variable of \texttt{ce}'s thread. For the current thread, assigning to it is the same as assigning to \texttt{\&random}. For another thread, used for debugging and monitoring, only an integer can be assigned, and it changes only that thread's integer: it does not install, remove or seed an engine there, and the next draw from a \texttt{splitmix64} engine installed there replaces it.
+A shared handle must stay open while other threads draw from it.
 
 
-In the interpreter, a \texttt{trap(\allowbreak{})} handler runs between instructions, in whichever thread reaches an instruction boundary first, so \texttt{?x} and \texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}n} in a handler act on that thread's engine. Programs compiled with \texttt{iconc}, and concurrent builds without C11 atomics, run a handler as soon as the signal arrives, which can be in the middle of a draw. There a handler should draw only from the built-in generator or \texttt{splitmix64}, because the OpenSSL sources cannot be entered again while a draw is under way.
+\textbf{Separate streams.} A thread that needs a repeatable stream of its own installs its own engine:
 
-\section{9. Errors}
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+procedure main()
+   local t, i, r
+   r := open("splitmix64", "e?", "seed=1") | stop(&errortext)
+   &random := r
+   t := thread write("inherited: ", ?100)
+   wait(t)
+   &random := 1
+   write("creator:   ", ?100)
+   every i := 1 to 3 do \{
+      t := thread \{
+         &random := open("splitmix64", "e?", "seed=" || i)
+         write("thread ", i, ": ", ?100, " ", ?100, " ", ?100)
+         \}
+      wait(t)
+      \}
+end
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+prints:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+inherited: 66
+creator:   66
+thread 1: 66 20 91
+thread 2: 11 27 52
+thread 3: 54 62 30
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+\textbf{Co-expressions.} Co-expressions that run in one thread share its engine, exactly as they share \texttt{\&random}.
+
+
+\textbf{keyword().} \texttt{keyword(\allowbreak{}"random",\allowbreak{}\uscribettsp{}ce)} is the \texttt{\&random} variable of the thread of \texttt{ce}. For the current thread, assigning to it is the same as assigning to \texttt{\&random}. For another thread, a facility for debugging and monitoring, only an integer can be assigned, and it changes only the integer: it does not install, remove or seed an engine there, and the next draw from a \texttt{splitmix64} engine installed there replaces it.
+
+
+\textbf{Signal handlers.} In the interpreter, a \texttt{trap(\allowbreak{})} handler for an asynchronous signal runs between instructions, in whichever thread reaches an instruction boundary first, so \texttt{?x} and \texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}n} in a handler act on that thread's engine. Programs compiled with \texttt{iconc}, and concurrent builds without C11 atomics, run a handler as soon as the signal arrives, which can be in the middle of a draw. There a handler should draw only from the built-in generator or \texttt{splitmix64}, because the other sources cannot be entered again while a draw is under way.
+
+\section{10. Errors}
 \label{utr32-sec-errors}
-\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
+
+Operators raise run-time errors, which \texttt{\&error} converts to failure.
+
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}}
+\caption{Run-time errors of \&random and ?x} \\
 \hline
-Code & Raised when \\
+Number & Raised when & Offending value \\
 \hline
 \endfirsthead
 \hline
-Code & Raised when \\
+Number & Raised when & Offending value \\
 \hline
 \endhead
 \hline
 \endfoot
 \hline
 \endlastfoot
-101 & Assigning to \texttt{\&random} a value that is neither a handle, \texttt{\&null}, a string, nor convertible to an integer; with no engine installed, a string that does not convert to an integer. In a build without OpenSSL, assigning any file \\
-1316 & Assigning a file that is not an open \texttt{e?} handle (the offending value is that file); seeding through \texttt{\&random} after the installed handle was closed (the offending value is the handle); drawing with \texttt{?x} after the installed handle was closed (no offending value) \\
-1318 & The installed engine cannot produce bytes, or an engine written in C produced a real outside \texttt{[\allowbreak{}0,\allowbreak{}1)} \\
-1319 & Assigning a seed to \texttt{\&random} while the installed engine cannot be seeded (the offending value is the handle) \\
+101 & Assigning to \texttt{\&random} a value that is not an engine, \texttt{\&null} or a string and does not convert to an integer. With no engine installed, assigning a string that does not convert to an integer. In a build without OpenSSL, assigning any file & The value \\
+1316 & Assigning a file that is not an open engine & The file \\
+1316 & Seeding through \texttt{\&random} after the installed engine was closed & The engine \\
+1316 & \texttt{?x} after the installed engine was closed & None \\
+1318 & \texttt{?x} when the installed engine cannot produce bytes, or when an engine written in C produces a real outside \texttt{[\allowbreak{}0,\allowbreak{}1)} & None \\
+1319 & Seeding through \texttt{\&random} when the installed engine cannot be seeded or refuses the seed & The engine \\
 \end{longtable}
 
 
-These are run-time errors, and \texttt{\&error} converts them to failure.
-
-
-Operations on the handle itself do not raise these errors. They set \texttt{\&errornumber} and \texttt{\&errortext} instead: 1311 when \texttt{open(\allowbreak{})} meets an unknown or unavailable source or an engine written in C with a missing or mistyped function, 1316 for an \texttt{Attrib(\allowbreak{})} setting other than \texttt{seed=\allowbreak{}}, 1318 when \texttt{read(\allowbreak{})} or \texttt{reads(\allowbreak{})} cannot get bytes from the source, and 1319 for \texttt{seed=\allowbreak{}} on an engine that cannot be seeded.
-
-\section{10. Open Questions}
-\label{utr32-sec-open}
-
-The following are not decided and are not implemented.
-
-\subsection{10.1 State of larger engines}
-\label{utr32-sec-bigstate}
-
-Today \texttt{r[\allowbreak{}"state"]\allowbreak{}} exists only for \texttt{splitmix64}, whose state is one integer. Engines written in C have no way to export their state. Engines whose state does not fit an integer need another way to save and restore it. One proposal is for \texttt{r[\allowbreak{}"state"]\allowbreak{}} to produce a string and \texttt{Attrib(\allowbreak{}r,\allowbreak{}\uscribettsp{}"state=\allowbreak{}"\uscribettsp{}|\allowbreak{}|\allowbreak{}\uscribettsp{}s)} to restore it, with the string carrying the engine's name, a length and a checksum so that a state from one engine is rejected by another.
-
-\subsection{10.2 Engines without OpenSSL}
-\label{utr32-sec-noopenssl}
-
-\texttt{e?} handles exist only in builds with OpenSSL, because crypto handles do. \texttt{os}, \texttt{rdrand}, \texttt{rdseed} and \texttt{splitmix64} use nothing from OpenSSL and could be offered in every build.
-
-\subsection{10.3 Optimizing compiler}
-\label{utr32-10-3-optimizing-compiler}
-
-For type inference in \texttt{iconc}, \texttt{\&random} stays an integer and an assignment to it has no effect on types. The procedures that bind an engine's C functions are reached only by name, from the runtime; \texttt{iconc} keeps every procedure named in an \texttt{invocable} declaration, as the procedures of \texttt{\$C} are, and infers their types as if the runtime called them. The run-time code is shared with the interpreter. The tests of engines written in C run in the compiler's test runs; the other engine tests are not yet part of them, and the timing of \texttt{trap(\allowbreak{})} handlers differs under \texttt{iconc} (\hyperref[utr32-sec-threads]{section 8}).
-
-\section{11. Acceptance Tests}
-\label{utr32-sec-tests}
-
-\texttt{tests/\allowbreak{}crypto/\allowbreak{}engine.\allowbreak{}icn} checks the following against \texttt{tests/\allowbreak{}crypto/\allowbreak{}stand/\allowbreak{}engine.\allowbreak{}std}:
-
-\begin{itemize}
-\item 
-
-\texttt{splitmix64} reproduces the published test vector for seed 0, and \texttt{\&random} follows \texttt{reads(\allowbreak{})}.
-
-
-\item 
-
-Engines can be installed, replaced and removed, and the built-in generator resumes where it was.
-
-
-\item 
-
-\texttt{saved\uscribettsp{}:=\allowbreak{}\uscribettsp{}\&random;\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{};\uscribettsp{}\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}saved} resumes \texttt{splitmix64} exactly, for \texttt{?n}, \texttt{?0}, strings, lists and large integers.
-
-
-\item 
-
-A string seed is the integer it converts to, or else its bytes. \texttt{Attrib(\allowbreak{}r,\allowbreak{}\uscribettsp{}"seed=\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{}")} and \texttt{r[\allowbreak{}"state"]\allowbreak{}} agree with \texttt{\&random}.
-
-
-\item 
-
-Under an engine, \texttt{?n} and \texttt{?0} stay in range and \texttt{?3} is balanced.
-
-
-\item 
-
-Seeding a secure engine through \texttt{\&random} is error 1319 with the handle as the offending value. \texttt{Attrib(\allowbreak{})} and \texttt{open(\allowbreak{})} with \texttt{seed=\allowbreak{}} fail with 1319 without a run-time error, and \texttt{Attrib(\allowbreak{})} produces the seed when the engine takes it.
-
-
-\item 
-
-Wrong files and closed handles raise 1316.
-
-
-\item 
-
-Resumed \texttt{<-\allowbreak{}} and \texttt{<-\allowbreak{}>} restore the generator, and swaps that would raise 1319 change neither operand.
-
-
-\item 
-
-An engine held only by \texttt{\&random} survives garbage collection.
-
-
-\item 
-
-A co-expression draws from its thread's engine. A new thread starts on its creator's engine, or on the built-in generator if its creator had none.
-
-
-\end{itemize}
-
-\texttt{tests/\allowbreak{}thread/\allowbreak{}tengine.\allowbreak{}icn} has four threads draw from one shared \texttt{splitmix64} handle at once. Sorted, their draws are exactly those one thread makes from the same seed.
-
-
-The seeded sequences of the built-in generator are checked by the existing tests of \texttt{?x}, whose expected output has not changed.
-
-
-\texttt{tests/\allowbreak{}rand/\allowbreak{}pr200-\allowbreak{}rabbit.\allowbreak{}out} records the output of PR \#200's Rabbit generator for six seeds, produced by \texttt{tests/\allowbreak{}rand/\allowbreak{}pr200-\allowbreak{}rabbit.\allowbreak{}icn} on a build of PR \#200.
-
-
-The tests of engines written in C, in \texttt{tests/\allowbreak{}ffi}, run both interpreted and compiled with \texttt{iconc}:
-
-\begin{itemize}
-\item 
-
-\texttt{randcustom} (64-bit builds): a Mersenne Twister engine (MT19937-64) reproduces the published first output for seed 5489, and draws through \texttt{?x}, \texttt{Attrib(\allowbreak{})} and \texttt{\&random} agree. Engines with only \texttt{NAME\_\allowbreak{}next32} or only \texttt{NAME\_\allowbreak{}seedbytes} receive words and seeds as \hyperref[utr32-sec-custom]{section 3.3} describes, and missing or mistyped functions, and Unicon procedures in their place, are rejected with the function named.
-
-
-\item 
-
-\texttt{randrabbit}: a Rabbit engine (RFC 4503) with its own reals reproduces \texttt{tests/\allowbreak{}rand/\allowbreak{}pr200-\allowbreak{}rabbit.\allowbreak{}out} exactly for all six seeds.
-
-
-\item 
-
-\texttt{randcthread}: three threads and the main one draw from one shared Mersenne Twister handle. Sorted, their draws are exactly those one thread makes from the same seed.
-
-
-\item 
-
-\texttt{randpkg}: an engine declared in a package opens as \texttt{pkg::NAME} and not as \texttt{NAME}.
-
-
-\item 
-
-\texttt{randcerr}: an engine's real outside \texttt{[\allowbreak{}0,\allowbreak{}1)} is error 1318, and a refused seed is error 1319 (interpreter only).
-
-
-\end{itemize}
-\section{12. Examples}
+An engine written in C that refuses the seed supplied by the operating system at its first draw (\hyperref[utr32-sec-customseed]{section 8.4}) raises 1319 from \texttt{?x}.
+
+
+Functions fail and set \texttt{\&errornumber} and \texttt{\&errortext}.
+
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}}
+\caption{Failures of functions on an engine} \\
+\hline
+Number & \texttt{\&errortext} & Set when \\
+\hline
+\endfirsthead
+\hline
+Number & \texttt{\&errortext} & Set when \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+1302 & bad ssl attribute & \texttt{open(\allowbreak{})} is given an attribute it does not know \\
+1311 & unknown cryptographic algorithm or cipher & \texttt{open(\allowbreak{})} is given an unknown source or provider, a source this machine or build lacks, a rejected \texttt{cipher=\allowbreak{}} or \texttt{alg=\allowbreak{}}, or an engine written in C with a missing or mismatched function \\
+1316 & invalid cryptographic operation state & \texttt{open(\allowbreak{})} is given \texttt{op=\allowbreak{}} other than \texttt{rand} or a handle argument; \texttt{Attrib(\allowbreak{})} is given an attribute other than \texttt{seed=\allowbreak{}}; \texttt{reads(\allowbreak{}r,\allowbreak{}\uscribettsp{}n)} is given \texttt{n\uscribettsp{}<=\allowbreak{}\uscribettsp{}0}; \texttt{write(\allowbreak{})} is applied to an engine \\
+1318 & random bytes unavailable & \texttt{read(\allowbreak{})} or \texttt{reads(\allowbreak{})} cannot get bytes from the source \\
+1319 & random source cannot be seeded & \texttt{open(\allowbreak{})} or \texttt{Attrib(\allowbreak{})} is given \texttt{seed=\allowbreak{}} for an engine that cannot be seeded or refuses the seed \\
+\end{longtable}
+
+\section{11. Examples}
 \label{utr32-sec-examples}
 
-A repeatable simulation:
+\textbf{Repeatable and secure draws in one program.} A simulation draws from a seeded engine. Secret values come from a secure engine, either as bytes read from the handle or through \texttt{?x} while that engine is installed. The simulation's sequence is not affected by either.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-sim := open("splitmix64", "e?", "seed=2026")
-&random := sim
-every 1 to 1000 do roll := ?6
-&random := &null
-close(sim)
+procedure main()
+   local sim, sec, words, pw, nonce
+   words := ["amber", "birch", "cedar", "delta", "ember", "flint"]
+   sim := open("splitmix64", "e?", "seed=2026") | stop(&errortext)
+   sec := open("os", "e?") | stop(&errortext)
+
+   &random := sim                      # a repeatable simulation
+   every 1 to 5 do writes(?6, " ")
+   write()
+
+   nonce := reads(sec, 12)             # bytes from another engine
+   write(*nonce)
+
+   &random := sec                      # secure choices
+   pw := ""
+   every 1 to 4 do pw ||:= ?words || " "
+   &random := sim
+   every 1 to 5 do writes(?6, " ")     # the simulation continues
+   write()
+end
 \end{Verbatim}
 \end{uscribeshaded}
 
 
-Checkpoint and resume:
+prints the ten rolls of the first example in \hyperref[utr32-sec-intro]{section 1}:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-&random := open("splitmix64", "e?")
-saved := &random
-x := ?1000
-&random := saved
-x = ?1000                           # succeeds: the same number
+2 6 3 1 4
+12
+4 1 2 3 3
 \end{Verbatim}
 \end{uscribeshaded}
 
 
-Secure choices, such as a password from a word list:
-
-\begin{uscribeshaded}
-\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-sec := open("os", "e?")
-&random := sec
-pw := ""
-every 1 to 6 do pw ||:= ?words
-&random := &null                    # back to the built-in generator
-close(sec)
-\end{Verbatim}
-\end{uscribeshaded}
-
-
-For one expression only, reversible assignment puts the previous generator back when the expression is done:
-
-\begin{uscribeshaded}
-\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-(&random <- sec) & (pw := ?words) & &fail
-\end{Verbatim}
-\end{uscribeshaded}
-
-
-Several engines at once:
-
-\begin{uscribeshaded}
-\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-sim := open("splitmix64", "e?")
-sec := open("default", "e?")
-&random := sim
-nonce := reads(sec, 12)             # bytes from another engine
-\end{Verbatim}
-\end{uscribeshaded}
-
-
-A seed that the generator in use may not accept:
+\textbf{A seed that the generator in use may not accept.} A library procedure that seeds on behalf of its caller cannot know which generator is in use:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -799,12 +1226,130 @@ procedure seed(n)
    if &random := n then &error := 0
    else write(&errout, "seed ignored: ", &errortext)
 end
+
+procedure main()
+   seed(1)
+   write(?100)
+   &random := open("default", "e?") | stop(&errortext)
+   seed(1)
+end
 \end{Verbatim}
 \end{uscribeshaded}
 
-\section{13. Acknowledgments}
+
+prints:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+73
+seed ignored: random source cannot be seeded
+\end{Verbatim}
+\end{uscribeshaded}
+
+\section{12. Limitations}
+\label{utr32-sec-open}
+\subsection{12.1 State of engines other than \texttt{splitmix64}}
+\label{utr32-sec-bigstate}
+
+\texttt{r[\allowbreak{}"state"]\allowbreak{}} and the value of \texttt{\&random} report the state of an engine only when that state is one integer, which is the case for \texttt{splitmix64} alone. An engine written in C has no means to export or restore its state; a program resumes such an engine by seeding it again and repeating its draws. A state attribute whose value is a string, tagged with the engine's name so that one engine rejects the state of another, would remove this limitation and is not implemented.
+
+\subsection{12.2 Build requirements}
+\label{utr32-sec-noopenssl}
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
+\hline
+Facility & Requires \\
+\hline
+\endfirsthead
+\hline
+Facility & Requires \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+Any engine & A build with OpenSSL \\
+OpenSSL \texttt{EVP\_\allowbreak{}RAND} names, and \texttt{provider=\allowbreak{}} values that name an OpenSSL provider & OpenSSL 3 \\
+\texttt{splitmix64} & A 64-bit build \\
+\texttt{rdrand}, \texttt{rdseed} & An x86-64 processor that has the instruction \\
+Engines written in C & A build with OpenSSL and the foreign function interface \\
+\end{longtable}
+
+
+\texttt{os}, \texttt{rdrand}, \texttt{rdseed} and \texttt{splitmix64} use nothing from OpenSSL, but are available only where the handles are.
+
+\subsection{12.3 Compiled programs}
+\label{utr32-12-3-compiled-programs}
+
+Engines behave the same in programs compiled with \texttt{iconc} as in the interpreter, apart from the timing of signal handlers (\hyperref[utr32-sec-threads]{section 9}). For type inference, \texttt{\&random} is an integer and assignment to it has no effect on types. The procedures that bind the C functions of an engine are reached only by name, at run time; \texttt{iconc} keeps them, as it keeps every invocable procedure.
+
+\section{13. Tests}
+\label{utr32-sec-tests}
+
+The examples in this report were run in the interpreter and compiled with \texttt{iconc}, and their output is reproduced verbatim. The test suite verifies the following.
+
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
+\hline
+Tests & Verify \\
+\hline
+\endfirsthead
+\hline
+Tests & Verify \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+\texttt{tests/\allowbreak{}crypto} & Opening every source and provider, \texttt{reads(\allowbreak{})} and \texttt{read(\allowbreak{})}, and refusal of invalid arguments. \texttt{splitmix64} reproduces the published sequence for seed 0. Engines are installed, replaced and removed, and the built-in generator resumes where it was. \texttt{\&random}, \texttt{r[\allowbreak{}"state"]\allowbreak{}} and \texttt{seed=\allowbreak{}} agree, and a saved state resumes \texttt{?n}, \texttt{?0}, strings, lists and large integers. \texttt{?n} and \texttt{?0} stay in range. Errors 1316 and 1319 carry the documented offending values. Reversible assignment and swaps restore the generator. An engine referenced only by \texttt{\&random} survives garbage collection. Co-expressions and new threads draw from the expected engine \\
+\texttt{tests/\allowbreak{}thread} & Four threads draw from one shared \texttt{splitmix64} handle; sorted, their draws are those of one thread from the same seed \\
+\texttt{tests/\allowbreak{}ffi} & Engines written in C: the 64-bit Mersenne Twister reproduces its reference output for seed 5489; engines with only \texttt{NAME\_\allowbreak{}next32} or only \texttt{NAME\_\allowbreak{}seedbytes} receive words and seeds as \hyperref[utr32-sec-custom]{section 8} specifies; missing and mismatched functions are rejected by name; a package engine opens as \texttt{pkg::NAME}; a shared handle is drawn from by several threads; a real outside \texttt{[\allowbreak{}0,\allowbreak{}1)} and a refused seed raise 1318 and 1319 \\
+\texttt{tests/\allowbreak{}rand} & Reference output of PR \#200's Rabbit generator for six seeds, which the Rabbit engine in \texttt{tests/\allowbreak{}ffi} reproduces exactly \\
+\end{longtable}
+
+
+The seeded sequences of the built-in generator are verified by the existing tests of \texttt{?x}, whose expected output is unchanged.
+
+\section{14. Acknowledgments}
 \label{utr32-sec-ack}
 
-Don Ward's work on loadable random number generators in PR \#200 inspired this design. PR \#200 made the case for choosing the generator behind \texttt{?x} and for letting users add generators without rebuilding Unicon. PR \#200 also defined the compact library interface that engines written in C follow (\hyperref[utr32-sec-custom]{section 3.3}), and PR \#200's Rabbit generator provides the reference output that the Rabbit engine in the tests reproduces.
+Don Ward's work on loadable random number generators in PR \#200 inspired this design. PR \#200 made the case for choosing the generator behind \texttt{?x} and for letting users add generators without rebuilding Unicon. PR \#200 also defined the library interface that engines written in C follow, and PR \#200's Rabbit generator provides the reference output that the Rabbit engine reproduces.
 
+\section{References}
+\label{utr32-references}
+\begin{thebibliography}{99}
+\bibitem[1]{cite-jeffery-pwu}
+Clinton Jeffery and Shamim Mohamed and Jafar Al-Gharaibeh. "Programming with Unicon". doc/book/. 2026.
+
+\bibitem[2]{cite-algharaibeh-utr27}
+Jafar Al-Gharaibeh. "Cryptographic Facilities in Unicon". doc/utr/utr27.rst. 2026.
+
+\bibitem[3]{cite-openssl}
+The OpenSSL Project. "OpenSSL -- Cryptography and SSL/TLS Toolkit". https://www.openssl.org/. 2026.
+
+\bibitem[4]{cite-steele-splitmix}
+Guy L. Steele and Doug Lea and Christine H. Flood. "Fast Splittable Pseudorandom Number Generators". Proceedings of OOPSLA 2014, pages 453--472. 2014.
+
+\bibitem[5]{cite-lecuyer-testu01}
+Pierre L'Ecuyer and Richard Simard. "TestU01: A C Library for Empirical Testing of Random Number Generators". ACM Transactions on Mathematical Software 33(4). 2007.
+
+\bibitem[6]{cite-algharaibeh-utr31}
+Jafar Al-Gharaibeh and Don Ward. "A Foreign Function Interface for Unicon". doc/utr/utr31.rst. 2026.
+
+\bibitem[7]{cite-vigna-xorshift}
+Sebastiano Vigna. "An Experimental Exploration of Marsaglia's xorshift Generators, Scrambled". ACM Transactions on Mathematical Software 42(4). 2016.
+
+\bibitem[8]{cite-oneill-pcg}
+Melissa E. O'Neill. "PCG: A Family of Simple Fast Space-Efficient Statistically Good Algorithms for Random Number Generation". Harvey Mudd College. 2014.
+
+\bibitem[9]{cite-nishimura-mt64}
+Takuji Nishimura. "Tables of 64-bit Mersenne Twisters". ACM Transactions on Modeling and Computer Simulation 10(4), pages 348--357. 2000.
+
+\bibitem[10]{cite-rfc4503}
+M. Boesgaard and M. Vesterager and E. Zenner. "A Description of the Rabbit Stream Cipher Algorithm". RFC 4503. 2006.
+
+\bibitem[11]{cite-ward-pr200}
+Don Ward. "Loadable Random Number Generators". Unicon pull request 200. 2022.
+
+\end{thebibliography}
 \end{document}
