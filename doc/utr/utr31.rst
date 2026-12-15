@@ -1275,13 +1275,11 @@ following procedure, shown here on several lines:
 
 .. code-block:: unicon
 
-   invocable "dist"
    procedure dist(__a[]); static __f; local __t;
       initial { __t := 1
          __f := loadfunc("m", "hypot", "double hypot(double x, double y)") }
       if /__t then
          /__f := loadfunc("m", "hypot", "double hypot(double x, double y)")
-      if *__a = 1 & __a[1] === dist then return \__f
       return (\__f | fail) ! __a; end
 
 The library is therefore opened at the first call, not at program
@@ -1291,12 +1289,6 @@ at the first call. The ``initial`` clause ensures that threads
 calling the function concurrently for the first time wait for a
 single load. Under error conversion the call fails, and each
 subsequent call retries the load and reports the error again.
-
-The procedure is invocable, so ``proc()`` finds it by name and the
-linker keeps it even when no call in the program names it. Called
-with itself as its only argument, it produces the bound C function
-instead of calling it; the runtime uses this to call C functions
-directly, as for random engines written in C (UTR 32).
 
 7.2 C functions in the source
 -----------------------------
@@ -1626,10 +1618,9 @@ library serves both the interpreter and ``iconc``.
 8. Worked examples
 ==================
 
-The distribution includes nine example programs in
-``uni/cint``: one for each mode of use, one for the Raspberry Pi
-and two random engines. ``make`` builds them and ``make run`` runs
-all but the Raspberry Pi example.
+The distribution includes seven example programs in
+``uni/cint``, one for each mode of use and one for the Raspberry
+Pi. ``make`` builds them and ``make run`` runs all but the last.
 The excerpts below show the relevant parts of each; some long
 lines are wrapped.
 
@@ -1931,35 +1922,6 @@ absence of a GPIO chip through ``&errno``. The blinking and the
 button events were verified against a substitute library with
 the same functions, which checks the calls, the conversions and
 the cleanup.
-
-8.8 mtengine and rabbitengine: random engines in C
---------------------------------------------------
-
-A random engine written in C is a set of functions named after the
-engine. ``open(name, "e?", "provider=custom")`` finds them, and the
-handle it returns serves ``?x``, ``reads()`` and ``&random`` like a
-built-in engine (UTR 32, section 3.3). ``mtengine`` implements the
-64-bit Mersenne Twister, MT19937-64:
-
-.. code-block:: unicon
-
-   mt := open("mt", "e?", "provider=custom", "seed=5489")
-   &random := mt
-   &random := 2026
-   every 1 to 10 do writes(" ", ?6)
-   ...
-   $C
-   size_t mt_size(void) { return (NN + 1) * sizeof(uint64_t); }
-   void mt_seed(uint64_t *s, uint64_t v) { ... }
-   uint64_t mt_next(uint64_t *s) { ... }
-   $Cend
-
-Its first output for seed 5489 is 14514284786278117030, the
-reference value. ``rabbitengine`` implements the Rabbit stream
-cipher (RFC 4503). A string of 48 hexadecimal digits sets its key
-and IV, 16 digits set a new IV, and ``rbt_real`` supplies the reals
-for ``?x``. Its draws match those of the rngRbt plugin for the same
-seed. Both examples need a build with OpenSSL.
 
 .. _sec-impl:
 
