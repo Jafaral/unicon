@@ -30,46 +30,71 @@ document.write('<link id="theme-css" rel="stylesheet" href="_static/theme-'+t+'.
 <input class="search-box" id="nav-search" type="search" 
 placeholder="Search..." aria-label="Filter section list">
 <ol id="nav-toc">
-<li class="toc-l1"><a href="#sec-intro">1. Introduction
+<li class="toc-l1"><a href="#sec-pp-intro">1. Introduction
 </a></li>
-<li class="toc-l1"><a href="#sec-motivation">2. Motivation and prior art
+<li class="toc-l1"><a href="#sec-pp-directives">2. Directives and symbols
 </a></li>
-<li class="toc-l1"><a href="#sec-arch">3. Architecture
+<li class="toc-l2"><a href="#sec-pp-symbols">2.1 Predefined symbols and 
+<code>-D</code>
 </a></li>
-<li class="toc-l2"><a href="#sec-public">3.1 Public procedures
+<li class="toc-l2"><a href="#sec-pp-cond">2.2 Conditional compilation
 </a></li>
-<li class="toc-l2"><a href="#sec-state">3.2 State
+<li class="toc-l2"><a href="#sec-pp-include">2.3 Including files
 </a></li>
-<li class="toc-l2"><a href="#sec-driver">3.3 Driver
+<li class="toc-l1"><a href="#sec-pp-macros">3. Macros
 </a></li>
-<li class="toc-l2"><a href="#sec-ifstate">3.4 Conditional compilation
+<li class="toc-l2"><a href="#sec-pp-objmacros">3.1 Object-like macros
 </a></li>
-<li class="toc-l2"><a href="#sec-text-order">3.5 Text scan order
+<li class="toc-l2"><a href="#sec-pp-fmacros">3.2 Function-like macros
 </a></li>
-<li class="toc-l1"><a href="#sec-directives">4. Directives
+<li class="toc-l2"><a href="#sec-pp-args">3.3 Arguments and multiline calls
 </a></li>
-<li class="toc-l1"><a href="#sec-triple">5. Triple-quoted multiline strings
+<li class="toc-l2"><a href="#sec-pp-continuation">3.4 Continuing a 
+<code>$define</code>
+ with 
+<code>\</code>
 </a></li>
-<li class="toc-l1"><a href="#sec-fmacros">6. Function-like macros
+<li class="toc-l2"><a href="#sec-pp-redef">3.5 Redefinition, 
+<code>$undef</code>
+ and 
+<code>$ifdef</code>
 </a></li>
-<li class="toc-l1"><a href="#sec-assert">7. Built-in 
+<li class="toc-l2"><a href="#sec-pp-alias">3.6 A macro that names a function-like macro
+</a></li>
+<li class="toc-l2"><a href="#sec-pp-lines">3.7 Line numbers
+</a></li>
+<li class="toc-l2"><a href="#sec-pp-macro-errors">3.8 Error messages
+</a></li>
+<li class="toc-l1"><a href="#sec-pp-triple">4. Triple-quoted strings
+</a></li>
+<li class="toc-l1"><a href="#sec-pp-assert">5. Built-in 
 <code>assert</code>
 </a></li>
-<li class="toc-l1"><a href="#sec-support">8. Line numbers, errors, and includes
+<li class="toc-l2"><a href="#sec-pp-assert-on">5.1 Turning 
+<code>assert</code>
+ on
 </a></li>
-<li class="toc-l1"><a href="#sec-extend">9. Extending the preprocessor
+<li class="toc-l2"><a href="#sec-pp-assert-modes">5.2 Modes
 </a></li>
-<li class="toc-l2"><a href="#sec-extend-kinds">9.1 Kind and touchpoints
+<li class="toc-l2"><a href="#sec-pp-assert-check">5.3 The check
 </a></li>
-<li class="toc-l2"><a href="#sec-extend-guards">9.2 Guards and line accounting
+<li class="toc-l2"><a href="#sec-pp-assert-test">5.4 Testing mode
 </a></li>
-<li class="toc-l2"><a href="#sec-extend-tests">9.3 Errors and tests
+<li class="toc-l2"><a href="#sec-pp-assert-debug">5.5 Debugging mode
 </a></li>
-<li class="toc-l2"><a href="#sec-extend-directive">9.4 New 
-<code>$</code>
- directive
+<li class="toc-l2"><a href="#sec-pp-assert-release">5.6 Release mode
 </a></li>
-<li class="toc-l1"><a href="#sec-related">10. Related documents
+<li class="toc-l2"><a href="#sec-pp-assert-names">5.7 
+<code>assert</code>
+ as a name in the program
+</a></li>
+<li class="toc-l2"><a href="#sec-pp-assert-iconc">5.8 With the Unicon compiler
+</a></li>
+<li class="toc-l1"><a href="#sec-pp-error219">6. Run-time error 219
+</a></li>
+<li class="toc-l1"><a href="#sec-pp-impl">7. Implementation notes
+</a></li>
+<li class="toc-l1"><a href="#sec-pp-related">8. Related documents
 </a></li>
 <li class="toc-l1"><a href="#references">References
 </a></li>
@@ -85,823 +110,372 @@ placeholder="Search..." aria-label="Filter section list">
 <p class="report-pdf"><a href="utr24.pdf">pdf</a> | <a href="_sources/utr24.rst.txt">txt</a></p>
 <div class="report-abstract">
 <p class="report-abstract-label">Abstract</p>
-<p>The Unicon compiler runs a line-oriented source preprocessor before lexical analysis. The implementation, uni/unicon/preproce.icn, comes from Bob Alexander's Jcon preprocessor. It has been extended with triple-quoted multiline strings, function-like $define macros, and a built-in assert. This report describes those extensions, the architecture and directives they sit on, how #line and includes interact with them, and how to add further facilities.</p>
-<p class="report-keywords"><span class="report-keywords-label">Keywords:</span> Unicon, preprocessor, triple-quoted strings, function-like macros, assertions, technical report.</p>
+<p>Every Unicon source file passes through a line-oriented preprocessor before it is compiled. This report is a reference for that preprocessor: its directives and symbols, object-like and function-like $define macros, macro calls and definitions that span lines, triple-quoted multiline strings, and the built-in assert with its testing, debugging and release modes and run-time error 219. A final section summarizes the implementation for maintainers.</p>
+<p class="report-keywords"><span class="report-keywords-label">Keywords:</span> Unicon, preprocessor, macros, triple-quoted strings, assertions, run-time error 219, technical report.</p>
 </div>
 </header>
-<h2 id="sec-intro">
+<h2 id="sec-pp-intro">
 1. Introduction
 </h2>
 <p>
-This report describes the Unicon source preprocessor: how a file plus includes becomes the token stream the compiler scans, what the 
+The Unicon translator runs a preprocessor over every source file before lexical analysis. The preprocessor works on lines of text. It carries out the 
 <code>$</code>
- directives do, and the three extensions added in 
-<code>uni/unicon/preproce.icn</code>
- -- triple-quoted strings, function-like macros, and a built-in 
-<code>assert</code>
-. It is formatted as a Unicon Technical Report 
-[<a class="cite" href="#cite-jeffery-utr15">1</a>]. The language-facing command list lives in 
-<em>
-Programming with Unicon
-</em>
- 
-[<a class="cite" href="#cite-jeffery-pwu">2</a>] (language reference, &quot;Preprocessor&quot;) and UTR #8 
-[<a class="cite" href="#cite-jeffery-utr8">3</a>]; that text still states that 
-<code>$define</code>
- does not take arguments. Automated tests live under 
-<code>tests/unicon/</code>
- (
-<code>triple_strings.icn</code>
-, 
-<code>macros*.icn</code>
-, 
-<code>assert_*.icn</code>
-). 
-<code>unicon -E</code>
- writes preprocessed source.
+ directives, replaces macro names, and rewrites a small number of source forms into plain Unicon. It does not parse expressions; it recognizes identifiers, string and cset literals, and comments, and leaves everything else alone.
 </p>
 <p>
-The preprocessor is not optional. Every compilation runs it.
-</p>
-<h2 id="sec-motivation">
-2. Motivation and prior art
-</h2>
-<p>
-The implementation is Bob Alexander's Jcon preprocessor, brought into Unicon with small edits 
-[<a class="cite" href="#cite-alexander-jcon-preproc">4</a>]. It is line-oriented: it recognizes directives and identifiers, respects string and comment boundaries, and performs textual substitution. It is not a parser.
-</p>
-<p>
-The Jcon baseline provided object-like 
-<code>$define</code>
-, 
-<code>$include</code>
-, 
-<code>$ifdef</code>
- / 
-<code>$ifndef</code>
- / 
-<code>$else</code>
- / 
-<code>$endif</code>
-, 
-<code>$error</code>
-, 
-<code>$line</code>
- / 
-<code>#line</code>
-, and predefined symbols from 
-<code>&amp;features</code>
-. The implementation-book section &quot;The Unicon Preprocessor&quot; 
-[<a class="cite" href="#cite-jeffery-ib-preproc">5</a>] documents that baseline (generator interface, include and 
-<code>$ifdef</code>
- stacks, quoted-string skipping, underscore continuation). It still says macros have no parameters. The language reference says the same 
-[<a class="cite" href="#cite-jeffery-utr8">3</a>].
-</p>
-<p>
-Three gaps in that baseline are filled here:
-</p>
-<p>
-<strong>
-Multiline string literals.
-</strong>
- Unicon string literals are one physical line unless continued with a trailing 
-<code>_</code>
-. A triple-quoted form lets a literal span lines, including text that looks like comments or 
-<code>$</code>
- directives, without changing the lexer grammar.
-</p>
-<p>
-<strong>
-Parameterized macros.
-</strong>
- Object-like 
-<code>$define</code>
- cannot abstract repeated call-shaped text. Function-like 
-<code>$define</code>
- adds a parameter list and a replacement body, with C-style 
-<code>\</code>
- continuation on the definition and call arguments that may span lines.
-</p>
-<p>
-<strong>
-Assertions.
-</strong>
- Debug and test builds need a check that costs nothing in release. The built-in 
-<code>__assert</code>
- expands to a runtime test under 
-<code>__debug__</code>
- / 
-<code>__test__</code>
-, and disappears otherwise. A program opts in with 
-<code>$define assert</code>
-; without it, 
-<code>assert</code>
- is an ordinary name.
-</p>
-<h2 id="sec-arch">
-3. Architecture
-</h2>
-<p>
-The source is 
-<code>uni/unicon/preproce.icn</code>
-. The standalone parser toolkit in 
-<code>uni/parser</code>
- links the same file, so it gets every extension in this report.
-</p>
-<h3 id="sec-public">
-3.1 Public procedures
-</h3>
-<table>
-<thead>
-<tr>
-<th>
-Procedure
-</th>
-<th>
-Role
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>
-<code>preprocessor(fname, predefined_syms)</code>
-</td>
-<td>
-Main entry. Initializes state, loops over input, emits
-</td>
-</tr>
-<tr>
-<td>
-<code>preproc(dummy, args)</code>
-</td>
-<td>
-Wrapper: 
-<code>suspend preprocessor(args[1], predefs())</code>
-.
-</td>
-</tr>
-<tr>
-<td>
-<code>predefs()</code>
-</td>
-<td>
-Table of predefined symbols (
-<code>_UNIX</code>
-, 
-<code>__DATE__</code>
-,
-</td>
-</tr>
-</tbody>
-</table>
-<p>
-<code>preproc_new()</code>
- initializes; 
-<code>preproc_done()</code>
- clears large tables so they are not retained across compilations. 
-<code>preproc_install_builtin_macros()</code>
- runs from 
-<code>preproc_new()</code>
-. If 
-<code>__test__</code>
- is enabled there, 
-<code>__debug__</code>
- is implied (
-<code>preproc_imply_debug()</code>
-).
-</p>
-<h3 id="sec-state">
-3.2 State
-</h3>
-<p>
-<code>record preproc_fmacro(params, body)</code>
- holds a function-like macro: parameter names in order and replacement text. Object-like 
-<code>$define</code>
- symbols live only in 
-<code>preproc_sym_table</code>
-.
-</p>
-<table>
-<thead>
-<tr>
-<th>
-Global
-</th>
-<th>
-Purpose
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>
-<code>preproc_sym_table</code>
-</td>
-<td>
-Object-like macros: symbol to replacement string.
-</td>
-</tr>
-<tr>
-<td>
-<code>preproc_fun_table</code>
-</td>
-<td>
-Function-like macros: symbol to 
-<code>preproc_fmacro</code>
-.
-</td>
-</tr>
-<tr>
-<td>
-<code>preproc_builtin_fun_table</code>
-</td>
-<td>
-Names expanded specially (
-<code>__assert</code>
-).
-</td>
-</tr>
-<tr>
-<td>
-<code>preproc_if_stack</code>
-, 
-<code>preproc_if_state</code>
-</td>
-<td>
-Conditional compilation.
-</td>
-</tr>
-<tr>
-<td>
-<code>preproc_file_stack</code>
-, 
-<code>preproc_file</code>
-, 
-<code>preproc_filename</code>
-, 
-<code>preproc_line</code>
-</td>
-<td>
-Include stack and current input position.
-</td>
-</tr>
-<tr>
-<td>
-<code>preproc_include_set</code>
-, 
-<code>preproc_include_name</code>
-</td>
-<td>
-Included paths; circular includes are errors.
-</td>
-</tr>
-<tr>
-<td>
-<code>preproc_print_line</code>
-, 
-<code>preproc_print_filename</code>
-</td>
-<td>
-Last emitted position, for 
-<code>#line</code>
-.
-</td>
-</tr>
-<tr>
-<td>
-<code>preproc_ml_anchor</code>
-</td>
-<td>
-First physical line of a multiline macro call.
-</td>
-</tr>
-<tr>
-<td>
-<code>preproc_nest_level</code>
-</td>
-<td>
-<code>$if</code>
- depth at include start; paired on EOF unwind.
-</td>
-</tr>
-<tr>
-<td>
-<code>preproc_word_chars</code>
-</td>
-<td>
-Identifier characters: letters, digits, 
-<code>_</code>
-.
-</td>
-</tr>
-<tr>
-<td>
-<code>preproc_command</code>
-</td>
-<td>
-Current directive name, for diagnostics.
-</td>
-</tr>
-<tr>
-<td>
-<code>preproc_err_count</code>
-</td>
-<td>
-Errors reported.
-</td>
-</tr>
-<tr>
-<td>
-<code>preproc_dollar_or_pound</code>
-</td>
-<td>
-Whether the directive started with 
-<code>#</code>
- or 
-<code>$</code>
-.
-</td>
-</tr>
-<tr>
-<td>
-<code>preproc_fmacro_parse_error</code>
-</td>
-<td>
-Blocks object-like fallback after a failed
-</td>
-</tr>
-<tr>
-<td>
-<code>preproc_debug_implied</code>
-</td>
-<td>
-Set when 
-<code>__debug__</code>
- exists only because 
-<code>__test__</code>
-</td>
-</tr>
-</tbody>
-</table>
-<h3 id="sec-driver">
-3.3 Driver
-</h3>
-<p>
-<code>preprocessor()</code>
- is a generator. The translator drains it into 
-<code>yyin</code>
-:
-</p>
-<pre><code class="language-unicon">every yyin ||:= preprocessor(fname, uni_predefs) do
-   yyin ||:= &quot;\n&quot;
-</code></pre>
-<p>
-in 
-<code>uni/unicon/unicon.icn</code>
-. 
-<code>uni_predefs</code>
- is 
-<code>predefs()</code>
- plus 
-<code>-D</code>
- options. After the generator finishes, a non-zero 
-<code>preproc_err_count</code>
- or a non-empty 
-<code>parsingErrors</code>
- aborts before 
-<code>yyparse()</code>
-.
-</p>
-<p>
-Each line from 
-<code>preproc_read()</code>
- is scanned under 
-<code>line ? { ... }</code>
-. After leading 
-<code>preproc_space()</code>
-:
+The preprocessor provides:
 </p>
 <ul>
 <li>
 <p>
-<code>#line</code>
- (optional spaces, GCC form) goes to 
-<code>preproc_scan_directive()</code>
-.
+directives for definitions, conditional compilation, file inclusion and line control (
+<a href="utr24.html#sec-pp-directives">section 2</a>
+);
 </p>
 </li>
 <li>
 <p>
-<code>$</code>
- followed by a character in 
-<code>nonpunctuation</code>
- (letters, digits, space, tab, form feed, carriage return) goes to 
-<code>preproc_scan_directive()</code>
-.
+object-like and function-like macros, with calls and definitions that may span lines (
+<a href="utr24.html#sec-pp-macros">section 3</a>
+);
 </p>
 </li>
 <li>
 <p>
-Otherwise 
-<code>&amp;pos := 1</code>
- and the line goes to 
-<code>preproc_scan_text()</code>
-.
+triple-quoted string literals that span lines (
+<a href="utr24.html#sec-pp-triple">section 4</a>
+);
+</p>
+</li>
+<li>
+<p>
+a built-in 
+<code>assert</code>
+ that a program turns on, with testing, debugging and release modes (
+<a href="utr24.html#sec-pp-assert">section 5</a>
+), and run-time error 219, which a failed debugging assertion raises (
+<a href="utr24.html#sec-pp-error219">section 6</a>
+).
 </p>
 </li>
 </ul>
 <p>
-Unicon directives are 
-<code>$</code>
--prefixed. A 
-<code>#</code>
- that is not 
-<code>#line</code>
- is not a directive. With macros loaded, 
-<code>preproc_scan_text()</code>
- treats 
-<code>#</code>
- outside strings as a comment to end of line. Do not rely on C-style 
-<code>#define</code>
- at column 0.
+<a href="utr24.html#sec-pp-impl">Section 7</a>
+ is a short description of the implementation for maintainers.
 </p>
 <p>
-There is no second pass over the same line.
-</p>
-<h3 id="sec-ifstate">
-3.4 Conditional compilation
-</h3>
-<p>
-<code>/preproc_if_state</code>
- is Unicon's null test. After 
-<code>$ifdef</code>
-, the true branch sets 
-<code>preproc_if_state</code>
- to null (emit); the false branch sets 
-<code>&quot;false&quot;</code>
- or 
-<code>&quot;off&quot;</code>
- (skip). So 
-<code>/preproc_if_state</code>
- means the current region is active (or there is no 
-<code>$ifdef</code>
-). 
-<code>\preproc_if_state</code>
- is the nonnull test.
+The preprocessor derives from Bob Alexander's preprocessor for Jcon 
+[<a class="cite" href="#cite-alexander-jcon-preproc">1</a>]. The directives are also listed in 
+<em>
+Programming with Unicon
+</em>
+ 
+[<a class="cite" href="#cite-jeffery-pwu">2</a>] and in the language reference 
+[<a class="cite" href="#cite-jeffery-utr8">3</a>]. This report is formatted as a Unicon Technical Report 
+[<a class="cite" href="#cite-jeffery-utr15">4</a>].
 </p>
 <p>
-<code>$define</code>
-, 
-<code>$undef</code>
-, 
-<code>$include</code>
-, and text expansion run only when 
-<code>/preproc_if_state</code>
- succeeds. 
-<code>preproc_scan_text()</code>
- returns without emitting in skipped regions -- no triple-string rewrite, no macro expansion. 
-<code>$ifdef</code>
- / 
-<code>$ifndef</code>
- / 
-<code>$else</code>
- / 
-<code>$endif</code>
- still run in skipped regions so nested conditionals stay balanced. A bare 
-<code>if</code>
- token inside skipped text is mapped to 
-<code>$if</code>
-, which pushes state and forces 
-<code>&quot;off&quot;</code>
-.
+To see what the preprocessor produces for a file, run 
+<code>unicon -E file.icn</code>
+; the preprocessed source is written to standard output.
 </p>
-<h3 id="sec-text-order">
-3.5 Text scan order
-</h3>
-<p>
-When the region is active, 
-<code>preproc_scan_text()</code>
-:
-</p>
-<ol start="1">
-<li>
-<p>
-Rewrites 
-<code>&quot;&quot;&quot;</code>
- ... 
-<code>&quot;&quot;&quot;</code>
- via 
-<code>preproc_rewrite_triple_strings()</code>
- before identifier scans, so the body is never treated as directives or macros.
-</p>
-</li>
-<li>
-<p>
-If either symbol table is non-empty, scans for 
-<code>#</code>
-, strings, and identifiers. Otherwise it emits the line after 
-<code>preproc_sync_lines()</code>
-.
-</p>
-</li>
-<li>
-<p>
-Looks up function-like macros before object-like. A name in 
-<code>preproc_fun_table</code>
- is a call only if 
-<code>preproc_expand_fmacro_call()</code>
- sees 
-<code>(</code>
- after optional space; otherwise 
-<code>&amp;pos</code>
- is restored and the name may still match an object-like macro.
-</p>
-</li>
-<li>
-<p>
-Rescans replacements through 
-<code>preproc_scan_text(done_set)</code>
-. 
-<code>done_set</code>
- is 
-<code>&amp;null</code>
-, a string, or a set of names on the current expansion chain; it blocks infinite recursion.
-</p>
-</li>
-</ol>
-<p>
-String literals 
-<code>&quot;...&quot;</code>
- / 
-<code>'...'</code>
- are skipped with escape and trailing-
-<code>_</code>
- continuation (
-<code>preproc_read()</code>
-, adjusting 
-<code>preproc_print_line</code>
-).
-</p>
-<h2 id="sec-directives">
-4. Directives
+<h2 id="sec-pp-directives">
+2. Directives and symbols
 </h2>
 <p>
-<code>preproc_scan_directive()</code>
- reads the command with 
-<code>preproc_word()</code>
-. Unknown names in an active region call 
-<code>preproc_error(&quot;unknown preprocessor directive&quot;)</code>
-.
+A directive is a line whose first character, after optional white space, is 
+<code>$</code>
+, followed by the directive name. A 
+<code>#</code>
+ comment may follow the directive on the same line.
 </p>
 <table>
 <thead>
 <tr>
 <th>
-Command
+Directive
 </th>
 <th>
-Behavior
+Meaning
 </th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>
-<code>define</code>
+<code>$define name value</code>
 </td>
 <td>
-Function-like 
-<code>name(params...) body</code>
- via
-</td>
-</tr>
-<tr>
-<td>
-<code>undef</code>
-</td>
-<td>
-Removes the name from both tables and from the builtin
+Defines an object-like macro: 
+<code>name</code>
+ is replaced by 
+<code>value</code>
+ (
+<a href="utr24.html#sec-pp-objmacros">section 3.1</a>
+).
 </td>
 </tr>
 <tr>
 <td>
-<code>ifdef</code>
- / 
-<code>ifndef</code>
+<code>$define name(p1, p2, ...) body</code>
 </td>
 <td>
-Pushes 
-<code>preproc_if_state</code>
-; sets state from
+Defines a function-like macro (
+<a href="utr24.html#sec-pp-fmacros">section 3.2</a>
+).
 </td>
 </tr>
 <tr>
 <td>
-<code>$if</code>
+<code>$undef name</code>
 </td>
 <td>
-Placeholder for 
-<code>if</code>
- tokens inside excluded code:
-</td>
-</tr>
-<tr>
-<td>
-<code>else</code>
- / 
-<code>endif</code>
-</td>
-<td>
-Pop, toggle, or close the branch; error on mismatch.
+Removes the definition of 
+<code>name</code>
+, of either kind. It is not an error if 
+<code>name</code>
+ is not defined.
 </td>
 </tr>
 <tr>
 <td>
-<code>include</code>
+<code>$ifdef name</code>
+, 
+<code>$ifndef name</code>
 </td>
 <td>
-Quoted or bare filename via 
-<code>preproc_qword()</code>
-; circular
-</td>
-</tr>
-<tr>
-<td>
-<code>line</code>
-</td>
-<td>
-Sets 
-<code>preproc_filename</code>
- / 
-<code>preproc_line</code>
- from a
+Compiles the lines that follow only if 
+<code>name</code>
+ is defined (
+<code>$ifdef</code>
+) or is not defined (
+<code>$ifndef</code>
+).
 </td>
 </tr>
 <tr>
 <td>
-<code>error</code>
+<code>$else</code>
 </td>
 <td>
-User error; message to end of line or 
-<code>#</code>
+Switches to the other branch of the enclosing 
+<code>$ifdef</code>
+ or 
+<code>$ifndef</code>
 .
 </td>
 </tr>
 <tr>
 <td>
-<code>ITRACE</code>
+<code>$endif</code>
+</td>
+<td>
+Ends the enclosing 
+<code>$ifdef</code>
+ or 
+<code>$ifndef</code>
+.
+</td>
+</tr>
+<tr>
+<td>
+<code>$include &quot;file&quot;</code>
+</td>
+<td>
+Reads 
+<code>file</code>
+ at this point.
+</td>
+</tr>
+<tr>
+<td>
+<code>$line n &quot;file&quot;</code>
+, 
+<code>#line n &quot;file&quot;</code>
+</td>
+<td>
+Sets the line number, and optionally the file name, that the compiler and the run-time system report. The line after the directive is line 
+<code>n</code>
+ + 1.
+</td>
+</tr>
+<tr>
+<td>
+<code>$error text</code>
+</td>
+<td>
+Reports 
+<code>text</code>
+ as a compilation error.
+</td>
+</tr>
+<tr>
+<td>
+<code>$ITRACE n</code>
 </td>
 <td>
 Sets 
 <code>&amp;trace</code>
- from an integer.
+ in the translator itself; an aid for debugging the translator.
 </td>
 </tr>
 <tr>
 <td>
-<code>C</code>
+<code>$C</code>
+ ... 
+<code>$Cend</code>
 </td>
 <td>
-Accumulates lines until 
-<code>$Cend</code>
-; passes the text to
+Hands the enclosed lines of C declarations to the translator's C interface, which replaces them with generated Unicon code.
 </td>
 </tr>
 </tbody>
 </table>
-<h2 id="sec-triple">
-5. Triple-quoted multiline strings
-</h2>
 <p>
-Delimiters 
-<code>&quot;&quot;&quot;</code>
- ... 
-<code>&quot;&quot;&quot;</code>
- mark a string whose body may span physical lines. The preprocessor collects raw text -- including lines that look like comments or 
-<code>$</code>
- directives -- and rewrites the region to an ordinary quoted literal. The lexer grammar in 
-<code>uni/parser</code>
- is unchanged.
+An unknown directive name is an error. 
+<code>#line</code>
+ is the only directive that begins with 
+<code>#</code>
+; any other line that begins with 
+<code>#</code>
+ is a comment.
 </p>
-<pre><code class="language-unicon">procedure main()
-   local x
-   x := &quot;&quot;&quot;line one
-line two&quot;&quot;&quot;
-   write(x)
-end
+<h3 id="sec-pp-symbols">
+2.1 Predefined symbols and 
+<code>-D</code>
+</h3>
+<p>
+The translator predefines a symbol with the value 
+<code>1</code>
+ for each feature of the Unicon installation, taken from 
+<code>&amp;features</code>
+; for example 
+<code>_UNIX</code>
+, 
+<code>_MS_WINDOWS</code>
+, 
+<code>_POSIX</code>
+, 
+<code>_GRAPHICS</code>
+, 
+<code>_CONCURRENT</code>
+, 
+<code>_LARGE_INTEGERS</code>
+ and 
+<code>_SSL</code>
+. 
+<code>__DATE__</code>
+ and 
+<code>__TIME__</code>
+ are string literals that hold the date and the time of compilation.
+</p>
+<p>
+The command-line option 
+<code>-Dname</code>
+ defines 
+<code>name</code>
+ with the value 
+<code>1</code>
+, and 
+<code>-Dname=value</code>
+ defines it with the given value, as if by a 
+<code>$define</code>
+ at the top of every file. The option applies to the files named after it on the command line:
+</p>
+<pre><code class="language-text">unicon -DLEVEL=2 -Dassert prog.icn
 </code></pre>
 <p>
-Output:
+A 
+<code>$define</code>
+ in a file that gives a 
+<code>-D</code>
+ symbol a different value is a redefinition error (
+<a href="utr24.html#sec-pp-redef">section 3.5</a>
+). A file that may be compiled either way guards its own definition:
 </p>
-<pre><code class="language-text">line one
-line two
-</code></pre>
-<p>
-The opener may sit on the same line as code or alone on a following line. Indentation and newlines in the body are kept. Multiline bodies do not shift 
-<code>&amp;line</code>
- for surrounding statements (
-<code>triple_strings.icn</code>
-).
-</p>
-<pre><code class="language-unicon">procedure main()
-   local x
-   x := &quot;&quot;&quot;
-$ifdef __debug__
-inside triple
+<pre><code class="language-unicon">$ifndef LEVEL
+$define LEVEL 1
 $endif
-&quot;&quot;&quot;
-   write(&quot;[&quot;, x, &quot;]&quot;)
-   x := &quot;&quot;&quot;escaped triple: \&quot;\&quot;\&quot; inside&quot;&quot;&quot;
-   write(x)
-   x := &quot;contains \&quot;\&quot;\&quot; literally&quot;
-   write(x)
-   x := &quot;&quot;&quot;ends-with-backslash\&quot;&quot;&quot;
-   write(&quot;[&quot;, x, &quot;]&quot;)
-end
 </code></pre>
-<p>
-Output:
-</p>
-<pre><code class="language-text">[
-$ifdef __debug__
-inside triple
-$endif
-]
-escaped triple: &quot;&quot;&quot; inside
-contains &quot;&quot;&quot; literally
-[ends-with-backslash\]
-</code></pre>
-<p>
-Inside 
-<code>&quot;...&quot;</code>
- or 
-<code>'...'</code>
-, a 
-<code>&quot;&quot;&quot;</code>
- sequence is copied through and does not start this mode. To put three double quotes in a triple-quoted body, write 
-<code>\&quot;\&quot;\&quot;</code>
- (backslash before each quote). The four-character form 
-<code>\&quot;&quot;&quot;</code>
- is not an escape, so a body may end with a single 
-<code>\</code>
-.
-</p>
+<h3 id="sec-pp-cond">
+2.2 Conditional compilation
+</h3>
 <p>
 <code>$ifdef</code>
- / 
-<code>$endif</code>
  and 
-<code>#</code>
- comments inside the body are string content. Continuation lines pulled for an open triple are never scanned as directives.
-</p>
-<p>
-<code>preproc_rewrite_triple_strings()</code>
- runs at the start of 
-<code>preproc_scan_text()</code>
-, only in an active region, and only if the current line contains 
-<code>&quot;&quot;&quot;</code>
-. Outside quotes it still honors 
-<code>#</code>
- as a comment to end of that physical line. After an opener, it accumulates a body until the closer; if the line ends first, it appends a newline, 
-<code>preproc_read()</code>
-s the next line, and continues. An unclosed delimiter at EOF is 
-<code>unterminated triple-quoted string</code>
+<code>$ifndef</code>
+ test whether a name is defined, as an object-like or a function-like macro; the value does not matter. Conditionals nest. Lines in a branch that is not selected are discarded: no macro is expanded in them, and directives other than the conditional ones are ignored. There is no conditional directive that evaluates an expression, and no 
+<code>$elif</code>
 .
 </p>
 <p>
-The body is turned into one ordinary string with 
-<code>preproc_quote_string()</code>
-: named Unicon escapes for specials (including DEL as 
-<code>\d</code>
-), backslash and quote escaped, other C0 bytes as three-digit octal via 
-<code>preproc_octal_escape()</code>
-. 
-<code>triple_strings.icn</code>
- checks that a DEL byte in a triple string survives compilation (
-<code>ord</code>
- 127).
+Each file must close the conditionals it opens. A conditional that is still open at the end of a file, or an 
+<code>$else</code>
+ or 
+<code>$endif</code>
+ without an open conditional in the same file, is an error.
 </p>
+<pre><code class="language-unicon">$ifdef _UNIX
+$define SEPARATOR &quot;/&quot;
+$else
+$define SEPARATOR &quot;\\&quot;
+$endif
+</code></pre>
+<h3 id="sec-pp-include">
+2.3 Including files
+</h3>
 <p>
-Tests: 
-<code>tests/unicon/triple_strings.icn</code>
-, 
-<code>tests/unicon/stand/triple_strings.std</code>
-.
+<code>$include &quot;file&quot;</code>
+ reads the named file as if its lines stood in place of the directive. Write the file name in quotes. The file is looked for in the current directory, then in the directory of the including file, then in the directories on 
+<code>LPATH</code>
+. Definitions made in an included file remain in effect after it. A file that includes itself, directly or through other files, is an error.
 </p>
-<h2 id="sec-fmacros">
-6. Function-like macros
+<h2 id="sec-pp-macros">
+3. Macros
 </h2>
+<h3 id="sec-pp-objmacros">
+3.1 Object-like macros
+</h3>
 <p>
-Function-like macros extend object-like 
-<code>$define</code>
- with a parameter list and a replacement body. A call to another macro in a body or an argument, zero arguments, and commas inside quoted arguments are supported (
-<code>macros.icn</code>
-). A macro's own name inside its arguments is not expanded, so in 
-<code>ADD(ADD(1,2),3)</code>
- the inner 
-<code>ADD</code>
- stays a call:
+<code>$define name value</code>
+ defines 
+<code>name</code>
+. From there on, each occurrence of 
+<code>name</code>
+ as a whole identifier is replaced by 
+<code>value</code>
+. The value is the rest of the line, without leading and trailing white space and without a trailing 
+<code>#</code>
+ comment; it may be empty. A 
+<code>#</code>
+ inside a string or cset literal is not a comment.
+</p>
+<pre><code class="language-unicon">$define LIMIT 10
+$define GREETING &quot;hello&quot;   # a comment, not part of the value
+procedure main()
+   write(GREETING, &quot; &quot;, LIMIT + 1)
+   write(&quot;LIMIT is not replaced in a string&quot;)
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">hello 11
+LIMIT is not replaced in a string
+</code></pre>
+<p>
+Names are not replaced inside string and cset literals or in comments. The replacement text is scanned again, so a value may use other macros. A name is not replaced again inside its own expansion, so a definition that refers to itself, directly or through other macros, does not loop.
+</p>
+<h3 id="sec-pp-fmacros">
+3.2 Function-like macros
+</h3>
+<p>
+<code>$define name(p1, p2, ...) body</code>
+ defines a macro with parameters. A call 
+<code>name(a1, a2, ...)</code>
+ is replaced by 
+<code>body</code>
+ with each parameter replaced by the text of the matching argument. As with any textual macro, parenthesize the parameters and the whole body when they are used in expressions.
 </p>
 <pre><code class="language-unicon">$define SUM(a,b) ((a) + (b))
 $define TWICE(x) SUM(x,x)
@@ -920,17 +494,87 @@ Output:
 0
 </code></pre>
 <p>
-Quoted commas and parentheses do not split arguments. A call may continue on the next line without 
-<code>\</code>
-:
+The rules for a definition are:
+</p>
+<ul>
+<li>
+<p>
+The 
+<code>(</code>
+ must follow the name immediately. With a space, 
+<code>$define SUM (a,b) ...</code>
+ defines an object-like macro whose value starts with 
+<code>(a,b)</code>
+.
+</p>
+</li>
+<li>
+<p>
+The parameter list may be empty. Parameter names must be distinct.
+</p>
+</li>
+<li>
+<p>
+Parameters are replaced in the body as whole identifiers, and not inside string or cset literals.
+</p>
+</li>
+</ul>
+<p>
+The rules for a call are:
+</p>
+<ul>
+<li>
+<p>
+White space is allowed between the name and 
+<code>(</code>
+. A function-like macro name that is not followed by 
+<code>(</code>
+ is not a call and is left as written.
+</p>
+</li>
+<li>
+<p>
+The number of arguments must equal the number of parameters.
+</p>
+</li>
+<li>
+<p>
+The expansion is scanned again, so the body and the arguments may contain other macro calls. A macro is not expanded again inside its own expansion, and that includes its arguments: in 
+<code>SUM(SUM(1,2),3)</code>
+ the inner 
+<code>SUM(1,2)</code>
+ is left as written. Write such a nest with a second macro, or without one.
+</p>
+</li>
+</ul>
+<h3 id="sec-pp-args">
+3.3 Arguments and multiline calls
+</h3>
+<p>
+Arguments are separated by commas at the top level of the call. A comma inside 
+<code>( )</code>
+, 
+<code>[ ]</code>
+ or 
+<code>{ }</code>
+, or inside a string or cset literal, does not separate arguments, so 
+<code>M(L[1,2])</code>
+ and 
+<code>M(f(x,y))</code>
+ each pass one argument. White space around an argument is removed.
+</p>
+<p>
+A call may span lines; no continuation character is needed. The preprocessor reads lines until it finds the closing 
+<code>)</code>
+.
 </p>
 <pre><code class="language-unicon">$define ID(x) x
 $define WRAP3(a,b,c) ((a) || &quot;|&quot; || (b) || &quot;|&quot; || (c))
 $define SUM(a,b) ((a) + (b))
 procedure main()
    write(ID(&quot;a,b&quot;))
-   write(WRAP3(&quot;a,b&quot;, &quot;c(d)&quot;, &quot;e&quot;))
-   write(SUM(1,
+   write(WRAP3(&quot;a,b&quot;, &quot;c(d)&quot;, [1,2][2]))
+   write(SUM(1,      # a comment inside a call
       2))
 end
 </code></pre>
@@ -938,89 +582,77 @@ end
 Output:
 </p>
 <pre><code class="language-text">a,b
-a,b|c(d)|e
+a,b|c(d)|2
 3
 </code></pre>
 <p>
-On 
-<code>$define</code>
-, 
-<code>(</code>
- must follow the name immediately. 
-<code>$define SUM (a,b) ...</code>
- is object-like: the value starts at the space. At a call site, space before 
-<code>(</code>
- is allowed (
-<code>preproc_opt_space()</code>
-), so a body may write 
-<code>SUM (x,y)</code>
-.
+Inside a call:
 </p>
+<ul>
+<li>
 <p>
-An object-like macro whose value is the name of a function-like macro takes the call that follows it, as in C: after 
-<code>$define PLUS SUM</code>
-, 
-<code>PLUS(2, 3)</code>
- expands as 
-<code>SUM(2, 3)</code>
- (
-<code>macros.icn</code>
-). 
-<code>$define assert __assert</code>
- relies on this (
-<a href="utr24.html#sec-assert">section 7</a>
-).
+A 
+<code>#</code>
+ comment ends its line and is not part of the argument.
 </p>
+</li>
+<li>
 <p>
-Zero parameters are legal (
-<code>ZERO()</code>
-). Whitespace-only between 
-<code>(</code>
- and 
-<code>)</code>
- is zero arguments (
+A backslash is ordinary argument text.
+</p>
+</li>
+<li>
+<p>
+A string or cset literal continues on the next line only with the usual trailing 
+<code>_</code>
+. A triple-quoted string (
+<a href="utr24.html#sec-pp-triple">section 4</a>
+) may be an argument and may span lines.
+</p>
+</li>
+<li>
+<p>
+A directive cannot appear inside a call; a line that begins with one is an error. To vary a call with 
+<code>$ifdef</code>
+, put the whole call in each branch.
+</p>
+</li>
+<li>
+<p>
+The call must end in the file in which it starts.
+</p>
+</li>
+<li>
+<p>
+An empty argument before a comma, as in 
+<code>SUM3(1,,3)</code>
+, is an error. White space alone between the parentheses is no arguments, so 
 <code>ZERO( )</code>
-), not one empty argument.
+ is the same as 
+<code>ZERO()</code>
+, and an empty last argument is dropped, so 
+<code>SUM(1, )</code>
+ has one argument.
 </p>
-<p>
-The replacement may continue on following lines if each continued line ends with 
-<code>\</code>
- as the very last character. 
-<code>preproc_scan_define_value()</code>
- splices those lines before it scans the value's quotes, as the C preprocessor does: the 
-<code>\</code>
- and newline are dropped, and every other character is kept, so a quoted literal may span the join. A 
-<code>\</code>
- with anything after it, including a space, is not a continuation. A 
-<code>#</code>
- comment ends the line, so a 
-<code>\</code>
- at the end of a comment does not continue it. A 
-<code>#</code>
- inside quotes is not a comment. Leading space is skipped before the first line of the body only, and trailing space and any comment are removed from the final value, as in C, where whitespace around the replacement list is not part of it. So 
-<code>$define X 1</code>
- and 
-<code>$define X 1  # c</code>
- are the same definition. The same 
-<code>\</code>
- rule applies to object-like 
+</li>
+</ul>
+<h3 id="sec-pp-continuation">
+3.4 Continuing a 
 <code>$define</code>
- values (
-<code>macros_define_continuation.icn</code>
-). Continuation lines come from the same file: end of file, including the end of an 
-<code>$include</code>
- file, after a splice is 
-<code>unterminated $define (line continuation)</code>
-. A quote that is still open after the splice is 
-<code>unterminated string in $define</code>
-.
+ with 
+<code>\</code>
+</h3>
+<p>
+A 
+<code>$define</code>
+ line that ends with a backslash continues on the next line. This holds for object-like and function-like macros. The backslash and the line break are removed and the two lines are joined; nothing else is added or removed, so the leading white space of the next line is part of the value, and a string literal may run across the join.
 </p>
 <pre><code class="language-unicon">$define GREETING &quot;hello &quot; || \
 &quot;there&quot;
 $define SPLIT &quot;hel\
 lo&quot;
 $define SUMCONT(a,b) ((a) + \
-(b))
+                      (b))
 procedure main()
    write(GREETING)
    write(SPLIT)
@@ -1035,272 +667,387 @@ hello
 5
 </code></pre>
 <p>
-A call 
-<code>NAME(arg1, ...)</code>
- may span physical lines without 
-<code>\</code>
-. 
-<code>preproc_scan_macro_args()</code>
- pulls more lines via 
-<code>preproc_macro_arg_next_line()</code>
- until the closing 
-<code>)</code>
-. A backslash inside a call is ordinary argument text (
-<code>macros_call_backslash_literal.icn</code>
-), not a 
-<code>$define</code>
- splice.
-</p>
-<p>
-Arguments split on top-level commas. Nesting of 
-<code>( )</code>
-, 
-<code>[ ]</code>
- and 
-<code>{ }</code>
- is tracked, so 
-<code>M(L[1,2])</code>
- and 
-<code>M([1,2])</code>
- pass one argument, and 
-<code>&quot;...&quot;</code>
- / 
-<code>'...'</code>
- are opaque (commas and parens inside quotes do not split). A 
+The backslash must be the very last character of the line; a backslash followed by anything, including a space, does not continue the line. A 
 <code>#</code>
- comment inside a call ends that physical line and is not part of the argument. A quoted literal continues onto the next line only with a trailing 
-<code>_</code>
-; a quote left open at the end of any other line is 
-<code>unterminated string in macro invocation</code>
-. A triple-quoted string that starts on a continued line is rewritten before that scan, as it would be on the line the call started on (
-<code>macros_triple_call.icn</code>
-). One that never closes is 
-<code>unterminated triple-quoted string</code>
-. Errors in a multiline call are reported at the line where the call starts, and a call cannot run past the end of the file it starts in. 
-<code>preproc_subst_fmacro()</code>
- replaces whole identifiers in the body, not substrings, and does not substitute inside strings. The result is rescanned, so 
-<code>TWICE</code>
- and chains such as 
-<code>A</code>
- -&gt; 
-<code>E</code>
- expand in one pipeline. 
-<code>done_set</code>
- blocks expanding the same name again on that chain.
+ comment ends the definition: when the line has a comment, a backslash at the end of the comment does not continue it.
 </p>
-<p>
-An empty argument before a comma (
-<code>SUM3(1,,3)</code>
-) is 
-<code>empty macro argument</code>
-. An empty last argument is dropped, so 
-<code>SUM(1, )</code>
- is 
-<code>wrong number of args</code>
-. Duplicate parameter names are 
-<code>duplicate parameter name in $define</code>
-. Arity must match (
-<code>wrong number of args in macro call to NAME</code>
-). Unclosed 
-<code>(</code>
- is 
-<code>unterminated macro invocation</code>
-. If 
-<code>(</code>
- follows the name on 
-<code>$define</code>
- but the parameter list is malformed, 
-<code>preproc_fmacro_parse_error</code>
- is set so the line is not treated as a bad object-like 
-<code>$define</code>
-.
-</p>
-<p>
-<code>preproc_ml_anchor</code>
- records the first physical line of a multiline call. 
-<code>preproc_scan_text()</code>
- syncs to that line before emitting the expansion, so 
-<code>&amp;line</code>
- inside it is that line, and afterwards sets 
-<code>preproc_print_line</code>
- to the anchor plus the number of newlines the expansion kept (for example a newline in the middle of an argument). The next source line after the call then skips the continuation rows. 
-<code>$define</code>
- 
-<code>\</code>
- splicing does not adjust 
-<code>preproc_print_line</code>
-. 
-<code>&amp;line</code>
- in a multiline body is the invocation line, not each physical line of the definition (
-<code>macros_define_multiline_line.icn</code>
-).
-</p>
-<pre><code class="language-unicon">$define ASLINE(x) x
-
+<pre><code class="language-unicon">$define ONE 1    # this comment ends the definition \
+$define TWO 2
 procedure main()
-   write(&amp;line)
-   write(ASLINE(&amp;line
-   ))
-   write(&amp;line)
+   write(ONE + TWO)
 end
 </code></pre>
 <p>
 Output:
 </p>
-<pre><code class="language-text">4
-5
-7
+<pre><code class="language-text">3
 </code></pre>
 <p>
-(The call starts on line 5; line 6 is the continuation; the next statement is line 7.)
+A continued definition must end in the file in which it starts.
+</p>
+<h3 id="sec-pp-redef">
+3.5 Redefinition, 
+<code>$undef</code>
+ and 
+<code>$ifdef</code>
+</h3>
+<p>
+Defining an object-like macro again with the same value, or a function-like macro again with the same parameters and body, is allowed. Defining it again with a different value or body is an error; use 
+<code>$undef</code>
+ first. A name is either object-like or function-like. Defining a name as the other kind replaces the earlier definition.
 </p>
 <p>
-A function-like name is defined for 
-<code>$ifdef</code>
-. 
 <code>$undef</code>
- removes it. A name is either function-like or object-like, not both; 
-<code>$define</code>
- updates one table and clears the other. Redefinition of a function-like name is an error unless 
-<code>preproc_same_fmacro()</code>
- finds the same parameters and body.
+ removes a macro of either kind, and 
+<code>$ifdef</code>
+ and 
+<code>$ifndef</code>
+ see both kinds:
 </p>
 <pre><code class="language-unicon">$define SUM(a,b) ((a) + (b))
 $ifdef SUM
-$define HAS_SUM 1
-$else
-$define HAS_SUM 0
+$define HAS_SUM &quot;yes&quot;
 $endif
 $undef SUM
-$ifdef SUM
-$define STILL 1
-$else
-$define STILL 0
+$ifndef SUM
+$define STILL &quot;no&quot;
 $endif
 procedure main()
-   write(HAS_SUM)
-   write(STILL)
+   write(HAS_SUM, &quot; &quot;, STILL)
 end
 </code></pre>
 <p>
 Output:
 </p>
-<pre><code class="language-text">1
-0
+<pre><code class="language-text">yes no
+</code></pre>
+<h3 id="sec-pp-alias">
+3.6 A macro that names a function-like macro
+</h3>
+<p>
+When the value of an object-like macro is the name of a function-like macro, a call written with the object-like name is a call of the function-like macro, as in C:
+</p>
+<pre><code class="language-unicon">$define SUM(a,b) ((a) + (b))
+$define PLUS SUM
+procedure main()
+   write(PLUS(2, 3))
+end
 </code></pre>
 <p>
-A program may define 
-<code>assert</code>
- as a macro of its own; 
-<code>macros.icn</code>
- does this.
+Output:
 </p>
+<pre><code class="language-text">5
+</code></pre>
 <p>
-Tests: 
-<code>tests/unicon/macros.icn</code>
-; 
-<code>macros_multiline_line.icn</code>
+This is how 
+<code>$define assert __assert</code>
+ makes 
+<code>assert(...)</code>
+ a call of the built-in (
+<a href="utr24.html#sec-pp-assert">section 5</a>
+). The rule follows a chain of such names: after 
+<code>$define ADD PLUS</code>
 , 
-<code>macros_define_multiline_line.icn</code>
-, 
-<code>macros_define_continuation.icn</code>
-, 
-<code>macros_call_backslash_literal.icn</code>
-, 
-<code>macros_triple_call.icn</code>
-, 
-<code>assert_lines.icn</code>
- (
-<code>&amp;line</code>
- after multiline calls, commas in brackets, comments inside a call); negatives under 
-<code>tests/unicon/data/macros_bad_*.icn</code>
-, including 
-<code>macros_bad_define_eof*.icn</code>
-, a continuation at the end of an 
-<code>$include</code>
- file and an unterminated string argument.
+<code>ADD(2, 3)</code>
+ is also a call of 
+<code>SUM</code>
+.
 </p>
-<h2 id="sec-assert">
-7. Built-in 
+<h3 id="sec-pp-lines">
+3.7 Line numbers
+</h3>
+<p>
+Macro expansion does not disturb line numbers. 
+<code>&amp;line</code>
+ in the text of a macro is the line of the call, not a line of the definition. A call that spans lines counts as its first line, and the statement after it has its own line number:
+</p>
+<pre><code class="language-unicon">$define WHERE &amp;file || &quot;:&quot; || &amp;line
+$define LOG(msg) write(WHERE, &quot; &quot;, \
+                       msg)
+procedure main()
+   LOG(&quot;first&quot;)
+
+   LOG(&quot;second&quot; ||
+       &quot; call&quot;)
+   write(&amp;line)
+end
+</code></pre>
+<p>
+Output, for a file named 
+<code>log.icn</code>
+:
+</p>
+<pre><code class="language-text">log.icn:5 first
+log.icn:7 second call
+9
+</code></pre>
+<h3 id="sec-pp-macro-errors">
+3.8 Error messages
+</h3>
+<p>
+Preprocessor errors stop the compilation. Each is reported with the file and line. An error in a call that spans lines is reported at the line on which the call starts.
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Message
+</th>
+<th>
+Cause
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>redefinition of NAME</code>
+</td>
+<td>
+A 
+<code>$define</code>
+ that changes an existing definition of the same kind. For an object-like macro the message also shows the current value.
+</td>
+</tr>
+<tr>
+<td>
+<code>expected parameter name in $define</code>
+, 
+<code>expected ',' or ')' in $define parameter list</code>
+, 
+<code>duplicate parameter name in $define</code>
+</td>
+<td>
+A malformed parameter list.
+</td>
+</tr>
+<tr>
+<td>
+<code>unterminated string in $define</code>
+</td>
+<td>
+A string or cset literal left open in a value or body.
+</td>
+</tr>
+<tr>
+<td>
+<code>unterminated $define (line continuation)</code>
+</td>
+<td>
+The file ends after a 
+<code>\</code>
+ continuation.
+</td>
+</tr>
+<tr>
+<td>
+<code>wrong number of args in macro call to NAME</code>
+</td>
+<td>
+A call with too few or too many arguments.
+</td>
+</tr>
+<tr>
+<td>
+<code>empty macro argument</code>
+</td>
+<td>
+Nothing before a comma in a call.
+</td>
+</tr>
+<tr>
+<td>
+<code>unterminated macro invocation</code>
+</td>
+<td>
+The file ends before the closing 
+<code>)</code>
+ of a call.
+</td>
+</tr>
+<tr>
+<td>
+<code>unterminated string in macro invocation</code>
+</td>
+<td>
+A string or cset literal left open at the end of a line inside a call, without a trailing 
+<code>_</code>
+.
+</td>
+</tr>
+<tr>
+<td>
+<code>unterminated triple-quoted string</code>
+</td>
+<td>
+The input ends before the closing 
+<code>&quot;&quot;&quot;</code>
+.
+</td>
+</tr>
+<tr>
+<td>
+<code>directive inside a macro invocation</code>
+</td>
+<td>
+A line inside a call that begins with a directive.
+</td>
+</tr>
+</tbody>
+</table>
+<h2 id="sec-pp-triple">
+4. Triple-quoted strings
+</h2>
+<p>
+A string literal that begins and ends with 
+<code>&quot;&quot;&quot;</code>
+ may span lines. Everything between the delimiters is the value of the string, exactly as written: line breaks and indentation are kept, a backslash is an ordinary character and does not begin an escape sequence, and text that looks like a comment, a directive or a macro name is string content.
+</p>
+<pre><code class="language-unicon">procedure main()
+   local x
+   x := &quot;&quot;&quot;line one
+line two&quot;&quot;&quot;
+   write(x)
+   x := &quot;&quot;&quot;
+$ifdef __debug__
+# inside the string
+$endif
+&quot;&quot;&quot;
+   write(&quot;[&quot;, x, &quot;]&quot;)
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">line one
+line two
+[
+$ifdef __debug__
+# inside the string
+$endif
+]
+</code></pre>
+<p>
+The one special sequence is 
+<code>\&quot;\&quot;\&quot;</code>
+, a backslash before each of three quotes, which stands for three double quotes in the string. A single backslash before the closing delimiter is an ordinary character, so a string may end with a backslash. Inside an ordinary 
+<code>&quot;...&quot;</code>
+ or 
+<code>'...'</code>
+ literal, three double quotes have no special meaning.
+</p>
+<pre><code class="language-unicon">procedure main()
+   write(&quot;&quot;&quot;escaped triple: \&quot;\&quot;\&quot; inside&quot;&quot;&quot;)
+   write(&quot;contains \&quot;\&quot;\&quot; literally&quot;)
+   write(&quot;[&quot;, &quot;&quot;&quot;ends-with-backslash\&quot;&quot;&quot;, &quot;]&quot;)
+   write(*&quot;&quot;&quot;a\nb&quot;&quot;&quot;)
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">escaped triple: &quot;&quot;&quot; inside
+contains &quot;&quot;&quot; literally
+[ends-with-backslash\]
+4
+</code></pre>
+<p>
+A triple-quoted string does not disturb line numbers: the statement that holds it, and any code after the closing delimiter on the same line, is reported at the line on which the string opens, and the lines after it keep their own numbers. A triple-quoted string may be an argument of a macro call. A string that is not closed by the end of the input is an error.
+</p>
+<h2 id="sec-pp-assert">
+5. Built-in 
 <code>assert</code>
 </h2>
 <p>
-The built-in is named 
+The preprocessor has one built-in macro, 
 <code>__assert</code>
-. 
-<code>preproc_install_builtin_macros()</code>
- registers it in 
-<code>preproc_fun_table</code>
- as a placeholder 
-<code>preproc_fmacro</code>
- record and marks it in 
-<code>preproc_builtin_fun_table</code>
-. Expansion is not 
-<code>preproc_subst_fmacro()</code>
-: 
-<code>preproc_expand_fmacro_call()</code>
- hands the arguments to 
-<code>preproc_expand_builtin_assert()</code>
-, which builds a Unicon fragment from their text. The forms are 
-<code>__assert(expr)</code>
- and 
-<code>__assert(expr, label)</code>
-. As with any function, a missing condition is 
-<code>&amp;null</code>
- and arguments past the label are ignored by the check.
+. A call 
+<code>__assert(condition)</code>
+ or 
+<code>__assert(condition, label)</code>
+ checks that 
+<code>condition</code>
+ succeeds. What a failed check does, and whether there is a check at all, depends on the mode in which the file is compiled (
+<a href="utr24.html#sec-pp-assert-modes">section 5.2</a>
+).
 </p>
+<h3 id="sec-pp-assert-on">
+5.1 Turning 
+<code>assert</code>
+ on
+</h3>
 <p>
 <code>assert</code>
- is not defined by default. It is an ordinary name, so a program's own 
-<code>assert</code>
- (a procedure, a parameter, a local or a method) works as usual (
-<code>assert_own.icn</code>
-). A program turns the built-in on as 
-<code>assert</code>
- with 
-<code>$define assert __assert</code>
-, or with a bare 
+ is not defined by default. It is an ordinary identifier, and a program is free to use the name for a procedure, method or variable of its own. A program makes 
+<code>assert(...)</code>
+ the built-in check in any of these ways:
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Form
+</th>
+<th>
+Where
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
 <code>$define assert</code>
-, which means the same (
-<code>preproc_assert_shorthand()</code>
-). On the command line, 
+</td>
+<td>
+In the source file, before the first use.
+</td>
+</tr>
+<tr>
+<td>
+<code>$define assert __assert</code>
+</td>
+<td>
+The same, written in full.
+</td>
+</tr>
+<tr>
+<td>
 <code>-Dassert</code>
- does the same. 
+</td>
+<td>
+On the 
+<code>unicon</code>
+ command line, for the files named after it.
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+The forms mean the same and may be combined; 
+<code>-Dassert</code>
+ together with 
+<code>$define assert</code>
+ in the file is not a redefinition. 
+<code>-Dassert=</code>
+, with an empty value, is the same as 
+<code>-Dassert</code>
+. 
 <code>$undef assert</code>
  makes 
 <code>assert</code>
- an ordinary name again, and defining it again turns the built-in back on (
-<code>assert_toggle.icn</code>
-). 
-<code>__assert</code>
- can also be called by that name. After 
+ an ordinary identifier again, and a later 
 <code>$define assert</code>
- every 
-<code>assert(...)</code>
- call is the built-in, whatever the program declares under that name (
-<code>assert_builtin_wins.icn</code>
-).
+ turns the built-in back on. The built-in can also be called as 
+<code>__assert(...)</code>
+, whether or not 
+<code>assert</code>
+ is defined.
 </p>
+<h3 id="sec-pp-assert-modes">
+5.2 Modes
+</h3>
 <p>
-Semantics follow Unicon success and failure, not Boolean truth: 
-<code>assert(expr)</code>
- expects 
-<code>expr</code>
- to succeed, and 
-<code>assert(not (expr))</code>
- expects it to fail. 
-<code>assert</code>
- is 
-<code>(if not (expr) then ... else &amp;null)</code>
-, so 
-<code>expr</code>
- is evaluated once and never resumed. There is no separate 
-<code>assert_not</code>
-: Unicon's 
-<code>not</code>
- already says it, as with a single 
-<code>assert</code>
- in C, Python and Java.
+Two symbols select the mode.
 </p>
 <table>
 <thead>
@@ -1309,41 +1056,38 @@ Semantics follow Unicon success and failure, not Boolean truth:
 Mode
 </th>
 <th>
-Enable
+Selected by
 </th>
 <th>
-On failure
+A failed check
 </th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>
-Debugging
+Testing
 </td>
 <td>
-<code>$define __debug__</code>
- or 
-<code>-D__debug__</code>
+<code>__test__</code>
+ is defined
 </td>
 <td>
-<code>runerr(219, payload)</code>
-. The process stops. Traceback
+Writes a message to standard output, then fails out of the enclosing procedure or method. The program continues.
 </td>
 </tr>
 <tr>
 <td>
-Testing
+Debugging
 </td>
 <td>
-<code>$define __test__</code>
- or 
-<code>-D__test__</code>
+<code>__debug__</code>
+ is defined and 
+<code>__test__</code>
+ is not
 </td>
 <td>
-<code>write</code>
- of 
-<code>[file:line] assertion failed (expr)</code>
+Raises run-time error 219. The program stops with a message and a traceback.
 </td>
 </tr>
 <tr>
@@ -1351,144 +1095,69 @@ Testing
 Release
 </td>
 <td>
-neither
+Neither is defined
 </td>
 <td>
+There is no check. The call expands to 
 <code>()</code>
-, the empty expression: no check, and the
+ and its arguments are not evaluated.
 </td>
 </tr>
 </tbody>
 </table>
 <p>
-If both 
-<code>__test__</code>
- and 
-<code>__debug__</code>
- are defined, the testing path (
-<code>fail</code>
-) wins. 
-<code>preproc_new()</code>
- and a later 
-<code>$define __test__</code>
- both imply 
-<code>__debug__</code>
- when it is absent. An implied 
-<code>__debug__</code>
- is replaced without error by an explicit 
+Define the symbols in the file (
 <code>$define __debug__</code>
- (or a file's own definition compiled with 
-<code>-D__test__</code>
-), and is removed again by 
-<code>$undef __test__</code>
+) or on the command line (
+<code>-D__debug__</code>
+). The mode is decided where each call is expanded, so it follows the usual rules for 
+<code>$define</code>
+ and 
+<code>$undef</code>
 .
 </p>
 <p>
-These macros are meant as statements. Every expansion is one expression that produces 
+Defining 
+<code>__test__</code>
+ also defines 
+<code>__debug__</code>
+ if it is not yet defined, and 
+<code>$undef __test__</code>
+ removes a 
+<code>__debug__</code>
+ that was defined that way. When both are defined the mode is testing.
+</p>
+<p>
+A file may set its own mode with 
+<code>$define __debug__</code>
+ and still be compiled with 
+<code>-D__debug__</code>
+; the two are not a redefinition. The same holds for 
+<code>__test__</code>
+.
+</p>
+<h3 id="sec-pp-assert-check">
+5.3 The check
+</h3>
+<p>
+The check follows Unicon's success and failure, not a Boolean value: 
+<code>assert(expr)</code>
+ passes if 
+<code>expr</code>
+ succeeds, whatever value it produces. To assert that an expression fails, write 
+<code>assert(not (expr))</code>
+. The condition is evaluated once, as a bounded expression; it is not resumed. A call with no condition passes.
+</p>
+<p>
+In the checked modes a call that passes produces 
 <code>&amp;null</code>
- when the check passes, in all three modes, so it can stand wherever a statement can, including a 
+. In every mode a call is a single expression, so it can stand wherever a statement can, including as the 
 <code>then</code>
  or 
 <code>else</code>
- branch. The release expansion is 
-<code>()</code>
- rather than empty text: an empty 
-<code>then</code>
- part does not compile, and after 
-<code>else</code>
- or 
-<code>do</code>
- the next line would silently become the branch (
-<code>assert_release.icn</code>
-). A 
-<code>()</code>
- that stands as its own statement compiles to no code, in icont (
-<code>tcode.c</code>
-) and in iconc, so a release assert costs nothing at run time; as a 
-<code>then</code>
-, 
-<code>else</code>
- or 
-<code>do</code>
- branch it costs what any empty branch costs (
-<code>empty_stmt.icn</code>
-).
-</p>
-<p>
-The debug payload is 
-<code>char(28)</code>
-, then the quoted expression text, then 
-<code>char(30)</code>
- and the label if there is one (
-<code>AssertMarker</code>
- and 
-<code>AssertRunerrSep</code>
- in 
-<code>errmsg.r</code>
-). Error 219 is 
-<code>assertion failed</code>
- (
-<code>data.r</code>
-). For a marked payload 
-<code>errmsg.r</code>
- skips the ordinary 
-<code>Run-time error 219</code>
- banner and the offending-value line; it prints 
-<code>[file:line] assertion failed: ...</code>
-, and the traceback (
-<code>rdebug.r</code>
-) prints 
-<code>assert(...)</code>
-. A plain 
-<code>runerr(219, x)</code>
- without a marker is reported like any other run-time error. When 
-<code>&amp;error</code>
- converts an assert failure, 
-<code>&amp;errortext</code>
- is the full message and 
-<code>&amp;errorvalue</code>
- is its 
-<code>expr, label</code>
- part.
-</p>
-<p>
-The label is evaluated only when the check fails. A label that fails or is 
-<code>&amp;null</code>
- is left out (
-<code>assert_failing_label.icn</code>
-). A label that is not a string is shown by 
-<code>image()</code>
-. The condition and label of a multiline call are read as one line, so the message has no line breaks and reports the line the call starts on (
-<code>assert_one_line.icn</code>
-).
-</p>
-<p>
-The fragment is rescanned so macros in the arguments expand, including a nested 
-<code>assert</code>
-: the expansion never calls 
-<code>__assert</code>
- or a macro that names it, so those names are dropped from 
-<code>done_set</code>
- for the rescan.
-</p>
-<p>
-The built-in name, and a macro that names it, are left alone where they are not calls: in a 
-<code>procedure</code>
- or 
-<code>method</code>
- heading, and after 
-<code>.</code>
-, so 
-<code>method assert(...)</code>
- and 
-<code>obj.assert(...)</code>
- work after 
-<code>$define assert</code>
- (
-<code>assert_user_defs.icn</code>
-). A program may also define its own 
-<code>assert</code>
- macro, like any user function-like macro.
+ branch of an 
+<code>if</code>
+. A call is written with parentheses; there is no form without them.
 </p>
 <pre><code class="language-unicon">$define __debug__
 $define assert
@@ -1498,6 +1167,7 @@ procedure main()
    assert(x = 1)
    assert(not (x = 2))
    assert(2 === 1 + 1, &quot;1 + 1 = 2&quot;)
+   if x &gt; 0 then assert(x &lt; 10) else assert(x &gt; -10)
    write(&quot;ok&quot;)
 end
 </code></pre>
@@ -1507,415 +1177,649 @@ Output:
 <pre><code class="language-text">ok
 </code></pre>
 <p>
-A failing debug assert stops the process. The traceback names 
+Macros in the condition and the label are expanded, and an 
 <code>assert</code>
- rather than 
-<code>runerr</code>
-:
+ may be used in the body of another macro.
 </p>
-<pre><code class="language-unicon">$define __debug__
-$define assert
-procedure main()
-   assert(not (1 = 1))
-   write(&quot;should not reach here&quot;)
-end
+<p>
+<strong>
+The label.
+</strong>
+ The optional second argument is a label that is added to the message of a failed check. It is evaluated only when the check fails, so it may be an expression that builds a message. Arguments after the label are ignored.
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Label
+</th>
+<th>
+In the message
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+A string
+</td>
+<td>
+The string.
+</td>
+</tr>
+<tr>
+<td>
+A number or cset
+</td>
+<td>
+Its string value.
+</td>
+</tr>
+<tr>
+<td>
+An empty string, 
+<code>&amp;null</code>
+, any other value, or an expression that fails
+</td>
+<td>
+Nothing; the message has no label.
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+The label is evaluated once.
+</p>
+<p>
+<strong>
+The condition text.
+</strong>
+ The message shows the condition as it is written in the source, without surrounding white space. A call that spans lines, including a string literal continued with 
+<code>_</code>
+, is shown on one line and is reported at the line on which it starts.
+</p>
+<h3 id="sec-pp-assert-test">
+5.4 Testing mode
+</h3>
+<p>
+In testing mode a failed check writes
+</p>
+<pre><code class="language-text">[file:line] assertion failed (condition) label
 </code></pre>
 <p>
-Output:
-</p>
-<pre><code class="language-text">[assert_ex.icn:4] assertion failed: not (1 = 1)
-Traceback:
-   main()
-   assert(not (1 = 1)) from line 4 in assert_ex.icn
-</code></pre>
-<p>
-Under 
-<code>__test__</code>
-, failure writes a diagnostic and 
+to standard output and then fails out of the procedure or method that holds the 
+<code>assert</code>
+, as a 
 <code>fail</code>
-s out of the procedure that holds the assert. The caller keeps going, so later checks still run when each check is in its own procedure:
+ expression at that point would. The caller continues, so a test driver that keeps each group of checks in its own procedure runs all of them:
 </p>
 <pre><code class="language-unicon">$define __test__
 $define assert
-procedure main()
-   check1()
-   write(&quot;after check1&quot;)
-   check2()
-   write(&quot;done&quot;)
-end
-procedure check1()
-   assert(1 = 2, &quot;keep going&quot;)
+procedure check_sum()
+   assert(1 + 1 = 3, &quot;arithmetic&quot;)
    write(&quot;not reached&quot;)
 end
-procedure check2()
-   assert(1 = 1)
+procedure check_size()
+   assert(*&quot;abc&quot; = 3)
+   return
+end
+procedure main()
+   if not check_sum() then write(&quot;check_sum failed&quot;)
+   if check_size() then write(&quot;check_size passed&quot;)
+   write(&quot;done&quot;)
 end
 </code></pre>
 <p>
-Output:
+Output, for a file named 
+<code>checks.icn</code>
+:
 </p>
-<pre><code class="language-text">[assert_ex.icn:10] assertion failed (1 = 2) keep going
-after check1
+<pre><code class="language-text">[checks.icn:4] assertion failed (1 + 1 = 3) arithmetic
+check_sum failed
+check_size passed
 done
 </code></pre>
 <p>
-With neither symbol, each call checks nothing and does not evaluate its arguments. The asserts below would fail if they were checked, so reaching 
-<code>write()</code>
- is the proof they were not:
+Only the first failed check in a procedure is reported, because the procedure ends there. A check that fails in 
+<code>main</code>
+ ends the program, with a normal exit status.
+</p>
+<h3 id="sec-pp-assert-debug">
+5.5 Debugging mode
+</h3>
+<p>
+In debugging mode a failed check raises run-time error 219 with the condition text and the label. The program stops; the message and a traceback are written to standard error, and the last line of the traceback shows the 
+<code>assert</code>
+ call:
+</p>
+<pre><code class="language-unicon">$define __debug__
+$define assert
+procedure withdraw(balance, amount)
+   assert(amount &lt;= balance, &quot;overdraft&quot;)
+   return balance - amount
+end
+procedure main()
+   write(withdraw(100, 30))
+   write(withdraw(100, 130))
+end
+</code></pre>
+<p>
+Output, for a file named 
+<code>bank.icn</code>
+:
+</p>
+<pre><code class="language-text">70
+[bank.icn:4] assertion failed: amount &lt;= balance, overdraft
+Traceback:
+   main()
+   withdraw(100,130) from line 9 in bank.icn
+   assert(amount &lt;= balance, &quot;overdraft&quot;) from line 4 in bank.icn
+</code></pre>
+<p>
+<a href="utr24.html#sec-pp-error219">Section 6</a>
+ describes the error and its conversion to failure with 
+<code>&amp;error</code>
+.
+</p>
+<h3 id="sec-pp-assert-release">
+5.6 Release mode
+</h3>
+<p>
+With neither mode symbol defined, each call expands to 
+<code>()</code>
+, the empty expression. Nothing is checked and the arguments are not evaluated, so a program must not depend on a side effect of a condition or a label:
 </p>
 <pre><code class="language-unicon">$define assert
 procedure main()
-   local x
-   x := 1
-   assert(x = 2)
-   assert(not (x = 1))
-   write(&quot;strip-ok&quot;)
+   local L
+   L := []
+   assert(put(L, 1))
+   assert(*L = 5, &quot;never checked&quot;)
+   write(*L)
 end
 </code></pre>
 <p>
 Output:
 </p>
-<pre><code class="language-text">strip-ok
+<pre><code class="language-text">0
 </code></pre>
 <p>
-Tests: 
-<code>assert_debugging.icn</code>
- (passing cases, then a failing assert five frames down), 
-<code>assert_testing.icn</code>
-, 
-<code>assert_strip.icn</code>
-, 
-<code>assert_failing_label.icn</code>
-, 
-<code>assert_negated.icn</code>
-, 
-<code>assert_release.icn</code>
- (assert as a then-part), 
-<code>assert_user_defs.icn</code>
- (an 
+The Unicon translator generates no code for a 
+<code>()</code>
+ that is followed by another expression in the same expression list, which is the usual position of a statement; such an 
 <code>assert</code>
- method and procedure heading), 
-<code>assert_test_debug_defs.icn</code>
- (explicit and implied 
-<code>__debug__</code>
-), 
-<code>assert_cmdline_test.icn</code>
- and 
-<code>assert_cmdline_errconv.icn</code>
- (
-<code>-Dassert</code>
- with 
-<code>-D__test__</code>
- and 
-<code>-D__debug__</code>
- set in 
-<code>tests/unicon/Makefile</code>
-, 
-<code>&amp;error</code>
- conversion), 
-<code>assert_one_line.icn</code>
-, 
-<code>assert_errconv_label.icn</code>
-, 
-<code>assert_own.icn</code>
- and 
-<code>assert_builtin_wins.icn</code>
- (a program's own 
+ costs nothing at run time. As the last expression of a 
+<code>{ }</code>
+ block, a 
+<code>()</code>
+ costs what an empty expression costs.
+</p>
+<p>
 <code>assert</code>
- procedure, parameter, local and method without and with 
+ is meant to be used as a statement. Where the value is used, release mode can differ from the checked modes in one case: 
+<code>()</code>
+ as the only element of a list constructor adds no element, so 
+<code>[assert(x)]</code>
+ is an empty list in release mode and a list of one 
+<code>&amp;null</code>
+ in the other modes.
+</p>
+<h3 id="sec-pp-assert-names">
+5.7 
+<code>assert</code>
+ as a name in the program
+</h3>
+<p>
+Without 
 <code>$define assert</code>
-), 
-<code>assert_toggle.icn</code>
- (turning the built-in on and off), 
-<code>runerr219_plain.icn</code>
-, matching 
-<code>stand/*.std</code>
-. A user 
+ (or 
+<code>-Dassert</code>
+), the preprocessor does not touch the name 
 <code>assert</code>
- macro is in 
-<code>macros.icn</code>
 .
+</p>
+<p>
+With it, every call 
+<code>assert(...)</code>
+ is the built-in, whatever the program declares under that name. Two uses of the name are left as written, so that code which declares or calls an 
+<code>assert</code>
+ method or procedure still compiles:
+</p>
+<ul>
+<li>
+<p>
+the name in a 
+<code>procedure assert</code>
+ or 
+<code>method assert</code>
+ heading;
+</p>
+</li>
+<li>
+<p>
+the name after a dot, as in 
+<code>obj.assert(x)</code>
+.
+</p>
+</li>
+</ul>
+<pre><code class="language-unicon">$define __test__
+$define assert
+class Checker(count)
+   method assert(x)
+      count +:= 1
+      return x
+   end
+   method run()
+      self.assert(1)
+      assert(count = 2, &quot;count&quot;)
+   end
+end
+procedure main()
+   Checker(0).run()
+end
+</code></pre>
+<p>
+Output, for a file named 
+<code>checker.icn</code>
+:
+</p>
+<pre><code class="language-text">[checker.icn:10] assertion failed (count = 2) count
+</code></pre>
+<p>
+The name 
+<code>assert</code>
+ not followed by 
+<code>(</code>
+ is also left as written, so a record or class field or a variable named 
+<code>assert</code>
+ keeps its name.
+</p>
+<p>
+<code>__assert</code>
+ itself can be replaced. A function-like 
+<code>$define __assert(...)</code>
+ or an object-like 
+<code>$define __assert value</code>
+ takes the place of the built-in, and 
+<code>$undef __assert</code>
+ removes it.
+</p>
+<h3 id="sec-pp-assert-iconc">
+5.8 With the Unicon compiler
+</h3>
+<p>
+Programs compiled with 
+<code>unicon -C</code>
+ behave as described above. Without debugging information, 
+<code>-fd</code>
+, a failed check in debugging mode is reported as 
+<code>assertion failed: condition, label</code>
+, without 
+<code>[file:line]</code>
+ and without a traceback. The message of testing mode does not depend on 
+<code>-fd</code>
+.
+</p>
+<h2 id="sec-pp-error219">
+6. Run-time error 219
+</h2>
+<p>
+Run-time error 219, 
+<code>assertion failed</code>
+, is raised by a failed check in debugging mode. It is reported in its own format: the position and the assertion on one line,
+</p>
+<pre><code class="language-text">[file:line] assertion failed: condition, label
+</code></pre>
+<p>
+followed by the traceback, whose last line is the call in the form 
+<code>assert(condition, &quot;label&quot;)</code>
+. The label parts are absent when the call has no label. The exit status is that of any run-time error.
+</p>
+<p>
+Like other run-time errors, error 219 is converted to failure of the 
+<code>assert</code>
+ call when 
+<code>&amp;error</code>
+ is not zero. The keywords then hold:
 </p>
 <table>
 <thead>
 <tr>
 <th>
-Concern
+Keyword
 </th>
 <th>
-Primary routines (
-<code>uni/unicon/preproce.icn</code>
-)
+Value
 </th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>
-Triple-quoted strings
+<code>&amp;errornumber</code>
 </td>
 <td>
-<code>preproc_rewrite_triple_strings()</code>
-,
-</td>
-</tr>
-<tr>
-<td>
-Function-like macros
-</td>
-<td>
-<code>record preproc_fmacro</code>
-,
+<code>219</code>
 </td>
 </tr>
 <tr>
 <td>
-Assertions
+<code>&amp;errortext</code>
 </td>
 <td>
-<code>preproc_install_builtin_macros()</code>
-,
+<code>assertion failed: condition, label</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>&amp;errorvalue</code>
+</td>
+<td>
+The string 
+<code>condition, label</code>
 </td>
 </tr>
 </tbody>
 </table>
-<h2 id="sec-support">
-8. Line numbers, errors, and includes
+<pre><code class="language-unicon">$define __debug__
+$define assert
+procedure main()
+   local n
+   n := 0
+   &amp;error := 1
+   if assert(n &gt; 0, &quot;n must be positive&quot;) then
+      write(&quot;passed&quot;)
+   else
+      write(&amp;errornumber, &quot;: &quot;, &amp;errortext)
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">219: assertion failed: n &gt; 0, n must be positive
+</code></pre>
+<p>
+A program may raise the error itself with 
+<code>runerr(219, value)</code>
+. That is reported in the standard format of run-time errors, with the error number, the text 
+<code>assertion failed</code>
+ and the offending value.
+</p>
+<h2 id="sec-pp-impl">
+7. Implementation notes
 </h2>
 <p>
-<code>preproc_sync_lines()</code>
- emits 
-<code>#line N &quot;file&quot;</code>
- when the filename changes or the gap is large; for small gaps it may emit blank lines. 
-<code>preproc_scan_text()</code>
- can 
-<code>suspend</code>
- more than once per logical line. Features that insert, delete, or merge lines must keep 
-<code>preproc_line</code>
- and 
-<code>preproc_print_line</code>
- consistent with that.
-</p>
-<p>
-<code>preproc_error(msg)</code>
- builds 
-<code>File ...; Line N # $directive: ...</code>
-, increments 
-<code>preproc_err_count</code>
-, and pushes a 
-<code>ParseError</code>
- onto 
-<code>parsingErrors</code>
-.
-</p>
-<p>
-<code>preproc_read()</code>
- increments 
-<code>preproc_line</code>
- and returns the next line from 
-<code>read()</code>
- or from a list &quot;file.&quot; On EOF it checks 
-<code>preproc_if_stack</code>
- depth against 
-<code>preproc_nest_level</code>
-, closes the file, pops 
-<code>preproc_file_stack</code>
-, and removes the path from 
-<code>preproc_include_set</code>
-. String continuation and triple-quoted bodies that need another physical line call 
-<code>preproc_read()</code>
- again. 
-<code>$define</code>
- continuations and multiline macro calls use 
-<code>preproc_read_same_file()</code>
-, which fails at the end of the current file instead of returning to the including file.
-</p>
-<p>
-<code>preproc_quote_string(s)</code>
- escapes arbitrary text for a Unicon string literal. 
-<code>preproc_istring()</code>
- / 
-<code>preproc_istring_radix()</code>
- decode escapes in quoted filenames.
-</p>
-<h2 id="sec-extend">
-9. Extending the preprocessor
-</h2>
-<p>
-All of the following is in 
+The preprocessor is 
 <code>uni/unicon/preproce.icn</code>
- unless noted.
+. The translator and the standalone parser in 
+<code>uni/parser</code>
+ link the same file.
 </p>
-<h3 id="sec-extend-kinds">
-9.1 Kind and touchpoints
-</h3>
+<p>
+<strong>
+Interface.
+</strong>
+ 
+<code>preprocessor(fname, predefined_syms, srcname)</code>
+ is a generator that produces the output lines. 
+<code>fname</code>
+ is a file name, 
+<code>&quot;_stdin.icn&quot;</code>
+ for standard input, or a list of strings to be read as the lines of a file. 
+<code>predefined_syms</code>
+ is a table of symbols and values; 
+<code>predefs()</code>
+ builds the default table and the translator adds the 
+<code>-D</code>
+ options to it. 
+<code>srcname</code>
+, if given, is the file name to report in place of 
+<code>fname</code>
+. The translator collects the generated lines and parses the result; a preprocessor error stops it before parsing.
+</p>
+<p>
+<strong>
+State.
+</strong>
+ The preprocessor keeps its state in globals whose names begin with 
+<code>preproc_</code>
+. The main ones:
+</p>
 <table>
 <thead>
 <tr>
 <th>
-Kind
+Global
 </th>
 <th>
-Touchpoints
+Purpose
 </th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>
-New or changed 
-<code>$</code>
- directive
-</td>
-<td>
-<code>preproc_scan_directive()</code>
-: add a 
-<code>case</code>
- label; set
-</td>
-</tr>
-<tr>
-<td>
-Object-like macro behavior
-</td>
 <td>
 <code>preproc_sym_table</code>
-, substitution in
+</td>
+<td>
+Object-like macros: name to replacement text.
 </td>
 </tr>
 <tr>
-<td>
-Function-like macro behavior
-</td>
 <td>
 <code>preproc_fun_table</code>
-,
+</td>
+<td>
+Function-like macros: name to a 
+<code>preproc_fmacro</code>
+ record (parameter names and body).
 </td>
 </tr>
 <tr>
 <td>
-Built-in special function macro
+<code>preproc_builtin_fun_table</code>
 </td>
 <td>
-<code>preproc_install_builtin_macros()</code>
-,
-</td>
-</tr>
-<tr>
-<td>
-Source syntax rewritten to plain Unicon
-</td>
-<td>
-A phase in 
-<code>preproc_scan_text()</code>
-. Must respect
+Names in 
+<code>preproc_fun_table</code>
+ that are expanded by code rather than by substitution (
+<code>__assert</code>
+).
 </td>
 </tr>
 <tr>
 <td>
-New predefined symbol
+<code>preproc_if_stack</code>
+, 
+<code>preproc_if_state</code>
 </td>
 <td>
-<code>predefs()</code>
-. Symbols that depend on compiler options
+Conditional compilation. A null state means the current region is compiled.
+</td>
+</tr>
+<tr>
+<td>
+<code>preproc_file_stack</code>
+, 
+<code>preproc_include_set</code>
+</td>
+<td>
+The 
+<code>$include</code>
+ stack and the set of files being read.
+</td>
+</tr>
+<tr>
+<td>
+<code>preproc_line</code>
+, 
+<code>preproc_print_line</code>
+</td>
+<td>
+The current input line and the line the output has reached; their difference drives 
+<code>#line</code>
+ output.
+</td>
+</tr>
+<tr>
+<td>
+<code>preproc_ml_anchor</code>
+</td>
+<td>
+The first line of a macro call that spans lines.
+</td>
+</tr>
+<tr>
+<td>
+<code>preproc_end_line</code>
+</td>
+<td>
+The last input line read by the text line being scanned, when a triple-quoted string or a continued string read beyond it. A macro call that reads further lines continues after it.
+</td>
+</tr>
+<tr>
+<td>
+<code>preproc_pushback</code>
+</td>
+<td>
+Input lines given back to be read again, such as the line of a directive found inside a call.
+</td>
+</tr>
+<tr>
+<td>
+<code>preproc_debug_implied</code>
+</td>
+<td>
+Set while 
+<code>__debug__</code>
+ is defined only because 
+<code>__test__</code>
+ implied it.
 </td>
 </tr>
 </tbody>
 </table>
-<h3 id="sec-extend-guards">
-9.2 Guards and line accounting
-</h3>
 <p>
-Directives that define, undefine, or include use 
-<code>if /preproc_if_state then</code>
- so they do not run when code is stripped. Directives that only keep parser state in skipped regions follow 
-<code>ifdef</code>
- / 
-<code>$if</code>
- / 
-<code>else</code>
- / 
-<code>endif</code>
-, not that guard.
-</p>
-<p>
-If the feature reads extra lines or changes output length, check 
-<code>preproc_line</code>
-, 
-<code>preproc_print_line</code>
-, and 
-<code>preproc_sync_lines()</code>
-. 
-<code>unicon -E</code>
- shows the emitted 
+<strong>
+Processing a line.
+</strong>
+ A line that starts with 
+<code>$</code>
+ and a directive name, or with 
 <code>#line</code>
- stream. Multiple 
-<code>suspend</code>
-s per input line must leave 
-<code>preproc_print_line</code>
- consistent at the end of 
+, goes to 
+<code>preproc_scan_directive()</code>
+. Any other line goes to 
 <code>preproc_scan_text()</code>
-.
+, which, in a compiled region:
 </p>
-<h3 id="sec-extend-tests">
-9.3 Errors and tests
-</h3>
+<ol start="1">
+<li>
 <p>
-Use 
-<code>preproc_error(msg)</code>
- after 
-<code>preproc_command</code>
- is set so the message includes 
-<code>$directive:</code>
-. The compiler exit path is 
-<code>preproc_err_count</code>
+rewrites triple-quoted strings into ordinary string literals, reading further lines as needed, so that their content is never scanned for comments or macros;
+</p>
+</li>
+<li>
+<p>
+scans for comments, literals and identifiers, and looks each identifier up as a function-like macro first and as an object-like macro second;
+</p>
+</li>
+<li>
+<p>
+scans each replacement again, passing along the set of names being expanded, which is what stops recursion.
+</p>
+</li>
+</ol>
+<p>
+A function-like call is read by 
+<code>preproc_scan_macro_args()</code>
+, which appends input lines to the text being scanned until the call closes. Lines for a call and for a 
+<code>$define</code>
+ continuation are read from the current file only. A line that begins with a directive ends the call with an error and is given back to be read as a directive.
+</p>
+<p>
+<strong>
+Line numbers.
+</strong>
+ The preprocessor emits one output line per input line where it can, and a 
+<code>#line</code>
+ directive or blank lines where the two would otherwise drift apart (
+<code>preproc_sync_lines()</code>
+). A feature that reads extra input lines or changes the number of output lines must leave 
+<code>preproc_line</code>
  and 
-<code>parsingErrors</code>
+<code>preproc_print_line</code>
+ consistent; 
+<code>unicon -E</code>
+ shows the result.
+</p>
+<p>
+<strong>
+The built-in assert.
+</strong>
+ 
+<code>__assert</code>
+ is installed in the function table as a marker. Its expansion is built by 
+<code>preproc_expand_builtin_assert()</code>
+ from the argument text: an 
+<code>if not (condition) then ... else &amp;null</code>
+ expression in the checked modes, and 
+<code>()</code>
+ in release mode. The testing expansion writes the file name and line of the call into the message as text. The debugging expansion calls 
+<code>runerr(219, payload)</code>
+, where the payload is a string that begins with 
+<code>char(28)</code>
+ and holds the condition text, then 
+<code>char(30)</code>
+ and the label if there is one. The run-time system recognizes that payload when it reports the error (
+<code>errmsg.r</code>
+) and when it prints the traceback (
+<code>rdebug.r</code>
+); a 219 without it is reported as an ordinary run-time error. The translator's rule that a 
+<code>()</code>
+ followed by another expression generates no code is in the code generator for expression lists (
+<code>N_Slist</code>
  in 
-<code>unicon.icn</code>
+<code>src/icont/tcode.c</code>
+).
+</p>
+<p>
+<strong>
+Extending.
+</strong>
+ A new directive is a case in 
+<code>preproc_scan_directive()</code>
+; guard it with the null test of 
+<code>preproc_if_state</code>
+ unless it must also run in regions that are not compiled. A new predefined symbol goes in 
+<code>predefs()</code>
+. A new source form that is rewritten to plain Unicon is a phase in 
+<code>preproc_scan_text()</code>
+, placed with regard to the order above and to the line accounting. Report errors with 
+<code>preproc_error()</code>
 .
 </p>
 <p>
-Add a driver under 
-<code>tests/unicon/</code>
- and expected output under 
-<code>stand/</code>
-. Error cases belong in 
-<code>tests/unicon/data/</code>
-. Update 
-<a href="utr24.html#sec-triple">sections 5--7</a>
- when user-visible semantics change.
-</p>
-<h3 id="sec-extend-directive">
-9.4 New 
-<code>$</code>
- directive
-</h3>
-<p>
-After 
-<code>preproc_command := preproc_word()</code>
-, the 
-<code>case preproc_command of</code>
- dispatch matches the word after 
-<code>$</code>
-. A new label:
-</p>
-<pre><code class="language-unicon">&quot;mydir&quot;: {
-   if /preproc_if_state then {
-      # parse remainder of line; on failure:
-      preproc_error(&quot;optional detail&quot;)
-   }
-}
-</code></pre>
-<p>
-Unknown names still hit 
-<code>default</code>
+<strong>
+Tests.
+</strong>
+ The tests are in 
+<code>tests/unicon</code>
+: 
+<code>triple_strings.icn</code>
+, 
+<code>macros*.icn</code>
  and 
-<code>preproc_error(&quot;unknown preprocessor directive&quot;)</code>
- when active.
+<code>assert_*.icn</code>
+, with expected output under 
+<code>stand/</code>
+ and the sources of the error cases under 
+<code>data/</code>
+.
 </p>
-<h2 id="sec-related">
-10. Related documents
+<h2 id="sec-pp-related">
+8. Related documents
 </h2>
 <table>
 <thead>
@@ -1931,10 +1835,13 @@ Content
 <tbody>
 <tr>
 <td>
-UTR #15 
-[<a class="cite" href="#cite-jeffery-utr15">1</a>]</td>
+<em>
+Programming with Unicon
+</em>
+ 
+[<a class="cite" href="#cite-jeffery-pwu">2</a>]</td>
 <td>
-How to write and submit a Unicon Technical Report.
+Language reference, &quot;Preprocessor&quot;: the directives and object-like macros.
 </td>
 </tr>
 <tr>
@@ -1942,34 +1849,34 @@ How to write and submit a Unicon Technical Report.
 UTR #8 
 [<a class="cite" href="#cite-jeffery-utr8">3</a>]</td>
 <td>
-Language reference preprocessor commands
+The Unicon language reference; the same directive list.
 </td>
 </tr>
 <tr>
 <td>
-Implementation book 
+Implementation notes 
 [<a class="cite" href="#cite-jeffery-ib-preproc">5</a>]</td>
 <td>
-<code>doc/ib/p3-unicon.tex</code>
-, &quot;The Unicon Preprocessor&quot;:
+&quot;The Unicon Preprocessor&quot;: the generator interface, the include and conditional stacks, and string continuation.
+</td>
+</tr>
+<tr>
+<td>
+UTR #15 
+[<a class="cite" href="#cite-jeffery-utr15">4</a>]</td>
+<td>
+How to write a Unicon Technical Report.
 </td>
 </tr>
 </tbody>
 </table>
-<p>
-Other 
-<code>doc/ib/</code>
- preprocessor mentions (Idol, Ratfor, rtt) are different tools, not 
-<code>preproce.icn</code>
-.
-</p>
 <h2 id="references">
 References
 </h2>
 <div class="bibliography">
 <ol class="bibliography-list">
-<li id="cite-jeffery-utr15" value="1">
-Clinton Jeffery. &quot;How to Write a Unicon Technical Report&quot;. doc/utr/utr15.tex. 2013.
+<li id="cite-alexander-jcon-preproc" value="1">
+Bob Alexander. &quot;Preprocessor for Jcon&quot;. Basis for Unicon's preproce.icn.
 </li>
 <li id="cite-jeffery-pwu" value="2">
 Clinton Jeffery and Shamim Mohamed and Jafar Al-Gharaibeh. &quot;Programming with Unicon&quot;. doc/book/. 2026.
@@ -1977,8 +1884,8 @@ Clinton Jeffery and Shamim Mohamed and Jafar Al-Gharaibeh. &quot;Programming wit
 <li id="cite-jeffery-utr8" value="3">
 Clinton Jeffery. &quot;Unicon Language Reference&quot;. doc/unicon/utr8.html.
 </li>
-<li id="cite-alexander-jcon-preproc" value="4">
-Bob Alexander. &quot;Preprocessor for Jcon&quot;. Basis for Unicon's preproce.icn.
+<li id="cite-jeffery-utr15" value="4">
+Clinton Jeffery. &quot;How to Write a Unicon Technical Report&quot;. doc/utr/utr15.tex. 2013.
 </li>
 <li id="cite-jeffery-ib-preproc" value="5">
 Clinton Jeffery. &quot;The Unicon Compiler&quot;. Course notes, doc/ib/p3-unicon.tex, section &quot;The Unicon Preprocessor&quot;.
