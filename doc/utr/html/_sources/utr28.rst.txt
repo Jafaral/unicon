@@ -3,6 +3,8 @@
 :trnumber: 28
 :date: August 2026
 :copyright: 2026, Jafar Al-Gharaibeh
+:organization: Unicon Project
+:contact: http://unicon.org
 :abstract: Unicon could open TCP and UDP sockets, but applications
    had no way to join a multicast group, pick an interface, or set
    TTL from the language. This report describes trailing
@@ -276,8 +278,7 @@ Output::
 
 Assignments in one call are applied together, preserving
 ``iface`` then ``join`` order. Status is peeked with
-``f["name"]``, or with a bare name to ``Attrib()``, as in
-``Attrib(f, "ttl")``. Unknown names raise
+``f["name"]``. Unknown names raise
 1310. An unpopulated field fails. Boolean fields that answered
 succeed with ``"yes"`` or ``&null``.
 ``key(f)`` generates every answerable field. ``f["*"]``
