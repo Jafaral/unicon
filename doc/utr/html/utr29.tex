@@ -45,7 +45,7 @@
 \makeatother
 \begin{document}
 \begin{titlepage}
-\null\vfil
+\null\vfil\vskip 40pt
 \begin{center}
 {\LARGE\bfseries Raw Sockets and Packet Layouts in Unicon \par}
 \vskip 3em
@@ -54,7 +54,7 @@
 {\bfseries Unicon Technical Report: 29\par}
 \vskip 1.0em
 {\large\bfseries July 2026\par}
-\vskip 3em
+\vskip 5.5em
 {\bfseries Abstract}\par
 \begin{quote}
 Unicon already opened TCP and UDP sockets through open(), but IP-level protocols such as ICMP and IGMP were not supported. This report describes raw sockets: mode "nr" opens SOCK\_RAW, proto= selects the IP protocol number, and writes()/receive() carry upper-layer bytes on the same datagram path UDP already uses. The runtime does not assemble protocol payloads. Package net supplies PacketSpec, a declarative engine for fixed binary layouts, plus ICMP echo and IGMPv2/v3 classes and session wrappers.
@@ -62,7 +62,7 @@ Unicon already opened TCP and UDP sockets through open(), but IP-level protocols
 \begin{quote}
 {\bfseries Keywords:} Unicon, raw sockets, SOCK\_RAW, ICMP, IGMP, PacketSpec, runtime, technical report.
 \end{quote}
-\vskip 0.5in
+\vskip 0.8in
 {\large\bfseries
 Unicon Project\\
 \url{http://unicon.org}
@@ -71,9 +71,7 @@ Unicon Project\\
 \vfil\null
 \end{titlepage}
 \setcounter{page}{1}
-\phantomsection
-\section*{1. Introduction}
-\addcontentsline{toc}{section}{1. Introduction}
+\section{1. Introduction}
 \label{utr29-sec-intro}
 
 This report describes raw IP sockets in Unicon: how a handle is opened, how datagrams are sent and received, how protocol bytes are built and decoded, and what remains out of scope. It is formatted as a Unicon Technical Report [1]. Socket attributes (\texttt{ttl}, \texttt{iface}, \texttt{join}, and the rest) are the multicast facility [2]; this report adds mode \texttt{nr} and the packet library on top of that. The language-facing reference lives in \emph{Programming with Unicon} [3] (Chapter 5, "Raw Sockets" and "PacketSpec and package net"; Chapter 14, \texttt{uping} and \texttt{uigmp}) and the language reference (\texttt{open} mode \texttt{nr}, attributes \texttt{proto} and \texttt{hdrincl}, subscript peek). Automated plumbing and peek tests live in \texttt{tests/\allowbreak{}posix/\allowbreak{}raw\_\allowbreak{}sock.\allowbreak{}icn}.
@@ -81,9 +79,7 @@ This report describes raw IP sockets in Unicon: how a handle is opened, how data
 
 Raw sockets are part of the POSIX network facility. A build without POSIX networking has no \texttt{n} modes at all. Opening \texttt{SOCK\_\allowbreak{}RAW} usually needs elevated privileges (root or administrator); that is an operating-system restriction, not a Unicon one.
 
-\phantomsection
-\section*{2. Motivation}
-\addcontentsline{toc}{section}{2. Motivation}
+\section{2. Motivation}
 \label{utr29-sec-motivation}
 
 TCP and UDP cover most application protocols. Diagnostic and control traffic sits one layer down: ICMP echo [4], IGMP membership [5] [6], OSPF, GRE, PIM. Those messages are IP protocol payloads, not port-addressed transport streams. ICMP, IGMP, and other raw IP protocols were not supported.
@@ -91,9 +87,7 @@ TCP and UDP cover most application protocols. Diagnostic and control traffic sit
 
 The rest of Unicon networking already treats \texttt{open(\allowbreak{})} as the constructor and \texttt{Attrib(\allowbreak{})} as the option verb. Raw sockets follow that pattern instead of adding \texttt{rawsocket(\allowbreak{})} or a parallel packet API. Payload construction is a library problem: the runtime delivers bytes, and \texttt{PacketSpec} names the fields.
 
-\phantomsection
-\section*{3. Design principles}
-\addcontentsline{toc}{section}{3. Design principles}
+\section{3. Design principles}
 \label{utr29-sec-principles}
 
 \textbf{\texttt{r} after \texttt{n} is the socket type, like \texttt{u} for UDP.} Mode letter \texttt{r} remains ordinary read mode unless a preceding \texttt{n} has already marked the handle as a network socket. Then \texttt{"nr"} means \texttt{SOCK\_\allowbreak{}RAW}, the same way \texttt{"nu"} means \texttt{SOCK\_\allowbreak{}DGRAM}. \texttt{"rn"} is not a raw socket: \texttt{r} is consumed as read mode before \texttt{n} is seen.
@@ -110,9 +104,7 @@ The rest of Unicon networking already treats \texttt{open(\allowbreak{})} as the
 
 \textbf{Two layers for callers.} Session wrappers (\texttt{Ping}, \texttt{Igmp}) hide mode letters for the common cases. PacketSpec classes are there when the program must craft or classify bytes itself.
 
-\phantomsection
-\section*{4. Opening a raw socket}
-\addcontentsline{toc}{section}{4. Opening a raw socket}
+\section{4. Opening a raw socket}
 \label{utr29-sec-open}
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -191,9 +183,7 @@ raw-icmp: Operation not permitted
 
 The last line is the unprivileged case. With privileges it prints \texttt{raw-\allowbreak{}icmp:\uscribettsp{}ok} (or the test suite's \texttt{plumbing-\allowbreak{}ok}).
 
-\phantomsection
-\section*{5. Attributes and status peek}
-\addcontentsline{toc}{section}{5. Attributes and status peek}
+\section{5. Attributes and status peek}
 \label{utr29-sec-attrs}
 
 Trailing \texttt{open(\allowbreak{})} arguments are the same \texttt{name=\allowbreak{}value} socket attributes used for TCP and UDP [2]. Booleans are exactly \texttt{yes} or \texttt{no}. \texttt{ttl} and \texttt{iface} were named for this sharing: hop limit and interface are not multicast-only knobs.
@@ -256,9 +246,7 @@ close(f)
 \end{Verbatim}
 \end{uscribeshaded}
 
-\phantomsection
-\section*{6. Send and receive}
-\addcontentsline{toc}{section}{6. Send and receive}
+\section{6. Send and receive}
 \label{utr29-sec-io}
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -283,9 +271,7 @@ On many IPv4 stacks a raw receive buffer starts with the IP header, then the pro
 
 As with UDP, \texttt{read(\allowbreak{})} / \texttt{reads(\allowbreak{})} are the wrong verbs for datagrams. Use \texttt{receive(\allowbreak{})}.
 
-\phantomsection
-\section*{7. PacketSpec}
-\addcontentsline{toc}{section}{7. PacketSpec}
+\section{7. PacketSpec}
 \label{utr29-sec-packetspec}
 
 Module \texttt{packetspec} (package \texttt{net}, \texttt{uni/\allowbreak{}lib/\allowbreak{}packetspec.\allowbreak{}icn}) is a small declarative engine for fixed binary layouts. Protocol classes inherit \texttt{PacketSpec} and override \texttt{define(\allowbreak{})}.
@@ -293,9 +279,7 @@ Module \texttt{packetspec} (package \texttt{net}, \texttt{uni/\allowbreak{}lib/\
 
 Layer-1 helpers pack and unpack network-order integers (\texttt{u8} / \texttt{u16} / \texttt{u32} / \texttt{u64} and the matching \texttt{get\_\allowbreak{}u*} readers) and IPv4 addresses (\texttt{ipv4} / \texttt{to\_\allowbreak{}ipv4} / \texttt{get\_\allowbreak{}ipv4}). \texttt{inet\_\allowbreak{}cksum(\allowbreak{})} is RFC 1071 [7].
 
-\phantomsection
-\subsection*{7.1 Declaring a layout}
-\addcontentsline{toc}{subsection}{7.1 Declaring a layout}
+\subsection{7.1 Declaring a layout}
 \label{utr29-sec-ps-fields}
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -317,9 +301,7 @@ end
 
 \texttt{require(\allowbreak{}name)} marks a field that \texttt{build(\allowbreak{})} must see via \texttt{set(\allowbreak{})} or the optional extra table. \texttt{relax(\allowbreak{})} / \texttt{build(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{},\allowbreak{}\uscribettsp{}lax)} skip that check for incomplete test packets. \texttt{strict(\allowbreak{})} and \texttt{clear(\allowbreak{})} turn checking back on.
 
-\phantomsection
-\subsection*{7.2 Build, decode, describe}
-\addcontentsline{toc}{subsection}{7.2 Build, decode, describe}
+\subsection{7.2 Build, decode, describe}
 \label{utr29-sec-ps-build}
 
 Preferred call shape (no string-keyed tables required). This needs no raw socket:
@@ -355,16 +337,12 @@ type=8 id=1 seq=2
 
 \texttt{set(\allowbreak{})} and \texttt{set\_\allowbreak{}payload(\allowbreak{})} are chainable. \texttt{build(\allowbreak{}extra,\allowbreak{}\uscribettsp{}payload,\allowbreak{}\uscribettsp{}lax)} overlays an optional table, appends payload, and returns the complete byte string with checksum filled. \texttt{decode(\allowbreak{}s)} returns a table of field names to values. \texttt{describe(\allowbreak{})} is a one-line summary for the REPL: names, kinds, defaults, required markers, and current \texttt{set(\allowbreak{})} values.
 
-\phantomsection
-\subsection*{7.3 IPv4 receive helpers}
-\addcontentsline{toc}{subsection}{7.3 IPv4 receive helpers}
+\subsection{7.3 IPv4 receive helpers}
 \label{utr29-sec-ps-ip}
 
 \texttt{strip\_\allowbreak{}ipv4(\allowbreak{}pkt)} uses the header IHL to return the upper-layer message. \texttt{ipv4\_\allowbreak{}ttl(\allowbreak{}pkt)} and \texttt{ipv4\_\allowbreak{}src(\allowbreak{}pkt)} read TTL and source from the same leading header. ICMP and IGMP classes call \texttt{strip\_\allowbreak{}ipv4} before matching.
 
-\phantomsection
-\section*{8. ICMP echo}
-\addcontentsline{toc}{section}{8. ICMP echo}
+\section{8. ICMP echo}
 \label{utr29-sec-icmp}
 
 \texttt{uni/\allowbreak{}lib/\allowbreak{}icmp.\allowbreak{}icn} adds echo request (type 8) and echo reply (type 0) [4] on top of \texttt{PacketSpec}:
@@ -427,9 +405,7 @@ end
 
 Other ICMP types (destination unreachable, time exceeded, and so on) are not in the library. \texttt{proto=\allowbreak{}icmpv6} opens an ICMPv6 socket, but there are no Neighbor Discovery or echo layouts yet.
 
-\phantomsection
-\section*{9. IGMP}
-\addcontentsline{toc}{section}{9. IGMP}
+\section{9. IGMP}
 \label{utr29-sec-igmp}
 
 \texttt{uni/\allowbreak{}lib/\allowbreak{}igmp.\allowbreak{}icn} covers IGMPv2 (RFC 2236) and IGMPv3 (RFC 3376):
@@ -517,9 +493,7 @@ g.send(pkt)
 
 Exported constants (\texttt{IGMP\_\allowbreak{}MEMBERSHIP\_\allowbreak{}QUERY}, \texttt{IGMP\_\allowbreak{}V3\_\allowbreak{}MEMBERSHIP\_\allowbreak{}REPORT}, \texttt{IGMP\_\allowbreak{}CHANGE\_\allowbreak{}TO\_\allowbreak{}EXCLUDE\_\allowbreak{}MODE}, and the rest) are initialized on first \texttt{IgmpPacket} construction.
 
-\phantomsection
-\section*{10. Sample programs}
-\addcontentsline{toc}{section}{10. Sample programs}
+\section{10. Sample programs}
 \label{utr29-sec-progs}
 
 \texttt{uni/\allowbreak{}progs/\allowbreak{}uping} and \texttt{uni/\allowbreak{}progs/\allowbreak{}uigmp} are teaching clients, not replacements for \texttt{ping(\allowbreak{}8)} or \texttt{tcpdump(\allowbreak{}1)}. They need \texttt{SOCK\_\allowbreak{}RAW} privileges:
@@ -579,9 +553,7 @@ listening on IGMP
 \end{Verbatim}
 \end{uscribeshaded}
 
-\phantomsection
-\section*{11. Runtime implementation}
-\addcontentsline{toc}{section}{11. Runtime implementation}
+\section{11. Runtime implementation}
 \label{utr29-sec-impl}
 
 The work is in the existing POSIX socket code, not a new file type.
@@ -601,9 +573,7 @@ The work is in the existing POSIX socket code, not a new file type.
 
 There is no \texttt{\&features} flag named "raw sockets". If POSIX sockets exist, mode \texttt{nr} exists.
 
-\phantomsection
-\section*{12. Status and remaining work}
-\addcontentsline{toc}{section}{12. Status and remaining work}
+\section{12. Status and remaining work}
 \label{utr29-sec-status}
 
 The language surface described here is implemented: \texttt{"nr"}, required \texttt{proto=\allowbreak{}}, \texttt{hdrincl=\allowbreak{}}, datagram \texttt{writes} / \texttt{receive}, PacketSpec, ICMP echo, IGMPv2/v3, \texttt{uping}, and \texttt{uigmp}.
@@ -629,9 +599,7 @@ The language surface described here is implemented: \texttt{"nr"}, required \tex
 
 \textbf{Header inclusion.} \texttt{hdrincl=\allowbreak{}yes} is wired. There is no PacketSpec IPv4 header class to go with it; callers who craft full datagrams build those bytes themselves.
 
-\phantomsection
-\section*{Appendix: test coverage}
-\addcontentsline{toc}{section}{Appendix: test coverage}
+\section{Appendix: test coverage}
 \label{utr29-sec-coverage}
 
 \texttt{tests/\allowbreak{}posix/\allowbreak{}raw\_\allowbreak{}sock.\allowbreak{}icn} does not require \texttt{SOCK\_\allowbreak{}RAW} success. It checks that:
@@ -685,12 +653,8 @@ raw-key:ok
 
 On an unprivileged account the \texttt{raw-\allowbreak{}*} lines still print \texttt{plumbing-\allowbreak{}ok}: the test treats both a successful \texttt{socket(\allowbreak{})} and a privilege denial as passing plumbing. The posix suite picks up every \texttt{*.\allowbreak{}icn} in that directory.
 
-\phantomsection
-\section*{References}
-\addcontentsline{toc}{section}{References}
+\section{References}
 \label{utr29-references}
-\begingroup
-\def\section#1#2{}\def\chapter#1#2{}%
 \begin{thebibliography}{99}
 \bibitem[1]{cite-jeffery-utr15}
 Clinton Jeffery. "How to Write a Unicon Technical Report". doc/utr/utr15.tex. 2013.
@@ -714,5 +678,4 @@ B. Cain and S. Deering and I. Kouvelas and B. Fenner and A. Thyagarajan. "Intern
 R. Braden and D. Borman and C. Partridge. "Computing the Internet Checksum". RFC 1071. 1988.
 
 \end{thebibliography}
-\endgroup
 \end{document}

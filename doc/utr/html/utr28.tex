@@ -45,7 +45,7 @@
 \makeatother
 \begin{document}
 \begin{titlepage}
-\null\vfil
+\null\vfil\vskip 40pt
 \begin{center}
 {\LARGE\bfseries Multicast and Socket Attributes in Unicon \par}
 \vskip 3em
@@ -54,7 +54,7 @@
 {\bfseries Unicon Technical Report: 28\par}
 \vskip 1.0em
 {\large\bfseries August 2026\par}
-\vskip 3em
+\vskip 5.5em
 {\bfseries Abstract}\par
 \begin{quote}
 Unicon could open TCP and UDP sockets, but applications had no way to join a multicast group, pick an interface, or set TTL from the language. This report describes trailing name=value attributes on open(), the same style as SSL and graphics windows, plus Attrib() after open() for mutation and f["name"] / key(f) for status. Binding a UDP socket to a group address joins that group; source@group or source= selects source-specific multicast. Defaults cover reuse, all-interface IPv4 joins, and outbound interface selection so the common cases need no attributes at all.
@@ -62,7 +62,7 @@ Unicon could open TCP and UDP sockets, but applications had no way to join a mul
 \begin{quote}
 {\bfseries Keywords:} Unicon, multicast, SSM, UDP, socket attributes, Attrib, runtime, technical report.
 \end{quote}
-\vskip 0.5in
+\vskip 0.8in
 {\large\bfseries
 Unicon Project\\
 \url{http://unicon.org}
@@ -71,23 +71,17 @@ Unicon Project\\
 \vfil\null
 \end{titlepage}
 \setcounter{page}{1}
-\phantomsection
-\section*{1. Introduction}
-\addcontentsline{toc}{section}{1. Introduction}
+\section{1. Introduction}
 \label{utr28-sec-intro}
 
 This report describes IP multicast [1] and the socket-attribute facility it sits on. Trailing arguments to \texttt{open(\allowbreak{})} on network modes are \texttt{name=\allowbreak{}value} strings applied with \texttt{setsockopt(\allowbreak{}2)}. After \texttt{open(\allowbreak{})}, \texttt{Attrib(\allowbreak{})} uses the same names. The language-facing reference lives in \emph{Programming with Unicon} [2] (Chapter 5, "Multicast and Socket Attributes") and the language reference (\texttt{open} trailing attributes, \texttt{Attrib}, subscript peek, \texttt{key(\allowbreak{})}). Automated tests live in \texttt{tests/\allowbreak{}posix/\allowbreak{}mcast.\allowbreak{}icn} and \texttt{tests/\allowbreak{}posix/\allowbreak{}sockpeek.\allowbreak{}icn}.
 
-\phantomsection
-\section*{2. Motivation}
-\addcontentsline{toc}{section}{2. Motivation}
+\section{2. Motivation}
 \label{utr28-sec-motivation}
 
 Unicon's \texttt{open(\allowbreak{})} already constructed TCP and UDP handles. Multicast -- any-source (ASM) and source-specific (SSM) [3] -- is ordinary UDP plus membership and hop-limit options. Without those options, a Unicon program could not join a multicast group like \texttt{239.\allowbreak{}1.\allowbreak{}1.\allowbreak{}1}, restrict a join to one NIC, or send with a limited TTL like \texttt{ttl=\allowbreak{}3}. These options were not supported.
 
-\phantomsection
-\section*{3. Design principles}
-\addcontentsline{toc}{section}{3. Design principles}
+\section{3. Design principles}
 \label{utr28-sec-principles}
 
 \textbf{Attributes are \texttt{name=\allowbreak{}value}, like graphics windows.} Unknown names fail \texttt{open(\allowbreak{})} with error 1310 (\texttt{bad\uscribettsp{}socket\uscribettsp{}attribute}). Booleans are exactly \texttt{yes} or \texttt{no}, matching \texttt{verifyPeer}.
@@ -132,9 +126,7 @@ numeric boolean: bad socket attribute
 
 \textbf{Cached listeners are aliases; attributes get a new socket.} A second \texttt{open(\allowbreak{})} of the same listener address with no socket attributes returns another file for the cached fd. An open that supplies \texttt{join=\allowbreak{}} / \texttt{iface=\allowbreak{}} / and so on creates an independent socket so it cannot retune earlier aliases. Use \texttt{Attrib(\allowbreak{})} to change options on a live shared handle.
 
-\phantomsection
-\section*{4. Opening a multicast socket}
-\addcontentsline{toc}{section}{4. Opening a multicast socket}
+\section{4. Opening a multicast socket}
 \label{utr28-sec-open}
 
 IP multicast uses UDP (modes \texttt{nu} / \texttt{nua}, optionally with \texttt{4} or \texttt{6} for family). A minimal receiver and sender:
@@ -215,9 +207,7 @@ f := open(":5000", "nua",
 
 \texttt{join=\allowbreak{}group} is ASM; \texttt{join=\allowbreak{}group,\allowbreak{}source} is SSM. Attributes may be repeated. Mixing ASM and SSM in one call is allowed. If \texttt{open(\allowbreak{})} has no \texttt{4} / \texttt{6} flag, a \texttt{join=\allowbreak{}} group address picks the family so an IPv4 join is not attempted on an IPv6 wildcard socket.
 
-\phantomsection
-\section*{5. Source-specific multicast}
-\addcontentsline{toc}{section}{5. Source-specific multicast}
+\section{5. Source-specific multicast}
 \label{utr28-sec-ssm}
 
 Name the source before the group, or pass \texttt{source=\allowbreak{}} on a socket already bound to the group. Both IPv4 and IPv6 are supported. For IPv6 SSM, pass an explicit \texttt{iface=\allowbreak{}} (name or index) so the join uses a single interface:
@@ -237,9 +227,7 @@ On send or connect, \texttt{source@\allowbreak{}group:port} keeps only the group
 
 IPv6 SSM is a single \texttt{MCAST\_\allowbreak{}JOIN\_\allowbreak{}SOURCE\_\allowbreak{}GROUP} / \texttt{MCAST\_\allowbreak{}LEAVE\_\allowbreak{}SOURCE\_\allowbreak{}GROUP} with no multi-interface walk. Those walks have triggered macOS kernel panics in IPv6 source filter teardown. Already-a-member and already-gone are treated as success.
 
-\phantomsection
-\section*{6. Attributes}
-\addcontentsline{toc}{section}{6. Attributes}
+\section{6. Attributes}
 \label{utr28-sec-attrs}
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
 \hline
@@ -265,9 +253,7 @@ Attribute & Role \\
 \texttt{rcvbuf=\allowbreak{}} / \texttt{sndbuf=\allowbreak{}} & Buffer sizes in bytes. \\
 \end{longtable}
 
-\phantomsection
-\section*{7. \texttt{Attrib(\allowbreak{})} and status peek}
-\addcontentsline{toc}{section}{7. \texttt{Attrib(\allowbreak{})} and status peek}
+\section{7. \texttt{Attrib(\allowbreak{})} and status peek}
 \label{utr28-sec-attrib}
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -298,7 +284,7 @@ groups: unpopulated
 \end{uscribeshaded}
 
 
-Assignments in one call are applied together, preserving \texttt{iface} then \texttt{join} order. Status is peeked with \texttt{f[\allowbreak{}"name"]\allowbreak{}}. Unknown names raise
+Assignments in one call are applied together, preserving \texttt{iface} then \texttt{join} order. Status is peeked with \texttt{f[\allowbreak{}"name"]\allowbreak{}}, or with a bare name to \texttt{Attrib(\allowbreak{})}, as in \texttt{Attrib(\allowbreak{}f,\allowbreak{}\uscribettsp{}"ttl")}. Unknown names raise
 
 \begin{enumerate}
 \item 
@@ -366,9 +352,7 @@ Attrib(f, "iface=127.0.0.1", "leave=239.1.1.1")
 
 On some Linux/musl builds \texttt{getsockopt(\allowbreak{}IP\_\allowbreak{}MULTICAST\_\allowbreak{}IF)} does not recover the interface used at join time. Pass \texttt{iface=\allowbreak{}} on \texttt{leave=\allowbreak{}} so \texttt{IP\_\allowbreak{}DROP\_\allowbreak{}MEMBERSHIP} matches the join. Already-not-a-member is success; the runtime also retries \texttt{INADDR\_\allowbreak{}ANY} and each local IPv4 address when a single DROP fails.
 
-\phantomsection
-\section*{8. Listener cache}
-\addcontentsline{toc}{section}{8. Listener cache}
+\section{8. Listener cache}
 \label{utr28-sec-cache}
 
 \texttt{sock\_\allowbreak{}listen} still caches the first bind of an address so repeated \texttt{open(\allowbreak{})} of the same listener is cheap. That cache is a problem if a later \texttt{open(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{},\allowbreak{}\uscribettsp{}"join=\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{}")} reused the fd and changed memberships for every live alias.
@@ -396,9 +380,7 @@ Changing options on a shared handle: \texttt{Attrib(\allowbreak{})} on one of th
 
 A cache-hit open that is not a pure alias only allows additive \texttt{join=\allowbreak{}} / \texttt{source=\allowbreak{}}; \texttt{leave=\allowbreak{}} and option changes on that path would retune every live \texttt{File}.
 
-\phantomsection
-\section*{9. Runtime implementation}
-\addcontentsline{toc}{section}{9. Runtime implementation}
+\section{9. Runtime implementation}
 \label{utr28-sec-impl}
 
 All of this lives in \texttt{src/\allowbreak{}runtime/\allowbreak{}rposix.\allowbreak{}r}, applied from \texttt{open(\allowbreak{})} in \texttt{fsys.\allowbreak{}r} and from \texttt{Attrib(\allowbreak{})} in \texttt{fmisc.\allowbreak{}r}.
@@ -421,9 +403,7 @@ All of this lives in \texttt{src/\allowbreak{}runtime/\allowbreak{}rposix.\allow
 
 Mode \texttt{n} with \texttt{4} or \texttt{6} still selects the address family. \texttt{"nua4"} is useful when a join group must match an IPv4 wildcard.
 
-\phantomsection
-\section*{10. Status and remaining work}
-\addcontentsline{toc}{section}{10. Status and remaining work}
+\section{10. Status and remaining work}
 \label{utr28-sec-status}
 
 The language surface described here is implemented: trailing attributes, implicit ASM/SSM joins, \texttt{Attrib(\allowbreak{})} join/leave, listener-cache isolation, IPv4 all-iface join, IPv6 SSM with an explicit interface, and the broadcast shortcut.
@@ -446,9 +426,7 @@ The language surface described here is implemented: trailing attributes, implici
 
 \textbf{Raw sockets} [4] reuse \texttt{ttl} / \texttt{iface} / \texttt{join} on \texttt{SOCK\_\allowbreak{}RAW}. That is a separate report.
 
-\phantomsection
-\section*{Appendix: test coverage}
-\addcontentsline{toc}{section}{Appendix: test coverage}
+\section{Appendix: test coverage}
 \label{utr28-sec-coverage}
 
 \texttt{tests/\allowbreak{}posix/\allowbreak{}mcast.\allowbreak{}icn} runs in one process over loopback, one UDP port per case so a late datagram cannot land on the next receiver. It checks:
@@ -521,12 +499,8 @@ Received hello-alias
 \end{Verbatim}
 \end{uscribeshaded}
 
-\phantomsection
-\section*{References}
-\addcontentsline{toc}{section}{References}
+\section{References}
 \label{utr28-references}
-\begingroup
-\def\section#1#2{}\def\chapter#1#2{}%
 \begin{thebibliography}{99}
 \bibitem[1]{cite-rfc1112}
 S. Deering. "Host Extensions for IP Multicasting". RFC 1112. 1989.
@@ -541,5 +515,4 @@ H. Holbrook and B. Cain. "Source-Specific Multicast for IP". RFC 4607. 2006.
 Jafar Al-Gharaibeh. "Raw Sockets and Packet Layouts in Unicon". doc/utr/utr29.rst. 2026.
 
 \end{thebibliography}
-\endgroup
 \end{document}

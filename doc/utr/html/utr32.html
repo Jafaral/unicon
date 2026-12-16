@@ -57,6 +57,8 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#sec-unseedable">5.3 Engines that cannot be seeded
 </a></li>
+<li class="toc-l2"><a href="#sec-entropy">5.4 Entropy for a DRBG
+</a></li>
 <li class="toc-l1"><a href="#sec-reading">6. State
 </a></li>
 <li class="toc-l2"><a href="#sec-value">6.1 The value of 
@@ -65,6 +67,8 @@ placeholder="Search..." aria-label="Filter section list">
 <li class="toc-l2"><a href="#6-2-saving-and-restoring">6.2 Saving and restoring
 </a></li>
 <li class="toc-l2"><a href="#sec-reversible">6.3 Reversible assignment and swaps
+</a></li>
+<li class="toc-l2"><a href="#sec-seek">6.4 Moving through the stream
 </a></li>
 <li class="toc-l1"><a href="#sec-draws">7. How 
 <code>?x</code>
@@ -80,7 +84,7 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#sec-customseed">8.4 Seeding
 </a></li>
-<li class="toc-l2"><a href="#sec-customdraws">8.5 Words, bytes and reals
+<li class="toc-l2"><a href="#sec-customdraws">8.5 Words, bytes, reals and moves
 </a></li>
 <li class="toc-l2"><a href="#8-6-names-lookup-and-errors">8.6 Names, lookup and errors
 </a></li>
@@ -113,7 +117,7 @@ placeholder="Search..." aria-label="Filter section list">
 <div class="main">
 <header class="report-masthead">
 <h1 class="report-title">Selectable Random Number Engines in Unicon</h1>
-<p class="report-authors">Jafar Al-Gharaibeh</p>
+<p class="report-authors">Jafar Al-Gharaibeh, Don Ward</p>
 <p class="report-tr">Unicon Technical Report: 32</p>
 <p class="report-date">November 2026</p>
 <p class="report-pdf"><a href="utr32.pdf">pdf</a> | <a href="_sources/utr32.rst.txt">txt</a></p>
@@ -443,6 +447,7 @@ Mode
  attributes:
 </p>
 <pre><code class="language-unicon">open(source, &quot;e?&quot;, &quot;provider=...&quot;, &quot;seed=...&quot;)
+open(drbg, &quot;e?&quot;, r, &quot;seed&quot; | &quot;reseed&quot;, &quot;entropy=...&quot;)
 </code></pre>
 <table>
 <caption>Attributes of open() for an engine</caption>
@@ -485,6 +490,35 @@ A seed for a seedable engine, read as a string seed is in
 <td>
 The cipher or digest of an OpenSSL generator 
 [<a class="cite" href="#cite-algharaibeh-utr27">2</a>]</td>
+</tr>
+<tr>
+<td>
+An engine 
+<code>r</code>
+, then 
+<code>&quot;seed&quot;</code>
+ or 
+<code>&quot;reseed&quot;</code>
+</td>
+<td>
+The entropy source of a DRBG and its role (
+<a href="utr32.html#sec-entropy">section 5.4</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+<code>entropy=</code>
+, 
+<code>reseed=</code>
+</td>
+<td>
+Entropy per byte from the source, and entropy bytes, for a DRBG or 
+<code>default</code>
+ (
+<a href="utr32.html#sec-entropy">section 5.4</a>
+)
+</td>
 </tr>
 </tbody>
 </table>
@@ -576,12 +610,32 @@ no
 </tr>
 <tr>
 <td>
+<code>cpu</code>
+, 
+<code>cpuseed</code>
+</td>
+<td>
+The processor's random number instruction, with no further processing by Unicon
+</td>
+<td>
+yes
+</td>
+<td>
+no
+</td>
+</tr>
+<tr>
+<td>
 <code>rdrand</code>
 , 
 <code>rdseed</code>
+, 
+<code>rndr</code>
+, 
+<code>rndrrs</code>
 </td>
 <td>
-The x86-64 instructions, unconditioned
+The named instruction, on the architecture that has it
 </td>
 <td>
 yes
@@ -648,7 +702,21 @@ yes
 </tbody>
 </table>
 <p>
-The names in the first five rows are case-insensitive.
+The names in the first six rows are case-insensitive.
+</p>
+<p>
+<code>cpu</code>
+ uses RDRAND on x86-64 and RNDR on 64-bit ARM; 
+<code>cpuseed</code>
+ uses the instruction intended for seeding, RDSEED or RNDRRS. On a 
+<code>cpu</code>
+ or 
+<code>cpuseed</code>
+ handle, 
+<code>r[&quot;source&quot;]</code>
+ reports the instruction in use, such as 
+<code>&quot;rdrand&quot;</code>
+. The instruction names are accepted only on their own architecture. A CPU source fails to open with error 1311 when the processor lacks the instruction; on 64-bit ARM the instructions are detected on Linux and FreeBSD.
 </p>
 <p>
 The secure engines are seeded by the operating system or by OpenSSL. They are the engines to install when the results of 
@@ -676,15 +744,11 @@ Without
 <code>default</code>
 , 
 <code>os</code>
-, 
-<code>rdrand</code>
-, 
-<code>rdseed</code>
-, 
+, the CPU sources, 
 <code>splitmix64</code>
 ) and then among OpenSSL's 
 <code>EVP_RAND</code>
- names. 
+ names, preferring OpenSSL's default provider. 
 <code>provider=</code>
  restricts the lookup:
 </p>
@@ -736,12 +800,23 @@ An
 <code>EVP_RAND</code>
  name from that OpenSSL provider, such as 
 <code>default</code>
- or 
+, 
 <code>fips</code>
+ or 
+<code>tpm2</code>
 </td>
 </tr>
 </tbody>
 </table>
+<p>
+A provider name starts with a letter and holds only letters, digits, 
+<code>-</code>
+, 
+<code>_</code>
+ and 
+<code>.</code>
+; case does not matter. A provider that the OpenSSL configuration does not activate is loaded on first use, from OpenSSL's module directory, and stays loaded until the program ends. It is loaded for random engines only: hashing, encryption and TLS in the rest of the program do not use it.
+</p>
 <p>
 <code>r[&quot;provider&quot;]</code>
  reports where an engine came from: 
@@ -750,7 +825,20 @@ An
 <code>openssl</code>
 , 
 <code>custom</code>
-, or the OpenSSL provider that was named.
+, or the name of the OpenSSL provider.
+</p>
+<p>
+A TPM 2.0 is reached through the 
+<code>tpm2</code>
+ provider of the tpm2-openssl project 
+[<a class="cite" href="#cite-tpm2-openssl">6</a>]. The provider registers its generator as 
+<code>CTR-DRBG</code>
+ for compatibility; the bytes come from the TPM.
+</p>
+<pre><code class="language-unicon">r := open(&quot;ctr-drbg&quot;, &quot;e?&quot;, &quot;provider=tpm2&quot;) | stop(&amp;errortext)
+</code></pre>
+<p>
+Each read is a command sent to the TPM, so the engine is slow. It suits seeding another engine rather than drawing many numbers.
 </p>
 <h3 id="sec-handle">
 3.4 Operations on the handle
@@ -792,6 +880,22 @@ A string of 32 random bytes
 </tr>
 <tr>
 <td>
+<code>seek(r, n)</code>
+</td>
+<td>
+Moves the engine 
+<code>n</code>
+ bytes forward, or 
+<code>-n</code>
+ bytes back, and produces 
+<code>r</code>
+. Fails on a source that cannot move back (
+<a href="utr32.html#sec-seek">section 6.4</a>
+)
+</td>
+</tr>
+<tr>
+<td>
 <code>r[&quot;source&quot;]</code>
 </td>
 <td>
@@ -822,6 +926,20 @@ The state of
 </tr>
 <tr>
 <td>
+<code>r[&quot;entropy&quot;]</code>
+</td>
+<td>
+The 
+<code>entropy=</code>
+ of a DRBG or 
+<code>default</code>
+, a real (
+<a href="utr32.html#sec-entropy">section 5.4</a>
+)
+</td>
+</tr>
+<tr>
+<td>
 <code>Attrib(r, &quot;seed=&quot; || s)</code>
 </td>
 <td>
@@ -830,6 +948,22 @@ Seeds the engine with
  and produces 
 <code>s</code>
 . Fails on an engine that does not take the seed
+</td>
+</tr>
+<tr>
+<td>
+<code>Attrib(r, &quot;entropy=&quot; || x, &quot;reseed=&quot; || b)</code>
+</td>
+<td>
+Adds the bytes 
+<code>b</code>
+, each carrying 
+<code>x</code>
+ of a byte's worth of entropy, to a DRBG or 
+<code>default</code>
+ (
+<a href="utr32.html#sec-entropy">section 5.4</a>
+)
 </td>
 </tr>
 <tr>
@@ -852,11 +986,17 @@ Closes the engine
 <a href="utr32.html#sec-seedforms">section 5.1</a>
 . 
 <code>seed=</code>
- is the only attribute that 
+, 
+<code>entropy=</code>
+ and 
+<code>reseed=</code>
+ are the attributes that 
 <code>Attrib()</code>
  sets on an engine; the others are fixed by 
 <code>open()</code>
-.
+. 
+<code>Attrib()</code>
+ applies its settings in order, and a refused setting leaves the earlier ones in effect.
 </p>
 <p>
 On 
@@ -865,7 +1005,9 @@ On
 <code>reads()</code>
  are the engine's words, least significant byte first. Each call consumes whole words, so 
 <code>reads(r, 3)</code>
- advances the engine by one word and discards the rest of it.
+ advances the engine by one word and discards the rest of it. An engine written in C may instead produce the bytes itself (
+<a href="utr32.html#sec-customdraws">section 8.5</a>
+).
 </p>
 <pre><code class="language-unicon">procedure main()
    local r, s, os
@@ -896,6 +1038,8 @@ os: random source cannot be seeded
 <code>read()</code>
 , 
 <code>reads()</code>
+, 
+<code>seek()</code>
  and 
 <code>seed=</code>
  act on the same state that 
@@ -1199,6 +1343,143 @@ Seeding through the handle follows the convention of
 <a href="utr32.html#sec-handle">section 3.4</a>
 ).
 </p>
+<h3 id="sec-entropy">
+5.4 Entropy for a DRBG
+</h3>
+<p>
+A DRBG (
+<code>ctr-drbg</code>
+, 
+<code>hash-drbg</code>
+, 
+<code>hmac-drbg</code>
+) takes its entropy from the operating system when it is opened, and again each time it reseeds, on the schedule OpenSSL sets for it: after a number of requests and after a time interval. A program can give it entropy of its own in two ways: an engine as its source, read at each of these points, and bytes supplied with 
+<code>reseed=</code>
+.
+</p>
+<p>
+<strong>
+A source engine.
+</strong>
+ Any engine may be passed to 
+<code>open()</code>
+ as the source of a DRBG. A word after it gives its role:
+</p>
+<table>
+<caption>Roles of a source engine</caption>
+<thead>
+<tr>
+<th>
+Word
+</th>
+<th>
+Role
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>&quot;reseed&quot;</code>
+, or no word
+</td>
+<td>
+The source's bytes are added to the operating system's entropy.
+</td>
+</tr>
+<tr>
+<td>
+<code>&quot;seed&quot;</code>
+</td>
+<td>
+The source is the only entropy. The DRBG's output depends on the source alone, so a repeatable source, such as a seeded 
+<code>splitmix64</code>
+, gives a repeatable DRBG.
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+<strong>
+entropy=
+</strong>
+ states how much entropy each byte from the source or from 
+<code>reseed=</code>
+ carries, as a fraction of a byte's worth: a real greater than 0 and at most 1, 1 by default. The DRBG reads enough bytes for its full strength. A 256-bit DRBG reads 32 bytes at 
+<code>entropy=1</code>
+ and 64 bytes at 
+<code>entropy=0.5</code>
+, and in the 
+<code>&quot;seed&quot;</code>
+ role it also reads a nonce of half that much when it is opened; 
+<code>r[&quot;entropy&quot;]</code>
+ reports the value. If the source fails, every read from the DRBG fails until a reseed from the source succeeds.
+</p>
+<p>
+A source engine stays with its DRBG until the DRBG is closed, even after the program closes it. 
+<code>close()</code>
+ releases an engine, so a program keeps its source engines in variables and closes them with their DRBGs.
+</p>
+<p>
+<strong>
+reseed=
+</strong>
+ supplies entropy bytes directly, through 
+<code>open()</code>
+ or 
+<code>Attrib()</code>
+, and produces them. A DRBG needs enough bytes for its full strength at the current 
+<code>entropy=</code>
+, and fails with error 1319 otherwise. On 
+<code>default</code>
+, OpenSSL's shared generator, any number of bytes is added, credited with 
+<code>entropy=</code>
+ of their length. Other sources fail with error 1319.
+</p>
+<pre><code class="language-unicon">procedure main()
+   local s, d, d2, k, k2, b
+   s := open(&quot;cpuseed&quot;, &quot;e?&quot;) | open(&quot;os&quot;, &quot;e?&quot;)
+   d := open(&quot;ctr-drbg&quot;, &quot;e?&quot;, s, &quot;entropy=0.5&quot;) | stop(&amp;errortext)
+   write(d[&quot;entropy&quot;], &quot; &quot;, *reads(d, 16))
+
+   k := open(&quot;splitmix64&quot;, &quot;e?&quot;, &quot;seed=7&quot;)
+   k2 := open(&quot;splitmix64&quot;, &quot;e?&quot;, &quot;seed=7&quot;)
+   d := open(&quot;ctr-drbg&quot;, &quot;e?&quot;, k, &quot;seed&quot;)
+   d2 := open(&quot;ctr-drbg&quot;, &quot;e?&quot;, k2, &quot;seed&quot;)
+   b := reads(d, 8)
+   write(if b == reads(d2, 8) then &quot;repeatable&quot; else &quot;different&quot;)
+   every close(d | d2 | k | k2)
+
+   d := open(&quot;ctr-drbg&quot;, &quot;e?&quot;)
+   Attrib(d, &quot;reseed=&quot; || reads(s, 32)) &amp; write(&quot;reseeded&quot;)
+   Attrib(d, &quot;entropy=0.5&quot;, &quot;reseed=&quot; || reads(s, 32)) |
+      write(&amp;errortext)
+end
+</code></pre>
+<p>
+prints:
+</p>
+<pre><code class="language-text">0.5 16
+repeatable
+reseeded
+random source cannot be seeded
+</code></pre>
+<p>
+<code>seed=</code>
+ and 
+<code>&amp;random := n</code>
+ still cannot seed a DRBG (
+<a href="utr32.html#sec-unseedable">section 5.3</a>
+); a repeatable DRBG takes a source engine in the 
+<code>&quot;seed&quot;</code>
+ role.
+</p>
+<p>
+Under OpenSSL's FIPS provider (
+<code>provider=fips</code>
+), OpenSSL uses bytes that a program supplies as additional input rather than entropy, as NIST SP 800-90A 
+[<a class="cite" href="#cite-nist-sp800-90a">7</a>] requires.
+</p>
 <h2 id="sec-reading">
 6. State
 </h2>
@@ -1350,6 +1631,95 @@ A swap,
 <code>&amp;random</code>
  is the right operand, the left operand has been assigned by then.
 </p>
+<h3 id="sec-seek">
+6.4 Moving through the stream
+</h3>
+<p>
+<code>seek(r, n)</code>
+ moves an engine through its output without producing it: 
+<code>n</code>
+ bytes forward when 
+<code>n &gt; 0</code>
+, 
+<code>-n</code>
+ bytes back when 
+<code>n &lt; 0</code>
+, in the units of 
+<code>reads()</code>
+. It produces 
+<code>r</code>
+, and 
+<code>seek(r, 0)</code>
+ leaves the engine as it is. On the built-in sources, 
+<code>seek(r, n)</code>
+ leaves the engine where 
+<code>reads(r, n)</code>
+ would have, and on 
+<code>splitmix64</code>
+ the next 
+<code>reads(r, n)</code>
+ after 
+<code>seek(r, -n)</code>
+ repeats the last 
+<code>n</code>
+ bytes read. A DRBG's output depends on the sizes of the reads as well as their total, so on a DRBG 
+<code>seek(r, n)</code>
+ matches one 
+<code>reads(r, n)</code>
+, not several smaller reads that add up to 
+<code>n</code>
+.
+</p>
+<p>
+How an engine moves depends on its source.
+</p>
+<ul>
+<li>
+<p>
+<code>splitmix64</code>
+ moves by whole words in either direction, so a count that is not a multiple of 8 moves to the next word boundary beyond it. A move of any length is one addition to the state.
+</p>
+</li>
+<li>
+<p>
+An engine written in C with 
+<code>NAME_skip</code>
+ moves itself (
+<a href="utr32.html#sec-customdraws">section 8.5</a>
+).
+</p>
+</li>
+<li>
+<p>
+Every other source moves forward by drawing the bytes and discarding them, and cannot move back: 
+<code>seek(r, n)</code>
+ with 
+<code>n &lt; 0</code>
+ fails with 
+<code>&amp;errornumber</code>
+ 1328.
+</p>
+</li>
+</ul>
+<pre><code class="language-unicon">procedure main()
+   local r, s, os
+   r := open(&quot;splitmix64&quot;, &quot;e?&quot;, &quot;seed=2026&quot;) | stop(&amp;errortext)
+   s := reads(r, 24)
+   seek(r, -16)                          # back two words
+   write(if reads(r, 8) == s[9:17] then &quot;second word again&quot;)
+   seek(r, 8000000)                      # a million words ahead
+   write(r[&quot;state&quot;])
+   os := open(&quot;os&quot;, &quot;e?&quot;)
+   seek(os, -8) | write(&quot;os: &quot;, &amp;errortext)
+end
+</code></pre>
+<p>
+prints:
+</p>
+<pre><code class="language-text">second word again
+4147157754398404436
+os: random source cannot move back
+</code></pre>
 <h2 id="sec-draws">
 7. How 
 <code>?x</code>
@@ -1577,7 +1947,7 @@ With
  files named by 
 <code>$include</code>
  
-[<a class="cite" href="#cite-algharaibeh-utr31">6</a>]. Nothing is built or installed separately. The resulting handle is an engine like any other: it serves 
+[<a class="cite" href="#cite-algharaibeh-utr31">8</a>]. Nothing is built or installed separately. The resulting handle is an engine like any other: it serves 
 <code>reads()</code>
 , it can be installed in 
 <code>&amp;random</code>
@@ -1593,7 +1963,7 @@ Engines written in C require a build with both OpenSSL and the foreign function 
 The following program supplies and uses 
 <code>xorshift64*</code>
  
-[<a class="cite" href="#cite-vigna-xorshift">7</a>], a generator with 64 bits of state:
+[<a class="cite" href="#cite-vigna-xorshift">9</a>], a generator with 64 bits of state:
 </p>
 <pre><code class="language-unicon">procedure main()
    &amp;random := open(&quot;xs&quot;, &quot;e?&quot;, &quot;provider=custom&quot;, &quot;seed=1&quot;) |
@@ -1739,6 +2109,41 @@ The next real in
 <code>[0,1)</code>
 </td>
 </tr>
+<tr>
+<td>
+<code>void NAME_bytes(void *s, char *b, size_t n)</code>
+</td>
+<td>
+no
+</td>
+<td>
+Stores the next 
+<code>n</code>
+ random bytes at 
+<code>b</code>
+, for 
+<code>reads()</code>
+ and 
+<code>read()</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>int NAME_skip(void *s, int64_t n)</code>
+</td>
+<td>
+no
+</td>
+<td>
+Moves the engine 
+<code>n</code>
+ bytes forward, or 
+<code>-n</code>
+ bytes back, for 
+<code>seek()</code>
+. Returns 0, or another value to refuse the move
+</td>
+</tr>
 </tbody>
 </table>
 <p>
@@ -1782,6 +2187,24 @@ The state parameter
  and take a NUL-terminated string. A seed that contains a NUL byte is then refused.
 </p>
 </li>
+<li>
+<p>
+<code>NAME_bytes</code>
+ may return 
+<code>int</code>
+. A result other than 0 makes the read fail with 
+<code>&amp;errornumber</code>
+ 1318.
+</p>
+</li>
+<li>
+<p>
+<code>NAME_skip</code>
+ may return 
+<code>void</code>
+ if it accepts every move.
+</p>
+</li>
 </ul>
 <h3 id="8-3-state">
 8.3 State
@@ -1793,7 +2216,7 @@ Each handle has its own state:
 <code>open()</code>
  allocates and passes to every other function as 
 <code>s</code>
-. Only the engine's functions read or write it. The state is cleared and freed when the handle is closed or reclaimed.
+. Only the engine's functions read or write it. The state is cleared and freed when the handle is closed.
 </p>
 <p>
 Two handles opened on the same engine name are independent generators. 
@@ -1908,7 +2331,7 @@ An engine with only
  that takes a NUL-terminated string receives those 32 bytes as 64 hexadecimal digits.
 </p>
 <h3 id="sec-customdraws">
-8.5 Words, bytes and reals
+8.5 Words, bytes, reals and moves
 </h3>
 <p>
 The runtime builds words from the engine's results so that the engine's byte stream is the same on every build.
@@ -1932,6 +2355,44 @@ On a 32-bit build with
 <p>
 <code>reads()</code>
  delivers these words least significant byte first.
+</p>
+<p>
+An engine with 
+<code>NAME_bytes</code>
+ produces the bytes of 
+<code>reads()</code>
+ and 
+<code>read()</code>
+ itself. Each read is a single call with the whole count, so 
+<code>reads(r, n)</code>
+ is 
+<code>NAME_bytes(s, b, n)</code>
+, and the engine decides how its output maps to bytes, for instance taking whole blocks of a stream cipher's keystream. 
+<code>?x</code>
+ still draws words through 
+<code>NAME_next</code>
+ or 
+<code>NAME_next32</code>
+.
+</p>
+<p>
+An engine with 
+<code>NAME_skip</code>
+ serves 
+<code>seek(r, n)</code>
+ with the single call 
+<code>NAME_skip(s, n)</code>
+. The count is in bytes and negative for a move back; the engine decides how a count maps to its own steps, for instance whole blocks of a keystream, or a jump that does not compute the values passed over. A result other than 0 refuses the move: 
+<code>seek()</code>
+ fails with 
+<code>&amp;errornumber</code>
+ 1328 for a move back and 1318 for a move forward. Without 
+<code>NAME_skip</code>
+, 
+<code>seek()</code>
+ moves forward by drawing and discarding words, or bytes from 
+<code>NAME_bytes</code>
+ in calls of at most 4096 bytes, and cannot move back.
 </p>
 <p>
 An engine without 
@@ -1958,7 +2419,7 @@ An engine without
 </p>
 <p>
 The following engine uses the optional forms. It is the 32-bit PCG generator 
-[<a class="cite" href="#cite-oneill-pcg">8</a>], with a state of two integers, a seed function that takes bytes and refuses an empty seed, and reals of its own:
+[<a class="cite" href="#cite-oneill-pcg">10</a>], with a state of two integers, a seed function that takes bytes and refuses an empty seed, and reals of its own:
 </p>
 <pre><code class="language-unicon">procedure main()
    local r
@@ -2013,13 +2474,13 @@ random source cannot be seeded
 </code></pre>
 <p>
 Two larger engines are among the examples of the foreign function interface (
-[<a class="cite" href="#cite-algharaibeh-utr31">6</a>], section 8.8): 
+[<a class="cite" href="#cite-algharaibeh-utr31">8</a>], section 8.8): 
 <code>mtengine</code>
 , the 64-bit Mersenne Twister 
-[<a class="cite" href="#cite-nishimura-mt64">9</a>], and 
+[<a class="cite" href="#cite-nishimura-mt64">11</a>], and 
 <code>rabbitengine</code>
 , the Rabbit stream cipher 
-[<a class="cite" href="#cite-rfc4503">10</a>].
+[<a class="cite" href="#cite-rfc4503">12</a>].
 </p>
 <h3 id="8-6-names-lookup-and-errors">
 8.6 Names, lookup and errors
@@ -2061,7 +2522,7 @@ Every call into an engine written in C is made while holding one lock, shared by
 </h3>
 <p>
 Don Ward's PR #200 
-[<a class="cite" href="#cite-ward-pr200">11</a>] gives Unicon loadable random number generator libraries, with libraries for Rabbit, RANLUX++ and the GSL collection of generators. PR #200 showed what a choice of generators behind 
+[<a class="cite" href="#cite-ward-pr200">13</a>] gives Unicon loadable random number generator libraries, with libraries for Rabbit, RANLUX++ and the GSL collection of generators. PR #200 showed what a choice of generators behind 
 <code>?x</code>
  gives Unicon programs, and that users can add generators of their own without rebuilding Unicon. PR #200 defined a compact library interface of six entry points for that purpose, and the functions of an engine written in C follow its model:
 </p>
@@ -2100,14 +2561,23 @@ Engine function
 </tr>
 <tr>
 <td>
-<code>getRandomBits</code>
-, 
 <code>getRandomInt</code>
 </td>
 <td>
 <code>NAME_next</code>
 , 
 <code>NAME_next32</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>getRandomBits</code>
+</td>
+<td>
+<code>NAME_bytes</code>
+, and 
+<code>NAME_skip</code>
+ for a request without a buffer
 </td>
 </tr>
 <tr>
@@ -2139,6 +2609,46 @@ None; errors are reported through
 <code>?x</code>
  as that library.
 </p>
+<p>
+PR #200's function 
+<code>rngbits(n)</code>
+ gives 
+<code>n</code>
+ bits of a generator's output as a list of integers, and 
+<code>rngbits(-n)</code>
+ moves the generator past 
+<code>n</code>
+ bits. On an engine with 
+<code>NAME_bytes</code>
+ and 
+<code>NAME_skip</code>
+, 
+<code>reads()</code>
+ and 
+<code>seek()</code>
+ make the same calls into the generator, so 
+<code>rngbits()</code>
+ can be written in Unicon with identical results. For 
+<code>rabbitengine</code>
+ each call is one call of the keystream function or of the block skip, as in 
+<code>rngRbt</code>
+:
+</p>
+<pre><code class="language-unicon">procedure rngbits(r, n)
+   local s, L, i, k, w
+   if n &lt; 0 then return seek(r, (-n + 7) / 8)
+   if n = 0 then n := 128                # one Rabbit block
+   s := reads(r, (n + 7) / 8)
+   L := []
+   every i := 1 to *s by 8 do {
+      w := 0
+      every k := min(i + 7, *s) to i by -1 do w := w * 256 + ord(s[k])
+      if w &gt;= 2 ^ 63 then w -:= 2 ^ 64   # a signed 64-bit word
+      put(L, w)
+      }
+   return L
+end
+</code></pre>
 <h2 id="sec-threads">
 9. Threads and Co-expressions
 </h2>
@@ -2202,7 +2712,9 @@ With a shared
  is the state now.
 </p>
 <p>
-A shared handle must stay open while other threads draw from it.
+A shared handle must stay open while other threads draw from it. A source engine (
+<a href="utr32.html#sec-entropy">section 5.4</a>
+) may serve DRBGs in several threads at once.
 </p>
 <p>
 <strong>
@@ -2450,10 +2962,24 @@ invalid cryptographic operation state
 <code>op=</code>
  other than 
 <code>rand</code>
- or a handle argument; 
+, a handle argument that is not an engine, a handle argument or 
+<code>&quot;seed&quot;</code>
+ for a source other than a DRBG, two handle arguments, 
+<code>&quot;seed&quot;</code>
+ or 
+<code>&quot;reseed&quot;</code>
+ without one, or both; 
+<code>entropy=</code>
+ is given for a source other than a DRBG or 
+<code>default</code>
+; 
 <code>Attrib()</code>
  is given an attribute other than 
 <code>seed=</code>
+, 
+<code>entropy=</code>
+ or 
+<code>reseed=</code>
 ; 
 <code>reads(r, n)</code>
  is given 
@@ -2474,7 +3000,7 @@ random bytes unavailable
 <code>read()</code>
  or 
 <code>reads()</code>
- cannot get bytes from the source
+ cannot get bytes from the source, or from a DRBG's source engine when it reseeds, or an engine written in C refuses a read or a move forward
 </td>
 </tr>
 <tr>
@@ -2490,7 +3016,27 @@ random source cannot be seeded
 <code>Attrib()</code>
  is given 
 <code>seed=</code>
- for an engine that cannot be seeded or refuses the seed
+ for an engine that cannot be seeded or refuses the seed, 
+<code>entropy=</code>
+ outside 
+<code>(0,1]</code>
+, or 
+<code>reseed=</code>
+ with too few bytes for a DRBG's strength or for a source that takes none; a DRBG cannot reseed from its source engine
+</td>
+</tr>
+<tr>
+<td>
+1328
+</td>
+<td>
+random source cannot move back
+</td>
+<td>
+<code>seek(r, n)</code>
+ is given 
+<code>n &lt; 0</code>
+ for an engine that cannot move back or refuses the move
 </td>
 </tr>
 </tbody>
@@ -2621,12 +3167,13 @@ A 64-bit build
 </tr>
 <tr>
 <td>
-<code>rdrand</code>
+<code>cpu</code>
 , 
-<code>rdseed</code>
+<code>cpuseed</code>
+ and the instruction names
 </td>
 <td>
-An x86-64 processor that has the instruction
+An x86-64 processor with RDRAND and RDSEED, or a 64-bit ARM processor with RNDR and RNDRRS under Linux or FreeBSD
 </td>
 </tr>
 <tr>
@@ -2641,11 +3188,7 @@ A build with OpenSSL and the foreign function interface
 </table>
 <p>
 <code>os</code>
-, 
-<code>rdrand</code>
-, 
-<code>rdseed</code>
- and 
+, the CPU sources and 
 <code>splitmix64</code>
  use nothing from OpenSSL, but are available only where the handles are.
 </p>
@@ -2661,7 +3204,13 @@ Engines behave the same in programs compiled with
 <code>&amp;random</code>
  is an integer and assignment to it has no effect on types. The procedures that bind the C functions of an engine are reached only by name, at run time; 
 <code>iconc</code>
- keeps them, as it keeps every invocable procedure.
+ keeps them, as it keeps every invocable procedure. A program whose integers grow past a word, such as 
+<code>rngbits()</code>
+ in 
+<a href="utr32.html#sec-pr200">section 8.7</a>
+, is compiled with 
+<code>-fl</code>
+, which enables large integers.
 </p>
 <h2 id="sec-tests">
 13. Tests
@@ -2710,7 +3259,23 @@ Opening every source and provider,
 <code>?0</code>
  stay in range. Errors 1316 and 1319 carry the documented offending values. Reversible assignment and swaps restore the generator. An engine referenced only by 
 <code>&amp;random</code>
- survives garbage collection. Co-expressions and new threads draw from the expected engine
+ survives garbage collection. Co-expressions and new threads draw from the expected engine. 
+<code>seek()</code>
+ moves 
+<code>splitmix64</code>
+ both ways by whole words, 
+<code>&amp;random</code>
+ follows it, and other sources refuse to move back. DRBGs take a source engine in both roles; in the 
+<code>&quot;seed&quot;</code>
+ role the same source gives the same stream for all three DRBGs, also after 
+<code>reseed=</code>
+; 
+<code>entropy=</code>
+ reads more bytes; a closed source stays with its DRBG; 
+<code>reseed=</code>
+ takes enough bytes for a DRBG's strength and any number on 
+<code>default</code>
+; and invalid sources, roles and values are refused
 </td>
 </tr>
 <tr>
@@ -2720,7 +3285,7 @@ Opening every source and provider,
 <td>
 Four threads draw from one shared 
 <code>splitmix64</code>
- handle; sorted, their draws are those of one thread from the same seed
+ handle; sorted, their draws are those of one thread from the same seed. Four threads open DRBGs on one shared source engine, draw from two shared DRBGs and reseed one of them at once
 </td>
 </tr>
 <tr>
@@ -2738,7 +3303,13 @@ Engines written in C: the 64-bit Mersenne Twister reproduces its reference outpu
 <code>pkg::NAME</code>
 ; a shared handle is drawn from by several threads; a real outside 
 <code>[0,1)</code>
- and a refused seed raise 1318 and 1319
+ and a refused seed raise 1318 and 1319; 
+<code>NAME_bytes</code>
+ receives each read in one call; 
+<code>NAME_skip</code>
+ moves an engine both ways and its refusal fails 
+<code>seek()</code>
+; an engine without it moves forward only
 </td>
 </tr>
 <tr>
@@ -2746,9 +3317,16 @@ Engines written in C: the 64-bit Mersenne Twister reproduces its reference outpu
 <code>tests/rand</code>
 </td>
 <td>
-Reference output of PR #200's Rabbit generator for six seeds, which the Rabbit engine in 
+Reference output of PR #200's Rabbit generator for six seeds, 
+<code>rngbits()</code>
+ included, which the Rabbit engine in 
 <code>tests/ffi</code>
- reproduces exactly
+ reproduces exactly through 
+<code>?x</code>
+, 
+<code>reads()</code>
+ and 
+<code>seek()</code>
 </td>
 </tr>
 </tbody>
@@ -2786,22 +3364,29 @@ Guy L. Steele and Doug Lea and Christine H. Flood. &quot;Fast Splittable Pseudor
 <li id="cite-lecuyer-testu01" value="5">
 Pierre L'Ecuyer and Richard Simard. &quot;TestU01: A C Library for Empirical Testing of Random Number Generators&quot;. ACM Transactions on Mathematical Software 33(4). 2007.
 </li>
-<li id="cite-algharaibeh-utr31" value="6">
+<li id="cite-tpm2-openssl" value="6">
+The tpm2-software community. &quot;tpm2-openssl: Provider for Integration of TPM 2.0 to OpenSSL 3.0&quot;. https://github.com/tpm2-software/tpm2-openssl. 2026.
+</li>
+<li id="cite-nist-sp800-90a" value="7">
+Elaine Barker and John Kelsey. &quot;Recommendation for Random Number Generation Using
+                  Deterministic Random Bit Generators&quot;. 2015.
+</li>
+<li id="cite-algharaibeh-utr31" value="8">
 Jafar Al-Gharaibeh and Don Ward. &quot;A Foreign Function Interface for Unicon&quot;. doc/utr/utr31.rst. 2026.
 </li>
-<li id="cite-vigna-xorshift" value="7">
+<li id="cite-vigna-xorshift" value="9">
 Sebastiano Vigna. &quot;An Experimental Exploration of Marsaglia's xorshift Generators, Scrambled&quot;. ACM Transactions on Mathematical Software 42(4). 2016.
 </li>
-<li id="cite-oneill-pcg" value="8">
+<li id="cite-oneill-pcg" value="10">
 Melissa E. O'Neill. &quot;PCG: A Family of Simple Fast Space-Efficient Statistically Good Algorithms for Random Number Generation&quot;. Harvey Mudd College. 2014.
 </li>
-<li id="cite-nishimura-mt64" value="9">
+<li id="cite-nishimura-mt64" value="11">
 Takuji Nishimura. &quot;Tables of 64-bit Mersenne Twisters&quot;. ACM Transactions on Modeling and Computer Simulation 10(4), pages 348--357. 2000.
 </li>
-<li id="cite-rfc4503" value="10">
+<li id="cite-rfc4503" value="12">
 M. Boesgaard and M. Vesterager and E. Zenner. &quot;A Description of the Rabbit Stream Cipher Algorithm&quot;. RFC 4503. 2006.
 </li>
-<li id="cite-ward-pr200" value="11">
+<li id="cite-ward-pr200" value="13">
 Don Ward. &quot;Loadable Random Number Generators&quot;. Unicon pull request 200. 2022.
 </li>
 </ol></div>
