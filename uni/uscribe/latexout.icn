@@ -173,11 +173,13 @@ class LatexOutputter : Outputter (outFile, labelTable, bookTitle,
     end
 
     #<p>
-    # Report-mode preamble: <tt>article</tt> class and a
-    # <tt>utr.sty</tt>-like title page from <tt>reportDoc</tt> metadata.
+    # Report-mode preamble: <tt>article</tt> class and a title page
+    # built from <tt>reportDoc</tt> metadata. <tt>:organization:</tt>
+    # and <tt>:contact:</tt> are printed when the source sets them.
+    # No address is added.
     #</p>
     method writeReportPreamble()
-        local d, a, first, authors
+        local d, a, first, authors, c
         d := \reportDoc
         write(outFile, "\\documentclass[letterpaper,12pt]{article}")
         writeCommonPackages()
@@ -225,15 +227,22 @@ class LatexOutputter : Outputter (outFile, labelTable, bookTitle,
                   escapeLatex(d.getKeywords()))
             write(outFile, "\\end{quote}")
             }
-        write(outFile, "\\vskip 0.8in")
-        write(outFile, "{\\large\\bfseries")
-        write(outFile, "Unicon Project\\\\")
-        write(outFile, "\\url{http://unicon.org}\\\\")
-        write(outFile, "\\ \\")
-        write(outFile, "University of Idaho\\\\")
-        write(outFile, "Department of Computer Science\\\\")
-        write(outFile, "Moscow, ID, 83844, USA")
-        write(outFile, "}")
+        if \d & (\d.getOrganization() | \d.getContact()) then {
+            write(outFile, "\\vskip 0.8in")
+            write(outFile, "{\\large\\bfseries")
+            if \d.getOrganization() then {
+                writes(outFile, escapeLatex(d.getOrganization()))
+                if \d.getContact() then writes(outFile, "\\\\")
+                write(outFile)
+                }
+            if c := \d.getContact() then {
+                if c[1:8] == "http://" | c[1:9] == "https://" then
+                    write(outFile, "\\url{", escapeLatex(c), "}")
+                else
+                    write(outFile, escapeLatex(c))
+                }
+            write(outFile, "}")
+            }
         write(outFile, "\\end{center}")
         write(outFile, "\\vfil\\null")
         write(outFile, "\\end{titlepage}")
