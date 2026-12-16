@@ -45,7 +45,7 @@
 \makeatother
 \begin{document}
 \begin{titlepage}
-\null\vfil\vskip 40pt
+\null\vfil
 \begin{center}
 {\LARGE\bfseries Cryptographic Facilities in Unicon \par}
 \vskip 3em
@@ -54,7 +54,7 @@
 {\bfseries Unicon Technical Report: 27\par}
 \vskip 1.0em
 {\large\bfseries August 2026\par}
-\vskip 5.5em
+\vskip 3em
 {\bfseries Abstract}\par
 \begin{quote}
 Unicon has long used OpenSSL for encrypted network sockets, but hashing, HMAC, signing, and symmetric encryption were not available as language primitives. This report describes the facilities that close that gap: cryptographic operations reached through the same open(), read(), write(), and close() interface already used for files and sockets, with ``[ ]`` for status and Attrib() for idle-window mutation. Mode letter ``e`` is reused as a modifier; ``op=`` selects the operation; keys and certificates are loaded as file-typed handles and passed as attributes. Encrypted TCP is unchanged; encrypted UDP uses DTLS. The implementation is the OpenSSL EVP interface already linked for TLS.
@@ -62,7 +62,7 @@ Unicon has long used OpenSSL for encrypted network sockets, but hashing, HMAC, s
 \begin{quote}
 {\bfseries Keywords:} Unicon, cryptography, OpenSSL, TLS, DTLS, hash, HMAC, sign, encrypt, runtime, technical report.
 \end{quote}
-\vskip 0.8in
+\vskip 0.5in
 {\large\bfseries
 Unicon Project\\
 \url{http://unicon.org}
@@ -71,7 +71,9 @@ Unicon Project\\
 \vfil\null
 \end{titlepage}
 \setcounter{page}{1}
-\section{1. Introduction}
+\section*{1. Introduction}
+\phantomsection
+\addcontentsline{toc}{section}{1. Introduction}
 \label{utr27-sec-intro}
 
 This report describes the cryptographic facilities in the Unicon runtime: how a handle is opened, how payload flows through \texttt{write(\allowbreak{})} / \texttt{read(\allowbreak{})}, how key and certificate material is loaded and reused, and how the same letters and attributes compose with encrypted sockets. It is formatted as a Unicon Technical Report [1]. The language-facing reference lives in \emph{Programming with Unicon} (Chapter 6) and the language reference (\texttt{open} modes \texttt{e} / \texttt{er} / \texttt{eh} / \texttt{re} / \texttt{we}, and \texttt{ne} / \texttt{nue}, subscript peek, \texttt{key(\allowbreak{})}). Automated tests live under \texttt{tests/\allowbreak{}crypto/\allowbreak{}}.
@@ -79,7 +81,9 @@ This report describes the cryptographic facilities in the Unicon runtime: how a 
 
 The feature is optional in the same sense as TLS. A build with OpenSSL reports \texttt{secure\uscribettsp{}sockets\uscribettsp{}layer\uscribettsp{}encryption} in \texttt{\&features} (the \texttt{\_\allowbreak{}SSL} flag). Without the library, the crypto paths are compiled out.
 
-\section{2. Motivation}
+\section*{2. Motivation}
+\phantomsection
+\addcontentsline{toc}{section}{2. Motivation}
 \label{utr27-sec-motivation}
 
 Unicon already links OpenSSL [2] for mode \texttt{n} with \texttt{e} -- encrypted TCP. Programs that needed a SHA-256 digest, an HMAC, a signature, or a file encrypted at rest had to use external tools. The facilities here expose those primitives without a second API: hashing a stream is opening a handle and writing to it; reading an encrypted file is opening the file with a transform on the way through.
@@ -87,7 +91,9 @@ Unicon already links OpenSSL [2] for mode \texttt{n} with \texttt{e} -- encrypte
 
 No new external dependency is introduced. The implementation uses OpenSSL's EVP interface, which the encrypted-socket support already requires.
 
-\section{3. Design principles}
+\section*{3. Design principles}
+\phantomsection
+\addcontentsline{toc}{section}{3. Design principles}
 \label{utr27-sec-principles}
 
 \textbf{\texttt{e} is the crypto letter, reused not invented.} Unicon already uses \texttt{e} for encryption (\texttt{Fs\_\allowbreak{}Encrypt}). New modes carry that letter rather than adding one letter per operation. \texttt{op=\allowbreak{}} selects what the handle does.
@@ -105,12 +111,14 @@ No new external dependency is introduced. The implementation uses OpenSSL's EVP 
 \textbf{Material comes from a file, raw bytes, or a handle.} A file path is the target under mode \texttt{e}, or \texttt{key=\allowbreak{}} when the target is already spoken for (\texttt{re} / \texttt{we}, \texttt{n} + \texttt{e}). Raw bytes use mode \texttt{er}. A handle avoids re-parsing.
 
 
-\textbf{Initialization is lazy.} \texttt{open(\allowbreak{})} does not create the underlying EVP context until the first \texttt{write(\allowbreak{})} (or the first transforming \texttt{read(\allowbreak{})} on a file). A handle that is never used costs nothing. \texttt{read(\allowbreak{})} finalizes and resets, so the next \texttt{write(\allowbreak{})} initializes again. An empty result, such as the plaintext of an encrypted empty string, reads as \texttt{""}.
+\textbf{Initialization is lazy.} \texttt{open(\allowbreak{})} does not create the underlying EVP context until the first \texttt{write(\allowbreak{})} (or the first transforming \texttt{read(\allowbreak{})} on a file). A handle that is never used costs nothing. \texttt{read(\allowbreak{})} finalizes and resets, so the next \texttt{write(\allowbreak{})} initializes again.
 
 
-\textbf{\texttt{Attrib(\allowbreak{})} reconfigures only in the idle window} -- before the first \texttt{write(\allowbreak{})}, or after a \texttt{read(\allowbreak{})} and before the next \texttt{write(\allowbreak{})}. Changing \texttt{op=\allowbreak{}}, \texttt{alg=\allowbreak{}}, \texttt{cipher=\allowbreak{}}, or \texttt{iv=\allowbreak{}} mid-operation fails. When every setting is applied, \texttt{Attrib(\allowbreak{})} produces each assigned value, as it does for sockets. Handles are accepted by \texttt{open(\allowbreak{})}.
+\textbf{\texttt{Attrib(\allowbreak{})} reconfigures only in the idle window} -- before the first \texttt{write(\allowbreak{})}, or after a \texttt{read(\allowbreak{})} and before the next \texttt{write(\allowbreak{})}. Changing \texttt{op=\allowbreak{}}, \texttt{alg=\allowbreak{}}, \texttt{cipher=\allowbreak{}}, or \texttt{iv=\allowbreak{}} mid-operation fails. Handles are accepted by \texttt{open(\allowbreak{})}.
 
-\section{4. Modes}
+\section*{4. Modes}
+\phantomsection
+\addcontentsline{toc}{section}{4. Modes}
 \label{utr27-sec-modes}
 
 \texttt{open(\allowbreak{})}'s mode string is scanned character by character in \texttt{src/\allowbreak{}runtime/\allowbreak{}fsys.\allowbreak{}r}. Letters are not independent: \texttt{u} after \texttt{n} is UDP, \texttt{r} after \texttt{n} is raw, \texttt{h} after \texttt{e} is hash. Order matters. \texttt{e} already set \texttt{Fs\_\allowbreak{}Encrypt}; this design adds \texttt{Fs\_\allowbreak{}Crypto} for hash / HMAC / sign / verify / encrypt-decrypt handles so they are distinct from TLS sockets that also carry \texttt{Fs\_\allowbreak{}Encrypt}.
@@ -131,7 +139,6 @@ Mode & Meaning & Target \\
 \texttt{e} & Load material, or an operation whose target is material & Key/cert path, or a material handle \\
 \texttt{er} & Same, but the target is raw bytes & In-memory string \\
 \texttt{eh} & Hash; no \texttt{op=\allowbreak{}} needed & Digest name, e.g. \texttt{sha256} \\
-\texttt{e?} & Random bytes; no \texttt{op=\allowbreak{}} needed & Source name, e.g. \texttt{default} \\
 \texttt{re} & Read a file, transformed (hash or decrypt) & Data-file path \\
 \texttt{we} & Write a file, transformed (encrypt) & Data-file path \\
 \texttt{ne} & Encrypted TCP (TLS) -- unchanged & \texttt{host:port} \\
@@ -139,7 +146,7 @@ Mode & Meaning & Target \\
 \end{longtable}
 
 
-\texttt{e} / \texttt{er} are the \textbf{data-pipe} shape: write payload in, read the result out. \texttt{eh} and \texttt{e?} are separate because their target is an algorithm or source name, not material. \texttt{re} / \texttt{we} are the \textbf{file-transform} shape: the target is the data file, so key material arrives via \texttt{key=\allowbreak{}} or a handle attribute.
+\texttt{e} / \texttt{er} are the \textbf{data-pipe} shape: write payload in, read the result out. \texttt{eh} is separate because its target is an algorithm name, not material. \texttt{re} / \texttt{we} are the \textbf{file-transform} shape: the target is the data file, so key material arrives via \texttt{key=\allowbreak{}} or a handle attribute.
 
 
 \texttt{h} alone remains SSH. \texttt{r} alone remains read. The new meanings apply only when \texttt{e} was seen first.
@@ -147,10 +154,12 @@ Mode & Meaning & Target \\
 
 Mode \texttt{-\allowbreak{}} skips peer verification on TLS (\texttt{ne-\allowbreak{}}) and SSH (\texttt{h-\allowbreak{}}), the same as \texttt{verifyPeer=\allowbreak{}no}. An explicit \texttt{verifyPeer=\allowbreak{}} overrides the mode flag.
 
-\section{5. Operations}
+\section*{5. Operations}
+\phantomsection
+\addcontentsline{toc}{section}{5. Operations}
 \label{utr27-sec-ops}
 
-\texttt{op=\allowbreak{}} names the operation when the mode does not already imply one. Loading material (\texttt{e} / \texttt{er} with a file or raw target and no \texttt{op=\allowbreak{}}), hashing in memory (\texttt{eh}), random bytes (\texttt{e?}), and TLS / DTLS sockets take no \texttt{op=\allowbreak{}}.
+\texttt{op=\allowbreak{}} names the operation when the mode does not already imply one. Loading material (\texttt{e} / \texttt{er} with a file or raw target and no \texttt{op=\allowbreak{}}), hashing in memory (\texttt{eh}), and TLS / DTLS sockets take no \texttt{op=\allowbreak{}}.
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}}
 \hline
@@ -171,7 +180,6 @@ Mode \texttt{-\allowbreak{}} skips peer verification on TLS (\texttt{ne-\allowbr
 \texttt{verify} & Check a signature & \texttt{e} / \texttt{er} & \texttt{alg=\allowbreak{}}, \texttt{sig=\allowbreak{}} \\
 \texttt{encrypt} & Symmetric encrypt & \texttt{e} / \texttt{er}, or \texttt{we} & \texttt{cipher=\allowbreak{}}; \texttt{key=\allowbreak{}} or a handle for \texttt{we} \\
 \texttt{decrypt} & Symmetric decrypt & \texttt{e} / \texttt{er}, or \texttt{re} & \texttt{cipher=\allowbreak{}}; \texttt{key=\allowbreak{}} or a handle for \texttt{re} \\
-\texttt{rand} & Secure random bytes & \texttt{e?}, or \texttt{e} with \texttt{op=\allowbreak{}rand} & Target names the source; \texttt{provider=\allowbreak{}}; \texttt{cipher=\allowbreak{}} / \texttt{alg=\allowbreak{}} for DRBGs \\
 \end{longtable}
 
 
@@ -180,73 +188,16 @@ HMAC is the construction of RFC 2104 [3] over the digest named by \texttt{alg=\a
 
 Defaults are \texttt{alg=\allowbreak{}sha256} and \texttt{cipher=\allowbreak{}aes-\allowbreak{}256-\allowbreak{}gcm}.
 
-
-The mode \texttt{e?}, or \texttt{e} with \texttt{op=\allowbreak{}rand}, produces random bytes. The \texttt{open(\allowbreak{})} target names the source, and the source decides their strength: all but \texttt{splitmix64} are cryptographically secure.
-
-\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
-\hline
-Target & Source \\
-\hline
-\endfirsthead
-\hline
-Target & Source \\
-\hline
-\endhead
-\hline
-\endfoot
-\hline
-\endlastfoot
-\texttt{default} & OpenSSL's shared DRBG (\texttt{RAND\_\allowbreak{}bytes}), seeded by the OS \\
-\texttt{os} & The operating system's CSPRNG directly (\texttt{getentropy}, \texttt{arc4random\_\allowbreak{}buf}, \texttt{/\allowbreak{}dev/\allowbreak{}urandom} or \texttt{RtlGenRandom}) \\
-\texttt{cpu} / \texttt{cpuseed} & The processor's random number instruction: RDRAND / RDSEED on x86-64, RNDR / RNDRRS on 64-bit ARM \\
-\texttt{rdrand}, \texttt{rdseed}, \texttt{rndr}, \texttt{rndrrs} & The named instruction, on its own architecture only \\
-\texttt{splitmix64} & SplitMix64, a fast generator for repeatable sequences, not for secrets (64-bit builds); see UTR 32 \\
-\texttt{ctr-\allowbreak{}drbg}, \texttt{hash-\allowbreak{}drbg}, \texttt{hmac-\allowbreak{}drbg}, \texttt{seed-\allowbreak{}src} & A private OpenSSL 3 \texttt{EVP\_\allowbreak{}RAND} instance; any name a loaded provider adds also works \\
-\end{longtable}
-
-
-\texttt{ctr-\allowbreak{}drbg} takes \texttt{cipher=\allowbreak{}} (default \texttt{aes-\allowbreak{}256-\allowbreak{}ctr}); \texttt{hash-\allowbreak{}drbg} and \texttt{hmac-\allowbreak{}drbg} take \texttt{alg=\allowbreak{}} (default \texttt{sha256}). Names are case-insensitive. An unknown source, one this machine lacks, or a rejected \texttt{cipher=\allowbreak{}} / \texttt{alg=\allowbreak{}} fails \texttt{open(\allowbreak{})} with 1311.
-
-
-Unicon's own sources (\texttt{default}, \texttt{os}, the CPU sources, \texttt{splitmix64}) come before OpenSSL's names, which prefer OpenSSL's default provider. \texttt{provider=\allowbreak{}} says where the name is looked up: \texttt{unicon} takes only Unicon's own sources, \texttt{openssl} only OpenSSL's \texttt{EVP\_\allowbreak{}RAND} names, \texttt{custom} an engine written in C in the program (functions \texttt{NAME\_\allowbreak{}next}, \texttt{NAME\_\allowbreak{}size}, \texttt{NAME\_\allowbreak{}seed} and so on; see UTR 32), and any other value names the OpenSSL provider to fetch from, such as \texttt{fips} or \texttt{tpm2}. A provider that OpenSSL's configuration does not activate is loaded on first use, for random engines only, and stays loaded. An unknown provider, or a name the provider does not supply, fails \texttt{open(\allowbreak{})} with 1311.
-
-
-\texttt{reads(\allowbreak{}r,\allowbreak{}\uscribettsp{}n)} produces exactly \texttt{n} bytes and \texttt{read(\allowbreak{}r)} produces 32, enough for an \texttt{aes-\allowbreak{}256-\allowbreak{}gcm} key. The stream has no end, so \texttt{reads(\allowbreak{}r,\allowbreak{}\uscribettsp{}-\allowbreak{}1)} fails, as does \texttt{write(\allowbreak{})}. If the source cannot produce bytes the read fails with 1318. \texttt{seek(\allowbreak{}r,\allowbreak{}\uscribettsp{}n)} moves the source \texttt{n} bytes forward without producing them, or back when \texttt{n\uscribettsp{}<\uscribettsp{}0} on a source that can step back; elsewhere a move back fails with 1328. \texttt{r[\allowbreak{}"source"]\allowbreak{}} names the source in use and \texttt{r[\allowbreak{}"provider"]\allowbreak{}} where it came from. Other attributes are fixed by \texttt{open(\allowbreak{})}, except \texttt{seed=\allowbreak{}} on \texttt{splitmix64} and on engines written in C, which UTR 32 describes with \texttt{r[\allowbreak{}"state"]\allowbreak{}}, and \texttt{entropy=\allowbreak{}} and \texttt{reseed=\allowbreak{}}.
-
-
-A DRBG takes entropy from the program in two ways. Another engine passed to \texttt{open(\allowbreak{})} is its source, read when the DRBG is opened and each time it reseeds; the word \texttt{"reseed"} (the default) adds the source's bytes to the operating system's entropy, and \texttt{"seed"} makes the source its only entropy. \texttt{reseed=\allowbreak{}} supplies entropy bytes directly. \texttt{entropy=\allowbreak{}}, a real in \texttt{(\allowbreak{}0,\allowbreak{}1]\allowbreak{}} (default 1), states how much of a byte's worth of entropy each such byte carries; the DRBG takes enough for its full strength, and \texttt{reseed=\allowbreak{}} with fewer bytes fails with 1319. On \texttt{default}, \texttt{reseed=\allowbreak{}} adds any number of bytes to OpenSSL's shared DRBG with that credit. UTR 32 describes both.
-
-\begin{uscribeshaded}
-\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-s := open("cpuseed", "e?")
-d := open("ctr-drbg", "e?", s, "reseed", "entropy=0.5")
-Attrib(d, "reseed=" || reads(s, 64))
-\end{Verbatim}
-\end{uscribeshaded}
-
-\begin{uscribeshaded}
-\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-r := open("default", "e?") | stop(&errortext)
-ky := open(reads(r, 32), "er")          # a fresh 256-bit key
-c := open(ky, "e", "op=encrypt")
-
-d := open("ctr-drbg", "e?", "cipher=aes-128-ctr")
-f := open("ctr-drbg", "e?", "provider=fips")
-\end{Verbatim}
-\end{uscribeshaded}
-
-
-Use \texttt{default} unless there is a reason not to. The CPU sources give the instruction's output with no further processing by Unicon, for programs that specifically want them.
-
-
-This is the source to use for keys, nonces, salts and tokens. \texttt{\&random} and \texttt{?x} are for simulation and games; their state can be read and assigned, so they must never produce secrets unless a secure source is installed as their engine (UTR 32). The engine is per thread: a new thread starts on its creator's engine.
-
-\section{6. Attributes}
+\section*{6. Attributes}
+\phantomsection
+\addcontentsline{toc}{section}{6. Attributes}
 \label{utr27-sec-attrs}
 
-Trailing \texttt{open(\allowbreak{})} arguments are \texttt{name=\allowbreak{}value} strings or crypto handles. Names match in any case (\texttt{verifypeer=\allowbreak{}} is \texttt{verifyPeer=\allowbreak{}}). Empty values and unknown names fail with 1302; setting an attribute while an operation is under way is 1316. \texttt{f[\allowbreak{}"kind"]\allowbreak{}} names the kind of handle: \texttt{"crypto"} here, \texttt{"tls"} on a TLS socket.
+Trailing \texttt{open(\allowbreak{})} arguments are \texttt{name=\allowbreak{}value} strings or crypto handles. Empty values and unknown names fail (TLS attribute errors use 1302; crypto state/name mistakes use 1316).
 
-\subsection{6.1 TLS / DTLS attributes}
+\subsection*{6.1 TLS / DTLS attributes}
+\phantomsection
+\addcontentsline{toc}{subsection}{6.1 TLS / DTLS attributes}
 \label{utr27-sec-attrs-tls}
 
 These are the names \texttt{create\_\allowbreak{}ssl\_\allowbreak{}context(\allowbreak{})} accepts. They apply to \texttt{ne} / \texttt{nue} and are unchanged except for the two alignments in \hyperref[utr27-sec-attrs-shared]{section 6.3}.
@@ -264,19 +215,21 @@ Attribute & Meaning \\
 \endfoot
 \hline
 \endlastfoot
-\texttt{cert=\allowbreak{}} & Certificate file path; intermediate certificates that follow the leaf in the file are sent as the chain \\
+\texttt{cert=\allowbreak{}} & Certificate file path \\
 \texttt{key=\allowbreak{}} & Private key file path \\
 \texttt{keypass=\allowbreak{}} & Passphrase for an encrypted private key \\
-\texttt{ca=\allowbreak{}} / \texttt{caDir=\allowbreak{}} / \texttt{caStore=\allowbreak{}} & Trust store: a file, a directory, or an OpenSSL store URI such as \texttt{file:/\allowbreak{}etc/\allowbreak{}ssl/\allowbreak{}certs} (\texttt{caStore=\allowbreak{}} needs OpenSSL 1.1.1 or later, and \texttt{org.\allowbreak{}openssl.\allowbreak{}winstore:} OpenSSL 3.2; error 1305 otherwise) \\
+\texttt{ca=\allowbreak{}} / \texttt{caDir=\allowbreak{}} / \texttt{caStore=\allowbreak{}} & Trust store \\
 \texttt{ciphers=\allowbreak{}} / \texttt{ciphers1.\allowbreak{}3=\allowbreak{}} & TLS 1.2 list (e.g. \texttt{HIGH}, \texttt{ECDHE-\allowbreak{}RSA-\allowbreak{}AES256-\allowbreak{}GCM-\allowbreak{}SHA384}) and TLS 1.3 suites (e.g. \texttt{TLS\_\allowbreak{}AES\_\allowbreak{}256\_\allowbreak{}GCM\_\allowbreak{}SHA384}) \\
 \texttt{minProto=\allowbreak{}} / \texttt{maxProto=\allowbreak{}} & Protocol version bounds, e.g. \texttt{TLS1.\allowbreak{}2}, \texttt{TLS1.\allowbreak{}3} \\
 \texttt{verifyPeer=\allowbreak{}} & \texttt{yes} / \texttt{no}; \texttt{no} is the same as mode \texttt{-\allowbreak{}}. A verifying client also checks that the certificate names the host it dialed (DNS name or IP address); a mismatch fails \texttt{open(\allowbreak{})} with 1322. \\
 \end{longtable}
 
 
-Socket attributes (\texttt{reuseaddr}, \texttt{ttl}, \texttt{iface}, \texttt{join}, \texttt{proto}, \texttt{timeout}, ...) are applied separately, and a TLS socket answers their peeks too: \texttt{conn[\allowbreak{}"rcvbuf"]\allowbreak{}} reads the socket's receive buffer size. Live-session status is \hyperref[utr27-sec-peek]{section 6.4}.
+Socket attributes (\texttt{reuseaddr}, \texttt{ttl}, \texttt{iface}, \texttt{join}, \texttt{proto}, ...) are applied separately and are unaffected. Live-session status is \hyperref[utr27-sec-peek]{section 6.4}.
 
-\subsection{6.2 Crypto attributes}
+\subsection*{6.2 Crypto attributes}
+\phantomsection
+\addcontentsline{toc}{subsection}{6.2 Crypto attributes}
 \label{utr27-sec-attrs-crypto}
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}}
 \hline
@@ -307,18 +260,22 @@ Attribute & Meaning & Used with \\
 
 Without \texttt{iv=\allowbreak{}}, \texttt{encrypt} generates a fresh random IV per operation and prepends it to the ciphertext; \texttt{decrypt} reads that prefix. Supplying \texttt{iv=\allowbreak{}} opts out -- useful for a wire format that does not prepend an IV, or for test vectors -- and hands uniqueness back to the caller. The default cipher is AEAD; the runtime appends the authentication tag after the ciphertext. Status peeks are \hyperref[utr27-sec-peek]{section 6.4}.
 
-\subsection{6.3 Shared names with SSH}
+\subsection*{6.3 Shared names with SSH}
+\phantomsection
+\addcontentsline{toc}{subsection}{6.3 Shared names with SSH}
 \label{utr27-sec-attrs-shared}
 
-\texttt{key=\allowbreak{}} is a private-key path on TLS, crypto, and SSH. \texttt{keypass=\allowbreak{}} is the key-file passphrase on all three. On SSH, \texttt{password=\allowbreak{}} is the login password; crypto and TLS take no \texttt{password=\allowbreak{}}. An SSH \texttt{key=\allowbreak{}} may also be a crypto handle that holds a private key, so one loaded key serves TLS, signing and SSH.
+\texttt{key=\allowbreak{}} is a private-key path on TLS, crypto, and SSH. \texttt{keypass=\allowbreak{}} is the shared name for a key-file passphrase. SSH
 
 
 \texttt{verifyPeer=\allowbreak{}yes|\allowbreak{}no} and mode \texttt{-\allowbreak{}} mean the same thing on TLS and SSH. An explicit \texttt{verifyPeer=\allowbreak{}} overrides the mode flag. SSH alone also takes \texttt{verifyPeer=\allowbreak{}accept-\allowbreak{}new}, which trusts and records a host's key the first time it is seen. Trust stores stay distinct: TLS uses \texttt{ca=\allowbreak{}} (X.509); SSH uses \texttt{hostkeyfile=\allowbreak{}} (OpenSSH \texttt{known\_\allowbreak{}hosts}).
 
-\subsection{6.4 Status peek (\texttt{[\allowbreak{}\uscribettsp{}]\allowbreak{}} and \texttt{key(\allowbreak{})})}
+\subsection*{6.4 Status peek (\texttt{[\allowbreak{}\uscribettsp{}]\allowbreak{}} and \texttt{key(\allowbreak{})})}
+\phantomsection
+\addcontentsline{toc}{subsection}{6.4 Status peek (\texttt{[\allowbreak{}\uscribettsp{}]\allowbreak{}} and \texttt{key(\allowbreak{})})}
 \label{utr27-sec-peek}
 
-\texttt{h[\allowbreak{}"name"]\allowbreak{}} / \texttt{conn[\allowbreak{}"name"]\allowbreak{}} is a non-destructive get. \texttt{Attrib(\allowbreak{})} only assigns in the idle window (\texttt{op=\allowbreak{}}, \texttt{alg=\allowbreak{}}, \texttt{sig=\allowbreak{}}, ...). Unknown names raise 1302 on a crypto handle and 1326 on a TLS socket. An unpopulated field fails. A boolean field that \emph{did} answer succeeds: \texttt{"yes"} for true, \texttt{\&null} for false, so \texttt{if\uscribettsp{}\allowbreak{}\textbackslash{}h[\allowbreak{}"expired"]\allowbreak{}} succeeds only on an expired certificate. \texttt{key(\allowbreak{}h)} generates every \emph{answerable} field, including false booleans, so any \texttt{k} from \texttt{key(\allowbreak{}h)} makes \texttt{h[\allowbreak{}k]\allowbreak{}} succeed. Dump with \texttt{image(\allowbreak{}h[\allowbreak{}k]\allowbreak{})} so \texttt{\&null} is visible.
+\texttt{h[\allowbreak{}"name"]\allowbreak{}} / \texttt{conn[\allowbreak{}"name"]\allowbreak{}} is a non-destructive get. \texttt{Attrib(\allowbreak{})} only assigns in the idle window (\texttt{op=\allowbreak{}}, \texttt{alg=\allowbreak{}}, \texttt{sig=\allowbreak{}}, ...). Unknown names raise 1302 on a crypto handle and 1326 on a TLS socket. An unpopulated field fails. A boolean field that \emph{did} answer succeeds: \texttt{"yes"} for true, \texttt{\&null} for false , which would make things like \texttt{if\uscribettsp{}\allowbreak{}\textbackslash{}h[\allowbreak{}"expired"]\allowbreak{}} succeed on a valid certificate. \texttt{key(\allowbreak{}h)} generates every \emph{answerable} field, including false booleans, so any \texttt{k} from \texttt{key(\allowbreak{}h)} makes \texttt{h[\allowbreak{}k]\allowbreak{}} succeed. Dump with \texttt{image(\allowbreak{}h[\allowbreak{}k]\allowbreak{})} so \texttt{\&null} is visible.
 
 
 \texttt{h[\allowbreak{}"*"]\allowbreak{}} returns a table of those same fields captured under one lock. No status field is named \texttt{*}. Peeking a closed handle is error 174. \texttt{key(\allowbreak{}h)} that has not yet produced a name also raises 174 if the handle is already closed. After the first suspend, \texttt{close(\allowbreak{})} makes the generator fail instead of raising, so a walk does not turn a mid-generation close into an error.
@@ -424,29 +381,6 @@ Name & Value \\
 \end{longtable}
 
 
-\textbf{Random} (\texttt{op=\allowbreak{}rand}).
-
-\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
-\hline
-Name & Value \\
-\hline
-\endfirsthead
-\hline
-Name & Value \\
-\hline
-\endhead
-\hline
-\endfoot
-\hline
-\endlastfoot
-\texttt{op} & \texttt{rand} \\
-\texttt{source} & \texttt{default}, \texttt{os}, the instruction a CPU source uses (\texttt{rdrand}, \texttt{rdseed}, \texttt{rndr}, \texttt{rndrrs}), \texttt{splitmix64}, the \texttt{EVP\_\allowbreak{}RAND} name as OpenSSL reports it (\texttt{CTR-\allowbreak{}DRBG}), or the target of a \texttt{custom} engine \\
-\texttt{provider} & \texttt{unicon}, \texttt{openssl}, \texttt{custom}, or the name of the OpenSSL provider named by \texttt{provider=\allowbreak{}} \\
-\texttt{state} & \texttt{splitmix64} only: its state, an integer (UTR 32) \\
-\texttt{entropy} & A DRBG or \texttt{default}: its \texttt{entropy=\allowbreak{}}, a real \\
-\end{longtable}
-
-
 \textbf{TLS socket} (after handshake). These are not \texttt{open(\allowbreak{})} attributes.
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
@@ -476,10 +410,7 @@ Name & Value \\
 \end{longtable}
 
 
-Handshake failure means \texttt{open(\allowbreak{})} failed; there is no handle to subscript. Distinguish expired / untrusted CA / hostname mismatch / no shared cipher / protocol version via \texttt{\&errornumber} 1320--1325. A leading integer in \texttt{open(\allowbreak{})}, or \texttt{timeout=\allowbreak{}} (which is used when both are given), limits the handshake in milliseconds, for clients and servers alike. With neither, the limit is 30 seconds (0 or less means no limit). A handshake that runs out of time fails with 1327, so a peer that connects and says nothing cannot hold an \texttt{open(\allowbreak{})}. A DTLS server binds its cookies to the client's address.
-
-
-\texttt{select(\allowbreak{})} and \texttt{ready(\allowbreak{})} count input the TLS library has already decrypted and buffered, so a record that arrived with an earlier one does not wait for more network data.
+Handshake failure means \texttt{open(\allowbreak{})} failed; there is no handle to subscript. Distinguish expired / untrusted CA / hostname mismatch / no shared cipher / protocol version via \texttt{\&errornumber} 1320--1325. A leading integer in \texttt{open(\allowbreak{})} limits the handshake in milliseconds, for \texttt{"ne"} and \texttt{"nae"} alike. \texttt{"nae"} limits it to 30 seconds when no integer is given (0 or less means no limit).  A handshake that runs out of time fails with 1327, so a client that connects and says nothing cannot hold a server's \texttt{open(\allowbreak{})}.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -503,7 +434,9 @@ close(conn)
 \end{Verbatim}
 \end{uscribeshaded}
 
-\section{7. Material handles}
+\section*{7. Material handles}
+\phantomsection
+\addcontentsline{toc}{section}{7. Material handles}
 \label{utr27-sec-handles}
 
 Mode \texttt{e} with no \texttt{op=\allowbreak{}} loads keys and certificates. Content is auto-detected (PEM by header, DER by probe-by-parse). A file that holds several items -- a combined cert+key PEM, or a cert plus chain -- loads into one handle. \texttt{type=\allowbreak{}} narrows that to a single role.
@@ -526,7 +459,7 @@ A raw key is still a file value; \texttt{h[\allowbreak{}"type"]\allowbreak{}} re
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
 procedure main()
    local k
-   k := open("thirty-two-byte-key-material-ok!", "er") |
+   k := open("sixteen-byte-key-material-here!!", "er") |
       stop(&errortext)
    write(type(k))
    write(k["type"])
@@ -556,20 +489,21 @@ Attrib(idh, "key=client.key")
 \end{uscribeshaded}
 
 
-\texttt{image(\allowbreak{}h)} names a handle by its role or operation (\texttt{file(\allowbreak{}symkey)}, \texttt{file(\allowbreak{}sha256)}), never by its key bytes.
-
-
 A handle is a file value (\texttt{type(\allowbreak{}h)} is \texttt{"file"}) carrying \texttt{Fs\_\allowbreak{}Crypto}, the same way a window or socket is a file that does not support every file operation. The underlying \texttt{CryptoFile} is malloc'd so pointers stay stable across garbage collection and are freed by \texttt{close(\allowbreak{})}.
 
 
 Consumers ask a handle for the roles they need. An encrypted socket wants a cert and a private key: one merged handle satisfies both, or two handles each contribute what they have. \texttt{op=\allowbreak{}sign} wants a private key; \texttt{op=\allowbreak{}hmac} wants symmetric bytes. A missing role, or two handles supplying the same role, fails at \texttt{open(\allowbreak{})}.
 
-\section{8. Examples}
+\section*{8. Examples}
+\phantomsection
+\addcontentsline{toc}{section}{8. Examples}
 \label{utr27-sec-examples}
 
 These assume a build with \texttt{secure\uscribettsp{}sockets\uscribettsp{}layer\uscribettsp{}encryption}. Failures set \texttt{\&errortext}; the usual form is \texttt{h\uscribettsp{}:=\allowbreak{}\uscribettsp{}open(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{})\uscribettsp{}|\allowbreak{}\uscribettsp{}stop(\allowbreak{}\&errortext)}. Package \texttt{crypto} (\texttt{uni/\allowbreak{}lib/\allowbreak{}crypto.\allowbreak{}icn}) supplies \texttt{hexencode} / \texttt{hexbytes} and base64 helpers for dumping binary digests and keys. The programs under \texttt{tests/\allowbreak{}crypto/\allowbreak{}} are the executable form of this section.
 
-\subsection{8.1 Hash}
+\subsection*{8.1 Hash}
+\phantomsection
+\addcontentsline{toc}{subsection}{8.1 Hash}
 \label{utr27-sec-ex-hash}
 
 SHA-256 of the known vector \texttt{abc}:
@@ -663,7 +597,9 @@ ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
 \end{Verbatim}
 \end{uscribeshaded}
 
-\subsection{8.2 HMAC}
+\subsection*{8.2 HMAC}
+\phantomsection
+\addcontentsline{toc}{subsection}{8.2 HMAC}
 \label{utr27-sec-ex-hmac}
 
 Raw key bytes use mode \texttt{er}. \texttt{read(\allowbreak{})} returns the MAC; the same handle can MAC many messages after each finalize:
@@ -705,7 +641,9 @@ hm := open(k, "e", "op=hmac", "alg=sha256")
 \end{Verbatim}
 \end{uscribeshaded}
 
-\subsection{8.3 Sign and verify}
+\subsection*{8.3 Sign and verify}
+\phantomsection
+\addcontentsline{toc}{subsection}{8.3 Sign and verify}
 \label{utr27-sec-ex-sign}
 
 A private key signs; a certificate or public key verifies. \texttt{read(\allowbreak{})} on the signer returns the signature bytes. The listing assumes \texttt{signing.\allowbreak{}pem} and \texttt{verify.\allowbreak{}pem} in the current directory:
@@ -776,7 +714,9 @@ two:ok
 \end{Verbatim}
 \end{uscribeshaded}
 
-\subsection{8.4 Symmetric encrypt and decrypt}
+\subsection*{8.4 Symmetric encrypt and decrypt}
+\phantomsection
+\addcontentsline{toc}{subsection}{8.4 Symmetric encrypt and decrypt}
 \label{utr27-sec-ex-enc}
 
 The idle-window \texttt{Attrib(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{},\allowbreak{}\uscribettsp{}"op=\allowbreak{}decrypt")} reuses the bound key. Ciphertext is binary; the recovered plaintext is what matters:
@@ -785,7 +725,7 @@ The idle-window \texttt{Attrib(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowb
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
 procedure main()
    local ky, c, ct, pt
-   ky := open("thirty-two-byte-key-material-ok!", "er") |
+   ky := open("sixteen-byte-key-material-here!!", "er") |
       stop(&errortext)
    c := open(ky, "e", "op=encrypt") | stop(&errortext)
    write(c, "hello")
@@ -816,7 +756,7 @@ With no \texttt{iv=\allowbreak{}}, each \texttt{read(\allowbreak{})} generates a
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
 procedure main()
    local ky, c, msg, ct
-   ky := open("thirty-two-byte-key-material-ok!", "er") |
+   ky := open("sixteen-byte-key-material-here!!", "er") |
       stop(&errortext)
    c := open(ky, "e", "op=encrypt") | stop(&errortext)
    every msg := !["alpha", "beta", "gamma"] do \{
@@ -854,7 +794,9 @@ every plaintext := !messages do \{
 \end{Verbatim}
 \end{uscribeshaded}
 
-\subsection{8.5 File encrypt and decrypt}
+\subsection*{8.5 File encrypt and decrypt}
+\phantomsection
+\addcontentsline{toc}{subsection}{8.5 File encrypt and decrypt}
 \label{utr27-sec-ex-file}
 
 Writes encrypt and are finalized on \texttt{close(\allowbreak{})}. Reads decrypt as a stream. AEAD authentication is checked on the \textbf{final} read: earlier \texttt{reads(\allowbreak{})} chunks are provisional. Nothing decrypted should be acted on until the stream completes without error.
@@ -863,7 +805,7 @@ Writes encrypt and are finalized on \texttt{close(\allowbreak{})}. Reads decrypt
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
 procedure main()
    local ky, f, chunk, pending
-   ky := open("thirty-two-byte-key-material-ok!", "er") |
+   ky := open("sixteen-byte-key-material-here!!", "er") |
       stop(&errortext)
    f := open("secrets.dat", "we", "op=encrypt", ky) |
       stop(&errortext)
@@ -910,7 +852,9 @@ every name := !filenames do \{
 \end{Verbatim}
 \end{uscribeshaded}
 
-\subsection{8.6 TLS identity reuse and DTLS}
+\subsection*{8.6 TLS identity reuse and DTLS}
+\phantomsection
+\addcontentsline{toc}{subsection}{8.6 TLS identity reuse and DTLS}
 \label{utr27-sec-ex-tls}
 
 Encrypted TCP remains \texttt{"ne"}. Material handles may be passed as attributes so certs and keys are parsed once. The socket asks by role, not by position: one combined PEM, or two handles, both work.
@@ -931,43 +875,11 @@ conn  := open("host:443", "ne", certh, keyh)
 After a handshake, \texttt{conn[\allowbreak{}"cipher"]\allowbreak{}} peeks the negotiated suite and \texttt{conn[\allowbreak{}"certchain"]\allowbreak{}} is a list of peer certificates as PEM strings; see \hyperref[utr27-sec-peek]{section 6.4} (\texttt{tests/\allowbreak{}crypto/\allowbreak{}tlspeek.\allowbreak{}icn}). \texttt{certh[\allowbreak{}"type"]\allowbreak{}} / \texttt{keyh[\allowbreak{}"type"]\allowbreak{}} are material-handle peeks, not session fields.
 
 
-Encrypted UDP (DTLS) uses \texttt{"nue"} / \texttt{"naue"}. The runtime selects a DTLS context when the socket is datagram. After the handshake, a read waits at most 5 seconds for a datagram on the client side and 1 second on the server side, then fails.
+Encrypted UDP (DTLS) uses \texttt{"nue"} / \texttt{"naue"}. The runtime selects a DTLS context when the socket is datagram.
 
-\subsection{8.7 STARTTLS}
-\label{utr27-8-7-starttls}
-
-A protocol that starts in the clear and then switches to TLS opens a TLS file on the connected socket: \texttt{open(\allowbreak{}sock,\allowbreak{}\uscribettsp{}"e",\allowbreak{}\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{})} for the client side and \texttt{open(\allowbreak{}sock,\allowbreak{}\uscribettsp{}"ea",\allowbreak{}\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{})} for the server side. Both take the TLS attributes of \hyperref[utr27-sec-attrs-tls]{section 6.1} and a leading integer or \texttt{timeout=\allowbreak{}} for the handshake. The new file takes the connection over: the plain socket can no longer be read or written, and closing it has no effect. A handshake that fails or runs out of time closes the connection, so the plain socket is no longer usable either.
-
-\begin{uscribeshaded}
-\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-c := open("mail.example:587", "n") | stop(&errortext)
-write(c, "STARTTLS")
-read(c)
-t := open(c, "e", 5000, "ca=ca.crt") | stop(&errortext)
-write(t, "EHLO client.example")
-\end{Verbatim}
-\end{uscribeshaded}
-
-\subsection{8.8 One-shot procedures}
-\label{utr27-8-8-one-shot-procedures}
-
-Package \texttt{crypto} wraps the open / write / read / close cycle for short messages: \texttt{hash(\allowbreak{}s,\allowbreak{}\uscribettsp{}alg)}, \texttt{hmac(\allowbreak{}key,\allowbreak{}\uscribettsp{}s,\allowbreak{}\uscribettsp{}alg)}, \texttt{sign(\allowbreak{}key,\allowbreak{}\uscribettsp{}s,\allowbreak{}\uscribettsp{}alg)}, \texttt{verify(\allowbreak{}key,\allowbreak{}\uscribettsp{}s,\allowbreak{}\uscribettsp{}sig,\allowbreak{}\uscribettsp{}alg)}, \texttt{encrypt(\allowbreak{}key,\allowbreak{}\uscribettsp{}s,\allowbreak{}\uscribettsp{}cipher)} and \texttt{decrypt(\allowbreak{}key,\allowbreak{}\uscribettsp{}s,\allowbreak{}\uscribettsp{}cipher)}. A key is a handle, or a string: raw bytes for \texttt{hmac}, \texttt{encrypt} and \texttt{decrypt}, a PEM file name for \texttt{sign} and \texttt{verify}. Each fails with \texttt{\&errortext} set when the operation does.
-
-\begin{uscribeshaded}
-\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-import crypto
-
-procedure main()
-   local k, c
-   write(hexencode(hash("abc")))
-   k := "thirty-two-byte-key-material-ok!"
-   c := encrypt(k, "attack at dawn")
-   write(decrypt(k, c))
-end
-\end{Verbatim}
-\end{uscribeshaded}
-
-\section{9. I/O and \texttt{Attrib(\allowbreak{})}}
+\section*{9. I/O and \texttt{Attrib(\allowbreak{})}}
+\phantomsection
+\addcontentsline{toc}{section}{9. I/O and \texttt{Attrib(\allowbreak{})}}
 \label{utr27-sec-io}
 
 On a data-pipe handle, \texttt{write(\allowbreak{})} accumulates and \texttt{read(\allowbreak{})} finalizes. \texttt{read(\allowbreak{})} is always terminal -- one read consumes the whole result and resets the handle -- for two reasons that are easy to forget later. First, the default cipher is AEAD (\texttt{aes-\allowbreak{}256-\allowbreak{}gcm}): nothing authenticated can be released until the tag is checked at the end, so a mid-stream plaintext read would be a lie. Second, \texttt{read(\allowbreak{})} already means "finalize and reset" for hash / HMAC / sign; a partial encrypt read would look identical to a final one, and the handle would reset under the caller. Block ciphers such as CBC or CTR \emph{could} emit ciphertext at a block boundary, but that would be a second meaning of \texttt{read(\allowbreak{})} next to the AEAD and digest rules, so it is not offered. A second \texttt{read(\allowbreak{})} with nothing written since the last one fails, as when reading a socket with no data. \texttt{close(\allowbreak{})} is idempotent: a second \texttt{close(\allowbreak{})}, or \texttt{close(\allowbreak{})} on a never-written handle, releases the handle and drops its reference to any bound key.
@@ -981,10 +893,12 @@ On \texttt{we}, writes encrypt to the file and \texttt{close(\allowbreak{})} flu
 
 Framing is owned by the runtime: IV prepended, tag appended, both fixed-length per cipher. The same layout is used for \texttt{e} / \texttt{er} output and for \texttt{we} files.
 
-\section{10. Error handling}
+\section*{10. Error handling}
+\phantomsection
+\addcontentsline{toc}{section}{10. Error handling}
 \label{utr27-sec-errors}
 
-Crypto and TLS connect failures \textbf{fail}, they do not \texttt{runerr}. This matches the SSL connect path: set \texttt{\&errortext}, tear down what was allocated, and fail, so callers write \texttt{if\uscribettsp{}h\uscribettsp{}:=\allowbreak{}\uscribettsp{}open(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{})\uscribettsp{}then\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{}\uscribettsp{}else\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{}}. Runtime errors are reserved for mistakes in the program: a mode letter that means nothing for the kind of file (209), a non-file where a handle is required, or a peek or \texttt{key(\allowbreak{})} walk on a closed handle (174).
+Crypto and TLS connect failures \textbf{fail}, they do not \texttt{runerr}. This matches the SSL connect path: set \texttt{\&errortext}, tear down what was allocated, and fail, so callers write \texttt{if\uscribettsp{}h\uscribettsp{}:=\allowbreak{}\uscribettsp{}open(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{})\uscribettsp{}then\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{}\uscribettsp{}else\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{}}. Runtime errors are reserved for type mistakes (a bad mode letter, a non-file where a handle is required).
 
 
 Error numbers, defined in \texttt{src/\allowbreak{}runtime/\allowbreak{}data.\allowbreak{}r}:
@@ -1003,20 +917,18 @@ Number & Text & Typical cause \\
 \hline
 \endlastfoot
 1300--1308 & SSL / certificate / cipher errors & TLS context and handshake \\
-1302 & bad ssl attribute & Unknown attribute name, bad \texttt{op=\allowbreak{}} value, empty value \\
 1311 & unknown cryptographic algorithm or cipher & Bad \texttt{alg=\allowbreak{}} or \texttt{cipher=\allowbreak{}} \\
 1312 & cryptographic handle lacks required material & Missing key, cert, or wrong role \\
 1313 & duplicate cryptographic material role & Two handles both supply the same role \\
 1314 & AEAD authentication failed & Tampered or truncated ciphertext \\
 1315 & signature verification failed & \texttt{op=\allowbreak{}verify} did not match \\
-1316 & invalid cryptographic operation state & Mid-operation \texttt{Attrib(\allowbreak{})}, empty read \\
+1316 & invalid cryptographic operation state & Mid-operation \texttt{Attrib(\allowbreak{})}, bad \texttt{op=\allowbreak{}}, empty read \\
 1317 & cryptographic material could not be loaded & Unreadable path, parse failure, allocation \\
-1318 & random bytes unavailable & The \texttt{op=\allowbreak{}rand} source could not produce bytes \\
-1319 & random source cannot be seeded & \texttt{seed=\allowbreak{}} on an \texttt{op=\allowbreak{}rand} source that cannot be seeded; \texttt{entropy=\allowbreak{}} outside \texttt{(\allowbreak{}0,\allowbreak{}1]\allowbreak{}}; \texttt{reseed=\allowbreak{}} with too few bytes or on a source that takes none \\
-1328 & random source cannot move back & \texttt{seek(\allowbreak{}r,\allowbreak{}\uscribettsp{}n)} with \texttt{n\uscribettsp{}<\uscribettsp{}0} on an \texttt{op=\allowbreak{}rand} source that cannot move back \\
 \end{longtable}
 
-\section{11. Build integration}
+\section*{11. Build integration}
+\phantomsection
+\addcontentsline{toc}{section}{11. Build integration}
 \label{utr27-sec-build}
 
 Crypto compiles under \texttt{HAVE\_\allowbreak{}LIBSSL}, the same guard as TLS. \texttt{configure\uscribettsp{}-\allowbreak{}-\allowbreak{}disable-\allowbreak{}ssl} turns both off. \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}thin} disables SSL as part of a minimal build. Otherwise \texttt{CHECK\_\allowbreak{}OPENSSL} probes for the library and headers.
@@ -1027,10 +939,12 @@ Crypto compiles under \texttt{HAVE\_\allowbreak{}LIBSSL}, the same guard as TLS.
 
 Guards are \texttt{\#if\uscribettsp{}HAVE\_\allowbreak{}LIBSSL} in \texttt{rstructs.\allowbreak{}h}, \texttt{rmacros.\allowbreak{}h}, \texttt{feature.\allowbreak{}h}, \texttt{fsys.\allowbreak{}r}, \texttt{fmisc.\allowbreak{}r}, \texttt{rposix.\allowbreak{}r}, and \texttt{rcrypto.\allowbreak{}ri}. TLS helpers (\texttt{create\_\allowbreak{}ssl\_\allowbreak{}context}, \texttt{is\_\allowbreak{}ssl\_\allowbreak{}attr}) and the \texttt{CryptoFile} implementation share \texttt{src/\allowbreak{}runtime/\allowbreak{}rcrypto.\allowbreak{}ri}.
 
-\section{12. Status and remaining work}
+\section*{12. Status and remaining work}
+\phantomsection
+\addcontentsline{toc}{section}{12. Status and remaining work}
 \label{utr27-sec-status}
 
-The language surface described here is implemented: modes \texttt{e} / \texttt{er} / \texttt{eh} / \texttt{re} / \texttt{we}, TLS handle reuse, DTLS context selection and handshake, \texttt{keypass=\allowbreak{}} / \texttt{verifyPeer=\allowbreak{}} alignment with SSH, and the error numbers in \hyperref[utr32-sec-errors]{section 10}.
+The language surface described here is implemented: modes \texttt{e} / \texttt{er} / \texttt{eh} / \texttt{re} / \texttt{we}, TLS handle reuse, DTLS context selection and handshake, \texttt{keypass=\allowbreak{}} / \texttt{verifyPeer=\allowbreak{}} alignment with SSH, and the error numbers in \hyperref[utr27-sec-errors]{section 10}.
 
 
 \textbf{Separate configure switch.} Crypto cannot be compiled out while leaving TLS sockets on. A \texttt{Unicon\_\allowbreak{}Crypto} / \texttt{NoCrypto} guard driven by \texttt{-\allowbreak{}-\allowbreak{}disable-\allowbreak{}crypto} is the obvious next step if a distribution wants encrypted sockets without the new \texttt{open(\allowbreak{})} modes.
@@ -1044,13 +958,19 @@ The language surface described here is implemented: modes \texttt{e} / \texttt{e
 
 \textbf{Trust-on-first-use and key generation} are out of scope. Certificates and keys are created out of band.
 
-\section{Appendix: test coverage}
+\section*{Appendix: test coverage}
+\phantomsection
+\addcontentsline{toc}{section}{Appendix: test coverage}
 \label{utr27-sec-coverage}
 
 Automated tests live under \texttt{tests/\allowbreak{}crypto/\allowbreak{}}, one program per concern: \texttt{hash}, \texttt{hmac}, \texttt{sha512}, \texttt{sign}, \texttt{encrypt}, \texttt{iv}, \texttt{freshiv}, \texttt{tamper}, \texttt{filehash}, \texttt{filecrypt}, \texttt{filekey}, \texttt{filekeyattr}, \texttt{filetamper}, \texttt{opswitch}, \texttt{midattrib}, \texttt{badalg}, \texttt{badkey}, \texttt{badrole}, \texttt{badverify}, plus TLS / DTLS (\texttt{tlsplain}, \texttt{tlsverify}, \texttt{tlsauth}, \texttt{tlsproto}, \texttt{tlscipher}, \texttt{tlshandle}, \texttt{tlspeek}, \texttt{dtls}, \texttt{dtlsecho}). \texttt{tests/\allowbreak{}crypto/\allowbreak{}Makefile} skips the suite when OpenSSL is absent, and skips the threaded TLS echo tests when concurrency is absent. Expected output is \texttt{tests/\allowbreak{}crypto/\allowbreak{}stand/\allowbreak{}*.\allowbreak{}std}.
 
-\section{References}
+\section*{References}
+\phantomsection
+\addcontentsline{toc}{section}{References}
 \label{utr27-references}
+\begingroup
+\def\section#1#2{}\def\chapter#1#2{}%
 \begin{thebibliography}{99}
 \bibitem[1]{cite-jeffery-utr15}
 Clinton Jeffery. "How to Write a Unicon Technical Report". doc/utr/utr15.tex. 2013.
@@ -1062,4 +982,5 @@ The OpenSSL Project. "OpenSSL -- Cryptography and SSL/TLS Toolkit". https://www.
 H. Krawczyk and M. Bellare and R. Canetti. "HMAC: Keyed-Hashing for Message Authentication". RFC 2104. 1997.
 
 \end{thebibliography}
+\endgroup
 \end{document}

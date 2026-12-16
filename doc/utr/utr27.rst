@@ -3,6 +3,8 @@
 :trnumber: 27
 :date: August 2026
 :copyright: 2026, Jafar Al-Gharaibeh
+:organization: Unicon Project
+:contact: http://unicon.org
 :abstract: Unicon has long used OpenSSL for encrypted network
    sockets, but hashing, HMAC, signing, and symmetric encryption
    were not available as language primitives. This report describes
@@ -95,15 +97,12 @@ bytes use mode ``er``. A handle avoids re-parsing.
 underlying EVP context until the first ``write()`` (or the first
 transforming ``read()`` on a file). A handle that is never used
 costs nothing. ``read()`` finalizes and resets, so the next
-``write()`` initializes again. An empty result, such as the
-plaintext of an encrypted empty string, reads as ``""``.
+``write()`` initializes again.
 
 **``Attrib()`` reconfigures only in the idle window** -- before
 the first ``write()``, or after a ``read()`` and before the next
 ``write()``. Changing ``op=``, ``alg=``, ``cipher=``, or
-``iv=`` mid-operation fails. When every setting is applied,
-``Attrib()`` produces each assigned value, as it does for sockets.
-Handles are accepted by ``open()``.
+``iv=`` mid-operation fails. Handles are accepted by ``open()``.
 
 .. _sec-modes:
 
@@ -133,9 +132,6 @@ that also carry ``Fs_Encrypt``.
    * - ``eh``
      - Hash; no ``op=`` needed
      - Digest name, e.g. ``sha256``
-   * - ``e?``
-     - Random bytes; no ``op=`` needed
-     - Source name, e.g. ``default``
    * - ``re``
      - Read a file, transformed (hash or decrypt)
      - Data-file path
@@ -150,8 +146,8 @@ that also carry ``Fs_Encrypt``.
      - ``host:port``
 
 ``e`` / ``er`` are the **data-pipe** shape: write payload in,
-read the result out. ``eh`` and ``e?`` are separate because their
-target is an algorithm or source name, not material. ``re`` / ``we`` are the
+read the result out. ``eh`` is separate because its target is an
+algorithm name, not material. ``re`` / ``we`` are the
 **file-transform** shape: the target is the data file, so key
 material arrives via ``key=`` or a handle attribute.
 
@@ -169,8 +165,8 @@ Mode ``-`` skips peer verification on TLS (``ne-``) and SSH
 
 ``op=`` names the operation when the mode does not already imply
 one. Loading material (``e`` / ``er`` with a file or raw target
-and no ``op=``), hashing in memory (``eh``), random bytes (``e?``),
-and TLS / DTLS sockets take no ``op=``.
+and no ``op=``), hashing in memory (``eh``), and TLS / DTLS
+sockets take no ``op=``.
 
 .. list-table::
    :header-rows: 1
@@ -203,11 +199,6 @@ and TLS / DTLS sockets take no ``op=``.
      - Symmetric decrypt
      - ``e`` / ``er``, or ``re``
      - ``cipher=``; ``key=`` or a handle for ``re``
-   * - ``rand``
-     - Secure random bytes
-     - ``e?``, or ``e`` with ``op=rand``
-     - Target names the source; ``provider=``; ``cipher=`` / ``alg=``
-       for DRBGs
 
 HMAC is the construction of RFC 2104 :cite:`RFC2104` over the
 digest named by ``alg=``. Algorithm and cipher names are
@@ -216,109 +207,14 @@ through rather than mapped to a Unicon-defined set.
 
 Defaults are ``alg=sha256`` and ``cipher=aes-256-gcm``.
 
-The mode ``e?``, or ``e`` with ``op=rand``, produces random bytes.
-The ``open()`` target names the source, and the source decides their
-strength: all but ``splitmix64`` are cryptographically secure.
-
-.. list-table::
-   :header-rows: 1
-
-   * - Target
-     - Source
-   * - ``default``
-     - OpenSSL's shared DRBG (``RAND_bytes``), seeded by the OS
-   * - ``os``
-     - The operating system's CSPRNG directly (``getentropy``,
-       ``arc4random_buf``, ``/dev/urandom`` or ``RtlGenRandom``)
-   * - ``cpu`` / ``cpuseed``
-     - The processor's random number instruction: RDRAND / RDSEED on
-       x86-64, RNDR / RNDRRS on 64-bit ARM
-   * - ``rdrand``, ``rdseed``, ``rndr``, ``rndrrs``
-     - The named instruction, on its own architecture only
-   * - ``splitmix64``
-     - SplitMix64, a fast generator for repeatable sequences, not for
-       secrets (64-bit builds); see UTR 32
-   * - ``ctr-drbg``, ``hash-drbg``, ``hmac-drbg``, ``seed-src``
-     - A private OpenSSL 3 ``EVP_RAND`` instance; any name a loaded
-       provider adds also works
-
-``ctr-drbg`` takes ``cipher=`` (default ``aes-256-ctr``); ``hash-drbg``
-and ``hmac-drbg`` take ``alg=`` (default ``sha256``). Names are
-case-insensitive. An unknown source, one this machine lacks, or a
-rejected ``cipher=`` / ``alg=`` fails ``open()`` with 1311.
-
-Unicon's own sources (``default``, ``os``, the CPU sources,
-``splitmix64``) come before OpenSSL's names, which prefer OpenSSL's
-default provider. ``provider=`` says where
-the name is looked up: ``unicon`` takes only Unicon's own sources,
-``openssl`` only OpenSSL's ``EVP_RAND`` names, ``custom`` an engine
-written in C in the program (functions ``NAME_next``, ``NAME_size``,
-``NAME_seed`` and so on; see UTR 32), and any other value names the
-OpenSSL provider to fetch from, such as ``fips`` or ``tpm2``. A
-provider that OpenSSL's configuration does not activate is loaded on
-first use, for random engines only, and stays loaded. An unknown provider, or a name the
-provider does not supply, fails ``open()`` with 1311.
-
-``reads(r, n)`` produces exactly ``n`` bytes and ``read(r)`` produces
-32, enough for an ``aes-256-gcm`` key. The stream has no end, so
-``reads(r, -1)`` fails, as does ``write()``. If the source cannot
-produce bytes the read fails with 1318. ``seek(r, n)`` moves the
-source ``n`` bytes forward without producing them, or back when
-``n < 0`` on a source that can step back; elsewhere a move back fails
-with 1328. ``r["source"]`` names the
-source in use and ``r["provider"]`` where it came from. Other
-attributes are fixed by ``open()``, except ``seed=`` on
-``splitmix64`` and on engines written in C, which UTR 32 describes
-with ``r["state"]``, and ``entropy=`` and ``reseed=``.
-
-A DRBG takes entropy from the program in two ways. Another engine
-passed to ``open()`` is its source, read when the DRBG is opened and
-each time it reseeds; the word ``"reseed"`` (the default) adds the
-source's bytes to the operating system's entropy, and ``"seed"`` makes
-the source its only entropy. ``reseed=`` supplies entropy bytes
-directly. ``entropy=``, a real in ``(0,1]`` (default 1), states how
-much of a byte's worth of entropy each such byte carries; the DRBG
-takes enough for its full strength, and ``reseed=`` with fewer bytes
-fails with 1319. On ``default``, ``reseed=`` adds any number of
-bytes to OpenSSL's shared DRBG with that credit. UTR 32 describes
-both.
-
-.. code-block:: unicon
-
-   s := open("cpuseed", "e?")
-   d := open("ctr-drbg", "e?", s, "reseed", "entropy=0.5")
-   Attrib(d, "reseed=" || reads(s, 64))
-
-.. code-block:: unicon
-
-   r := open("default", "e?") | stop(&errortext)
-   ky := open(reads(r, 32), "er")          # a fresh 256-bit key
-   c := open(ky, "e", "op=encrypt")
-
-   d := open("ctr-drbg", "e?", "cipher=aes-128-ctr")
-   f := open("ctr-drbg", "e?", "provider=fips")
-
-Use ``default`` unless there is a reason not to. The CPU sources
-give the instruction's output with no further processing by Unicon,
-for programs that specifically want them.
-
-This is the source to use for keys, nonces, salts and tokens.
-``&random`` and ``?x`` are for simulation and games; their state
-can be read and assigned, so they must never produce secrets unless
-a secure source is installed as their engine (UTR 32). The engine is
-per thread: a new thread starts on its creator's engine.
-
 .. _sec-attrs:
 
 6. Attributes
 =============
 
 Trailing ``open()`` arguments are ``name=value`` strings or
-crypto handles. Names match in any case (``verifypeer=`` is
-``verifyPeer=``). Empty values and unknown names fail with 1302;
-setting an attribute while an operation is under way is 1316.
-``f["kind"]`` names the kind of handle: ``"crypto"`` here,
-``"tls"`` on a TLS socket.
+crypto handles. Empty values and unknown names fail (TLS
+attribute errors use 1302; crypto state/name mistakes use 1316).
 
 .. _sec-attrs-tls:
 
@@ -335,17 +231,13 @@ alignments in :ref:`section 6.3 <sec-attrs-shared>`.
    * - Attribute
      - Meaning
    * - ``cert=``
-     - Certificate file path; intermediate certificates that
-       follow the leaf in the file are sent as the chain
+     - Certificate file path
    * - ``key=``
      - Private key file path
    * - ``keypass=``
      - Passphrase for an encrypted private key
    * - ``ca=`` / ``caDir=`` / ``caStore=``
-     - Trust store: a file, a directory, or an OpenSSL store
-       URI such as ``file:/etc/ssl/certs`` (``caStore=``
-       needs OpenSSL 1.1.1 or later, and ``org.openssl.winstore:``
-       OpenSSL 3.2; error 1305 otherwise)
+     - Trust store
    * - ``ciphers=`` / ``ciphers1.3=``
      - TLS 1.2 list (e.g. ``HIGH``, ``ECDHE-RSA-AES256-GCM-SHA384``)
        and TLS 1.3 suites (e.g. ``TLS_AES_256_GCM_SHA384``)
@@ -358,9 +250,7 @@ alignments in :ref:`section 6.3 <sec-attrs-shared>`.
        ``open()`` with 1322.
 
 Socket attributes (``reuseaddr``, ``ttl``, ``iface``, ``join``,
-``proto``, ``timeout``, ...) are applied separately, and a TLS
-socket answers their peeks too: ``conn["rcvbuf"]`` reads the
-socket's receive buffer size.
+``proto``, ...) are applied separately and are unaffected.
 Live-session status is :ref:`section 6.4 <sec-peek>`.
 
 .. _sec-attrs-crypto:
@@ -422,11 +312,7 @@ Status peeks are :ref:`section 6.4 <sec-peek>`.
 -------------------------
 
 ``key=`` is a private-key path on TLS, crypto, and SSH.
-``keypass=`` is the key-file passphrase on all three.
-On SSH, ``password=`` is the login password; crypto and TLS
-take no ``password=``. An SSH ``key=`` may also be a crypto
-handle that holds a private key, so one loaded key serves
-TLS, signing and SSH.
+``keypass=`` is the shared name for a key-file passphrase. SSH
 
 ``verifyPeer=yes|no`` and mode ``-`` mean the same thing on TLS
 and SSH. An explicit ``verifyPeer=`` overrides the mode flag.
@@ -445,8 +331,8 @@ SSH uses ``hostkeyfile=`` (OpenSSH ``known_hosts``).
 ``sig=``, ...). Unknown names raise
 1302 on a crypto handle and 1326 on a TLS socket. An unpopulated
 field fails. A boolean field that *did* answer succeeds:
-``"yes"`` for true, ``&null`` for false, so
-``if \h["expired"]`` succeeds only on an expired certificate.
+``"yes"`` for true, ``&null`` for false , which
+would make things like ``if \h["expired"]`` succeed on a valid certificate.
 ``key(h)`` generates every *answerable* field, including false
 booleans, so any ``k`` from ``key(h)`` makes ``h[k]`` succeed.
 Dump with ``image(h[k])`` so ``&null`` is visible.
@@ -555,28 +441,6 @@ Certificate names fail on a key-only handle.
    * - ``bytecount``
      - Bytes processed (integer)
 
-**Random** (``op=rand``).
-
-.. list-table::
-   :header-rows: 1
-
-   * - Name
-     - Value
-   * - ``op``
-     - ``rand``
-   * - ``source``
-     - ``default``, ``os``, the instruction a CPU source uses
-       (``rdrand``, ``rdseed``, ``rndr``, ``rndrrs``), ``splitmix64``,
-       the ``EVP_RAND`` name as OpenSSL reports it (``CTR-DRBG``), or
-       the target of a ``custom`` engine
-   * - ``provider``
-     - ``unicon``, ``openssl``, ``custom``, or the name of the
-       OpenSSL provider named by ``provider=``
-   * - ``state``
-     - ``splitmix64`` only: its state, an integer (UTR 32)
-   * - ``entropy``
-     - A DRBG or ``default``: its ``entropy=``, a real
-
 **TLS socket** (after handshake). These are not ``open()``
 attributes.
 
@@ -619,17 +483,12 @@ attributes.
 Handshake failure means ``open()`` failed; there is no handle to
 subscript. Distinguish expired / untrusted CA / hostname
 mismatch / no shared cipher / protocol version via
-``&errornumber`` 1320--1325. A leading integer in ``open()``, or
-``timeout=`` (which is used when both are given), limits the handshake in
-milliseconds, for clients and servers alike. With neither, the
-limit is 30 seconds (0 or less means no limit). A handshake that
-runs out of time fails with 1327, so a peer that connects and says
-nothing cannot hold an ``open()``. A DTLS server binds its cookies
-to the client's address.
-
-``select()`` and ``ready()`` count input the TLS library has
-already decrypted and buffered, so a record that arrived with an
-earlier one does not wait for more network data.
+``&errornumber`` 1320--1325. A leading integer in ``open()`` limits
+the handshake in milliseconds, for ``"ne"`` and ``"nae"`` alike.
+``"nae"`` limits it to 30 seconds when no integer is given (0 or less means
+no limit).  A handshake that runs out of time fails with 1327, so a
+client that connects and says nothing cannot hold a server's
+``open()``.
 
 .. code-block:: unicon
 
@@ -678,7 +537,7 @@ role:
 
    procedure main()
       local k
-      k := open("thirty-two-byte-key-material-ok!", "er") |
+      k := open("sixteen-byte-key-material-here!!", "er") |
          stop(&errortext)
       write(type(k))
       write(k["type"])
@@ -696,9 +555,6 @@ Material split across files can be merged:
 
    idh := open("client.pem", "e")
    Attrib(idh, "key=client.key")
-
-``image(h)`` names a handle by its role or operation
-(``file(symkey)``, ``file(sha256)``), never by its key bytes.
 
 A handle is a file value (``type(h)`` is ``"file"``) carrying
 ``Fs_Crypto``, the same way a window or socket is a file that
@@ -915,7 +771,7 @@ matters:
 
    procedure main()
       local ky, c, ct, pt
-      ky := open("thirty-two-byte-key-material-ok!", "er") |
+      ky := open("sixteen-byte-key-material-here!!", "er") |
          stop(&errortext)
       c := open(ky, "e", "op=encrypt") | stop(&errortext)
       write(c, "hello")
@@ -940,7 +796,7 @@ below include the IV and AEAD tag:
 
    procedure main()
       local ky, c, msg, ct
-      ky := open("thirty-two-byte-key-material-ok!", "er") |
+      ky := open("sixteen-byte-key-material-here!!", "er") |
          stop(&errortext)
       c := open(ky, "e", "op=encrypt") | stop(&errortext)
       every msg := !["alpha", "beta", "gamma"] do {
@@ -985,7 +841,7 @@ error.
 
    procedure main()
       local ky, f, chunk, pending
-      ky := open("thirty-two-byte-key-material-ok!", "er") |
+      ky := open("sixteen-byte-key-material-here!!", "er") |
          stop(&errortext)
       f := open("secrets.dat", "we", "op=encrypt", ky) |
          stop(&errortext)
@@ -1051,53 +907,7 @@ as PEM strings; see :ref:`section 6.4 <sec-peek>`
 not session fields.
 
 Encrypted UDP (DTLS) uses ``"nue"`` / ``"naue"``. The runtime
-selects a DTLS context when the socket is datagram. After the
-handshake, a read waits at most 5 seconds for a datagram on the
-client side and 1 second on the server side, then fails.
-
-8.7 STARTTLS
-------------
-
-A protocol that starts in the clear and then switches to TLS opens
-a TLS file on the connected socket: ``open(sock, "e", ...)`` for
-the client side and ``open(sock, "ea", ...)`` for the server side.
-Both take the TLS attributes of :ref:`section 6.1 <sec-attrs-tls>`
-and a leading integer or ``timeout=`` for the handshake. The new
-file takes the connection over: the plain socket can no longer be
-read or written, and closing it has no effect. A handshake that
-fails or runs out of time closes the connection, so the plain
-socket is no longer usable either.
-
-.. code-block:: unicon
-
-   c := open("mail.example:587", "n") | stop(&errortext)
-   write(c, "STARTTLS")
-   read(c)
-   t := open(c, "e", 5000, "ca=ca.crt") | stop(&errortext)
-   write(t, "EHLO client.example")
-
-8.8 One-shot procedures
------------------------
-
-Package ``crypto`` wraps the open / write / read / close cycle for
-short messages: ``hash(s, alg)``, ``hmac(key, s, alg)``,
-``sign(key, s, alg)``, ``verify(key, s, sig, alg)``,
-``encrypt(key, s, cipher)`` and ``decrypt(key, s, cipher)``. A key
-is a handle, or a string: raw bytes for ``hmac``, ``encrypt`` and
-``decrypt``, a PEM file name for ``sign`` and ``verify``. Each fails
-with ``&errortext`` set when the operation does.
-
-.. code-block:: unicon
-
-   import crypto
-
-   procedure main()
-      local k, c
-      write(hexencode(hash("abc")))
-      k := "thirty-two-byte-key-material-ok!"
-      c := encrypt(k, "attack at dawn")
-      write(decrypt(k, c))
-   end
+selects a DTLS context when the socket is datagram.
 
 .. _sec-io:
 
@@ -1147,10 +957,8 @@ Crypto and TLS connect failures **fail**, they do not
 ``runerr``. This matches the SSL connect path: set
 ``&errortext``, tear down what was allocated, and fail, so
 callers write ``if h := open(...) then ... else ...``. Runtime
-errors are reserved for mistakes in the program: a mode letter
-that means nothing for the kind of file (209), a non-file where
-a handle is required, or a
-peek or ``key()`` walk on a closed handle (174).
+errors are reserved for type mistakes (a bad mode letter, a
+non-file where a handle is required).
 
 Error numbers, defined in ``src/runtime/data.r``:
 
@@ -1163,9 +971,6 @@ Error numbers, defined in ``src/runtime/data.r``:
    * - 1300--1308
      - SSL / certificate / cipher errors
      - TLS context and handshake
-   * - 1302
-     - bad ssl attribute
-     - Unknown attribute name, bad ``op=`` value, empty value
    * - 1311
      - unknown cryptographic algorithm or cipher
      - Bad ``alg=`` or ``cipher=``
@@ -1183,22 +988,10 @@ Error numbers, defined in ``src/runtime/data.r``:
      - ``op=verify`` did not match
    * - 1316
      - invalid cryptographic operation state
-     - Mid-operation ``Attrib()``, empty read
+     - Mid-operation ``Attrib()``, bad ``op=``, empty read
    * - 1317
      - cryptographic material could not be loaded
      - Unreadable path, parse failure, allocation
-   * - 1318
-     - random bytes unavailable
-     - The ``op=rand`` source could not produce bytes
-   * - 1319
-     - random source cannot be seeded
-     - ``seed=`` on an ``op=rand`` source that cannot be seeded;
-       ``entropy=`` outside ``(0,1]``; ``reseed=`` with too few bytes
-       or on a source that takes none
-   * - 1328
-     - random source cannot move back
-     - ``seek(r, n)`` with ``n < 0`` on an ``op=rand`` source that
-       cannot move back
 
 .. _sec-build:
 
