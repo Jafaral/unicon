@@ -39,7 +39,7 @@ The preprocessor provides:
   (:ref:`section 4 <sec-pp-triple>`);
 - a built-in ``assert`` that a program turns on, with testing,
   debugging and release modes (:ref:`section 5 <sec-pp-assert>`), and
-  run-time error 219, which a failed debugging assertion raises
+  run-time error 219, the error that reports a failed assertion
   (:ref:`section 6 <sec-pp-error219>`).
 
 :ref:`Section 7 <sec-pp-impl>` is a short description of the
@@ -255,9 +255,9 @@ The rules for a definition are:
 
 The rules for a call are:
 
-- White space is allowed between the name and ``(``. A
-  function-like macro name that is not followed by ``(`` is not a
-  call and is left as written.
+- Spaces and tabs are allowed between the name and ``(``. A
+  function-like macro name that is not followed by ``(`` on the
+  same line is not a call and is left as written.
 - The number of arguments must equal the number of parameters.
 - The expansion is scanned again, so the body and the arguments
   may contain other macro calls. A macro is not expanded again
@@ -282,12 +282,15 @@ body. With ``$define DOUBLE(x) x * 2``, ``DOUBLE(1 + 2)`` is
 ``(1 + 2) * 2``, which is 6. An argument is left as written when
 it is empty or a single token: an identifier, a keyword, a
 literal, an operator, or text that is already in parentheses as
-a whole. The parentheses change nothing else, because a
+a whole. A sequence of expressions, separated by semicolons or by
+line breaks, is also left as written, so that
+``$define BLOCK(body) { body }`` takes ``BLOCK(f(); g())``. The
+parentheses change nothing else, because a
 parenthesized expression has the value, and the variable, of the
 expression inside it: ``SET1(L[2])`` with
 ``$define SET1(v) v := 1`` assigns to ``L[2]``.
 
-An argument must therefore be an expression by itself. A
+Any other argument must be an expression by itself. A
 subscript range such as ``1:3`` is not, so it cannot be passed as
 one argument for ``s[r]``; pass its two ends instead, as in
 ``$define SLICE(s,i,j) s[i:j]``.
@@ -706,8 +709,8 @@ The check follows Unicon's success and failure, not a Boolean
 value: ``assert(expr)`` passes if ``expr`` succeeds, whatever
 value it produces. To assert that an expression fails, write
 ``assert(not (expr))``. The condition is evaluated once, as a
-bounded expression; it is not resumed. A call with no condition
-passes.
+bounded expression; it is not resumed. ``assert()``, with no
+condition, passes.
 
 In the checked modes a call that passes produces ``&null``. In
 every mode a call is a single expression, so it can stand
@@ -754,10 +757,15 @@ message. Arguments after the label are ignored.
        expression that fails
      - Nothing; the message has no label.
 
-The label is evaluated once.
+The label is evaluated at most once: a generator gives only its
+first value.
 
 **The condition text.** The message shows the condition as it is
-written in the source, without surrounding white space. A call
+written in the source, without surrounding white space and
+without parentheses around the whole of it. In the body of
+another macro the condition is shown with that macro's
+parameters replaced: with ``$define CHECK(v) assert(v > N)``,
+``CHECK(2)`` shows ``2 > N``. A call
 that spans lines, including a string literal continued with
 ``_``, is shown on one line and is reported at the line on which
 it starts.
@@ -1102,8 +1110,8 @@ are read from the current file only. A line that begins with a
 directive ends the call with an error and is given back to be
 read as a directive. ``preproc_subst_fmacro()`` then replaces each
 parameter in the body with its argument, which
-``preproc_paren_arg()`` puts in parentheses unless it is empty or
-a single token.
+``preproc_paren_arg()`` puts in parentheses unless it is empty, a
+single token or a sequence of expressions.
 
 **Line numbers.** The preprocessor emits one output line per
 input line where it can, and a ``#line`` directive or blank

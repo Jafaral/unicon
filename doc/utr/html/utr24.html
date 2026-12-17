@@ -154,7 +154,7 @@ a built-in
 <code>assert</code>
  that a program turns on, with testing, debugging and release modes (
 <a href="utr24.html#sec-pp-assert">section 5</a>
-), and run-time error 219, which a failed debugging assertion raises (
+), and run-time error 219, the error that reports a failed assertion (
 <a href="utr24.html#sec-pp-error219">section 6</a>
 ).
 </p>
@@ -532,11 +532,11 @@ The rules for a call are:
 <ul>
 <li>
 <p>
-White space is allowed between the name and 
+Spaces and tabs are allowed between the name and 
 <code>(</code>
 . A function-like macro name that is not followed by 
 <code>(</code>
- is not a call and is left as written.
+ on the same line is not a call and is left as written.
 </p>
 </li>
 <li>
@@ -577,7 +577,11 @@ Each argument replaces its parameter in parentheses, so it keeps its meaning wha
 <code>DOUBLE(1 + 2)</code>
  is 
 <code>(1 + 2) * 2</code>
-, which is 6. An argument is left as written when it is empty or a single token: an identifier, a keyword, a literal, an operator, or text that is already in parentheses as a whole. The parentheses change nothing else, because a parenthesized expression has the value, and the variable, of the expression inside it: 
+, which is 6. An argument is left as written when it is empty or a single token: an identifier, a keyword, a literal, an operator, or text that is already in parentheses as a whole. A sequence of expressions, separated by semicolons or by line breaks, is also left as written, so that 
+<code>$define BLOCK(body) { body }</code>
+ takes 
+<code>BLOCK(f(); g())</code>
+. The parentheses change nothing else, because a parenthesized expression has the value, and the variable, of the expression inside it: 
 <code>SET1(L[2])</code>
  with 
 <code>$define SET1(v) v := 1</code>
@@ -586,7 +590,7 @@ Each argument replaces its parameter in parentheses, so it keeps its meaning wha
 .
 </p>
 <p>
-An argument must therefore be an expression by itself. A subscript range such as 
+Any other argument must be an expression by itself. A subscript range such as 
 <code>1:3</code>
  is not, so it cannot be passed as one argument for 
 <code>s[r]</code>
@@ -1210,7 +1214,9 @@ The check follows Unicon's success and failure, not a Boolean value:
 <code>expr</code>
  succeeds, whatever value it produces. To assert that an expression fails, write 
 <code>assert(not (expr))</code>
-. The condition is evaluated once, as a bounded expression; it is not resumed. A call with no condition passes.
+. The condition is evaluated once, as a bounded expression; it is not resumed. 
+<code>assert()</code>
+, with no condition, passes.
 </p>
 <p>
 In the checked modes a call that passes produces 
@@ -1292,13 +1298,19 @@ Nothing; the message has no label.
 </tbody>
 </table>
 <p>
-The label is evaluated once.
+The label is evaluated at most once: a generator gives only its first value.
 </p>
 <p>
 <strong>
 The condition text.
 </strong>
- The message shows the condition as it is written in the source, without surrounding white space. A call that spans lines, including a string literal continued with 
+ The message shows the condition as it is written in the source, without surrounding white space and without parentheses around the whole of it. In the body of another macro the condition is shown with that macro's parameters replaced: with 
+<code>$define CHECK(v) assert(v &gt; N)</code>
+, 
+<code>CHECK(2)</code>
+ shows 
+<code>2 &gt; N</code>
+. A call that spans lines, including a string literal continued with 
 <code>_</code>
 , is shown on one line and is reported at the line on which it starts.
 </p>
@@ -1832,7 +1844,7 @@ A function-like call is read by
 <code>preproc_subst_fmacro()</code>
  then replaces each parameter in the body with its argument, which 
 <code>preproc_paren_arg()</code>
- puts in parentheses unless it is empty or a single token.
+ puts in parentheses unless it is empty, a single token or a sequence of expressions.
 </p>
 <p>
 <strong>

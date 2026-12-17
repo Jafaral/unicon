@@ -99,7 +99,7 @@ triple-quoted string literals that span lines (\hyperref[utr24-sec-pp-triple]{se
 
 \item 
 
-a built-in \texttt{assert} that a program turns on, with testing, debugging and release modes (\hyperref[utr24-sec-pp-assert]{section 5}), and run-time error 219, which a failed debugging assertion raises (\hyperref[utr24-sec-pp-error219]{section 6}).
+a built-in \texttt{assert} that a program turns on, with testing, debugging and release modes (\hyperref[utr24-sec-pp-assert]{section 5}), and run-time error 219, the error that reports a failed assertion (\hyperref[utr24-sec-pp-error219]{section 6}).
 
 
 \end{itemize}
@@ -294,7 +294,7 @@ The rules for a call are:
 \begin{itemize}
 \item 
 
-White space is allowed between the name and \texttt{(\allowbreak{}}. A function-like macro name that is not followed by \texttt{(\allowbreak{}} is not a call and is left as written.
+Spaces and tabs are allowed between the name and \texttt{(\allowbreak{}}. A function-like macro name that is not followed by \texttt{(\allowbreak{}} on the same line is not a call and is left as written.
 
 
 \item 
@@ -316,10 +316,10 @@ The expansion is scanned again, so the body and the arguments may contain other 
 Arguments are separated by commas at the top level of the call. A comma inside \texttt{(\allowbreak{}\uscribettsp{})}, \texttt{[\allowbreak{}\uscribettsp{}]\allowbreak{}} or \texttt{\{\uscribettsp{}\}}, or inside a string or cset literal, does not separate arguments, so \texttt{M(\allowbreak{}L[\allowbreak{}1,\allowbreak{}2]\allowbreak{})} and \texttt{M(\allowbreak{}f(\allowbreak{}x,\allowbreak{}y))} each pass one argument. White space around an argument is removed.
 
 
-Each argument replaces its parameter in parentheses, so it keeps its meaning whatever operators stand next to the parameter in the body. With \texttt{\$define\uscribettsp{}DOUBLE(\allowbreak{}x)\uscribettsp{}x\uscribettsp{}*\uscribettsp{}2}, \texttt{DOUBLE(\allowbreak{}1\uscribettsp{}+\uscribettsp{}2)} is \texttt{(\allowbreak{}1\uscribettsp{}+\uscribettsp{}2)\uscribettsp{}*\uscribettsp{}2}, which is 6. An argument is left as written when it is empty or a single token: an identifier, a keyword, a literal, an operator, or text that is already in parentheses as a whole. The parentheses change nothing else, because a parenthesized expression has the value, and the variable, of the expression inside it: \texttt{SET1(\allowbreak{}L[\allowbreak{}2]\allowbreak{})} with \texttt{\$define\uscribettsp{}SET1(\allowbreak{}v)\uscribettsp{}v\uscribettsp{}:=\allowbreak{}\uscribettsp{}1} assigns to \texttt{L[\allowbreak{}2]\allowbreak{}}.
+Each argument replaces its parameter in parentheses, so it keeps its meaning whatever operators stand next to the parameter in the body. With \texttt{\$define\uscribettsp{}DOUBLE(\allowbreak{}x)\uscribettsp{}x\uscribettsp{}*\uscribettsp{}2}, \texttt{DOUBLE(\allowbreak{}1\uscribettsp{}+\uscribettsp{}2)} is \texttt{(\allowbreak{}1\uscribettsp{}+\uscribettsp{}2)\uscribettsp{}*\uscribettsp{}2}, which is 6. An argument is left as written when it is empty or a single token: an identifier, a keyword, a literal, an operator, or text that is already in parentheses as a whole. A sequence of expressions, separated by semicolons or by line breaks, is also left as written, so that \texttt{\$define\uscribettsp{}BLOCK(\allowbreak{}body)\uscribettsp{}\{\uscribettsp{}body\uscribettsp{}\}} takes \texttt{BLOCK(\allowbreak{}f(\allowbreak{});\uscribettsp{}g(\allowbreak{}))}. The parentheses change nothing else, because a parenthesized expression has the value, and the variable, of the expression inside it: \texttt{SET1(\allowbreak{}L[\allowbreak{}2]\allowbreak{})} with \texttt{\$define\uscribettsp{}SET1(\allowbreak{}v)\uscribettsp{}v\uscribettsp{}:=\allowbreak{}\uscribettsp{}1} assigns to \texttt{L[\allowbreak{}2]\allowbreak{}}.
 
 
-An argument must therefore be an expression by itself. A subscript range such as \texttt{1:3} is not, so it cannot be passed as one argument for \texttt{s[\allowbreak{}r]\allowbreak{}}; pass its two ends instead, as in \texttt{\$define\uscribettsp{}SLICE(\allowbreak{}s,\allowbreak{}i,\allowbreak{}j)\uscribettsp{}s[\allowbreak{}i:j]\allowbreak{}}.
+Any other argument must be an expression by itself. A subscript range such as \texttt{1:3} is not, so it cannot be passed as one argument for \texttt{s[\allowbreak{}r]\allowbreak{}}; pass its two ends instead, as in \texttt{\$define\uscribettsp{}SLICE(\allowbreak{}s,\allowbreak{}i,\allowbreak{}j)\uscribettsp{}s[\allowbreak{}i:j]\allowbreak{}}.
 
 
 A call may span lines; no continuation character is needed. The preprocessor reads lines until it finds the closing \texttt{)}.
@@ -751,7 +751,7 @@ A file may set its own mode with \texttt{\$define\uscribettsp{}\_\allowbreak{}\_
 \addcontentsline{toc}{subsection}{5.3 The check}
 \label{utr24-sec-pp-assert-check}
 
-The check follows Unicon's success and failure, not a Boolean value: \texttt{assert(\allowbreak{}expr)} passes if \texttt{expr} succeeds, whatever value it produces. To assert that an expression fails, write \texttt{assert(\allowbreak{}not\uscribettsp{}(\allowbreak{}expr))}. The condition is evaluated once, as a bounded expression; it is not resumed. A call with no condition passes.
+The check follows Unicon's success and failure, not a Boolean value: \texttt{assert(\allowbreak{}expr)} passes if \texttt{expr} succeeds, whatever value it produces. To assert that an expression fails, write \texttt{assert(\allowbreak{}not\uscribettsp{}(\allowbreak{}expr))}. The condition is evaluated once, as a bounded expression; it is not resumed. \texttt{assert(\allowbreak{})}, with no condition, passes.
 
 
 In the checked modes a call that passes produces \texttt{\&null}. In every mode a call is a single expression, so it can stand wherever a statement can, including as the \texttt{then} or \texttt{else} branch of an \texttt{if}. A call is written with parentheses; there is no form without them.
@@ -806,10 +806,10 @@ An empty string, \texttt{\&null}, any other value, or an expression that fails &
 \end{longtable}
 
 
-The label is evaluated once.
+The label is evaluated at most once: a generator gives only its first value.
 
 
-\textbf{The condition text.} The message shows the condition as it is written in the source, without surrounding white space. A call that spans lines, including a string literal continued with \texttt{\_\allowbreak{}}, is shown on one line and is reported at the line on which it starts.
+\textbf{The condition text.} The message shows the condition as it is written in the source, without surrounding white space and without parentheses around the whole of it. In the body of another macro the condition is shown with that macro's parameters replaced: with \texttt{\$define\uscribettsp{}CHECK(\allowbreak{}v)\uscribettsp{}assert(\allowbreak{}v\uscribettsp{}>\uscribettsp{}N)}, \texttt{CHECK(\allowbreak{}2)} shows \texttt{2\uscribettsp{}>\uscribettsp{}N}. A call that spans lines, including a string literal continued with \texttt{\_\allowbreak{}}, is shown on one line and is reported at the line on which it starts.
 
 \subsection*{5.4 Testing mode}
 \phantomsection
@@ -1131,7 +1131,7 @@ scans each replacement again, passing along the set of names being expanded, whi
 
 \end{enumerate}
 
-A function-like call is read by \texttt{preproc\_\allowbreak{}scan\_\allowbreak{}macro\_\allowbreak{}args(\allowbreak{})}, which appends input lines to the text being scanned until the call closes. Lines for a call and for a \texttt{\$define} continuation are read from the current file only. A line that begins with a directive ends the call with an error and is given back to be read as a directive. \texttt{preproc\_\allowbreak{}subst\_\allowbreak{}fmacro(\allowbreak{})} then replaces each parameter in the body with its argument, which \texttt{preproc\_\allowbreak{}paren\_\allowbreak{}arg(\allowbreak{})} puts in parentheses unless it is empty or a single token.
+A function-like call is read by \texttt{preproc\_\allowbreak{}scan\_\allowbreak{}macro\_\allowbreak{}args(\allowbreak{})}, which appends input lines to the text being scanned until the call closes. Lines for a call and for a \texttt{\$define} continuation are read from the current file only. A line that begins with a directive ends the call with an error and is given back to be read as a directive. \texttt{preproc\_\allowbreak{}subst\_\allowbreak{}fmacro(\allowbreak{})} then replaces each parameter in the body with its argument, which \texttt{preproc\_\allowbreak{}paren\_\allowbreak{}arg(\allowbreak{})} puts in parentheses unless it is empty, a single token or a sequence of expressions.
 
 
 \textbf{Line numbers.} The preprocessor emits one output line per input line where it can, and a \texttt{\#line} directive or blank lines where the two would otherwise drift apart (\texttt{preproc\_\allowbreak{}sync\_\allowbreak{}lines(\allowbreak{})}). A feature that reads extra input lines or changes the number of output lines must leave \texttt{preproc\_\allowbreak{}line} and \texttt{preproc\_\allowbreak{}print\_\allowbreak{}line} consistent; \texttt{unicon\uscribettsp{}-\allowbreak{}E} shows the result.
