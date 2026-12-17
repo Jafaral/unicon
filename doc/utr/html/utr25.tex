@@ -2,7 +2,13 @@
 \documentclass[letterpaper,12pt]{article}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
+\makeatletter
+\ifdefined\UTFviii@undefined@err
+  \def\UTFviii@undefined@err#1{\PackageWarning{uscribe}{No glyph for a Unicode character; printed ?}\textbf{?}}
+\fi
+\makeatother
 \usepackage{graphicx}
+\usepackage{amsmath,amssymb}
 \usepackage{hyperref}
 \usepackage{xcolor}
 \usepackage{fancyvrb}
@@ -28,9 +34,18 @@
   \newcommand{\uscribecaptionstar}[1]{{\centering\small ##1\par}}%
 }
 \hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue}
+\setlength{\emergencystretch}{3em}
+\tolerance=1000
+\DeclareRobustCommand{\uscribettsp}{\ \hspace{0pt plus .2em minus .05em}}
+\pdfstringdefDisableCommands{\def\uscribettsp{ }}
+\makeatletter
+\newcommand{\uscribeterm}[1]{\sbox\z@{\normalfont\bfseries #1}%
+  \ifdim\wd\z@>\linewidth\item[]\hskip-\labelsep{\normalfont\bfseries\raggedright #1\par}%
+  \else\item[{#1}]\fi}
+\makeatother
 \begin{document}
 \begin{titlepage}
-\null\vfil\vskip 40pt
+\null\vfil
 \begin{center}
 {\LARGE\bfseries Native Unicode Support in the Unicon Runtime \par}
 \vskip 3em
@@ -39,61 +54,110 @@
 {\bfseries Unicon Technical Report: 25\par}
 \vskip 1.0em
 {\large\bfseries August 2026\par}
-\vskip 5.5em
+\vskip 3em
 {\bfseries Abstract}\par
 \begin{quote}
-Unicon strings historically have no concept of Unicode: a string is a byte sequence, and operations like subscripting, length, and concatenation operate on bytes. This report describes a native implementation that gives strings UTF-8 awareness while preserving byte-for-byte performance and memory layout for content that is pure ASCII. The approach -- tagging a string's existing descriptor rather than introducing a new allocated representation -- is the tagged-qualifier design. The report covers the bit-level representation, compile-time and I/O tagging, Unicode-aware operations, the language API, examples, remaining work, and measurements against Unicon without the feature.
+Unicon strings historically have no concept of Unicode: a string is a byte sequence, and operations like subscripting, length, and concatenation operate on bytes. This report describes a native implementation that gives strings and csets a Unicode view of their UTF-8 bytes while preserving the memory layout and the cost of content that is pure ASCII. The approach -- tagging a string's existing descriptor rather than introducing a new allocated representation -- is the tagged-qualifier design. The report covers the bit-level representation, how literals and input become tagged, the language API, codepoint character sets, the treatment of malformed UTF-8, the operations that work in codepoints, examples, limits, and measurements against Unicon without the feature.
 \end{quote}
 \begin{quote}
 {\bfseries Keywords:} Unicon, Unicode, UTF-8, strings, runtime, technical report.
 \end{quote}
-\vskip 0.8in
-{\large\bfseries
-Unicon Project\\
-\url{http://unicon.org}\\
-\ \
-University of Idaho\\
-Department of Computer Science\\
-Moscow, ID, 83844, USA
-}
 \end{center}
 \vfil\null
 \end{titlepage}
 \setcounter{page}{1}
-\section{1. Introduction}
+\section*{1. Introduction}
+\phantomsection
+\addcontentsline{toc}{section}{1. Introduction}
 \label{utr25-sec-intro}
 
-This report describes native Unicode support in the Unicon runtime: how a string is tagged, how literals and I/O become tagged, which operations interpret positions as codepoints, and what is still byte-oriented. It is formatted as a Unicon Technical Report [1]. \hyperref[utr27-sec-examples]{section 8} collects short programs by operation. Automated tests live under \texttt{tests/\allowbreak{}unicode/\allowbreak{}}. \hyperref[utr25-sec-perf]{Section 10} records interpreter timings.
+This report describes native Unicode support in the Unicon runtime: how a string is tagged as Unicode text, how literals and input become tagged, which operations then count codepoints, and what stays byte-oriented. It is formatted as a Unicon Technical Report [1]. \hyperref[utr27-sec-examples]{Section 8} collects short programs by operation, \hyperref[utr29-sec-status]{section 9} lists what each operation does on a tagged string, and \hyperref[utr25-sec-perf]{section 10} records interpreter timings. Automated tests live under \texttt{tests/\allowbreak{}unicode/\allowbreak{}}.
 
 
-The feature is optional and off by default. A 64-bit build configured with \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}unicode} reports \texttt{Unicode} in \texttt{\&features}. On 32-bit, or without that switch, the tag macros are no-ops and the suite is skipped. Reads stay untagged unless the program asks: \texttt{unicode(s)} tags a value on demand; \texttt{open(.\allowbreak{}.\allowbreak{}.\allowbreak{},\allowbreak{}~"i")} tags subsequent reads on that handle. Mode \texttt{i} is international (input as text); \texttt{u} is already untranslated. Details are in \hyperref[utr29-sec-io]{section 6}.
+The feature is optional and off by default. A build configured with \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}unicode}, on 64-bit or 32-bit words, reports \texttt{Unicode} in \texttt{\&features} and predefines the preprocessor symbol \texttt{\_\allowbreak{}UNICODE}. It adds three functions, \texttt{unicode(\allowbreak{})}, \texttt{uchar(\allowbreak{})} and \texttt{uord(\allowbreak{})}, and the \texttt{open(\allowbreak{})} mode letter \texttt{i}. A build without the switch has none of these: the functions do not exist, \texttt{i} is not a mode letter (run-time error 209), and strings and csets are bytes. \texttt{bytes(\allowbreak{})} exists in every build; without the switch it returns its argument converted as \texttt{string(\allowbreak{})} does, or the cset it was given. \texttt{unicon}, \texttt{icont} and \texttt{iconc} accept the \texttt{-\allowbreak{}b} option (\hyperref[utr25-sec-bytelits]{section 3.2}) in every build; it changes nothing without the switch.
 
-\subsection{1.1 Terminology: Unicode vs. UTF-8}
+
+In a Unicode build a string is text only when it is \emph{tagged}, and a string becomes tagged in three ways:
+
+\begin{itemize}
+\item 
+
+A string literal that holds a non-ASCII byte is tagged by the translator (\hyperref[utr25-sec-promo]{section 3}).
+
+
+\item 
+
+\texttt{unicode(\allowbreak{}s)} tags a value on demand (\hyperref[utr25-sec-api]{section 7}).
+
+
+\item 
+
+A file, pipe or socket opened with mode \texttt{i} tags what is read from it (\hyperref[utr29-sec-io]{section 6}).
+
+
+\end{itemize}
+
+Everything else stays a byte string until the program asks. A program whose text is ASCII has no tagged strings and runs as it does in a build without the feature.
+
+\subsection*{1.1 Terminology: Unicode vs. UTF-8}
+\phantomsection
+\addcontentsline{toc}{subsection}{1.1 Terminology: Unicode vs. UTF-8}
 \label{utr25-sec-term}
 
 The two words are not interchangeable here.
 
 
-\textbf{Unicode} is the language-facing idea: codepoints, text semantics, and the feature itself (\texttt{\&features} reports \texttt{Unicode}; \texttt{\_\allowbreak{}UNICODE}; \texttt{UniconUnicode}; \texttt{unicode()}, \texttt{uchar()}, \texttt{uord()}; \texttt{*} / \texttt{s[i]} on a tagged string). \texttt{unicode(s)} means "treat these bytes as Unicode text," not "encode as Unicode."
+\textbf{Unicode} is the language-facing idea: codepoints, text semantics, and the feature itself (\texttt{\&features} reports \texttt{Unicode}; \texttt{\_\allowbreak{}UNICODE}; \texttt{UniconUnicode}; \texttt{unicode(\allowbreak{})}, \texttt{uchar(\allowbreak{})}, \texttt{uord(\allowbreak{})}; \texttt{*} / \texttt{s[\allowbreak{}i]\allowbreak{}} on a tagged string). \texttt{unicode(\allowbreak{}s)} means "treat these bytes as Unicode text," not "encode as Unicode."
 
 
-\textbf{UTF-8} is the encoding of the payload [2]: the bytes in string space, \texttt{open()} \texttt{i}-mode decoding, lead-byte width scans, and well-formedness. ASCII is a subset of UTF-8; a plain (untagged) string is a byte string. \texttt{type()} stays \texttt{"string"} for both views. The inverse of \texttt{unicode(s)}, and the difference between a content test and a tag test, are in \hyperref[utr25-sec-api]{section 7}.
+\textbf{UTF-8} is the encoding of the payload [2]: the bytes in string space, \texttt{open(\allowbreak{})} \texttt{i}-mode decoding, lead-byte width scans, and well-formedness. ASCII is a subset of UTF-8; a plain (untagged) string is a byte string. \texttt{type(\allowbreak{})} is \texttt{"string"} for both views.
 
 
 The runtime names the tag \texttt{F\_\allowbreak{}UniQual} / \texttt{IsUniQual}. The class library \texttt{UTF8}/\texttt{UTF8Set} is a separate, byte-walking encoding layer. Native support is the Unicode view of those same bytes.
 
-\section{2. Design principle and representation}
+\subsection*{1.2 Scope: codepoints, not graphemes or glyphs}
+\phantomsection
+\addcontentsline{toc}{subsection}{1.2 Scope: codepoints, not graphemes or glyphs}
+\label{utr25-sec-scope}
+
+A character of a tagged string is one Unicode codepoint. \texttt{*s} counts codepoints, \texttt{s[\allowbreak{}i]\allowbreak{}} is one codepoint, and a cset member is a codepoint. The runtime does not go further than that:
+
+\begin{itemize}
+\item 
+
+\textbf{Graphemes.} What a reader sees as one character can be several codepoints: a base letter followed by combining marks, or an emoji sequence. The runtime does not group them. \texttt{"e"\uscribettsp{}|\allowbreak{}|\allowbreak{}\uscribettsp{}uchar(\allowbreak{}16r301)} is two characters and is not equal to the one-character \texttt{"é"}; there is no normalization. A program that needs user-perceived characters groups codepoints itself, and codepoint csets make that a short scanning expression (\hyperref[utr25-sec-ex-grapheme]{section 8.8}).
+
+
+\item 
+
+\textbf{Case and collation.} \texttt{map(\allowbreak{}s)} with its default arguments maps the ASCII letters only. Comparison and \texttt{sort} order strings by codepoint, which is also their UTF-8 byte order; there is no locale-sensitive collation.
+
+
+\item 
+
+\textbf{Display.} Output functions write the bytes of a string unchanged. How those bytes look -- the glyphs, right-to-left layout, the width of a wide or combining character -- is decided by the terminal, the editor, or the font that shows them. Fonts and text drawing in the graphics facilities are outside this design. \texttt{detab}, \texttt{entab}, \texttt{left}, \texttt{right} and \texttt{center} count one column per codepoint.
+
+
+\end{itemize}
+\section*{2. Design principle and representation}
+\phantomsection
+\addcontentsline{toc}{section}{2. Design principle and representation}
 \label{utr25-sec-design}
 
 Unicon strings are qualifiers: a two-word descriptor consisting of a length word (\texttt{dword}) and a pointer into string space (\texttt{vword.\allowbreak{}sptr}). There is no allocated block and no indirection beyond the pointer itself. Plain string operations are cheap because of that layout, and ASCII content must keep that cost: the same memory layout, the same macros, and the same execution speed.
 
 
-The tag reuses bits already present in the descriptor's length word rather than introducing a new block type. A 64-bit word has far more range than any realistic string length needs, so unused high bits can hold extra state without changing the descriptor's size or a plain string's representation.
+The tag reuses bits already present in the descriptor's length word rather than introducing a new block type. A 64-bit word has far more range than any realistic string length needs, so unused high bits can hold extra state without changing the descriptor's size or a plain string's representation. A 32-bit word has one bit to spare, which is enough for the tag.
 
-\subsection{2.1 Bit layout}
+\subsection*{2.1 Bit layout}
+\phantomsection
+\addcontentsline{toc}{subsection}{2.1 Bit layout}
 \label{utr25-sec-bits}
 
-Available on 64-bit builds (\texttt{WordBits~==~64}) when compiled with \texttt{UniconUnicode} defined (\texttt{.\allowbreak{}/\allowbreak{}configure~-\allowbreak{}-\allowbreak{}enable-\allowbreak{}unicode}). With the feature disabled, every macro described below reduces to today's unmodified behavior, so no call site needs its own conditional compilation.
+The layout below applies when the runtime is compiled with \texttt{UniconUnicode} defined (\texttt{.\allowbreak{}/\allowbreak{}configure\uscribettsp{}-\allowbreak{}-\allowbreak{}enable-\allowbreak{}unicode}). Without it the length word is the byte length and nothing else.
+
+
+On 64-bit words (\texttt{WordBits\uscribettsp{}=\allowbreak{}=\allowbreak{}\uscribettsp{}64}), by default:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -105,39 +169,76 @@ bits 0-31    byte length    (32 bits, ~4.3 GB maximum)
 \end{uscribeshaded}
 
 
-Byte length keeps a full 32 bits. Unlike the codepoint count, it has no fallback: Unicon strings are not null-terminated, so if the true length does not fit, there is nothing to recover it from. The codepoint count can always be recomputed by walking the string, so it takes whatever bits remain. In practice that is generous -- the sentinel (see below) is reached only by a string near the 4.3 GB byte-length limit that is almost entirely single-byte, which would not be UTF-8-tagged in ordinary use.
+The count field holds the string's \emph{codepoint count}, so \texttt{*s} is constant-time; zero means that no count is cached. A count answers every size query, and there is no cheaper way to know how many codepoints a string has, so the spare bits go to it. The other thing worth remembering about a string, the byte offset of the codepoint last looked up, is kept outside the descriptor, one per thread (\hyperref[utr25-sec-poscache]{section 9.5}).
 
 
-The remaining bits hold a cached \emph{codepoint count}, so \texttt{*s} is constant-time. The other use of those bits would be a cached \emph{scan position}: a (codepoint index, byte offset) pair for the last lookup, so a nearby subscript can resume without walking from the start. A count helps every size query; there is no cheaper way to answer how many codepoints a string has. A cached position helps only when a string is subscripted repeatedly and nontrivially. Direct measurement showed that for short strings accessed a few times, walking from the start is already competitive with maintaining an index. Typical Unicon strings are short-lived tokens -- parsed, compared, and discarded -- so the bits go to the count. The last position is kept outside the descriptor instead, one per thread (\hyperref[utr29-sec-status]{section 9}).
+Byte length keeps a full 32 bits. Unlike the codepoint count, it has no fallback: Unicon strings are not null-terminated, so if the true length does not fit, there is nothing to recover it from. The codepoint count can always be recomputed by walking the string, so it takes the bits that remain. A count too big for its field is not stored, and the string is walked when its count is needed; with the default layout that takes a string of more than 2\textasciicircum{}30-1 codepoints.
 
 
-A packed-position layout on the same budget (14-bit codepoint index and 16-bit byte offset) was benchmarked and matched a fully allocated index to within a few percent up to roughly sixteen thousand codepoints. The bits still went to the count. The packed-position layout remains a possible later change (\hyperref[utr29-sec-status]{section 9}).
+The byte length field sets the maximum string length (\texttt{MaxStrLen}) of the build: \texttt{|\allowbreak{}|\allowbreak{}} and the functions that check the maximum (\texttt{repl}, \texttt{left}, \texttt{right}, \texttt{center}) raise error 306 past it.
 
-\subsection{2.2 Core macros}
-\label{utr25-sec-macros}
 
-Defined in \texttt{src/\allowbreak{}h/\allowbreak{}rmacros.\allowbreak{}h}:
+The split between the two fields is one compile-time number, \texttt{UqLenBits}, the bits kept for the byte length. It is 32 by default and can be set from 32 to 62 in the C flags given to \texttt{configure} (\texttt{.\allowbreak{}/\allowbreak{}configure\uscribettsp{}-\allowbreak{}-\allowbreak{}enable-\allowbreak{}unicode\uscribettsp{}CFLAGS=\allowbreak{}"-\allowbreak{}O2\uscribettsp{}-\allowbreak{}DUqLenBits=\allowbreak{}36"}). The masks follow from it:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-StrLen(q)         /* byte length, masked to exclude tag/count bits */
-SetStrLen(q,n)    /* sets byte length; see section 2.3 for why this clears
-                     rather than preserves the other fields */
-MakeStr(s,n,dp)   /* StrLoc(*dp) = s; SetStrLen(*dp, n) -- preferred
-                     constructor for a fresh string descriptor */
-IsUniQual(d)      /* tests the UTF-8 tag */
-SetUniQual(d)     /* sets the UTF-8 tag */
-CpCount(q)        /* reads the cached codepoint count, or the sentinel
-                     value 0 if none is cached */
-SetCpCount(q,n)   /* sets the cached codepoint count */
+bit 63                   F_Nqual
+bit 62                   F_UniQual
+bits UqLenBits to 61     cp_count      (62 - UqLenBits bits)
+bits 0 to UqLenBits-1    byte length   (2^UqLenBits - 1 maximum)
 \end{Verbatim}
 \end{uscribeshaded}
 
 
-\texttt{MakeStr} is the preferred way to fill a new string descriptor: it sets the pointer and then the length in one step, so call sites share one order. \texttt{StrLoc} and \texttt{SetStrLen} update different words of the descriptor, so swapping those two alone does not affect the tag; the ordering that matters for Unicode is still \texttt{SetStrLen} / \texttt{MakeStr}, then \texttt{SetUniQual}, then \texttt{SetCpCount} (\hyperref[utr25-sec-strlen]{section 2.3}). \texttt{AsgnCStr} is the C-string specialization of the same pattern.
+A larger \texttt{UqLenBits} allows longer strings and leaves fewer bits for the count: 36 gives strings up to 64 GB and counts up to 2\textasciicircum{}26-1. At 62 there is no count field at all. A string whose count does not fit, or has no field to go in, is walked when its count is needed; the position cache remembers the count of the last such string, so a loop over one long string still counts it once.
 
 
-Shared helpers implement UTF-8 decoding logic used throughout the runtime:
+On 32-bit words the qualifier has one flag bit, \texttt{F\_\allowbreak{}Nqual}, and a 31-bit length. The tag takes the next bit and there is no count field:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+bit 31       F_Nqual
+bit 30       F_UniQual
+bits 0-29    byte length
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+\texttt{MaxStrLen} on 32-bit words is 2\textasciicircum{}27-1 with or without the feature, so the tag bit costs no string length. Every count is walked, with the position cache as above. \texttt{UqLenBits} does not apply.
+
+
+In both word sizes \texttt{F\_\allowbreak{}UniQual} is the bit \texttt{F\_\allowbreak{}Var} uses in a non-qualifier. \texttt{F\_\allowbreak{}Nqual} tells the two apart, so the test for a variable checks both bits.
+
+\subsection*{2.2 Core macros}
+\phantomsection
+\addcontentsline{toc}{subsection}{2.2 Core macros}
+\label{utr25-sec-macros}
+
+The descriptor macros, in \texttt{src/\allowbreak{}h/\allowbreak{}rmacros.\allowbreak{}h}:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+StrLen(q)         /* byte length, masked to exclude tag/count bits */
+SetStrLen(q,n)    /* sets the byte length and clears tag and count
+                     (section 2.3) */
+MakeStr(s,n,dp)   /* StrLoc(*dp) = s; SetStrLen(*dp, n) -- fills a
+                     fresh string descriptor */
+IsUniQual(d)      /* tests the UTF-8 tag */
+SetUniQual(d)     /* sets the UTF-8 tag */
+CpCount(q)        /* reads the cached codepoint count, or the sentinel
+                     value 0 if none is cached */
+SetCpCount(q,n)   /* sets the cached codepoint count; a count too big
+                     for the field is not stored */
+UqPosLen(d)       /* length in position units: codepoints if tagged,
+                     bytes otherwise */
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+\texttt{MakeStr} is the way to fill a new string descriptor: it sets the pointer and then the length in one step, so call sites share one order. \texttt{AsgnCStr} is the C-string specialization of the same pattern.
+
+
+Shared helpers implement the UTF-8 walk used throughout the runtime:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -155,156 +256,237 @@ uq_seek_cp(bytes, len, target_cp)
 \end{uscribeshaded}
 
 
-\texttt{uq\_\allowbreak{}char\_\allowbreak{}width} treats a malformed lead byte, a sequence cut short by the end of the string, and a sequence whose continuation bytes are not \texttt{10xxxxxx} as a one-byte unit; \texttt{uq\_\allowbreak{}scan}, \texttt{uq\_\allowbreak{}seek\_\allowbreak{}cp} and every codepoint walk use it, so no walk reads past the end of a string. They continue rather than raising an error; this lenient behavior is specific to internal scanning and is distinct from the strict validation applied by \texttt{uord()} (\hyperref[utr25-sec-uchar]{section 4}). I/O uses the same scan through \texttt{UqMaybeTagRead(s,\allowbreak{}~status)}, which tags a just-read string when \texttt{Fs\_\allowbreak{}Unicode} is set on the handle (\hyperref[utr29-sec-io]{section 6}).
+Every codepoint walk takes its step from \texttt{uq\_\allowbreak{}char\_\allowbreak{}width}, which never returns a width that runs past the end of the string and treats any byte that does not start a complete sequence as a character of one byte. The walk therefore cannot fail and cannot read outside the string; \hyperref[utr25-sec-malformed]{section 7.4} gives the rules as a program sees them. Input uses the same scan through \texttt{UqMaybeTagRead(\allowbreak{}s,\allowbreak{}\uscribettsp{}status)}, which tags a just-read string when the file was opened with mode \texttt{i} (\hyperref[utr29-sec-io]{section 6}).
 
-\subsection{2.3 \texttt{StrLen} masking and \texttt{SetStrLen} overwrite semantics}
+\subsection*{2.3 \texttt{StrLen} masking and \texttt{SetStrLen} overwrite semantics}
+\phantomsection
+\addcontentsline{toc}{subsection}{2.3 \texttt{StrLen} masking and \texttt{SetStrLen} overwrite semantics}
 \label{utr25-sec-strlen}
 
-\texttt{StrLen} unconditionally masks out the tag and count bits before returning a byte length. This has to be unconditional rather than applied only where Unicode-awareness is expected, because a tagged string can reach any code path that handles strings generically -- \texttt{write()}, list and table operations, anything treating a string as an opaque byte sequence -- and any of those reading the raw, unmasked word would compute an incorrect length.
+\texttt{StrLen} unconditionally masks out the tag and count bits before returning a byte length. This has to be unconditional rather than applied only where Unicode-awareness is expected, because a tagged string can reach any code path that handles strings generically -- \texttt{write(\allowbreak{})}, list and table operations, anything treating a string as an opaque byte sequence -- and any of those reading the raw, unmasked word would compute an incorrect length. \texttt{StrLen} is therefore not assignable: every store of a length goes through \texttt{SetStrLen}, \texttt{MakeStr} or \texttt{AsgnCStr}.
 
 
 \texttt{SetStrLen} overwrites the whole length word rather than clearing only the length bits and preserving tag and count. Most call sites are filling a fresh descriptor -- a stack local, an uninitialized table slot -- whose prior bits are garbage, not a previous string. Preserving them would leak that garbage into the tag and count. A full overwrite (with the incoming length masked so an oversized value cannot bleed into the count field) always produces a deterministic, untagged result, which is what nearly every call site needs.
 
 
-The consequence is that any code that both sets a length and applies a tag must do so in order: \texttt{SetStrLen} (or \texttt{MakeStr}, which ends in \texttt{SetStrLen}), then \texttt{SetUniQual}, then \texttt{SetCpCount} if applicable. Reversing this order silently loses the tag. Concatenation (\hyperref[utr25-sec-concat]{section 5}) is the usual place this matters: compute the combined length with \texttt{SetStrLen}, then decide whether to tag. Setting the tag first, relying on an earlier whole-descriptor copy, fails because the subsequent \texttt{SetStrLen} clears whatever the copy carried.
+The consequence is that any code that both sets a length and applies a tag must do so in order: \texttt{SetStrLen} (or \texttt{MakeStr}, which ends in \texttt{SetStrLen}), then \texttt{SetUniQual}, then \texttt{SetCpCount} if applicable. Reversing this order silently loses the tag. Concatenation (\hyperref[utr25-sec-concat]{section 5}) is the usual place this matters: the result's length is set first, and the tag is decided afterwards, even where the result began as a copy of a tagged operand.
 
-\section{3. Promotion: how a string becomes tagged}
+
+This discipline does not depend on Unicode. In a build without the feature \texttt{StrLen} is the length word itself and \texttt{SetStrLen} is a plain store, so \texttt{SetStrLen} and \texttt{MakeStr} compile to the assignments they replace and no behavior changes. What they add is a single place where a string length is written, which is what any representation that keeps state in the length word needs; the tag bits are the first use of it.
+
+\subsection*{2.4 Macros and conditional compilation}
+\phantomsection
+\addcontentsline{toc}{subsection}{2.4 Macros and conditional compilation}
+\label{utr25-sec-ifdef}
+
+The runtime source separates the two builds in two ways, and which one a piece of code uses follows one rule.
+
+
+Macros that generic string code needs are defined in both builds: \texttt{StrLen}, \texttt{SetStrLen}, \texttt{MakeStr}, \texttt{AsgnCStr}, \texttt{IsUniQual}, \texttt{UqPosLen} and \texttt{UqMaybeTagRead}. Without the feature \texttt{IsUniQual} is the constant 0, \texttt{UqPosLen} is \texttt{StrLen} and \texttt{UqMaybeTagRead} is empty. Code that only reads or writes a length, asks for a length in position units, or returns a string it has just read uses these macros with no \texttt{\#ifdef}, and is the same source in both builds.
+
+
+Everything that knows about UTF-8 exists only inside \texttt{\#ifdef\uscribettsp{}UniconUnicode}: \texttt{SetUniQual}, the count macros, the \texttt{uq\_\allowbreak{}} helpers, the codepoint ranges of a cset, the position cache, \texttt{unicode(\allowbreak{})}, \texttt{uchar(\allowbreak{})}, \texttt{uord(\allowbreak{})}, the body of \texttt{bytes(\allowbreak{})}, and the tagged branch of each operation (typically \texttt{if\uscribettsp{}(\allowbreak{}IsUniQual(\allowbreak{}s))\uscribettsp{}\{\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{}\uscribettsp{}\}} ahead of the byte code). The tagged branches are blocks of statements with their own declarations and control flow, which a macro would hide; and with the \texttt{\#ifdef} the build without the feature contains none of that code, rather than branches that are never taken. \hyperref[utr25-sec-ascii-bench]{Section 10.2} measures what remains in the path of an untagged string when the feature is compiled in.
+
+\section*{3. Literals}
+\phantomsection
+\addcontentsline{toc}{section}{3. Literals}
 \label{utr25-sec-promo}
 
-A string literal's bytes are fixed at compile time. \texttt{icont} scans the literal once and encodes the result in the compiled program, so loading and executing never re-examines those bytes to decide whether they are Unicode content.
+A string literal's bytes are fixed at compile time. The translator, \texttt{icont} or \texttt{iconc}, examines the literal once, after its escapes are resolved, and records the result in the program, so the runtime never scans a literal to decide whether it is text.
 
 
-Tagging a literal is compile-time only; the runtime does not scan literals. A first-use scan cannot tell "this literal is untagged because a Unicode-aware \texttt{icont} found it to be pure ASCII" from "this literal is untagged because the compiler knew nothing about tagging" -- both are an unset tag bit. A scan keyed on "not yet tagged" would therefore walk every literal in every program on first execution, including the common case a current \texttt{icont} already classified at compile time. Old icode simply runs with every literal untagged, the same as a build without the feature. Recompilation with a current \texttt{icont} is how literals become tagged.
+A string literal is tagged when it holds any byte above 127. A typed \texttt{"é"}, \texttt{"\allowbreak{}\textbackslash{}xc3\allowbreak{}\textbackslash{}xa9"} and \texttt{"é"} are the same two bytes and the same tagged string. The test is for a non-ASCII byte, not for well-formed UTF-8, so \texttt{"\allowbreak{}\textbackslash{}xff"} and \texttt{"\allowbreak{}\textbackslash{}243"} are tagged too. Such a literal has no multi-byte character, and \texttt{*} and subscripting give what they give for bytes; what the tag changes is what the literal is joined with, since \texttt{|\allowbreak{}|\allowbreak{}} gives a tagged result when either operand is tagged: \texttt{"\allowbreak{}\textbackslash{}xc3"\uscribettsp{}|\allowbreak{}|\allowbreak{}\uscribettsp{}"\allowbreak{}\textbackslash{}xa9"} is one character. A program that assembles binary data from escaped literals and counts its bytes applies \texttt{bytes(\allowbreak{})} to the result or is translated with \texttt{-\allowbreak{}b} (\hyperref[utr25-sec-bytelits]{section 3.2}).
 
 
-\texttt{icont~-\allowbreak{}b}, and \texttt{unicon~-\allowbreak{}b}, which passes it on, turn literal tagging off for the files they translate. Every string literal stays a byte string and every cset literal a byte cset, exactly as in a build without the feature. The choice is recorded with each literal in the \texttt{.\allowbreak{}u} file, so a file translated with \texttt{-\allowbreak{}b} keeps byte literals when it is linked with files that were not. Strings read in \texttt{i} mode and the results of \texttt{unicode()} are still tagged.
+Cset literals are covered in \hyperref[utr25-sec-csets]{section 7.3}.
 
-\subsection{3.1 Compile-time tagging}
+\subsection*{3.1 Compile-time tagging}
+\phantomsection
+\addcontentsline{toc}{subsection}{3.1 Compile-time tagging}
 \label{utr25-sec-compile}
 
-\texttt{src/\allowbreak{}icont/\allowbreak{}tsym.\allowbreak{}c}'s \texttt{putlit} registers each literal during compilation. It scans a string literal's already-decoded bytes (escapes have already been resolved) and sets \texttt{F\_\allowbreak{}UniQualLit}, defined in \texttt{src/\allowbreak{}icont/\allowbreak{}tsym.\allowbreak{}h} and \texttt{src/\allowbreak{}icont/\allowbreak{}link.\allowbreak{}h}. That flag occupies the bit immediately above the four existing literal-type flags (\texttt{F\_\allowbreak{}IntLit}, \texttt{F\_\allowbreak{}RealLit}, \texttt{F\_\allowbreak{}StrLit}, \texttt{F\_\allowbreak{}CsetLit}). It is a compiler flag, not the runtime's \texttt{F\_\allowbreak{}UniQual} bit.
+The translator marks a literal that holds a non-ASCII byte with a literal flag, \texttt{F\_\allowbreak{}UniQualLit}, next to the flags that say whether a literal is an integer, real, string or cset. The flag travels through the \texttt{.\allowbreak{}u} intermediate files the way those flags do, with no change to the format. When the linker emits the instruction that pushes a flagged string literal, it sets \texttt{F\_\allowbreak{}UniQual} in the instruction's length operand. The interpreter loads that word as the descriptor's length word, so the tag is already there the first time the literal is used.
 
 
-The flag travels through the compiler's intermediate representation the same way the other literal-type flags do; the format is unchanged. At final code emission (\texttt{src/\allowbreak{}icont/\allowbreak{}lcode.\allowbreak{}c}'s \texttt{uniquallen}), if the flag is set, \texttt{F\_\allowbreak{}UniQual} is written into the length value in the compiled program. The interpreter's literal-loading instruction (\texttt{Op\_\allowbreak{}Str} in \texttt{src/\allowbreak{}runtime/\allowbreak{}interp.\allowbreak{}r}) loads that value as-is, including on the instruction's existing self-patch that rewrites itself after first use to skip recomputing the literal's address. The tag is already correct in the bytecode the first time it is read.
+The length operand is a full word, so the linker function that emits it takes a word-sized length. The literal's length in the symbol table and in the \texttt{.\allowbreak{}u} files stays an \texttt{int}; the tag is added only as the operand is written.
 
 
-The tagged length is 64 bits wide. The compiler's existing length representation is 32 bits (\texttt{int}) in two places: the parameter to the function that emits the final instruction, and the symbol-table field that holds a literal's length. Writing a 64-bit tagged value through either as originally typed would silently truncate it. Only the emit-function parameter is widened, at the point the tagged value is constructed. The symbol-table field and the intermediate file format stay 32-bit; widening the field would have required changing that file's text serialization.
+The compiled program carries the tag but not the codepoint count. The interpreter fills the count in: the first time a tagged literal is pushed, it counts the literal's codepoints and writes the count into the instruction's length word, in the same step that rewrites the instruction to its resolved form (\texttt{Op\_\allowbreak{}Str} to \texttt{Op\_\allowbreak{}Astr}). Every later push of that literal carries the count, and so do strings built from it, such as \texttt{repl(\allowbreak{})} of it. Untagged literals are not scanned, so ASCII-only programs pay nothing. Where there is no count field (32-bit words, or \texttt{UqLenBits} of 62), or the count does not fit, this step is skipped and the count is walked when it is needed.
 
 
-Compile-time tagging encodes the UTF-8 tag but not a cached codepoint count, which would need the same width change. The interpreter fills the count in instead: the first time a tagged literal is pushed, the \texttt{Op\_\allowbreak{}Str} handler counts its codepoints and writes the count into the instruction's length word, in the same step that rewrites the instruction to \texttt{Op\_\allowbreak{}Astr}. Every later push of that literal carries the count, and so do strings built from it, such as \texttt{repl()} of it. Untagged literals are not scanned, so ASCII-only programs pay nothing.
+\texttt{iconc} applies the same rules to string and cset literals and writes the result into the C code it generates. A tagged string literal is initialized with \texttt{F\_\allowbreak{}UniQual} and its codepoint count in its length word, and a tagged cset literal is a static block in the tagged layout of \hyperref[utr25-sec-csets]{section 7.3}, so a compiled program does no work at run time to tag a literal.
 
-\section{4. \texttt{uchar()} and \texttt{uord()}: Unicode-aware character conversion}
+
+Icode from a Unicode build carries tagged length words and a different cset block layout (\hyperref[utr25-sec-csets]{section 7.3}), so it has its own icode version. An interpreter built with the feature runs only icode translated by a Unicode build, and an interpreter built without it refuses that icode; programs are retranslated when moving between the two.
+
+\subsection*{3.2 Byte literals: \texttt{-\allowbreak{}b}}
+\phantomsection
+\addcontentsline{toc}{subsection}{3.2 Byte literals: \texttt{-\allowbreak{}b}}
+\label{utr25-sec-bytelits}
+
+\texttt{icont\uscribettsp{}-\allowbreak{}b} and \texttt{iconc\uscribettsp{}-\allowbreak{}b}, and \texttt{unicon\uscribettsp{}-\allowbreak{}b}, which passes it on to either, turn literal tagging off for the files they translate. Every string literal stays a byte string and every cset literal a byte cset, exactly as in a build without the feature. \texttt{icont} records the choice with each literal in the \texttt{.\allowbreak{}u} file, so a file translated with \texttt{-\allowbreak{}b} keeps byte literals when it is linked with files that were not. Strings read in \texttt{i} mode and the results of \texttt{unicode(\allowbreak{})} and \texttt{uchar(\allowbreak{})} are still tagged.
+
+
+\texttt{-\allowbreak{}b} suits a source file written for byte strings: one that holds UTF-8 literals and steps through them with byte positions, or one whose literals are binary data.
+
+\section*{4. \texttt{uchar(\allowbreak{})} and \texttt{uord(\allowbreak{})}: Unicode-aware character conversion}
+\phantomsection
+\addcontentsline{toc}{section}{4. \texttt{uchar(\allowbreak{})} and \texttt{uord(\allowbreak{})}: Unicode-aware character conversion}
 \label{utr25-sec-uchar}
 
-Unicon's existing \texttt{char()} and \texttt{ord()} functions convert between an integer ordinal and a single-character string. Both are strictly byte-oriented: \texttt{char(i)} accepts only \texttt{0~<=~i~<=~255} and produces a single-byte string; \texttt{ord(s)} accepts only a string of exactly one byte. They stay that way. Existing code depends on byte behavior for purposes unrelated to Unicode text -- base-256 encodings and lookup tables indexed by raw byte value among them.
+Unicon's \texttt{char(\allowbreak{})} and \texttt{ord(\allowbreak{})} functions convert between an integer ordinal and a single-character string. Both are strictly byte-oriented: \texttt{char(\allowbreak{}i)} accepts only \texttt{0\uscribettsp{}<=\allowbreak{}\uscribettsp{}i\uscribettsp{}<=\allowbreak{}\uscribettsp{}255} and produces a single-byte, untagged string; \texttt{ord(\allowbreak{}s)} accepts only a string of exactly one byte. They stay that way. Existing code depends on byte behavior for purposes unrelated to Unicode text -- base-256 encodings and lookup tables indexed by raw byte value among them.
 
 
-Two new functions provide Unicode-aware equivalents:
+Two functions provide the Unicode-aware equivalents:
 
 \begin{itemize}
 \item 
 
-\texttt{uchar(i)} accepts any Unicode scalar value (\texttt{0~<=~i~<=~0x10FFFF}, excluding the surrogate range \texttt{0xD800}-\texttt{0xDFFF}, which are not valid standalone Unicode scalar values) and returns its UTF-8 encoding as a string, tagged when the encoding is genuinely multi-byte.
+\texttt{uchar(\allowbreak{}i)} accepts any Unicode scalar value (\texttt{0\uscribettsp{}<=\allowbreak{}\uscribettsp{}i\uscribettsp{}<=\allowbreak{}\uscribettsp{}0x10FFFF}, excluding the surrogate range \texttt{0xD800}-\texttt{0xDFFF}) and returns its UTF-8 encoding as a string, tagged, with a count of one, when the encoding is multi-byte (\texttt{i\uscribettsp{}>\uscribettsp{}127}). Any other integer is error 205.
 
 
 \item 
 
-\texttt{uord(s)} accepts a string and returns its codepoint value, requiring that \texttt{s} consist of exactly one well-formed UTF-8 encoded codepoint -- correct length for its lead byte, correctly formed continuation bytes, no overlong encoding, and no surrogate value. Unlike the lenient byte-width detection used internally for scanning (\hyperref[utr25-sec-macros]{section 2.2}), \texttt{uord()} is strict: malformed or wrong-length input raises a runtime error rather than failing silently, matching the convention already used by \texttt{ord()} for its own precondition violations.
+\texttt{uord(\allowbreak{}s)} returns the codepoint of a string that consists of exactly one well-formed UTF-8 character -- correct length for its lead byte, correctly formed continuation bytes, no overlong encoding, no surrogate, nothing above U+10FFFF. It looks at the bytes, so it gives the same answer for a tagged and an untagged argument. Unlike the lenient walk used everywhere else (\hyperref[utr25-sec-malformed]{section 7.4}), \texttt{uord(\allowbreak{})} is strict: an empty string, more than one character, or a malformed sequence is error 205, the convention \texttt{ord(\allowbreak{})} uses for its own precondition.
 
 
 \end{itemize}
 
-Both are registered as ordinary built-in functions (\texttt{src/\allowbreak{}h/\allowbreak{}fdefs.\allowbreak{}h}) and implemented in \texttt{src/\allowbreak{}runtime/\allowbreak{}fmisc.\allowbreak{}r} alongside \texttt{char()} and \texttt{ord()}. \texttt{uord(uchar(i))~=~i} holds across the Basic Multilingual Plane and the supplementary planes, including four-byte-encoded codepoints.
+\texttt{uord(\allowbreak{}uchar(\allowbreak{}i))\uscribettsp{}=\allowbreak{}\uscribettsp{}i} holds across the Basic Multilingual Plane and the supplementary planes, including four-byte-encoded codepoints.
 
-\section{5. Concatenation}
+\section*{5. Concatenation}
+\phantomsection
+\addcontentsline{toc}{section}{5. Concatenation}
 \label{utr25-sec-concat}
 
-The \texttt{||} operator (\texttt{src/\allowbreak{}runtime/\allowbreak{}ocat.\allowbreak{}r}) has three internal implementation paths, corresponding to different memory-layout optimizations (zero-copy when operands are already adjacent in string space, in-place extension when the left operand is the most recently allocated string, and a general copying path otherwise). All three propagate both the UTF-8 tag and the cached codepoint count to their result: the tag is set if either operand is tagged; the codepoint count is computed as the sum of each operand's contribution, where a tagged operand contributes its cached count if one is available. An untagged operand has no known count: \texttt{char()} bytes and reads without \texttt{i} can hold UTF-8, which the tagged result counts by codepoint, so its byte length cannot stand in. A side with no known count that is at most \texttt{UqConcatScanMax} bytes (4096) is walked. If the right operand starts with a continuation byte, it may complete a sequence cut short at the end of the left one, so the counts are not added and the result is left uncounted. If a count is still unavailable afterwards, the result's count is left uncached rather than guessed, and a subsequent size query on the result falls back to a full scan.
-
-
-Per \hyperref[utr25-sec-strlen]{section 2.3}, all three paths must apply tagging after computing the result length via \texttt{SetStrLen}, not before.
-
-\section{6. Unscanned input: files and sockets}
-\label{utr25-sec-io}
-
-Data arriving through \texttt{read()}, \texttt{reads()}, and equivalent socket operations is not scanned or tagged automatically, regardless of content. Read operations process new bytes on every call, with no repeated-execution structure to amortize a scan against. A mandatory scan would charge every I/O call in every program, whether or not the data ever contains non-ASCII. Measured in isolation, a combined copy-and-scan was roughly sixteen times slower than copy-only at a typical line-read size (128 bytes), and remained an order of magnitude or more slower from tens of bytes to several kilobytes: a modern \texttt{memcpy} is substantially better optimized than an equivalent scanning loop. ASCII content should not pay that cost, so reads stay copy-only unless the program asks for tagging.
-
-
-That choice matters for concatenation (\hyperref[utr25-sec-concat]{section 5}). Every operation that examines the tag treats an untagged string as pure ASCII; codepoint-count propagation on \texttt{||} is the exception and walks a short untagged side (\hyperref[utr25-sec-concat]{section 5}). That holds for every string the runtime produces internally. It does not hold for external UTF-8 that was never scanned. A program that reads such content and uses Unicode-aware operations without tagging first sees byte-oriented results -- no data is lost or corrupted, but the view is not Unicode until one of the mechanisms below tags it.
-
-
-Three mechanisms tag content when the program wants it:
+The \texttt{|\allowbreak{}|\allowbreak{}} operator has several internal paths, corresponding to different memory-layout optimizations (no copy when the operands are already adjacent in string space, in-place extension when the left operand ends the string region or the room kept after a long result, and a general copying path otherwise). Every path sets the result's tag and count the same way, after the result's length (\hyperref[utr25-sec-strlen]{section 2.3}), and \texttt{string(\allowbreak{}a,\allowbreak{}\uscribettsp{}b,\allowbreak{}\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{})} applies the same rule to each argument it appends:
 
 \begin{itemize}
 \item 
 
-\textbf{\texttt{unicode(s)}} (\texttt{src/\allowbreak{}runtime/\allowbreak{}omisc.\allowbreak{}r}), an explicit, on-demand function. If \texttt{s} is untagged, it is scanned; if the scan finds non-ASCII content, the result is tagged and its codepoint count cached. If \texttt{s} is already tagged but has no cached count (the common case for a compile-time-tagged literal, \hyperref[utr25-sec-compile]{section 3.1}), the count is computed and cached. If \texttt{s} is pure ASCII, it is returned unchanged. \texttt{string(s)} is not the inverse; see \hyperref[utr25-sec-api]{section 7}.
+The result is tagged if either operand is tagged.
 
 
 \item 
 
-\textbf{The \texttt{i} mode character to \texttt{open()}} (international / input as text), which sets \texttt{Fs\_\allowbreak{}Unicode} (file-status bit \texttt{0100000000} in \texttt{src/\allowbreak{}h/\allowbreak{}rmacros.\allowbreak{}h}) on the handle. Subsequent \texttt{read()} / \texttt{reads()} calls then run \texttt{UqMaybeTagRead} and tag their results when the payload is multi-byte. This is implemented at the file, socket, messaging, and SSH channel return points [3]. Pseudo-terminal \emph{reads} will tag if the bit is set; \texttt{open()} itself still cannot carry \texttt{i} onto a pty handle (\hyperref[utr29-sec-status]{section 9}). SFTP open rewrites the status word and likewise drops the bit. \texttt{u} remains untranslated; a different unused letter is still an open question.
+The result's count is the sum of the two sides' counts when both are known. A tagged operand contributes its cached count. Any other side has no known count -- an untagged operand is not necessarily ASCII, since \texttt{char(\allowbreak{})} bytes and reads without \texttt{i} can hold UTF-8 that the tagged result counts by codepoint -- and is walked if it is at most \texttt{UqConcatScanMax} bytes (4096).
 
 
 \item 
 
-\textbf{A global default} for \texttt{open()} when the caller omits a mode is not implemented.
+If the right operand starts with a continuation byte, it may complete a sequence cut short at the end of the left one, so the counts do not add up and the result is left uncounted.
+
+
+\item 
+
+A result whose count is not known is left uncounted rather than guessed, and its count is walked when it is next needed.
 
 
 \end{itemize}
 
-Adding a new file-status flag to \texttt{open()}'s mode-character parsing is not enough to make the flag usable on every connection type. Socket and messaging connections are each validated against an explicit allowlist of permitted flag combinations (\texttt{src/\allowbreak{}runtime/\allowbreak{}fsys.\allowbreak{}r}, \texttt{if~(status~\&~\textasciitilde{}(.\allowbreak{}.\allowbreak{}.\allowbreak{}))~runerr(.\allowbreak{}.\allowbreak{}.\allowbreak{})}), independent of the character-parsing switch, so a new flag must be added to each relevant allowlist or it is silently rejected for that connection type. Paths that \emph{assign} \texttt{status} rather than \texttt{|=} it -- SFTP and the pty identity check -- must also preserve \texttt{Fs\_\allowbreak{}Unicode}, or the mode character is a no-op even though parsing accepted it.
+When neither operand is tagged the result is untagged and none of this runs. The combined byte length must fit the byte length field; past it \texttt{|\allowbreak{}|\allowbreak{}} raises error 306.
 
-\section{7. Language API: views, conversion, and tests}
+\section*{6. Input: files and sockets}
+\phantomsection
+\addcontentsline{toc}{section}{6. Input: files and sockets}
+\label{utr25-sec-io}
+
+Data arriving through \texttt{read(\allowbreak{})}, \texttt{reads(\allowbreak{})}, and the equivalent socket operations is not scanned or tagged automatically, regardless of content. Read operations process new bytes on every call, with no repeated-execution structure to amortize a scan against. A mandatory scan would charge every I/O call in every program, whether or not the data ever contains non-ASCII. Measured in isolation, a combined copy-and-scan was roughly sixteen times slower than copy-only at a typical line-read size (128 bytes), and remained an order of magnitude or more slower from tens of bytes to several kilobytes: a modern \texttt{memcpy} is substantially better optimized than an equivalent scanning loop. ASCII content should not pay that cost, so reads stay copy-only unless the program asks for tagging.
+
+
+An untagged string is a byte string whatever its bytes are. A program that reads UTF-8 and applies \texttt{*}, subscripting or scanning without tagging it sees byte-oriented results, as it always has: no data is lost or changed, and the view becomes Unicode when one of the two mechanisms below tags the value.
+
+\subsection*{6.1 \texttt{unicode(\allowbreak{}s)}}
+\phantomsection
+\addcontentsline{toc}{subsection}{6.1 \texttt{unicode(\allowbreak{}s)}}
+\label{utr25-sec-io-unicode}
+
+\texttt{unicode(\allowbreak{}s)} tags a value on demand. An untagged \texttt{s} is scanned once; if it holds a multi-byte sequence the result is tagged and its codepoint count cached, and otherwise \texttt{s} is returned unchanged. A tagged \texttt{s} with no cached count gets one. It is the way to tag data from a source that is not opened with \texttt{i}, such as standard input: \texttt{unicode(\allowbreak{}read(\allowbreak{}))}.
+
+\subsection*{6.2 The \texttt{open(\allowbreak{})} mode letter \texttt{i}}
+\phantomsection
+\addcontentsline{toc}{subsection}{6.2 The \texttt{open(\allowbreak{})} mode letter \texttt{i}}
+\label{utr25-sec-io-mode}
+
+\texttt{open(\allowbreak{}name,\allowbreak{}\uscribettsp{}"ri")} opens a file whose reads are text: \texttt{read(\allowbreak{})}, \texttt{reads(\allowbreak{})}, and the lines \texttt{!f} generates return a tagged string, with its count, whenever what was read holds a multi-byte sequence, and an untagged one otherwise. The letter sets one file-status flag, \texttt{Fs\_\allowbreak{}Unicode}, and each read tests it on the string it is about to return. It has no effect on output: \texttt{write(\allowbreak{})} and \texttt{writes(\allowbreak{})} put out a string's bytes whether or not it is tagged.
+
+
+The letter is \texttt{i}, for international text. \texttt{u} already means untranslated mode, and UDP in a network open; \texttt{t} is translated mode; and \texttt{i} was unused by every kind of file. It combines with the other letters in any order and either case, as they do.
+
+
+\texttt{i} is accepted for:
+
+\begin{itemize}
+\item 
+
+ordinary files, including compressed files (\texttt{z}) and directories, whose entry names are tagged the same way;
+
+
+\item 
+
+pipes, reading or writing (\texttt{p});
+
+
+\item 
+
+sockets, connecting or listening, TCP or UDP (\texttt{n}, \texttt{nl}, \texttt{nu}); a connection upgraded to TLS with \texttt{open(\allowbreak{}f,\allowbreak{}\uscribettsp{}"e")} keeps \texttt{i};
+
+
+\item 
+
+messaging connections (\texttt{m}).
+
+
+\end{itemize}
+
+It is refused with error 209, like any letter that does not apply to the kind of file, for pseudo-terminals (\texttt{prw}), DBM databases (\texttt{d}), whose values are byte strings, SSH channels and SFTP files (\texttt{h}) [3], and cryptographic handles and transforms (\texttt{e}). Data from those is tagged with \texttt{unicode(\allowbreak{})}.
+
+
+Each read is tagged on its own bytes. \texttt{read(\allowbreak{})} returns whole lines, so a line of UTF-8 is whole characters. \texttt{reads(\allowbreak{}f,\allowbreak{}\uscribettsp{}n)} reads \texttt{n} bytes, not \texttt{n} characters, and can stop inside a character; the bytes of the cut character are then single-byte characters in each piece (\hyperref[utr25-sec-malformed]{section 7.4}), and a piece with no complete multi-byte sequence is untagged. A program that reads in fixed-size pieces joins them and applies \texttt{unicode(\allowbreak{})} to the whole.
+
+
+There is no global default: a file opened without \texttt{i} reads bytes.
+
+\section*{7. Language API: views, conversion, and tests}
+\phantomsection
+\addcontentsline{toc}{section}{7. Language API: views, conversion, and tests}
 \label{utr25-sec-api}
 
-\texttt{type()} is \texttt{"string"} for both views. There is no \texttt{"unicode"} type: \texttt{type(x)~==~"string"}, and \texttt{||} / \texttt{string()} treat tagged values as strings. ASCII is never tagged -- \texttt{unicode("hello")} is a no-op -- and on ASCII, \texttt{*s}, \texttt{s[i]}, and scanning already match the text view.
+\texttt{type(\allowbreak{})} is \texttt{"string"} for both views. There is no \texttt{"unicode"} type, and a tagged value is accepted wherever a string is.
 
 
-\texttt{unicode(s)} is the text view: \texttt{*} and \texttt{[]} are codepoints. \texttt{bytes(s)} is its inverse, the byte view: the same UTF-8 bytes with the tag cleared (a descriptor copy plus \texttt{SetStrLen}, no allocation), so \texttt{*} and \texttt{[]} mean bytes. Like \texttt{unicode()}, it converts its argument as \texttt{string()} does, so \texttt{bytes(2026)} is \texttt{"2026"}. Both exist only in a Unicode build. \texttt{string()} is not the inverse (\hyperref[utr25-sec-string]{section 7.1}).
+\texttt{unicode(\allowbreak{}s)} is the text view: \texttt{*} and \texttt{[\allowbreak{}]\allowbreak{}} are codepoints. \texttt{bytes(\allowbreak{}s)} is its inverse, the byte view: the same UTF-8 bytes with the tag cleared, with no allocation, so \texttt{*} and \texttt{[\allowbreak{}]\allowbreak{}} mean bytes. Both convert their argument as \texttt{string(\allowbreak{})} does, so \texttt{bytes(\allowbreak{}2026)} is \texttt{"2026"}, and both accept a cset (\hyperref[utr25-sec-csets]{section 7.3}). \texttt{unicode(\allowbreak{})} exists only in a Unicode build; \texttt{bytes(\allowbreak{})} exists in every build, so code that needs the byte view calls it without testing for the feature.
 
 
-Library code that walks the bytes of what it is given, such as the JSON and YAML writers in \texttt{uni/\allowbreak{}lib}, calls \texttt{bytes()} inside \texttt{\$ifdef~\_\allowbreak{}UNICODE}. It reaches the builtin as \texttt{proc("bytes",\allowbreak{}~0)}, so a program's own procedure named \texttt{bytes} does not replace it.
+\texttt{unicode(\allowbreak{})}, literal tagging and mode \texttt{i} never tag a string of pure ASCII: \texttt{unicode(\allowbreak{}"hello")} returns its argument, and on ASCII \texttt{*s}, \texttt{s[\allowbreak{}i]\allowbreak{}}, and scanning already match the text view. A section of a tagged string that is all ASCII is untagged as well. An ASCII string carries the tag only when an operation that propagates it produced one: \texttt{s[\allowbreak{}4]\allowbreak{}\uscribettsp{}:=\allowbreak{}\uscribettsp{}"e"} on a tagged \texttt{"café"} leaves \texttt{s} tagged (\hyperref[utr25-sec-op-subscript]{section 9.1}). The two views of an ASCII string are identical, so that tag changes no result.
 
-\subsection{7.1 \texttt{string()} is not the inverse}
+
+Library code that walks the bytes of what it is given, such as the JSON and YAML writers in \texttt{uni/\allowbreak{}lib}, calls \texttt{bytes(\allowbreak{})} on it. It reaches the builtin as \texttt{proc(\allowbreak{}"bytes",\allowbreak{}\uscribettsp{}0)}, so a program's own procedure named \texttt{bytes} does not replace it.
+
+\subsection*{7.1 \texttt{string(\allowbreak{})} is not the inverse}
+\phantomsection
+\addcontentsline{toc}{subsection}{7.1 \texttt{string(\allowbreak{})} is not the inverse}
 \label{utr25-sec-string}
 
-\texttt{string(x)} converts to string or fails. On a string it is identity, including the tag. \texttt{string(a,\allowbreak{}~b,\allowbreak{}~.\allowbreak{}.\allowbreak{}.\allowbreak{})} concatenates and keeps the tag, the same as \texttt{||}. That identity matters: \texttt{s~:=~string(x)~|~fail} is the usual coerce, used in \texttt{uni/\allowbreak{}lib/\allowbreak{}format.\allowbreak{}icn}, GUI text fields, XML \texttt{string(e)}, and the IPL. Stripping the tag would make later \texttt{*} / \texttt{[]} byte-oriented on \texttt{"café"}. \texttt{if~string(x)~then} would still succeed as a type test if the tag were dropped; \texttt{if~s~:=~string(x)~then} would bind the byte view.
+\texttt{string(\allowbreak{}x)} converts to string or fails. On a string it is identity, including the tag. \texttt{string(\allowbreak{}a,\allowbreak{}\uscribettsp{}b,\allowbreak{}\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{})} concatenates and keeps the tag, the same as \texttt{|\allowbreak{}|\allowbreak{}}. That identity matters: \texttt{s\uscribettsp{}:=\allowbreak{}\uscribettsp{}string(\allowbreak{}x)\uscribettsp{}|\allowbreak{}\uscribettsp{}fail} is the usual coercion, in the Unicon library and in Icon programs alike, and stripping the tag there would make later \texttt{*} / \texttt{[\allowbreak{}]\allowbreak{}} byte-oriented on \texttt{"café"}.
 
 
-The inverse is named for the view it gives, as \texttt{unicode()} is: \texttt{unicode(s)} reads \texttt{s} as text and \texttt{bytes(s)} reads it as bytes. \texttt{utf8(s)} would read as encode, the opposite of \texttt{unicode(s)}, and names like \texttt{bytestr(s)} read as a C type. With the inverse, a builtin \texttt{isunicode(s)} is unnecessary; see \hyperref[utr25-sec-tests]{section 7.2}.
+The two conversions are named for the view they give: \texttt{unicode(\allowbreak{}s)} reads \texttt{s} as text and \texttt{bytes(\allowbreak{}s)} reads it as bytes.
 
-\subsection{7.2 Content test vs. tag test}
+\subsection*{7.2 Content test vs. tag test}
+\phantomsection
+\addcontentsline{toc}{subsection}{7.2 Content test vs. tag test}
 \label{utr25-sec-tests}
 
-A string has two independent properties: whether its payload contains non-ASCII UTF-8, and whether this descriptor is currently tagged. Untagged café bytes from a file and a tagged café literal can have the same bytes; only the bit differs.
-
-\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}}
-\hline
-Question & isunicode (content) & istagged (descriptor) \\
-\hline
-\endfirsthead
-\hline
-Question & isunicode (content) & istagged (descriptor) \\
-\hline
-\endhead
-\hline
-\endfoot
-\hline
-\endlastfoot
-Asks & text view \textasciitilde{}= byte view? & is \texttt{F\_\allowbreak{}UniQual} set on this value? \\
-Form & \texttt{*unicode(s)~\textasciitilde{}=~*bytes(s)} & must read the bit; no derived form \\
-\texttt{*unicode(s)} & codepoints (bytes if ASCII) &  \\
-\texttt{*bytes(s)} & always bytes &  \\
-\end{longtable}
+A string has two independent properties: whether its payload contains multi-byte UTF-8, and whether this descriptor is currently tagged. Untagged café bytes from a file and a tagged café literal have the same bytes; only the tag differs.
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*5)*1/5+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*5)*1/5+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*5)*1/5+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*5)*1/5+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*5)*1/5+2\tabcolsep*(1-1)\relax}}
 \hline
-\texttt{s} & \texttt{*unicode(s)} & \texttt{*bytes(s)} & content \texttt{\textasciitilde{}=} & tagged? \\
+\texttt{s} & \texttt{*unicode(\allowbreak{}s)} & \texttt{*bytes(\allowbreak{}s)} & multi-byte content? & tagged? \\
 \hline
 \endfirsthead
 \hline
-\texttt{s} & \texttt{*unicode(s)} & \texttt{*bytes(s)} & content \texttt{\textasciitilde{}=} & tagged? \\
+\texttt{s} & \texttt{*unicode(\allowbreak{}s)} & \texttt{*bytes(\allowbreak{}s)} & multi-byte content? & tagged? \\
 \hline
 \endhead
 \hline
@@ -313,19 +495,21 @@ Form & \texttt{*unicode(s)~\textasciitilde{}=~*bytes(s)} & must read the bit; no
 \endlastfoot
 \texttt{"hello"} & 5 & 5 & no & no \\
 \texttt{"café"} (literal) & 4 & 5 & yes & yes \\
-café bytes, no \texttt{i} & 4 & 5 & yes & no \\
+café bytes, read without \texttt{i} & 4 & 5 & yes & no \\
 \end{longtable}
 
 
-The last two rows have the same \texttt{*} comparison and a different tag. A content test is not a tag test. Inverse plus \texttt{*} answers the content question. A tag predicate is needed only if a program must ask "am I in the text view?" without assigning \texttt{unicode(s)}.
+The content question has a derived form that works in either view: \texttt{*unicode(\allowbreak{}s)\uscribettsp{}\textasciitilde{}=\allowbreak{}\uscribettsp{}*bytes(\allowbreak{}s)} succeeds exactly when \texttt{s} holds a multi-byte character. The last two rows answer it alike and differ only in the tag. A test of the tag itself has no derived form and is not provided: a program that wants the text view assigns \texttt{unicode(\allowbreak{}s)}, and one that wants bytes assigns \texttt{bytes(\allowbreak{}s)}, whichever view \texttt{s} arrived in.
 
-\subsection{7.3 Character sets}
+\subsection*{7.3 Character sets}
+\phantomsection
+\addcontentsline{toc}{subsection}{7.3 Character sets}
 \label{utr25-sec-csets}
 
-A cset in the Unicode build holds codepoints, not only bytes. The block keeps the 256-bit bitmap for 0-255 where it always was and adds a tag word, a range count, and a sorted list of codepoint ranges for members above 255. The ranges are disjoint and never adjacent, so a set of members has exactly one form. The block has no pointers, so the collector only needs its size, which it reads from the block the way it does for a large integer. Because the layout changes, icode from a Unicode build has its own version string.
+A cset in the Unicode build holds codepoints, not only bytes. The block keeps the 256-bit bitmap for 0-255 where it always was and adds a tag word, a range count, and a sorted list of codepoint ranges for members above 255. The ranges are disjoint and never adjacent, so a set of members has exactly one form. The block has no pointers, so the collector only needs its size, which it reads from the block the way it does for a large integer.
 
 
-The tag (\texttt{Cs\_\allowbreak{}Uni}) decides how a cset is presented, not what it contains. An untagged cset presents its bitmap as bytes, exactly as before. A tagged cset presents all its members in ascending codepoint order as UTF-8: \texttt{*c} counts them, and \texttt{!c}, \texttt{?c}, \texttt{c[i]}, \texttt{string(c)}, and \texttt{image(c)} go by character. Converting a tagged cset gives a string that is tagged if any member is above 127. A tagged cset that holds more than half of all codepoints images as the complement of its non-members, \texttt{\textasciitilde{}unicode('.\allowbreak{}.\allowbreak{}.\allowbreak{}')}, which evaluates back to the same cset.
+The tag (\texttt{Cs\_\allowbreak{}Uni}) decides how a cset is presented, not what it contains. An untagged cset presents its bitmap as bytes, exactly as before. A tagged cset presents all its members in ascending codepoint order as UTF-8: \texttt{*c} counts them, and \texttt{!c}, \texttt{?c}, \texttt{c[\allowbreak{}i]\allowbreak{}}, \texttt{string(\allowbreak{}c)}, and \texttt{image(\allowbreak{}c)} go by character. Converting a tagged cset gives a string that is tagged if any member is above 127. A tagged cset that holds more than half of all codepoints images as the complement of its non-members, \texttt{\textasciitilde{}unicode(\allowbreak{}'.\allowbreak{}.\allowbreak{}.\allowbreak{}')}, which evaluates back to the same cset.
 
 
 A cset becomes tagged in five ways:
@@ -333,17 +517,17 @@ A cset becomes tagged in five ways:
 \begin{itemize}
 \item 
 
-\texttt{cset(s)}, or any implicit conversion, of a tagged string that holds at least one well-formed multi-byte UTF-8 sequence, the same rule as for literals. Each character becomes a member; a stray byte becomes the member with its byte value. A string whose only high bytes are stray, such as the event codes in \texttt{evdefs.\allowbreak{}icn} (\texttt{"\textbackslash{}243"}), gives a byte cset, as before.
+\texttt{cset(\allowbreak{}s)}, or any implicit conversion, of a tagged string that holds at least one well-formed multi-byte UTF-8 sequence. Each character becomes a member; a byte that belongs to no well-formed sequence becomes the member with its byte value (\hyperref[utr25-sec-malformed]{section 7.4}). A tagged string whose only high bytes are of that kind, such as the event codes in \texttt{evdefs.\allowbreak{}icn} (\texttt{"\allowbreak{}\textbackslash{}243"}), gives a byte cset, as before.
 
 
 \item 
 
-A cset literal that holds at least one well-formed multi-byte UTF-8 sequence, decoded by \texttt{icont} the same way (stray bytes by byte value). Any other literal is a byte cset, as before. Since the decision is made on the bytes, \texttt{'\textbackslash{}xc3\textbackslash{}xa9'} written with escapes reads the same as a typed \texttt{'é'}. A file translated with \texttt{-\allowbreak{}b} has only byte cset literals (\hyperref[utr25-sec-promo]{section 3}).
+A cset literal that holds at least one well-formed multi-byte UTF-8 sequence, decoded by \texttt{icont} the same way. Any other literal is a byte cset, as before. Since the decision is made on the bytes, \texttt{'\allowbreak{}\textbackslash{}xc3\allowbreak{}\textbackslash{}xa9'} written with escapes reads the same as a typed \texttt{'é'}. A file translated with \texttt{-\allowbreak{}b} has only byte cset literals (\hyperref[utr25-sec-bytelits]{section 3.2}).
 
 
 \item 
 
-\texttt{unicode(c)}, which returns the tagged view of the same members. \texttt{bytes(c)} is its inverse, the untagged view of the same members. An untagged cset is a byte cset, so \texttt{bytes(c)} is run-time error 205 when \texttt{c} has a member above 255. Whenever it succeeds, \texttt{unicode(bytes(c))~===~c}.
+\texttt{unicode(\allowbreak{}c)}, which returns the tagged view of the same members. \texttt{bytes(\allowbreak{}c)} is its inverse, the untagged view of the same members. An untagged cset is a byte cset, so \texttt{bytes(\allowbreak{}c)} is run-time error 205 when \texttt{c} has a member above 255. Whenever it succeeds, \texttt{unicode(\allowbreak{}bytes(\allowbreak{}c))\uscribettsp{}=\allowbreak{}=\allowbreak{}=\allowbreak{}\uscribettsp{}c}.
 
 
 \item 
@@ -358,26 +542,91 @@ A cset literal that holds at least one well-formed multi-byte UTF-8 sequence, de
 
 \end{itemize}
 
-The complement follows the tag. \texttt{\textasciitilde{}} of an untagged cset is the 256-character complement, as before, and \texttt{\&cset} is unchanged, so existing programs see no difference. \texttt{\textasciitilde{}'~'} therefore has 255 members and matches no character above 255 on tagged text, while \texttt{\textasciitilde{}unicode('~')} has 1,114,111 and matches every character but a space.
+The complement follows the tag. \texttt{\textasciitilde{}} of an untagged cset is the 256-character complement, as before, and \texttt{\&cset} is unchanged, so existing programs see no difference. \texttt{\textasciitilde{}'\uscribettsp{}'} therefore has 255 members and matches no character above 255 on tagged text, while \texttt{\textasciitilde{}unicode(\allowbreak{}'\uscribettsp{}')} has 1,114,111 and matches every character but a space.
 
 
-Membership depends on the subject, not on the cset's tag. On an untagged string every byte is tested in the bitmap, as before, so a cset built from UTF-8 bytes still matches those bytes. On a tagged string every character is tested once: a one-byte character, stray bytes included, by its byte value; a multi-byte character by its codepoint, in the bitmap below 256 and in the ranges above. The bitmap therefore has a Latin-1 view on tagged text: bit E9 is \texttt{é}, as \texttt{char(233)} and \texttt{uord("é")} already say. A sequence that decodes above U+10FFFF is a member of nothing. \texttt{any}, \texttt{upto}, \texttt{many}, \texttt{bal}, \texttt{trim}, and \texttt{member} all use this test.
+Membership depends on the subject, not on the cset's tag. On an untagged string every byte is tested in the bitmap, as before, so a byte cset built from UTF-8 bytes still matches those bytes. On a tagged string every character is tested once: a one-byte character by its byte value; a multi-byte character by its codepoint, in the bitmap below 256 and in the ranges above. The bitmap therefore has a Latin-1 view on tagged text: bit E9 is \texttt{é}, as \texttt{char(\allowbreak{}233)} and \texttt{uord(\allowbreak{}"é")} already say. \texttt{any}, \texttt{upto}, \texttt{many}, \texttt{bal}, \texttt{trim}, and \texttt{member} all use this test.
 
 
-\texttt{===} compares the members and ignores the tag, as for strings, so \texttt{unicode('abc')~===~'abc'} and a set or table finds a cset by its members. \texttt{sort} orders csets by their member sequences. Hashing is unchanged.
+\texttt{=\allowbreak{}=\allowbreak{}=\allowbreak{}} compares the members and ignores the tag, as for strings, so \texttt{unicode(\allowbreak{}'abc')\uscribettsp{}=\allowbreak{}=\allowbreak{}=\allowbreak{}\uscribettsp{}'abc'} and a set or table finds a cset by its members. \texttt{sort} orders csets by their member sequences. Hashing is unchanged.
+
+\subsection*{7.4 Malformed UTF-8}
+\phantomsection
+\addcontentsline{toc}{subsection}{7.4 Malformed UTF-8}
+\label{utr25-sec-malformed}
+
+Tagging does not validate. No operation on a tagged string fails or raises an error because the bytes are not well-formed UTF-8, with one exception, \texttt{uord(\allowbreak{})}. The bytes are never altered: a string that arrives malformed is written out with the same bytes. What the runtime defines is how such bytes divide into characters.
 
 
-Not covered: string-scanning patterns still test bytes. Programs compiled with \texttt{iconc} tag neither strings nor csets, so their csets stay byte csets.
+\textbf{What gets tagged.} \texttt{unicode(\allowbreak{}s)} and a read in mode \texttt{i} tag a string that holds at least one \emph{sequence}: a lead byte followed, inside the string, by the number of continuation bytes (\texttt{10xxxxxx}) that the lead byte announces. A string with high bytes but no sequence, such as \texttt{char(\allowbreak{}255)}, stays untagged. A literal is tagged on any non-ASCII byte (\hyperref[utr25-sec-promo]{section 3}).
 
-\section{8. Examples}
+
+\textbf{How characters are counted.} At each position of a tagged string the next character is
+
+\begin{itemize}
+\item 
+
+an ASCII byte;
+
+
+\item 
+
+a sequence as above, two to four bytes long; or
+
+
+\item 
+
+any other byte, alone: a continuation byte with no lead byte before it, a byte from F8 to FF, or a lead byte whose sequence is cut short by the end of the string or by a byte that is not a continuation byte.
+
+
+\end{itemize}
+
+Each bad byte therefore counts as one character, every byte of the string belongs to exactly one character, and no walk reads past the end of the string. \texttt{*s}, \texttt{s[\allowbreak{}i]\allowbreak{}}, \texttt{!s}, \texttt{move(\allowbreak{})} and the rest apply this division and nothing else: \texttt{unicode(\allowbreak{}"é\allowbreak{}\textbackslash{}xff")} has two characters, and its second is the one-byte string \texttt{"\allowbreak{}\textbackslash{}xff"}.
+
+
+\textbf{Sequences that are not valid.} A sequence can have the right shape and still not be UTF-8: an overlong encoding (\texttt{"\allowbreak{}\textbackslash{}xc0\allowbreak{}\textbackslash{}x80"}), an encoded surrogate (\texttt{"\allowbreak{}\textbackslash{}xed\allowbreak{}\textbackslash{}xa0\allowbreak{}\textbackslash{}x80"}), or a value above U+10FFFF (\texttt{"\allowbreak{}\textbackslash{}xf4\allowbreak{}\textbackslash{}x90\allowbreak{}\textbackslash{}x80\allowbreak{}\textbackslash{}x80"}). For counting, subscripting and scanning it is one character of its full width. It is never taken for the codepoint it appears to encode:
+
+\begin{itemize}
+\item 
+
+In a cset test it stands for its lead byte, which is tested in the bitmap like any one-byte character.
+
+
+\item 
+
+Converted to a cset, each of its bytes becomes a member by its byte value. Cset literals are read the same way.
+
+
+\item 
+
+\texttt{map(\allowbreak{})} treats it, and any stray byte, as a character distinct from every codepoint, so it is mapped only by an identical byte sequence in the second argument.
+
+
+\item 
+
+\texttt{uord(\allowbreak{})} rejects it.
+
+
+\end{itemize}
+
+\textbf{Joining and reversing.} Because a cut sequence is separate one-byte characters, an operation that brings its bytes together makes a character of them. \texttt{|\allowbreak{}|\allowbreak{}} of a string that ends in a lead byte and one that starts with its continuation bytes gives a string in which they are one character, when either operand is tagged (\hyperref[utr25-sec-concat]{section 5}). \texttt{reverse(\allowbreak{})} keeps each character's bytes in order and so can bring stray bytes together: a tagged \texttt{"é\allowbreak{}\textbackslash{}xa9\allowbreak{}\textbackslash{}xc3"} (three characters) reverses to \texttt{"éé"}. Substring assignment recounts the assembled string for the same reason.
+
+
+\textbf{Strict conversion.} \texttt{uord(\allowbreak{}s)} accepts exactly one well-formed character and raises error 205 for anything else (\hyperref[utr25-sec-uchar]{section 4}), and \texttt{uchar(\allowbreak{}i)} produces only well-formed UTF-8. A program that has to reject malformed input checks it itself; \texttt{uord(\allowbreak{})} applied to each character, with error conversion (\texttt{\&error}), is one such check.
+
+\section*{8. Examples}
+\phantomsection
+\addcontentsline{toc}{section}{8. Examples}
 \label{utr25-sec-examples}
 
-These examples assume a Unicon build with \texttt{Unicode} in \texttt{\&features}. Non-ASCII literals are tagged at compile time, so \texttt{"café"} already has a text view: \texttt{*s} and \texttt{s[i]} are codepoints. The programs under \texttt{tests/\allowbreak{}unicode/\allowbreak{}} are the executable form of this section; \texttt{languages.\allowbreak{}icn} is a longer script sample.
+These examples assume a Unicon build with \texttt{Unicode} in \texttt{\&features}. Non-ASCII literals are tagged at compile time, so \texttt{"café"} already has a text view: \texttt{*s} and \texttt{s[\allowbreak{}i]\allowbreak{}} are codepoints. The programs under \texttt{tests/\allowbreak{}unicode/\allowbreak{}} are the executable form of this section; \texttt{languages.\allowbreak{}icn} is a longer script sample.
 
-\subsection{8.1 Length and subscript}
+\subsection*{8.1 Length and subscript}
+\phantomsection
+\addcontentsline{toc}{subsection}{8.1 Length and subscript}
 \label{utr25-sec-ex-size}
 
-\texttt{*s} is 4, not 5. \texttt{s[4]} is the letter é, not a continuation byte:
+\texttt{*s} is 4, not 5. \texttt{s[\allowbreak{}4]\allowbreak{}} is the letter é, not a continuation byte:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -405,13 +654,13 @@ s[4] = é
 \end{uscribeshaded}
 
 
-\texttt{"hello"} is untagged ASCII, so \texttt{*} and \texttt{[]} still mean bytes, which for ASCII are the same as codepoints.
+\texttt{"hello"} is untagged ASCII, so \texttt{*} and \texttt{[\allowbreak{}]\allowbreak{}} still mean bytes, which for ASCII are the same as codepoints.
 
 
-8.2 \texttt{unicode()}, \texttt{uchar()}, and \texttt{uord()} ---------------------------------------------
+8.2 \texttt{unicode(\allowbreak{})}, \texttt{uchar(\allowbreak{})}, and \texttt{uord(\allowbreak{})} ---------------------------------------------
 
 
-\texttt{unicode(s)} tags non-ASCII UTF-8 and \texttt{bytes(s)} clears the tag. \texttt{uchar} / \texttt{uord} are the codepoint pair; \texttt{char} / \texttt{ord} stay byte-oriented (\hyperref[utr25-sec-uchar]{section 4}):
+\texttt{unicode(\allowbreak{}s)} tags non-ASCII UTF-8 and \texttt{bytes(\allowbreak{}s)} clears the tag. \texttt{uchar} / \texttt{uord} are the codepoint pair; \texttt{char} / \texttt{ord} stay byte-oriented (\hyperref[utr25-sec-uchar]{section 4}):
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -435,7 +684,7 @@ Output:
 5
 4
 é
-5 "\\xc3"
+5 "\textbackslash{}xc3"
 233
 1
 A 65
@@ -445,10 +694,12 @@ A 65
 
 \texttt{uord} on more than one codepoint is error 205.
 
-\subsection{8.3 Concatenation}
-\label{utr25-sec-ex-concat}
+\subsection*{8.3 Concatenation}
+\phantomsection
+\addcontentsline{toc}{subsection}{8.3 Concatenation}
+\label{utr25-sec-ex-convert}
 
-\texttt{||} tags the result if either operand is tagged, and adds cached codepoint counts when both are known (\hyperref[utr25-sec-concat]{section 5}):
+\texttt{|\allowbreak{}|\allowbreak{}} tags the result if either operand is tagged, and adds cached codepoint counts when both are known (\hyperref[utr25-sec-concat]{section 5}):
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -472,12 +723,14 @@ Output:
 \end{uscribeshaded}
 
 
-\texttt{string(a,\allowbreak{}~b,\allowbreak{}~.\allowbreak{}.\allowbreak{}.\allowbreak{})} concatenates too and \textbf{keeps} the tag, the same as \texttt{||}. It is not a byte-view switch (\hyperref[utr25-sec-string]{section 7.1}).
+\texttt{string(\allowbreak{}a,\allowbreak{}\uscribettsp{}b,\allowbreak{}\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{})} concatenates too and \textbf{keeps} the tag, the same as \texttt{|\allowbreak{}|\allowbreak{}}. It is not a byte-view switch (\hyperref[utr25-sec-string]{section 7.1}).
 
-\subsection{8.4 Scanning}
+\subsection*{8.4 Scanning}
+\phantomsection
+\addcontentsline{toc}{subsection}{8.4 Scanning}
 \label{utr25-sec-ex-scan}
 
-On a tagged subject, \texttt{move}, \texttt{tab}, and \texttt{pos} use codepoint positions:
+On a tagged subject, \texttt{move}, \texttt{tab}, \texttt{pos}, and the pattern functions use codepoint positions:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -489,6 +742,8 @@ procedure main()
    write(tab(5))
    &pos := 1
    write(pos(1))
+   &pos := 1
+   write(=(Len(3) || Any('éè')), " ", &pos)
 end
 \end{Verbatim}
 \end{uscribeshaded}
@@ -501,13 +756,16 @@ Output:
 café
 café
 1
+café 5
 \end{Verbatim}
 \end{uscribeshaded}
 
-\subsection{8.5 \texttt{open()} mode \texttt{i}}
+\subsection*{8.5 \texttt{open(\allowbreak{})} mode \texttt{i}}
+\phantomsection
+\addcontentsline{toc}{subsection}{8.5 \texttt{open(\allowbreak{})} mode \texttt{i}}
 \label{utr25-sec-ex-io}
 
-Without \texttt{i}, \texttt{reads()} is untagged (byte \texttt{*}). With \texttt{i}, the same UTF-8 is tagged (\hyperref[utr29-sec-io]{section 6}):
+Without \texttt{i}, \texttt{reads(\allowbreak{})} is untagged (byte \texttt{*}). With \texttt{i}, the same UTF-8 is tagged (\hyperref[utr29-sec-io]{section 6}):
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -543,10 +801,12 @@ Output:
 \end{Verbatim}
 \end{uscribeshaded}
 
-\subsection{8.6 Content vs. tag}
+\subsection*{8.6 Content vs. tag}
+\phantomsection
+\addcontentsline{toc}{subsection}{8.6 Content vs. tag}
 \label{utr25-sec-ex-tag}
 
-Untagged UTF-8 from a file, or built from \texttt{char()} bytes, has byte \texttt{*}. \texttt{unicode()} is the text view and \texttt{bytes()} the byte view. The two disagree exactly when the payload is multi-byte (\hyperref[utr25-sec-tests]{section 7.2}), whichever view \texttt{s} is in:
+Untagged UTF-8 from a file, or built from \texttt{char(\allowbreak{})} bytes, has byte \texttt{*}. \texttt{unicode(\allowbreak{})} is the text view and \texttt{bytes(\allowbreak{})} the byte view. The two disagree exactly when the payload is multi-byte (\hyperref[utr25-sec-tests]{section 7.2}), whichever view \texttt{s} is in:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -577,9 +837,11 @@ ascii
 \end{uscribeshaded}
 
 
-\texttt{string(s)} on \texttt{"café"} also keeps the tag: \texttt{*string(s)~=~*s}.
+\texttt{string(\allowbreak{}s)} on \texttt{"café"} also keeps the tag: \texttt{*string(\allowbreak{}s)\uscribettsp{}=\allowbreak{}\uscribettsp{}*s}.
 
-\subsection{8.7 Character sets}
+\subsection*{8.7 Character sets}
+\phantomsection
+\addcontentsline{toc}{subsection}{8.7 Character sets}
 \label{utr25-sec-ex-cset}
 
 A cset literal with Arabic letters holds codepoints (\hyperref[utr25-sec-csets]{section 7.3}). The program splits words on anything but a space, takes the sun letters out of the alphabet to leave the moon letters, and strips the vowel marks U+064B to U+0652 with the complement of their cset:
@@ -618,33 +880,134 @@ Output:
 \end{uscribeshaded}
 
 
-\texttt{\textasciitilde{}'~'} is an untagged cset, so it would stop at the first Arabic letter; \texttt{\textasciitilde{}unicode('~')} is the one to use on text.
+\texttt{\textasciitilde{}'\uscribettsp{}'} is an untagged cset, so it would stop at the first Arabic letter; \texttt{\textasciitilde{}unicode(\allowbreak{}'\uscribettsp{}')} is the one to use on text.
 
-\section{9. Status and future work}
+\subsection*{8.8 Grapheme clusters}
+\phantomsection
+\addcontentsline{toc}{subsection}{8.8 Grapheme clusters}
+\label{utr25-sec-ex-grapheme}
+
+The runtime counts codepoints, so a letter with its combining marks is several characters (\hyperref[utr25-sec-scope]{section 1.2}). A program that wants them together scans for a base character followed by any marks, with the marks as a cset. Here the marks are the combining diacritical marks U+0300 to U+036F and the Arabic vowel marks U+064B to U+0652; a program adds the ranges of the scripts it handles:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+procedure main()
+   local marks, s, g, n
+   marks := ''
+   every marks ++:= uchar((16r300 to 16r36F) | (16r64B to 16r652))
+   s := "مَرْحَبًا"
+   write(*s)
+   n := 0
+   s ? while g := move(1) || (tab(many(marks)) | "") do
+      write(n +:= 1, ": ", g, " (", *g, ")")
+   s := "e" || uchar(16r301)
+   write(*s, " ", if s == "é" then "equal" else "different")
+end
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+Output:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+9
+1: مَ (2)
+2: رْ (2)
+3: حَ (2)
+4: بً (2)
+5: ا (1)
+2 different
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+The nine codepoints form five clusters. The last line shows that a decomposed letter is two characters and is not equal to its precomposed form.
+
+\section*{9. Operations on tagged strings}
+\phantomsection
+\addcontentsline{toc}{section}{9. Operations on tagged strings}
 \label{utr25-sec-status}
 
-The following are Unicode-aware. Subscripting (\texttt{s[i]}) and section extraction (\texttt{s[i:j]}) tag the result only when the extracted range is genuinely multi-byte, not merely because the source was tagged -- a slice of a tagged string can itself be ASCII. Extraction from a named variable uses a separate path (\texttt{src/\allowbreak{}runtime/\allowbreak{}cnv.\allowbreak{}r}'s trapped substring variable) that applies the same rule. Element generation (\texttt{!s}) and random selection (\texttt{?s}) yield one complete UTF-8 character on a tagged string, matching \texttt{s[i]}. Substring assignment (\texttt{s[i]~:=~x} and \texttt{s[i:j]~:=~x}) uses the same trapped-variable mechanism; the result's tag and codepoint count are recomputed by scanning the assembled string rather than inheriting either the prefix or the suffix tag. \texttt{move}, \texttt{tab}, and \texttt{pos} interpret positions as codepoints for a tagged \texttt{\&subject}; \texttt{cvpos} already treats units abstractly, so only the conversion from abstract position to byte offset needed a tagged branch. The substring \texttt{move} or \texttt{tab} returns is tagged, with its count, when it holds a multi-byte character. \texttt{*s}, \texttt{||}, \texttt{unicode()}, \texttt{uchar()}, and \texttt{uord()} are as described above.
+This section lists what each operation does when a string is tagged. On an untagged string every operation is byte-oriented, as it is in a build without the feature.
+
+\subsection*{9.1 Size, subscripts, sections, and assignment}
+\phantomsection
+\addcontentsline{toc}{subsection}{9.1 Size, subscripts, sections, and assignment}
+\label{utr25-sec-op-subscript}
+
+\texttt{*s} is the codepoint count, from the cached count when there is one. \texttt{s[\allowbreak{}i]\allowbreak{}} and \texttt{s[\allowbreak{}i:j]\allowbreak{}} take codepoint positions, whether \texttt{s} is a variable or a value. Element generation (\texttt{!s}) and random selection (\texttt{?s}) yield one complete character, matching \texttt{s[\allowbreak{}i]\allowbreak{}}.
 
 
-\texttt{many}, \texttt{any}, \texttt{upto}, \texttt{bal}, and \texttt{trim} walk a tagged string by codepoint, so the positions they take and return are codepoint-based. Each character is tested against the cset by its codepoint (\hyperref[utr25-sec-csets]{section 7.3}), so \texttt{tab(many('абв'))} works on Cyrillic text. A multi-byte character is never matched by the raw byte values of its encoding, so continuation bytes are never treated as independent characters and \texttt{trim} never cuts inside a character.
+A result is tagged by its own content, not because its source was tagged: a subscript or section is tagged, with its count, only when the extracted bytes hold a multi-byte character. A section of a tagged string can be ASCII, and is then untagged.
 
 
-\texttt{find} and \texttt{match} compare strings, not csets. The internal byte comparison is unchanged: UTF-8 is self-synchronizing, so an exact byte match that begins and ends at codepoint boundaries is already a codepoint-level match. A match that would end inside a multi-byte codepoint of the subject is rejected, so \texttt{find("\textbackslash{}xc3",\allowbreak{}~"é")} fails. Bounds and returned positions mean codepoints for a tagged subject, and, as in Icon, the default starting position is \texttt{\&pos} when the subject defaults to \texttt{\&subject}. \texttt{find}, as a generator, walks one codepoint at a time and tests the byte comparison at each codepoint boundary, including the last one, so \texttt{find("",\allowbreak{}~s)} generates \texttt{*s~+~1} positions. \texttt{=s} and assignment to \texttt{\&pos} also count codepoints on a tagged \texttt{\&subject}.
+Substring assignment (\texttt{s[\allowbreak{}i]\allowbreak{}\uscribettsp{}:=\allowbreak{}\uscribettsp{}x} and \texttt{s[\allowbreak{}i:j]\allowbreak{}\uscribettsp{}:=\allowbreak{}\uscribettsp{}x}) replaces the characters selected by codepoint position. The new value of \texttt{s} is tagged if either \texttt{s} or \texttt{x} was tagged, and its count is taken from a scan of the assembled string rather than from its three parts, since the assigned text can complete or break a sequence where the parts meet. As for byte strings, the assignment produces the variable \texttt{s[\allowbreak{}i]\allowbreak{}}, which covers the assigned text and can be assigned again. Assigning the empty string to all of a tagged string leaves an empty tagged string, which behaves as the empty string.
+
+\subsection*{9.2 Scanning and string analysis}
+\phantomsection
+\addcontentsline{toc}{subsection}{9.2 Scanning and string analysis}
+\label{utr25-sec-op-scan}
+
+\texttt{\&pos} counts codepoints on a tagged \texttt{\&subject}. \texttt{move}, \texttt{tab}, \texttt{pos}, \texttt{=\allowbreak{}s}, and assignment to \texttt{\&pos} all work in those positions; only the conversion from a position to a byte offset is specific to tagged strings. The substring \texttt{move} or \texttt{tab} returns is tagged, with its count, when it holds a multi-byte character.
 
 
-Table and set key equality, lookup, and membership ignore the tag. Hashing and equality use \texttt{StrLen}-masked byte content (\hyperref[utr25-sec-strlen]{section 2.3}), so a tagged literal, a byte-identical untagged string from a file, and a string tagged with \texttt{unicode()} compare equal and are interchangeable as keys.
+\texttt{many}, \texttt{any}, \texttt{upto}, \texttt{bal}, and \texttt{trim} walk a tagged string by codepoint, so the positions they take and return are codepoint positions. Each character is tested against the cset by its codepoint (\hyperref[utr25-sec-csets]{section 7.3}), so \texttt{tab(\allowbreak{}many(\allowbreak{}'абв'))} works on Cyrillic text. A multi-byte character is never matched by the raw byte values of its encoding, so continuation bytes are never treated as independent characters and \texttt{trim} never cuts inside a character.
 
 
-\texttt{reverse} cannot be a byte-for-byte reversal: that is correct for ASCII but breaks the lead-byte/continuation-byte structure of multi-byte UTF-8. The implementation reverses codepoint order while leaving each codepoint's own bytes intact, walking the source forward one codepoint at a time and writing each into the result from the end. \texttt{reverse(reverse(s))~=~s} holds byte for byte on valid UTF-8. A malformed byte counts as one character, so a reversal can bring stray bytes together into a valid sequence: a tagged \texttt{"é\textbackslash{}xa9\textbackslash{}xc3"} (three characters) reverses to \texttt{"éé"}, which reverses to itself.
+\texttt{find} and \texttt{match} compare strings, not csets, and compare bytes: UTF-8 is self-synchronizing, so a byte match that begins and ends at character boundaries is a match of characters. A match that would end inside a multi-byte character of the subject is rejected, so \texttt{find(\allowbreak{}"\allowbreak{}\textbackslash{}xc3",\allowbreak{}\uscribettsp{}"é")} fails. Bounds and returned positions are codepoint positions, and the default starting position is \texttt{\&pos} when the subject defaults to \texttt{\&subject}. \texttt{find} tests each character boundary, including the last one, so \texttt{find(\allowbreak{}"",\allowbreak{}\uscribettsp{}s)} generates \texttt{*s\uscribettsp{}+\uscribettsp{}1} positions.
 
 
-\texttt{left}, \texttt{right}, \texttt{center}, \texttt{repl}, \texttt{detab}, \texttt{entab}, and \texttt{map} count codepoints on a tagged string. Widths, truncation, and padding are in codepoints, and a pad string is repeated character by character, so \texttt{left("a",\allowbreak{}~4,\allowbreak{}~"·")} is four characters of valid UTF-8. \texttt{detab} and \texttt{entab} count each codepoint as one column; display width (wide East Asian characters, combining marks) is not considered. \texttt{map} pairs the second and third arguments by codepoint, so their codepoint counts must be equal (error 208 otherwise), and a later duplicate in the second argument overrides an earlier one, as with bytes. \texttt{map(s)} with no other arguments still maps only ASCII letters; Unicode case mapping needs the Unicode case tables. A result is tagged only if it contains a multi-byte codepoint. Comparison (\texttt{==}, \texttt{<<}) and \texttt{sort} need no change: UTF-8 byte order is codepoint order.
+Pattern matching (\texttt{=\allowbreak{}p}, \texttt{??} and the pattern functions) works in characters on a tagged subject. \texttt{Len(\allowbreak{}n)}, \texttt{Pos(\allowbreak{}n)}, \texttt{Rpos(\allowbreak{}n)}, \texttt{Tab(\allowbreak{}n)} and \texttt{Rtab(\allowbreak{}n)} count characters; \texttt{Any}, \texttt{NotAny}, \texttt{Span}, \texttt{Nspan}, \texttt{Break} and \texttt{Breakx} test each character against the cset by its codepoint; \texttt{Arb} and \texttt{Bal} extend the match a character at a time; and the cursor assignment \texttt{.\allowbreak{}>} stores a character position. A string in a pattern is compared byte for byte, as with \texttt{=\allowbreak{}s}, and \texttt{=\allowbreak{}p} fails when its match would end inside a character. The substrings that \texttt{=\allowbreak{}p} and \texttt{??} produce, and the values that \texttt{-\allowbreak{}>} and \texttt{=\allowbreak{}>} assign, are tagged, with their counts, when they hold a multi-byte character. A procedure called during the match sees \texttt{\&pos} in characters.
+
+\subsection*{9.3 String functions}
+\phantomsection
+\addcontentsline{toc}{subsection}{9.3 String functions}
+\label{utr25-sec-op-strfunc}
+
+\texttt{reverse} reverses the order of the characters and leaves each character's bytes intact; a byte-for-byte reversal would break multi-byte sequences. \texttt{reverse(\allowbreak{}reverse(\allowbreak{}s))\uscribettsp{}=\allowbreak{}\uscribettsp{}s} holds byte for byte on well-formed UTF-8 (for malformed input see \hyperref[utr25-sec-malformed]{section 7.4}).
 
 
-\textbf{Long strings under repeated access.} Each thread remembers the last tagged string it counted or sought in: its codepoint count, and the last codepoint and byte offset found (\texttt{uq\_\allowbreak{}count} and \texttt{uq\_\allowbreak{}seek\_\allowbreak{}pos} in \texttt{src/\allowbreak{}runtime/\allowbreak{}fstr.\allowbreak{}r}). A seek walks from the nearest of the start, that position and, when the count is known, the end, forward or back. Scanning moves \texttt{\&pos} a little at a time, and a loop over \texttt{s[i]} or \texttt{s[i:j]} steps by one, so each walks every character once and a pass costs time proportional to the length of the string (\hyperref[utr25-sec-utf8-bench]{section 10.3}). A string with no cached count, such as one read in \texttt{i} mode, is counted once. The cache holds one string per thread: alternating between two long strings, or jumping at random within one, still walks the distance between positions. \texttt{!s} carries its own byte offset from one character to the next and does not use the cache. The remembered string must not change under the cache, so a cset converted into a temporary buffer for \texttt{c[i]} is walked from the start instead.
+\texttt{left}, \texttt{right}, \texttt{center}, \texttt{repl}, \texttt{detab}, \texttt{entab}, and \texttt{map} count codepoints. Widths, truncation, and padding are in codepoints, and a pad string is repeated character by character, so \texttt{left(\allowbreak{}"a",\allowbreak{}\uscribettsp{}4,\allowbreak{}\uscribettsp{}"·")} is four characters of valid UTF-8. \texttt{detab} and \texttt{entab} count each codepoint as one column (\hyperref[utr25-sec-scope]{section 1.2}). \texttt{map} pairs the second and third arguments by codepoint, so their codepoint counts must be equal (error 208 otherwise), and a later duplicate in the second argument overrides an earlier one, as with bytes. A result is tagged only if it contains a multi-byte character.
+
+\subsection*{9.4 Comparison, sorting, and keys}
+\phantomsection
+\addcontentsline{toc}{subsection}{9.4 Comparison, sorting, and keys}
+\label{utr25-sec-op-compare}
+
+String comparison (\texttt{=\allowbreak{}=\allowbreak{}}, \texttt{<<} and the rest), \texttt{=\allowbreak{}=\allowbreak{}=\allowbreak{}} and \texttt{sort} compare bytes and ignore the tag. UTF-8 byte order is codepoint order, so no tagged form is needed.
 
 
-Isolated benchmarks of the walk-versus-index algorithms (not the interpreter), on a 100,000-codepoint string with mixed single- and multi-byte content, comparing a no-cache walk against a single-entry position cache plus a bucketed index:
+Table and set key equality, lookup, and membership ignore the tag as well. Hashing and equality use the masked byte length and the bytes (\hyperref[utr25-sec-strlen]{section 2.3}), so a tagged literal, a byte-identical untagged string from a file, and a string tagged with \texttt{unicode(\allowbreak{})} compare equal and are interchangeable as keys.
+
+\subsection*{9.5 The position cache}
+\phantomsection
+\addcontentsline{toc}{subsection}{9.5 The position cache}
+\label{utr25-sec-poscache}
+
+A codepoint position has to be turned into a byte offset, and UTF-8 gives no way to do that but to walk. Each thread remembers the last tagged string it counted or sought in: its codepoint count, and the last codepoint position and byte offset found. A seek walks from the nearest of the start of the string, that remembered position and, when the count is known, the end, forward or backward.
+
+
+Scanning moves \texttt{\&pos} a little at a time, and a loop over \texttt{s[\allowbreak{}i]\allowbreak{}} or \texttt{s[\allowbreak{}i:j]\allowbreak{}} steps by one, so each walks every character once and a pass costs time proportional to the length of the string (\hyperref[utr25-sec-utf8-bench]{section 10.3}). A string with no cached count, such as one built by joining long untagged pieces onto tagged text, is counted once.
+
+
+The cache holds one string per thread: alternating between two long strings, or jumping at random within one, still walks the distance between positions. \texttt{!s} carries its own byte offset from one character to the next and does not use the cache. Only strings whose bytes cannot change are remembered; a cset converted to a string for \texttt{c[\allowbreak{}i]\allowbreak{}} is walked from the start instead. The collector keeps the remembered string in step with the string region.
+
+\subsection*{9.6 Limits and future work}
+\phantomsection
+\addcontentsline{toc}{subsection}{9.6 Limits and future work}
+\label{utr25-sec-limits}
+
+\textbf{Input.} Mode \texttt{i} is not available for pseudo-terminals, DBM databases, SSH and SFTP handles, or cryptographic handles, and there is no default that makes \texttt{open(\allowbreak{})} tag without it (\hyperref[utr25-sec-io-mode]{section 6.2}).
+
+
+\textbf{Text beyond codepoints.} Grapheme clusters, normalization, case mapping outside ASCII, and display width are not handled (\hyperref[utr25-sec-scope]{section 1.2}).
+
+
+\textbf{Byte-oriented library code.} \texttt{uni/\allowbreak{}lib/\allowbreak{}utf8.\allowbreak{}icn} [4] and similar code walk UTF-8 a byte at a time under the assumption that indexing is byte-oriented, which does not hold for a tagged string. Such code stays correct by taking the byte view of what it is given, as the JSON and YAML writers do with \texttt{bytes(\allowbreak{})} (\hyperref[utr25-sec-api]{section 7}), and by keeping its own UTF-8 constants untagged: built from \texttt{char(\allowbreak{})} bytes, as in uscribe's LaTeX writer, or translated with \texttt{-\allowbreak{}b}. The \texttt{UTF8} library has not been adapted; its tests are skipped when the feature is enabled, and it remains usable in a build without it. It provides scanning primitives with no native equivalent.
+
+
+\textbf{An index for random access.} The position cache serves sequential and nearly sequential access. Random access to a long tagged string would need an index from codepoint positions to byte offsets, held in an allocated block beside the string. Isolated benchmarks of the algorithms (not the interpreter), on a 100,000-codepoint string with mixed single- and multi-byte content, compare a walk from the start with a single-entry position cache plus a bucketed index:
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}}
 \hline
@@ -664,32 +1027,21 @@ sequential scan (typical tokenizing walk) & 245.4 us & 0.133 us & \textasciitild
 \end{longtable}
 
 
-The single-entry cache is the one above. A bucketed index for random access, default bucket size 8, in a block-based representation (tentatively \texttt{struct~b\_\allowbreak{}unistr}), was benchmarked and not implemented. The open question is the trigger: when to promote a tagged string into that structure. A length-based threshold does not work; observed access cost during use is the more promising trigger. An optional argument to \texttt{unicode()} could also request the indexed form when the program already knows its access pattern.
+Such an index is not implemented. The open question is when to build one: a length threshold does not identify the strings that need it, and observed access cost during use is the more promising trigger.
 
-
-\textbf{A tag test.} \texttt{bytes()} is the inverse of \texttt{unicode()} (\hyperref[utr25-sec-api]{section 7}), and the content test is derived from the two with \texttt{*}. A test of the tag itself has no derived form and is not provided; no use for it has come up yet.
-
-
-\textbf{Character sets.} Csets hold codepoints in the Unicode build (\hyperref[utr25-sec-csets]{section 7.3}). Still open: string-scanning patterns test bytes, and \texttt{iconc}-compiled programs have no tagging at all.
-
-
-\textbf{Pseudo-terminal \texttt{open()}} still cannot carry \texttt{i}. A pty is recognized by an exact status match (\texttt{Fs\_\allowbreak{}Pipe~|~Fs\_\allowbreak{}Read~|~Fs\_\allowbreak{}Write}); adding \texttt{Fs\_\allowbreak{}Unicode} makes the match fail and the later pipe allowlist rejects the combination (error 209). Even if the match were widened, the pty branch then overwrites \texttt{status} with \texttt{Fs\_\allowbreak{}Pty~|~Fs\_\allowbreak{}Read~|~Fs\_\allowbreak{}Write}, dropping the bit. The \texttt{read()} / \texttt{reads()} pty paths already call \texttt{UqMaybeTagRead}; the missing piece is preserving the flag through \texttt{open()}.
-
-
-\textbf{SFTP \texttt{open()}} [3] has the same overwrite shape: after a successful SFTP open it assigns \texttt{status~=~Fs\_\allowbreak{}SSH~|~.\allowbreak{}.\allowbreak{}.\allowbreak{}}, which drops \texttt{Fs\_\allowbreak{}Unicode}. Ordinary SSH channels use \texttt{|=} and keep the bit, so \texttt{open(.\allowbreak{}.\allowbreak{}.\allowbreak{},\allowbreak{}~"hi")} tags channel reads but \texttt{open(.\allowbreak{}.\allowbreak{}.\allowbreak{},\allowbreak{}~"hsi")} currently cannot.
-
-
-\textbf{Existing UTF-8 support in the standard library and tools.} \texttt{uni/\allowbreak{}lib/\allowbreak{}utf8.\allowbreak{}icn} [4] walks strings byte-by-byte under the assumption that indexing is always byte-oriented. That is no longer safe for a tagged string, where indexing is codepoint-oriented. The library's tests are excluded from the suite when the feature is enabled (\texttt{tests/\allowbreak{}general/\allowbreak{}Makefile}, conditioned on \texttt{unicode} in \texttt{\&features}). The library still provides scanning primitives with no native equivalent, and remains usable when native tagging is off. Reconciling the two is unresolved; calling \texttt{bytes()} on its input, as the JSON and YAML writers now do (\hyperref[utr25-sec-api]{section 7}), is one way to keep it byte-oriented. uscribe hit the same assumption in its LaTeX Unicode map: keys written as UTF-8 literals became tagged, so \texttt{move(*fromStr)} skipped one codepoint and left leftover bytes for \texttt{pdflatex}. That map is now built from \texttt{char()} bytes so the keys stay untagged; other byte-oriented scanners in the tree may need the same treatment.
-
-\section{10. Performance}
+\section*{10. Performance}
+\phantomsection
+\addcontentsline{toc}{section}{10. Performance}
 \label{utr25-sec-perf}
 
 \hyperref[utr25-sec-design]{Section 2} requires that pure ASCII keep the historic string cost. \hyperref[utr25-sec-bench-suite]{Section 10.1} compares Unicon master with this implementation built with \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}unicode}. \hyperref[utr25-sec-ascii-bench]{Section 10.2} isolates ASCII string and cset operations with the feature compiled out versus compiled in. \hyperref[utr25-sec-utf8-bench]{Section 10.3} measures what tagged text costs against the same bytes left untagged.
 
 
-All three ran on one 64-bit Linux host (Intel Xeon, 4 cores, 2.7 GHz, gcc 13.3.0), on master at \texttt{a3004362} and this branch rebased onto it. Instruction counts are from \texttt{valgrind~-\allowbreak{}-\allowbreak{}tool=callgrind}.
+All three ran on one 64-bit Linux host (Intel Xeon, 4 cores, 2.7 GHz, gcc 13.3.0), on master at \texttt{a3004362} and this branch rebased onto it. Instruction counts are from \texttt{valgrind\uscribettsp{}-\allowbreak{}-\allowbreak{}tool=\allowbreak{}callgrind}.
 
-\subsection{10.1 \texttt{tests/\allowbreak{}bench} suite}
+\subsection*{10.1 \texttt{tests/\allowbreak{}bench} suite}
+\phantomsection
+\addcontentsline{toc}{subsection}{10.1 \texttt{tests/\allowbreak{}bench} suite}
 \label{utr25-sec-bench-suite}
 
 \texttt{.\allowbreak{}/\allowbreak{}run-\allowbreak{}benchmark} averages three executions of each program; each side below is the mean of two such runs. The suite is a mix of allocation, arithmetic, and some string work; it is not an isolated string microbenchmark (\hyperref[utr25-sec-ascii-bench]{section 10.2}). Sequential elapsed times, seconds:
@@ -731,19 +1083,21 @@ Most programs differ by a few percent in either direction. Two are slower in bot
 \begin{itemize}
 \item 
 
-\texttt{deal} shuffles with \texttt{!x~:=:~?x} and calls \texttt{map()} and \texttt{-\allowbreak{}-\allowbreak{}} on short strings. It executes 2.8\% more instructions with Unicode compiled in, spread over the interpreter loop, \texttt{invoke}, \texttt{map()}, substring assignment and cset conversion rather than one hot spot; on this host that shows as about 8\% in time. On an AMD Ryzen 9 9950X, an earlier run of this comparison put \texttt{deal} at -1.1\%.
+\texttt{deal} shuffles with \texttt{!x\uscribettsp{}:=\allowbreak{}:\uscribettsp{}?x} and calls \texttt{map(\allowbreak{})} and \texttt{-\allowbreak{}-\allowbreak{}} on short strings. It executes 2.8\% more instructions with Unicode compiled in, spread over the interpreter loop, \texttt{invoke}, \texttt{map(\allowbreak{})}, substring assignment and cset conversion rather than one hot spot; on this host that shows as about 8\% in time. On an AMD Ryzen 9 9950X, the same comparison put \texttt{deal} at -1.1\%.
 
 
 \item 
 
-\texttt{binary-\allowbreak{}trees} runs worker threads that wait with \texttt{delay()}. Its instruction count differs by a factor of two between two runs of the same build, so its time measures scheduling, not string work.
+\texttt{binary-\allowbreak{}trees} runs worker threads that wait with \texttt{delay(\allowbreak{})}. Its instruction count differs by a factor of two between two runs of the same build, so its time measures scheduling, not string work.
 
 
 \end{itemize}
 
 The concurrent programs (\texttt{chameneos-\allowbreak{}redux}, \texttt{thread-\allowbreak{}ring}) were within 1\% and vary more between runs than that.
 
-\subsection{10.2 ASCII string and cset operations}
+\subsection*{10.2 ASCII string and cset operations}
+\phantomsection
+\addcontentsline{toc}{subsection}{10.2 ASCII string and cset operations}
 \label{utr25-sec-ascii-bench}
 
 \texttt{tests/\allowbreak{}bench/\allowbreak{}strascii/\allowbreak{}} times one untagged ASCII operation per program. The two interpreters are this implementation without \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}unicode} and with it; the strings and csets stay untagged either way. \texttt{cpu} is milliseconds from \texttt{\&time}, the mean of three runs on each side; wall time matched it to within 1\%.
@@ -762,23 +1116,23 @@ program & n & CPU off & CPU on & difference \\
 \hline
 \endlastfoot
 \texttt{*s} & 100,000,000 & 3548 & 3487 & -2\% \\
-\texttt{s[i]} & 4,000 & 7174 & 8067 & +12\% \\
-\texttt{a~||~b} & 40,000,000 & 1694 & 1727 & +2\% \\
-\texttt{s~||:=~piece} & 80,000,000 & 2976 & 3008 & +1\% \\
-\texttt{s[i:j]} & 20,000,000 & 1831 & 1960 & +7\% \\
+\texttt{s[\allowbreak{}i]\allowbreak{}} & 4,000 & 7174 & 8067 & +12\% \\
+\texttt{a\uscribettsp{}|\allowbreak{}|\allowbreak{}\uscribettsp{}b} & 40,000,000 & 1694 & 1727 & +2\% \\
+\texttt{s\uscribettsp{}|\allowbreak{}|\allowbreak{}:=\allowbreak{}\uscribettsp{}piece} & 80,000,000 & 2976 & 3008 & +1\% \\
+\texttt{s[\allowbreak{}i:j]\allowbreak{}} & 20,000,000 & 1831 & 1960 & +7\% \\
 \texttt{!s} & 7,000 & 5828 & 6706 & +15\% \\
-\texttt{move(1)} & 16,000 & 3177 & 3149 & -1\% \\
-\texttt{tab(\&pos+1)} & 13,000 & 3561 & 3419 & -4\% \\
-\texttt{find()} & 400,000 & 5326 & 5008 & -6\% \\
-\texttt{match()} & 70,000,000 & 3653 & 3482 & -5\% \\
-\texttt{reverse()} & 14,000,000 & 5214 & 5279 & +1\% \\
-\texttt{upto()} & 1,500 & 86 & 90 & +4\% \\
-\texttt{tab(many(c))} & 4,000 & 712 & 727 & +2\% \\
-cset \texttt{++~**~-\allowbreak{}-\allowbreak{}} & 6,000,000 & 1163 & 1102 & -5\% \\
+\texttt{move(\allowbreak{}1)} & 16,000 & 3177 & 3149 & -1\% \\
+\texttt{tab(\allowbreak{}\&pos+1)} & 13,000 & 3561 & 3419 & -4\% \\
+\texttt{find(\allowbreak{})} & 400,000 & 5326 & 5008 & -6\% \\
+\texttt{match(\allowbreak{})} & 70,000,000 & 3653 & 3482 & -5\% \\
+\texttt{reverse(\allowbreak{})} & 14,000,000 & 5214 & 5279 & +1\% \\
+\texttt{upto(\allowbreak{})} & 1,500 & 86 & 90 & +4\% \\
+\texttt{tab(\allowbreak{}many(\allowbreak{}c))} & 4,000 & 712 & 727 & +2\% \\
+cset \texttt{++\uscribettsp{}**\uscribettsp{}-\allowbreak{}-\allowbreak{}} & 6,000,000 & 1163 & 1102 & -5\% \\
 \end{longtable}
 
 
-The shell \texttt{time} of \texttt{make~run} was 46.2 s with Unicode compiled out and 47.5 s with it compiled in (mean of three on each side). Most programs are within a few percent either way. \texttt{s[i]}, \texttt{!s} and \texttt{s[i:j]} are slower; callgrind counts 3.5\% more instructions for \texttt{s[i]} and 2.5\% more for \texttt{!s}, so on this host the time difference is several times the instruction difference. An earlier run on macOS arm64 (clang 21) put every program in this suite within 3\%, with \texttt{s[i]} at +1\% and \texttt{!s} at 0\%.
+The shell \texttt{time} of \texttt{make\uscribettsp{}run} was 46.2 s with Unicode compiled out and 47.5 s with it compiled in (mean of three on each side). Most programs are within a few percent either way. \texttt{s[\allowbreak{}i]\allowbreak{}}, \texttt{!s} and \texttt{s[\allowbreak{}i:j]\allowbreak{}} are slower; callgrind counts 3.5\% more instructions for \texttt{s[\allowbreak{}i]\allowbreak{}} and 2.5\% more for \texttt{!s}, so on this host the time difference is several times the instruction difference. On macOS arm64 (clang 21), every program in this suite was within 3\%, with \texttt{s[\allowbreak{}i]\allowbreak{}} at +1\% and \texttt{!s} at 0\%.
 
 
 None of the extra instructions walk UTF-8: untagged ASCII never takes a tagged branch. They come from work that rtt deletes from the off-build:
@@ -786,7 +1140,7 @@ None of the extra instructions walk UTF-8: untagged ASCII never takes a tagged b
 \begin{itemize}
 \item 
 
-\texttt{StrLen} is \texttt{(q).\allowbreak{}dword~\&~ByteLenMask} rather than the historic dword, so every length read pays an extra AND, and \texttt{SetStrLen} writes a masked length.
+\texttt{StrLen} is \texttt{(\allowbreak{}q).\allowbreak{}dword\uscribettsp{}\&\uscribettsp{}ByteLenMask} rather than the historic dword, so every length read pays an extra AND, and \texttt{SetStrLen} writes a masked length.
 
 
 \item 
@@ -796,22 +1150,24 @@ None of the extra instructions walk UTF-8: untagged ASCII never takes a tagged b
 
 \item 
 
-\texttt{Var()} tests two bits instead of one. \texttt{F\_\allowbreak{}UniQual} is bit 62 (\hyperref[utr25-sec-bits]{section 2.1}), the same bit as \texttt{F\_\allowbreak{}Var}, so a variable is recognized by \texttt{F\_\allowbreak{}Nqual} and \texttt{F\_\allowbreak{}Var} together.
+\texttt{Var(\allowbreak{})} tests two bits instead of one. \texttt{F\_\allowbreak{}UniQual} is (\hyperref[utr25-sec-bits]{section 2.1}) the same bit as \texttt{F\_\allowbreak{}Var}, so a variable is recognized by \texttt{F\_\allowbreak{}Nqual} and \texttt{F\_\allowbreak{}Var} together.
 
 
 \item 
 
-Every \texttt{||} calls \texttt{uq\_\allowbreak{}concat\_\allowbreak{}propagate}, which returns at once when neither operand is tagged.
+Every \texttt{|\allowbreak{}|\allowbreak{}} calls \texttt{uq\_\allowbreak{}concat\_\allowbreak{}propagate}, which returns at once when neither operand is tagged.
 
 
 \end{itemize}
 
-A tagged argument to \texttt{map()} is handled out of line, so a \texttt{map()} of untagged strings sets up no extra descriptors.
+A tagged argument to \texttt{map(\allowbreak{})} is handled out of line, so a \texttt{map(\allowbreak{})} of untagged strings sets up no extra descriptors.
 
-\subsection{10.3 UTF-8 text: tagged versus bytes}
+\subsection*{10.3 UTF-8 text: tagged versus bytes}
+\phantomsection
+\addcontentsline{toc}{subsection}{10.3 UTF-8 text: tagged versus bytes}
 \label{utr25-sec-utf8-bench}
 
-\texttt{tests/\allowbreak{}bench/\allowbreak{}strutf8/\allowbreak{}} runs each operation on Arabic text: a 24-character sentence (44 bytes) repeated. Both runs use the same interpreter built with \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}unicode}. In the tagged run the literals are tagged, one character per codepoint; in the bytes run the programs are translated with \texttt{unicon~-\allowbreak{}b}, so the same bytes stay untagged, one character per byte, and the cset literals are byte csets. A tagged pass steps over 24 characters where a byte pass steps over 44, so the last column compares time per pass (or per operation), not per character. CPU milliseconds, mean of three runs.
+\texttt{tests/\allowbreak{}bench/\allowbreak{}strutf8/\allowbreak{}} runs each operation on Arabic text: a 24-character sentence (44 bytes) repeated. Both runs use the same interpreter built with \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}unicode}. In the tagged run the literals are tagged, one character per codepoint; in the bytes run the programs are translated with \texttt{unicon\uscribettsp{}-\allowbreak{}b}, so the same bytes stay untagged, one character per byte, and the cset literals are byte csets. A tagged pass steps over 24 characters where a byte pass steps over 44, so the last column compares time per pass (or per operation), not per character. CPU milliseconds, mean of three runs.
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*5)*1/5+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*5)*1/5+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*5)*1/5+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*5)*1/5+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*5)*1/5+2\tabcolsep*(1-1)\relax}}
 \hline
@@ -827,35 +1183,38 @@ program & n & tagged & bytes & tagged / bytes \\
 \hline
 \endlastfoot
 \texttt{*s} & 100,000,000 & 2952 & 2935 & 1.0 \\
-\texttt{s[i]} & 40,000 & 1909 & 3089 & 0.6 \\
-\texttt{s[i:j]} & 10,000,000 & 1586 & 844 & 1.9 \\
-\texttt{a~||~b} & 20,000,000 & 1003 & 963 & 1.0 \\
+\texttt{s[\allowbreak{}i]\allowbreak{}} & 40,000 & 1909 & 3089 & 0.6 \\
+\texttt{s[\allowbreak{}i:j]\allowbreak{}} & 10,000,000 & 1586 & 844 & 1.9 \\
+\texttt{a\uscribettsp{}|\allowbreak{}|\allowbreak{}\uscribettsp{}b} & 20,000,000 & 1003 & 963 & 1.0 \\
 \texttt{!s} & 4,000 & 3136 & 5474 & 0.6 \\
-\texttt{find()} & 100,000 & 4208 & 3184 & 1.3 \\
-\texttt{upto()} & 1,000 & 164 & 290 & 0.6 \\
-cset \texttt{++~**~-\allowbreak{}-\allowbreak{}} & 3,000,000 & 1195 & 599 & 2.0 \\
-\texttt{reverse()} & 1,000,000 & 745 & 343 & 2.2 \\
-\texttt{move(1)} & 4,000 & 1829 & 2801 & 0.7 \\
-\texttt{tab(\&pos+1)} & 4,000 & 2411 & 3608 & 0.7 \\
-\texttt{tab(many(c))} & 6,000 & 1487 & 863 & 1.7 \\
+\texttt{find(\allowbreak{})} & 100,000 & 4208 & 3184 & 1.3 \\
+\texttt{upto(\allowbreak{})} & 1,000 & 164 & 290 & 0.6 \\
+cset \texttt{++\uscribettsp{}**\uscribettsp{}-\allowbreak{}-\allowbreak{}} & 3,000,000 & 1195 & 599 & 2.0 \\
+\texttt{reverse(\allowbreak{})} & 1,000,000 & 745 & 343 & 2.2 \\
+\texttt{move(\allowbreak{}1)} & 4,000 & 1829 & 2801 & 0.7 \\
+\texttt{tab(\allowbreak{}\&pos+1)} & 4,000 & 2411 & 3608 & 0.7 \\
+\texttt{tab(\allowbreak{}many(\allowbreak{}c))} & 6,000 & 1487 & 863 & 1.7 \\
 \end{longtable}
 
 
-Where the tagged string's codepoint count is cached and nothing needs a byte offset, tagged text costs what bytes cost: \texttt{*s} and \texttt{||}. \texttt{s[i]}, \texttt{!s}, \texttt{upto()}, \texttt{move()} and \texttt{tab()} are faster on tagged text because they take one step per character, not per byte, and the position cache (\hyperref[utr29-sec-status]{section 9}) carries the byte offset from one access to the next. \texttt{s[i:j]} walks to both ends of the section and then scans the section to decide its tag, and \texttt{find()} steps one character at a time to compare at each character boundary, so they cost more than bytes. \texttt{many()} tests each character by codepoint, and the cset operations work on codepoint ranges, so they cost about twice as much.
+Where the tagged string's codepoint count is cached and nothing needs a byte offset, tagged text costs what bytes cost: \texttt{*s} and \texttt{|\allowbreak{}|\allowbreak{}}. \texttt{s[\allowbreak{}i]\allowbreak{}}, \texttt{!s}, \texttt{upto(\allowbreak{})}, \texttt{move(\allowbreak{})} and \texttt{tab(\allowbreak{})} are faster on tagged text because they take one step per character, not per byte, and the position cache (\hyperref[utr25-sec-poscache]{section 9.5}) carries the byte offset from one access to the next. \texttt{s[\allowbreak{}i:j]\allowbreak{}} walks to both ends of the section and then scans the section to decide its tag, and \texttt{find(\allowbreak{})} steps one character at a time to compare at each character boundary, so they cost more than bytes. \texttt{many(\allowbreak{})} tests each character by codepoint, and the cset operations work on codepoint ranges, so they cost about twice as much.
 
 
-Before the position cache, \texttt{move()}, \texttt{tab()} and \texttt{many()} on a tagged subject sought \texttt{\&pos} from the start of the subject on every call, so a pass over a subject of \emph{n} characters cost time proportional to \emph{n} squared: on the 9,600-character subject here, 50 to 160 times as long as a byte pass, and \texttt{s[i]} over the same string cost 2.2 times the byte run.
+These numbers depend on the cached count. A tagged literal gets its count the first time it runs (\hyperref[utr25-sec-compile]{section 3.1}), and strings built from it, such as \texttt{repl(\allowbreak{})} of it, carry the count on. A tagged string with no count makes \texttt{*s} walk the whole string on every call: on the 17,600-byte string here, about 1,000 times slower than the cached count.
 
-
-These numbers depend on the cached count. A tagged literal gets its count the first time it runs (\hyperref[utr25-sec-compile]{section 3.1}), and strings built from it, such as \texttt{repl()} of it, carry the count on. A tagged string with no count makes \texttt{*s} walk the whole string on every call: on the 17,600-byte string here, about 1,000 times slower than the cached count.
-
-\section{Appendix: test coverage}
+\section*{Appendix: test coverage}
+\phantomsection
+\addcontentsline{toc}{section}{Appendix: test coverage}
 \label{utr25-sec-coverage}
 
-Automated tests specific to this feature live under \texttt{tests/\allowbreak{}unicode/\allowbreak{}}, one program per concern (\texttt{size}, \texttt{subsc}, \texttt{subsc\_\allowbreak{}loop}, \texttt{concat}, \texttt{convert}, \texttt{scan}, \texttt{section}, \texttt{bang}, \texttt{many}, \texttt{match}, \texttt{find}, \texttt{reverse}, \texttt{strfuncs}, \texttt{scanfns}, \texttt{file\_\allowbreak{}i}, \texttt{socket\_\allowbreak{}i}, \texttt{malformed}, \texttt{edges}, \texttt{bytes}, \texttt{bytelits}, the \texttt{cset\_\allowbreak{}*} programs, plus \texttt{ascii\_\allowbreak{}*} and \texttt{languages}). \texttt{tests/\allowbreak{}lib/\allowbreak{}jsonutf8} and \texttt{tests/\allowbreak{}ulsp} run the JSON writer on tagged text. \texttt{tests/\allowbreak{}general/\allowbreak{}Makefile} excludes the pre-existing \texttt{utf8}/\texttt{utf8\_\allowbreak{}ovld} tests (\hyperref[utr29-sec-status]{section 9}) when the feature is enabled.
+Automated tests specific to this feature live under \texttt{tests/\allowbreak{}unicode/\allowbreak{}}, one program per concern (\texttt{size}, \texttt{subsc}, \texttt{subsc\_\allowbreak{}loop}, \texttt{concat}, \texttt{convert}, \texttt{scan}, \texttt{section}, \texttt{bang}, \texttt{many}, \texttt{match}, \texttt{find}, \texttt{reverse}, \texttt{strfuncs}, \texttt{scanfns}, \texttt{file\_\allowbreak{}i}, \texttt{socket\_\allowbreak{}i}, \texttt{malformed}, \texttt{edges}, \texttt{bytes}, \texttt{bytelits}, \texttt{poscache}, \texttt{patterns}, the \texttt{cset\_\allowbreak{}*} programs, plus \texttt{ascii\_\allowbreak{}*} and \texttt{languages}). The suite is skipped in a build without the feature. Compiled with \texttt{iconc}, it runs every program except \texttt{cset\_\allowbreak{}compl}, which calls \texttt{display(\allowbreak{})}; a compiled program has \texttt{display(\allowbreak{})} only when it is compiled with \texttt{-\allowbreak{}fd}. \texttt{tests/\allowbreak{}lib/\allowbreak{}jsonutf8} and \texttt{tests/\allowbreak{}ulsp} run the JSON writer on tagged text. \texttt{tests/\allowbreak{}general/\allowbreak{}Makefile} excludes the \texttt{utf8} and \texttt{utf8\_\allowbreak{}ovld} tests of the \texttt{UTF8} library (\hyperref[utr25-sec-limits]{section 9.6}) when the feature is enabled.
 
-\section{References}
+\section*{References}
+\phantomsection
+\addcontentsline{toc}{section}{References}
 \label{utr25-references}
+\begingroup
+\def\section#1#2{}\def\chapter#1#2{}%
 \begin{thebibliography}{99}
 \bibitem[1]{cite-jeffery-utr15}
 Clinton Jeffery. "How to Write a Unicon Technical Report". doc/utr/utr15.tex. 2013.
@@ -870,4 +1229,5 @@ Jafar Al-Gharaibeh. "Native SSH and SFTP Support in Unicon". doc/utr/utr26.rst. 
 Unicon Project. "UTF-8 class library". uni/lib/utf8.icn.
 
 \end{thebibliography}
+\endgroup
 \end{document}
