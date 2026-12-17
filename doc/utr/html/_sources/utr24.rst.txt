@@ -785,45 +785,42 @@ failures to standard error, and its exit status is a failure:
 
    $define __test__
    $define assert
-   procedure check_sum()
-      assert(1 + 1 = 3, "arithmetic")
-      write("not reached")
-   end
-   procedure check_size()
-      assert(*"abc" = 3)
-      return
-   end
-   procedure check_list(L)
-      assert(*L = 2, "two elements")
-      return
+   procedure withdraw(balance, amount)
+      assert(amount > 0, "positive amount")
+      assert(amount <= balance, "overdraft")
+      return balance - amount
    end
    procedure main()
-      if not check_sum() then write("check_sum failed")
-      if check_size() then write("check_size passed")
-      check_list([1, 2, 3])
+      write(withdraw(100, 30))
+      write(withdraw(100, 130))
+      write(withdraw(100, -5))
+      write(withdraw(50, 20))
       write("done")
    end
 
-Output, for a file named ``checks.icn``::
+Output, for a file named ``bank.icn``::
 
-   [checks.icn:4] assertion failed: 1 + 1 = 3, arithmetic
-   check_sum failed
-   check_size passed
-   [checks.icn:12] assertion failed: *L = 2, two elements
+   70
+   [bank.icn:5] assertion failed: amount <= balance, overdraft
+   [bank.icn:4] assertion failed: amount > 0, positive amount
+   30
    done
 
    2 assertions failed:
-   [checks.icn:4] assertion failed: 1 + 1 = 3, arithmetic
+   [bank.icn:5] assertion failed: amount <= balance, overdraft
    Traceback:
       main()
-      check_sum() from line 16 in checks.icn
-      assert(1 + 1 = 3, "arithmetic") from line 4 in checks.icn
+      withdraw(100,130) from line 10 in bank.icn
+      assert(amount <= balance, "overdraft") from line 5 in bank.icn
 
-   [checks.icn:12] assertion failed: *L = 2, two elements
+   [bank.icn:4] assertion failed: amount > 0, positive amount
    Traceback:
       main()
-      check_list(list_1 = [1,2,3]) from line 18 in checks.icn
-      assert(*L = 2, "two elements") from line 12 in checks.icn
+      withdraw(100,-5) from line 11 in bank.icn
+      assert(amount > 0, "positive amount") from line 4 in bank.icn
+
+The two calls that fail a check fail, so ``write`` writes nothing
+for them, and the program goes on to the next call.
 
 Only the first failed check in a procedure is reported, because
 the procedure ends there. A check that fails in ``main`` ends the
@@ -848,29 +845,19 @@ co-expression calls instead.
 In debugging mode a failed check raises run-time error 219 with
 the condition text and the label. The program stops; the message
 and a traceback are written to standard error, and the last line
-of the traceback shows the ``assert`` call:
+of the traceback shows the ``assert`` call. The same program as
+in :ref:`section 5.4 <sec-pp-assert-test>`, compiled with
+``$define __debug__`` in place of ``$define __test__``, stops at
+the first failed check:
 
-.. code-block:: unicon
-
-   $define __debug__
-   $define assert
-   procedure withdraw(balance, amount)
-      assert(amount <= balance, "overdraft")
-      return balance - amount
-   end
-   procedure main()
-      write(withdraw(100, 30))
-      write(withdraw(100, 130))
-   end
-
-Output, for a file named ``bank.icn``::
+::
 
    70
-   [bank.icn:4] assertion failed: amount <= balance, overdraft
+   [bank.icn:5] assertion failed: amount <= balance, overdraft
    Traceback:
       main()
-      withdraw(100,130) from line 9 in bank.icn
-      assert(amount <= balance, "overdraft") from line 4 in bank.icn
+      withdraw(100,130) from line 10 in bank.icn
+      assert(amount <= balance, "overdraft") from line 5 in bank.icn
 
 :ref:`Section 6 <sec-pp-error219>` describes the error and its
 conversion to failure with ``&error``.
