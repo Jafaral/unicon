@@ -1105,7 +1105,8 @@ from ``&random := 42`` and ``&random := "42"``. An engine that is
 drawn from before the program has seeded it is seeded from the
 operating system at that first draw. A ``NAME_seedbytes`` that takes
 a NUL-terminated string receives those 32 bytes as 64 hexadecimal
-digits.
+digits. A negative integer reaches ``NAME_seed`` as its 64-bit two's
+complement on every build: ``&random := -1`` passes all ones.
 
 .. _sec-customdraws:
 
