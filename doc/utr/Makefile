@@ -16,16 +16,8 @@
 #
 
 TOPDIR=../..
-UNICON_TOP_BUILDDIR ?= $(TOPDIR)
-# Out of tree, srcdir is the source directory: pdflatex runs there, so
-# that the sources find their files and images by their relative names,
-# and writes its output into this directory.
-srcdir ?= .
-LATEX = cd $(srcdir) && pdflatex -output-directory=$(CURDIR)
-# uscribe runs in the source directory too, and writes into this one.
-USCRIBE_DIR = $(UNICON_TOP_BUILDDIR)/uni/uscribe
+USCRIBE_DIR = $(TOPDIR)/uni/uscribe
 USCRIBE ?= $(USCRIBE_DIR)/uscribe
-USCRIBE_RUN = cd $(srcdir) && $(abspath $(USCRIBE))
 HTMLDIR = html
 TEXDIR = latex
 MANIFEST = utr.manifest
@@ -37,29 +29,30 @@ FILES=utr3.pdf utr15.pdf utr16.pdf utr18.pdf utr19.pdf utr22.pdf utr20.pdf utr23
 
 all: $(FILES)
 
-# RST reports listed in utr.manifest (currently UTR #25–#29).
+# RST reports listed in utr.manifest (currently UTR #26–#30).
 html: $(USCRIBE)
 	mkdir -p $(HTMLDIR)
-	-cp -f *.pdf $(srcdir)/*.pdf $(HTMLDIR)/ 2>/dev/null || true
-	$(USCRIBE_RUN) --manifest=$(MANIFEST) --title="$(TITLE)" \
-		--targetDir=$(CURDIR)/$(HTMLDIR) --format=html
+	-cp -f *.pdf $(HTMLDIR)/ 2>/dev/null || true
+	$(USCRIBE) --manifest=$(MANIFEST) --title="$(TITLE)" \
+		--targetDir=$(HTMLDIR) --format=html
 
 latex: $(USCRIBE)
 	mkdir -p $(TEXDIR)
-	$(USCRIBE_RUN) --manifest=$(MANIFEST) --title="$(TITLE)" \
-		--targetDir=$(CURDIR)/$(TEXDIR) --format=latex
+	$(USCRIBE) --manifest=$(MANIFEST) --title="$(TITLE)" \
+		--targetDir=$(TEXDIR) --format=latex
 
 pdf-rst: $(USCRIBE)
 	mkdir -p $(HTMLDIR)
-	-cp -f *.pdf $(srcdir)/*.pdf $(HTMLDIR)/ 2>/dev/null || true
-	$(USCRIBE_RUN) --manifest=$(MANIFEST) --title="$(TITLE)" \
-		--targetDir=$(CURDIR)/$(HTMLDIR) --format=pdf
+	-cp -f *.pdf $(HTMLDIR)/ 2>/dev/null || true
+	$(USCRIBE) --manifest=$(MANIFEST) --title="$(TITLE)" \
+		--targetDir=$(HTMLDIR) --format=pdf
 
 $(USCRIBE):
 	$(MAKE) -C $(USCRIBE_DIR)
 
+
 htmlean: htmlean.icn
-	unicon -o $@ $<
+	unicon htmlean.icn
 
 
 utr9c.html: utr9c.pdf htmlean
@@ -67,12 +60,13 @@ utr9c.html: utr9c.pdf htmlean
 	./htmlean utr9c.html
 
 utr9c.pdf: utr9.tex
-	$(LATEX) utr9.tex
+	pdflatex utr9.tex
 	mv utr9.pdf utr9c.pdf
 
 %.pdf: %.tex
-	$(LATEX) $(notdir $<)
+	pdflatex $<
 
 Clean clean:
 	rm -f  utr*.png utr*.jpg *.log *.out htmlean $(FILES)
 	rm -rf $(HTMLDIR) $(TEXDIR)
+

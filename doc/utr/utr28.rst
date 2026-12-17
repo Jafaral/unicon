@@ -3,8 +3,6 @@
 :trnumber: 28
 :date: August 2026
 :copyright: 2026, Jafar Al-Gharaibeh
-:organization: Unicon Project
-:contact: http://unicon.org
 :abstract: Unicon could open TCP and UDP sockets, but applications
    had no way to join a multicast group, pick an interface, or set
    TTL from the language. This report describes trailing
@@ -240,11 +238,8 @@ as success.
        default is ``yes``.
    * - ``reuseaddr=`` / ``reuseport=``
      - Bind reuse. Listeners default to ``reuseaddr=yes``
-       (UNIX). Multicast receivers (a group bind or ``join=``)
-       also get ``reuseport=yes`` where available (and
-       ``reuseaddr=yes`` on Windows); other listeners do not.
-       Where there is no ``SO_REUSEPORT`` (Windows),
-       ``reuseport=no`` does nothing and ``reuseport=yes`` fails.
+       (UNIX). Multicast binds also get ``reuseport=yes``
+       where available (and ``reuseaddr=yes`` on Windows).
    * - ``broadcast=``
      - ``SO_BROADCAST``. Opening ``255.255.255.255`` sets it.
    * - ``rcvbuf=`` / ``sndbuf=``
@@ -278,8 +273,7 @@ Output::
 
 Assignments in one call are applied together, preserving
 ``iface`` then ``join`` order. Status is peeked with
-``f["name"]``, or with a bare name to ``Attrib()``, as in
-``Attrib(f, "ttl")``. Unknown names raise
+``f["name"]``. Unknown names raise
 1310. An unpopulated field fails. Boolean fields that answered
 succeed with ``"yes"`` or ``&null``.
 ``key(f)`` generates every answerable field. ``f["*"]``
