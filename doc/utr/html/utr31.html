@@ -90,7 +90,11 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#sec-howbuilt">7.6 Building the C code
 </a></li>
-<li class="toc-l2"><a href="#7-7-translator-diagnostics">7.7 Translator diagnostics
+<li class="toc-l2"><a href="#sec-cplusplus">7.7 C++
+</a></li>
+<li class="toc-l2"><a href="#sec-otherlangs">7.8 Other languages
+</a></li>
+<li class="toc-l2"><a href="#7-9-translator-diagnostics">7.9 Translator diagnostics
 </a></li>
 <li class="toc-l1"><a href="#sec-examples">8. Worked examples
 </a></li>
@@ -1677,9 +1681,7 @@ The type is determined by the value, not by the format string:
 <code>printf()</code>
  expects a 
 <code>double</code>
-, which is undefined behavior, as in C (on x86-64 it usually prints 
-<code>0.000000</code>
-); 
+, which is undefined behavior, as in C; 
 <code>1.0</code>
  or 
 <code>[&quot;double&quot;, 1]</code>
@@ -2116,7 +2118,9 @@ A parameter
 <strong>
 In place.
 </strong>
- C receives the address of the elements themselves when their representation matches the parameter:
+ For an array made by 
+<code>array()</code>
+, C receives the address of the elements themselves when their representation matches the parameter:
 </p>
 <ul>
 <li>
@@ -2540,7 +2544,9 @@ Everything in a block that is not a library declaration is C. Each function defi
 <code>#include</code>
  and 
 <code>#define</code>
- lines are visible only to C.
+ lines are visible only to C. A function defined in more than one branch of 
+<code>#if</code>
+ is bound once when its parameters are the same in each branch; otherwise the translator reports it.
 </p>
 <p>
 Parameters and results follow 
@@ -2662,7 +2668,11 @@ This convention covers what the prototype layer cannot express: a function that 
 <code>enum</code>
  member, becomes a symbol as if by 
 <code>$define</code>
-. A character constant becomes its code. A name already defined by the program keeps the program's value, so a program can override a header's constants. Only the named header is read, not the headers it includes, and conditional sections under 
+. A character constant becomes its code. A name already defined by the program keeps the program's value, so a program can override a header's constants. A later 
+<code>#define</code>
+ of a name replaces the earlier one, 
+<code>#undef</code>
+ removes it, and a name that is a Unicon reserved word is skipped. Only the named header is read, not the headers it includes, and conditional sections under 
 <code>#if</code>
 , 
 <code>#ifdef</code>
@@ -2738,7 +2748,7 @@ A
 <code>__attribute__((...))</code>
  and 
 <code>extern &quot;C&quot;</code>
- guards are ignored, and a pointer to a function, or a function that returns one, is not bound.
+, before a prototype or as a guard, are ignored, and a pointer to a function, or a function that returns one, is not bound.
 </p>
 <h3 id="sec-structlines">
 7.5 Struct lines
@@ -2963,7 +2973,9 @@ At run time
 </strong>
  the program loads 
 <code>prog-c.so</code>
- from its own directory (
+ from the directory that holds the program file, also when the program is started through 
+<code>PATH</code>
+ or a symbolic link (
 <a href="utr31.html#sec-libs">section 4.6</a>
 ). The program and its library are installed together.
 </p>
@@ -2972,8 +2984,189 @@ The library is rebuilt on every translation of the file. The same library serves
 <code>iconc</code>
 .
 </p>
-<h3 id="7-7-translator-diagnostics">
-7.7 Translator diagnostics
+<h3 id="sec-cplusplus">
+7.7 C++
+</h3>
+<p>
+C++ code is reached through functions with C linkage. In a 
+<code>$C</code>
+ block compiled as C++, a definition marked 
+<code>extern &quot;C&quot;</code>
+, by itself or inside an 
+<code>extern &quot;C&quot; { ... }</code>
+ block, is bound like a C function, and its body can use the whole C++ language and library. When the code contains 
+<code>extern &quot;C&quot;</code>
+, only functions with C linkage are bound; a function without it has a C++ symbol name that the program cannot load, and the bound functions can call it. The block is compiled as C++ when 
+<code>CC</code>
+ names the C++ compiler:
+</p>
+<pre><code class="language-sh">CC=g++ unicon words.icn
+</code></pre>
+<p>
+All the C code of the file is then compiled as C++. Classes, overloaded functions, templates and methods are not bound directly; a function with C linkage wraps each use and passes an object as a 
+<code>void *</code>
+:
+</p>
+<pre><code class="language-unicon">procedure main()
+   c := counter_new()
+   every counter_add(c, ![&quot;to&quot;, &quot;be&quot;, &quot;or&quot;, &quot;not&quot;, &quot;to&quot;, &quot;be&quot;])
+   write(counter_get(c, &quot;be&quot;), &quot; &quot;, counter_size(c))   # 2 4
+   counter_free(c)
+end
+
+$C
+#include &lt;map&gt;
+#include &lt;string&gt;
+
+typedef std::map&lt;std::string, int&gt; counter;
+
+extern &quot;C&quot; {
+void *counter_new(void) { return new counter; }
+void counter_add(void *c, const char *w) { (*(counter *)c)[w]++; }
+int counter_size(void *c) { return (int)((counter *)c)-&gt;size(); }
+void counter_free(void *c) { delete (counter *)c; }
+}
+
+extern &quot;C&quot; int counter_get(void *c, const char *w)
+{
+   counter::const_iterator i = ((counter *)c)-&gt;find(w);
+   return i == ((counter *)c)-&gt;end() ? 0 : i-&gt;second;
+}
+$Cend
+</code></pre>
+<p>
+An exception must not leave a function with C linkage: such a function catches it and returns a value that reports the error, or, in the loadfunc convention, fails or returns an error number. 
+<code>icall.h</code>
+ declares the functions of the run-time system with C linkage, so the loadfunc convention is available from C++ as from C. A C++ library that exports C functions, usually through a header with 
+<code>extern &quot;C&quot;</code>
+ guards, is declared, loaded or named in 
+<code>$include</code>
+ like a C library and needs no C++ compiler. Struct lines (
+<a href="utr31.html#sec-structlines">section 7.5</a>
+) are not available in C++ code, because the code generated for them uses C11's 
+<code>_Generic</code>
+.
+</p>
+<h3 id="sec-otherlangs">
+7.8 Other languages
+</h3>
+<p>
+Any language that builds a shared library of functions with the C calling convention is reached the same way: the program loads the library with 
+<code>loadfunc()</code>
+ or declares it in a 
+<code>$C</code>
+ block, with the prototype of each function in C terms. Go marks such functions with 
+<code>//export</code>
+ and builds the library with 
+<code>-buildmode=c-shared</code>
+:
+</p>
+<pre><code class="language-go">package main
+
+// #include &lt;stdint.h&gt;
+import &quot;C&quot;
+
+import (
+   &quot;crypto/sha256&quot;
+   &quot;encoding/hex&quot;
+   &quot;unsafe&quot;
+)
+
+//export Sha256Hex
+func Sha256Hex(s *C.char) *C.char {
+   sum := sha256.Sum256([]byte(C.GoString(s)))
+   return C.CString(hex.EncodeToString(sum[:]))
+}
+
+//export SumInts
+func SumInts(a *C.int64_t, n C.int) C.int64_t {
+   var t C.int64_t
+   for _, x := range unsafe.Slice(a, int(n)) {
+      t += x
+   }
+   return t
+}
+
+func main() {}
+</code></pre>
+<pre><code class="language-sh">go build -buildmode=c-shared -o libgohash.so hash.go
+</code></pre>
+<p>
+The string that 
+<code>Sha256Hex()</code>
+ returns is allocated with C's 
+<code>malloc()</code>
+, so the program frees it as in 
+<a href="utr31.html#sec-free">section 4.9</a>
+, and a typed array is passed to Go in place:
+</p>
+<pre><code class="language-unicon">procedure main()
+   sha := loadfunc(&quot;./libgohash.so&quot;, &quot;Sha256Hex&quot;, &quot;void *Sha256Hex(char *s)&quot;)
+   sum := loadfunc(&quot;./libgohash.so&quot;, &quot;SumInts&quot;,
+                   &quot;int64_t SumInts(const int64_t a[], int n)&quot;)
+   free := loadfunc(&quot;c&quot;, &quot;free&quot;, &quot;void free(void *p)&quot;)
+
+   p := sha(&quot;abc&quot;)
+   write(cstr(p))                 # ba7816bf...
+   free(p)
+
+   A := array(4, 0, &quot;int64_t&quot;)
+   every i := 1 to 4 do A[i] := 10 * i
+   write(sum(A, *A))              # 100
+end
+
+$C
+char *cstr(void *p) { return p; }
+$Cend
+</code></pre>
+<p>
+Rust marks such functions 
+<code>#[no_mangle] pub extern &quot;C&quot;</code>
+ and builds a 
+<code>cdylib</code>
+:
+</p>
+<pre><code class="language-rust">#[no_mangle]
+pub extern &quot;C&quot; fn gcd(mut a: u64, mut b: u64) -&gt; u64 {
+    while b != 0 {
+        let t = a % b;
+        a = b;
+        b = t;
+    }
+    a
+}
+
+#[no_mangle]
+pub extern &quot;C&quot; fn scale(a: *mut f64, n: i32, k: f64) {
+    let v = unsafe { std::slice::from_raw_parts_mut(a, n as usize) };
+    for x in v.iter_mut() {
+        *x *= k;
+    }
+}
+</code></pre>
+<pre><code class="language-sh">rustc --crate-type cdylib -O -o libgcd.so lib.rs
+</code></pre>
+<pre><code class="language-unicon">procedure main()
+   gcd := loadfunc(&quot;./libgcd.so&quot;, &quot;gcd&quot;, &quot;uint64_t gcd(uint64_t a, uint64_t b)&quot;)
+   scale := loadfunc(&quot;./libgcd.so&quot;, &quot;scale&quot;, &quot;void scale(double a[], int n, double k)&quot;)
+   write(gcd(84, 36))             # 12
+   L := [1.0, 2.5, 4.0]
+   scale(L, *L, 2.0)
+   every writes(!L, &quot; &quot;)          # 2.0 5.0 8.0
+   write()
+end
+</code></pre>
+<p>
+The rules for C apply to these functions as well. A pointer into a Unicon value is valid only during the call. Memory that the library allocates is freed by the library's own function, or by 
+<code>free()</code>
+ where the library allocates it with 
+<code>malloc()</code>
+, as Go's 
+<code>C.CString()</code>
+ does. A language with its own run-time system, such as Go, starts it when the library is loaded and keeps its own threads beside the program's.
+</p>
+<h3 id="7-9-translator-diagnostics">
+7.9 Translator diagnostics
 </h3>
 <table>
 <caption>Diagnostics for $C and C files</caption>
@@ -3415,11 +3608,11 @@ The LED on line 17 blinks at 2 Hz, and the wait for button edges provides the de
  before releasing the settings, since those calls may change it.
 </p>
 <p>
-This example has not been run on GPIO hardware. Its prototypes and enumeration values match 
+The prototypes and enumeration values match 
 <code>gpiod.h</code>
- of libgpiod 2 (C API 2.2.1). Against that library, both interpreted and compiled, the program binds, reports the library version, and reports the absence of a GPIO chip through 
+ of libgpiod 2 (C API 2.2.1). On a system without a GPIO chip the program reports the library version and then the failure to open the chip, with its 
 <code>&amp;errno</code>
-. The blinking and the button events were verified against a substitute library with the same functions, which checks the calls, the conversions and the cleanup.
+ text.
 </p>
 <h2 id="sec-impl">
 9. Implementation notes
@@ -3430,7 +3623,7 @@ The prototype parser.
 </strong>
  The parser tokenizes the prototype and reads a result type, an optional name and the parameters. Each type is represented by a 
 <code>struct uffi_type</code>
-: a kind (void, integer, real, string, array, pointer), a size in bytes, and flags for unsigned, real, 
+: a kind (void, integer, real, string, array, pointer, struct, struct pointer, function pointer), a size in bytes, and flags for unsigned, real, 
 <code>const</code>
  and 
 <code>_Bool</code>
@@ -3660,7 +3853,7 @@ Run-time system access from inline C on Windows.
 </p>
 <pre><code class="language-unicon">procedure main()
    L := [3, 4, 5]
-   write(sum(L))          # 12, not on Windows yet
+   write(sum(L))          # 12, not on Windows
    write(sum2(L, *L))     # 12 everywhere
 end
 
@@ -3738,8 +3931,38 @@ int message_box(const char *text, const char *title)
 $Cend
 </code></pre>
 <p>
-The wrapper requires a C compiler. It has not been tested.
+The wrapper requires a C compiler.
 </p>
+<p>
+<strong>
+Formatted I/O from the C runtime on Windows.
+</strong>
+ With the Universal C Runtime, 
+<code>printf()</code>
+, 
+<code>sscanf()</code>
+ and the other members of the 
+<code>printf</code>
+ and 
+<code>scanf</code>
+ families are defined inline in the C headers, and 
+<code>ucrtbase.dll</code>
+ does not export them, so 
+<code>loadfunc(&quot;c&quot;, &quot;printf&quot;, ...)</code>
+ raises error 216 there. Inline C calls them as any C does:
+</p>
+<pre><code class="language-unicon">procedure main()
+   show(&quot;%d items\n&quot;, 3)
+end
+
+$C
+#include &lt;stdio.h&gt;
+int show(const char *fmt, int n)
+{
+   return printf(fmt, n);
+}
+$Cend
+</code></pre>
 <h2 id="sec-limits">
 11. Limits
 </h2>
@@ -3958,7 +4181,7 @@ memset(b, 255, 4096)       # 4096 bytes into a 4-byte array
 12.1 The test suite
 </h3>
 <p>
-The interface has 24 test programs with expected output. They use a common test library and are skipped, with a message, in a build without the interface.
+The interface has 25 test programs with expected output. They use a common test library and are skipped, with a message, in a build without the interface.
 </p>
 <table>
 <caption>Interface tests</caption>
@@ -4197,6 +4420,18 @@ inline C,
 </tr>
 <tr>
 <td>
+<code>cplusplus</code>
+</td>
+<td>
+C++ in 
+<code>$C</code>
+: 
+<code>extern &quot;C&quot;</code>
+ definitions alone and in a block, the loadfunc convention, an exception caught inside (skipped without a C++ compiler)
+</td>
+</tr>
+<tr>
+<td>
 <code>cthreadgc</code>
 </td>
 <td>
@@ -4245,7 +4480,7 @@ Arrays are also tested in builds without libffi:
 12.2 Platforms
 </h3>
 <p>
-The 24 tests pass on Ubuntu 24.04 (x86_64, gcc 13.3, libffi from the distribution) under the interpreter and under the compiler (
+The 25 tests pass on Ubuntu 24.04 (x86_64, gcc 13.3, libffi from the distribution) under the interpreter and under the compiler (
 <code>unicon -C -fa</code>
 ). Six of the seven example programs were built and run on the same system; their output appears in 
 <a href="utr31.html#sec-examples">section 8</a>
@@ -4269,7 +4504,15 @@ The CI jobs run the tests on the other Linux distributions, Alpine on x86 and em
 , and 
 <code>fficbthread</code>
 , which starts a POSIX thread. Builds without threads skip 
+<code>ffithreads</code>
+, 
+<code>ffithreadgc</code>
+, 
+<code>cthreadgc</code>
+, 
 <code>fficbthread</code>
+ and 
+<code>fficbconcur</code>
 .
 </p>
 <h2 id="sec-future">

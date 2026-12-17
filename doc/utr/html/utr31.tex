@@ -750,7 +750,7 @@ printf("%d %lld %.2f %s\textbackslash{}n", 3, 2^40, 2.5, "text")
 \end{uscribeshaded}
 
 
-The type is determined by the value, not by the format string: \texttt{printf(\allowbreak{}"\%f\allowbreak{}\textbackslash{}n",\allowbreak{}\uscribettsp{}1)} passes an \texttt{int} where \texttt{printf(\allowbreak{})} expects a \texttt{double}, which is undefined behavior, as in C (on x86-64 it usually prints \texttt{0.\allowbreak{}000000}); \texttt{1.\allowbreak{}0} or \texttt{[\allowbreak{}"double",\allowbreak{}\uscribettsp{}1]\allowbreak{}}, described below, is correct. The string \texttt{"12"} is passed as a \texttt{char\uscribettsp{}*}, never as a number. Output written by C to \texttt{stdout} shares its buffer with \texttt{write(\allowbreak{})}, so ordering is preserved. A call may pass at most 32 arguments in total; error 205 identifies the first argument beyond that limit.
+The type is determined by the value, not by the format string: \texttt{printf(\allowbreak{}"\%f\allowbreak{}\textbackslash{}n",\allowbreak{}\uscribettsp{}1)} passes an \texttt{int} where \texttt{printf(\allowbreak{})} expects a \texttt{double}, which is undefined behavior, as in C; \texttt{1.\allowbreak{}0} or \texttt{[\allowbreak{}"double",\allowbreak{}\uscribettsp{}1]\allowbreak{}}, described below, is correct. The string \texttt{"12"} is passed as a \texttt{char\uscribettsp{}*}, never as a number. Output written by C to \texttt{stdout} shares its buffer with \texttt{write(\allowbreak{})}, so ordering is preserved. A call may pass at most 32 arguments in total; error 205 identifies the first argument beyond that limit.
 
 
 When an argument's natural type differs from the type C expects, a list \texttt{[\allowbreak{}type,\allowbreak{}\uscribettsp{}value]\allowbreak{}} specifies it. The type is written as in a prototype, and the value is converted as for a parameter of that type, with C's default argument promotions applied: a \texttt{float} is passed as a \texttt{double}, and an integer narrower than \texttt{int} as an \texttt{int}. A pointer to a numeric type accepts an array or a list, which C may modify, so \texttt{sscanf(\allowbreak{})} is supported:
@@ -988,7 +988,7 @@ The last rule motivates the preceding one: C may retain a pointer to the element
 A parameter \texttt{T\uscribettsp{}*} or \texttt{T[\allowbreak{}]\allowbreak{}} of a numeric type accepts a list or an array. Whether C operates on the Unicon data or on a copy depends on the argument.
 
 
-\textbf{In place.} C receives the address of the elements themselves when their representation matches the parameter:
+\textbf{In place.} For an array made by \texttt{array(\allowbreak{})}, C receives the address of the elements themselves when their representation matches the parameter:
 
 \begin{itemize}
 \item 
@@ -1349,7 +1349,7 @@ The library is therefore opened at the first call, not at program start. A progr
 \addcontentsline{toc}{subsection}{7.2 C functions in the source}
 \label{utr31-7-2-c-functions-in-the-source}
 
-Everything in a block that is not a library declaration is C. Each function defined there that is not \texttt{static} becomes a procedure, bound through its own declaration. \texttt{static} functions, variables, types, and \texttt{\#include} and \texttt{\#define} lines are visible only to C.
+Everything in a block that is not a library declaration is C. Each function defined there that is not \texttt{static} becomes a procedure, bound through its own declaration. \texttt{static} functions, variables, types, and \texttt{\#include} and \texttt{\#define} lines are visible only to C. A function defined in more than one branch of \texttt{\#if} is bound once when its parameters are the same in each branch; otherwise the translator reports it.
 
 
 Parameters and results follow \hyperref[utr31-sec-types]{section 4.3}, because the binding is an ordinary \texttt{loadfunc(\allowbreak{})} call with the function's declaration as the prototype. A function whose declaration the prototype parser does not accept, such as one with a \texttt{union} parameter passed by value, compiles, but its first call from Unicon raises error 205. Such a function should be declared \texttt{static} if it is used only from C.
@@ -1425,7 +1425,7 @@ This convention covers what the prototype layer cannot express: a function that 
 \texttt{\$include\uscribettsp{}"file.\allowbreak{}c"} reads a C file as if its text appeared in a \texttt{\$C} block at that line: each non-\texttt{static} function becomes a procedure, and the file is compiled with the program's other C.
 
 
-\texttt{\$include\uscribettsp{}"file.\allowbreak{}h"} defines the header's constants. Each \texttt{\#define} whose value is a single literal (an integer in any C base, a real, a string or a character) or a previously defined constant, and each \texttt{enum} member, becomes a symbol as if by \texttt{\$define}. A character constant becomes its code. A name already defined by the program keeps the program's value, so a program can override a header's constants. Only the named header is read, not the headers it includes, and conditional sections under \texttt{\#if}, \texttt{\#ifdef} or \texttt{\#ifndef} are skipped, except the header's include guard, because the translator cannot determine which branch the C compiler would take. Expressions such as \texttt{(\allowbreak{}A\uscribettsp{}+\uscribettsp{}1)}, casts and function-like macros are also skipped, as is an enum member whose value is one of these, together with the following members up to the next one with a literal value. A system header such as \texttt{<sys/\allowbreak{}types.\allowbreak{}h>} defines most of its contents in the headers it includes and under conditions, so \texttt{\$include} of it yields few symbols; C code obtains its types with \texttt{\#include} in a \texttt{\$C} block.
+\texttt{\$include\uscribettsp{}"file.\allowbreak{}h"} defines the header's constants. Each \texttt{\#define} whose value is a single literal (an integer in any C base, a real, a string or a character) or a previously defined constant, and each \texttt{enum} member, becomes a symbol as if by \texttt{\$define}. A character constant becomes its code. A name already defined by the program keeps the program's value, so a program can override a header's constants. A later \texttt{\#define} of a name replaces the earlier one, \texttt{\#undef} removes it, and a name that is a Unicon reserved word is skipped. Only the named header is read, not the headers it includes, and conditional sections under \texttt{\#if}, \texttt{\#ifdef} or \texttt{\#ifndef} are skipped, except the header's include guard, because the translator cannot determine which branch the C compiler would take. Expressions such as \texttt{(\allowbreak{}A\uscribettsp{}+\uscribettsp{}1)}, casts and function-like macros are also skipped, as is an enum member whose value is one of these, together with the following members up to the next one with a literal value. A system header such as \texttt{<sys/\allowbreak{}types.\allowbreak{}h>} defines most of its contents in the headers it includes and under conditions, so \texttt{\$include} of it yields few symbols; C code obtains its types with \texttt{\#include} in a \texttt{\$C} block.
 
 
 When a \texttt{.\allowbreak{}c} file of the same name accompanies the header, the header is treated as the interface of a C module: each function prototype in it becomes a procedure, and the \texttt{.\allowbreak{}c} file is compiled into the program's library. Functions of the \texttt{.\allowbreak{}c} file not declared in the header are not bound. A header without a corresponding \texttt{.\allowbreak{}c} file yields only its constants, so a library's installed header can be read for them. The header is searched for in the directory of the source file, then in the \texttt{\$include} search path, then in \texttt{CPATH}, \texttt{C\_\allowbreak{}INCLUDE\_\allowbreak{}PATH} and the standard include directories.
@@ -1466,7 +1466,7 @@ end
 \texttt{mean(\allowbreak{})} declares its array parameter \texttt{const}, so the list is not copied back; \texttt{normalize(\allowbreak{})} does not, so the list receives C's values.
 
 
-A \texttt{.\allowbreak{}c} file is searched for in the directory of the source file, then in the \texttt{\$include} search path. In a header, \texttt{extern}, \texttt{inline}, \texttt{\_\allowbreak{}\_\allowbreak{}attribute\_\allowbreak{}\_\allowbreak{}(\allowbreak{}(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{}))} and \texttt{extern\uscribettsp{}"C"} guards are ignored, and a pointer to a function, or a function that returns one, is not bound.
+A \texttt{.\allowbreak{}c} file is searched for in the directory of the source file, then in the \texttt{\$include} search path. In a header, \texttt{extern}, \texttt{inline}, \texttt{\_\allowbreak{}\_\allowbreak{}attribute\_\allowbreak{}\_\allowbreak{}(\allowbreak{}(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{}))} and \texttt{extern\uscribettsp{}"C"}, before a prototype or as a guard, are ignored, and a pointer to a function, or a function that returns one, is not bound.
 
 \subsection*{7.5 Struct lines}
 \phantomsection
@@ -1590,15 +1590,184 @@ Translation stops if the C code does not compile.
 \textbf{Object and C files.} A declaration may name a \texttt{.\allowbreak{}c} or \texttt{.\allowbreak{}o} file in place of a library, as in the original \texttt{\$C}: \texttt{vsum.\allowbreak{}o\uscribettsp{}\{\uscribettsp{}double\uscribettsp{}vec1\_\allowbreak{}sum(\allowbreak{}const\uscribettsp{}double[\allowbreak{}]\allowbreak{},\allowbreak{}\uscribettsp{}int)\uscribettsp{}\}}. The file is compiled or linked into the program's library, and the function is bound by its prototype. A relative name is resolved in the directory of the source file, or else in the current directory, where an out-of-tree build places its object files.
 
 
-\textbf{At run time} the program loads \texttt{prog-\allowbreak{}c.\allowbreak{}so} from its own directory (\hyperref[utr31-sec-libs]{section 4.6}). The program and its library are installed together.
+\textbf{At run time} the program loads \texttt{prog-\allowbreak{}c.\allowbreak{}so} from the directory that holds the program file, also when the program is started through \texttt{PATH} or a symbolic link (\hyperref[utr31-sec-libs]{section 4.6}). The program and its library are installed together.
 
 
 The library is rebuilt on every translation of the file. The same library serves both the interpreter and \texttt{iconc}.
 
-\subsection*{7.7 Translator diagnostics}
+\subsection*{7.7 C++}
 \phantomsection
-\addcontentsline{toc}{subsection}{7.7 Translator diagnostics}
-\label{utr31-7-7-translator-diagnostics}
+\addcontentsline{toc}{subsection}{7.7 C++}
+\label{utr31-sec-cplusplus}
+
+C++ code is reached through functions with C linkage. In a \texttt{\$C} block compiled as C++, a definition marked \texttt{extern\uscribettsp{}"C"}, by itself or inside an \texttt{extern\uscribettsp{}"C"\uscribettsp{}\{\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{}\uscribettsp{}\}} block, is bound like a C function, and its body can use the whole C++ language and library. When the code contains \texttt{extern\uscribettsp{}"C"}, only functions with C linkage are bound; a function without it has a C++ symbol name that the program cannot load, and the bound functions can call it. The block is compiled as C++ when \texttt{CC} names the C++ compiler:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+CC=g++ unicon words.icn
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+All the C code of the file is then compiled as C++. Classes, overloaded functions, templates and methods are not bound directly; a function with C linkage wraps each use and passes an object as a \texttt{void\uscribettsp{}*}:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+procedure main()
+   c := counter_new()
+   every counter_add(c, !["to", "be", "or", "not", "to", "be"])
+   write(counter_get(c, "be"), " ", counter_size(c))   # 2 4
+   counter_free(c)
+end
+
+$C
+#include <map>
+#include <string>
+
+typedef std::map<std::string, int> counter;
+
+extern "C" \{
+void *counter_new(void) \{ return new counter; \}
+void counter_add(void *c, const char *w) \{ (*(counter *)c)[w]++; \}
+int counter_size(void *c) \{ return (int)((counter *)c)->size(); \}
+void counter_free(void *c) \{ delete (counter *)c; \}
+\}
+
+extern "C" int counter_get(void *c, const char *w)
+\{
+   counter::const_iterator i = ((counter *)c)->find(w);
+   return i == ((counter *)c)->end() ? 0 : i->second;
+\}
+$Cend
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+An exception must not leave a function with C linkage: such a function catches it and returns a value that reports the error, or, in the loadfunc convention, fails or returns an error number. \texttt{icall.\allowbreak{}h} declares the functions of the run-time system with C linkage, so the loadfunc convention is available from C++ as from C. A C++ library that exports C functions, usually through a header with \texttt{extern\uscribettsp{}"C"} guards, is declared, loaded or named in \texttt{\$include} like a C library and needs no C++ compiler. Struct lines (\hyperref[utr31-sec-structlines]{section 7.5}) are not available in C++ code, because the code generated for them uses C11's \texttt{\_\allowbreak{}Generic}.
+
+\subsection*{7.8 Other languages}
+\phantomsection
+\addcontentsline{toc}{subsection}{7.8 Other languages}
+\label{utr31-sec-otherlangs}
+
+Any language that builds a shared library of functions with the C calling convention is reached the same way: the program loads the library with \texttt{loadfunc(\allowbreak{})} or declares it in a \texttt{\$C} block, with the prototype of each function in C terms. Go marks such functions with \texttt{/\allowbreak{}/\allowbreak{}export} and builds the library with \texttt{-\allowbreak{}buildmode=\allowbreak{}c-\allowbreak{}shared}:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+package main
+
+// #include <stdint.h>
+import "C"
+
+import (
+   "crypto/sha256"
+   "encoding/hex"
+   "unsafe"
+)
+
+//export Sha256Hex
+func Sha256Hex(s *C.char) *C.char \{
+   sum := sha256.Sum256([]byte(C.GoString(s)))
+   return C.CString(hex.EncodeToString(sum[:]))
+\}
+
+//export SumInts
+func SumInts(a *C.int64_t, n C.int) C.int64_t \{
+   var t C.int64_t
+   for _, x := range unsafe.Slice(a, int(n)) \{
+      t += x
+   \}
+   return t
+\}
+
+func main() \{\}
+\end{Verbatim}
+\end{uscribeshaded}
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+go build -buildmode=c-shared -o libgohash.so hash.go
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+The string that \texttt{Sha256Hex(\allowbreak{})} returns is allocated with C's \texttt{malloc(\allowbreak{})}, so the program frees it as in \hyperref[utr31-sec-free]{section 4.9}, and a typed array is passed to Go in place:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+procedure main()
+   sha := loadfunc("./libgohash.so", "Sha256Hex", "void *Sha256Hex(char *s)")
+   sum := loadfunc("./libgohash.so", "SumInts",
+                   "int64_t SumInts(const int64_t a[], int n)")
+   free := loadfunc("c", "free", "void free(void *p)")
+
+   p := sha("abc")
+   write(cstr(p))                 # ba7816bf...
+   free(p)
+
+   A := array(4, 0, "int64_t")
+   every i := 1 to 4 do A[i] := 10 * i
+   write(sum(A, *A))              # 100
+end
+
+$C
+char *cstr(void *p) \{ return p; \}
+$Cend
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+Rust marks such functions \texttt{\#[\allowbreak{}no\_\allowbreak{}mangle]\allowbreak{}\uscribettsp{}pub\uscribettsp{}extern\uscribettsp{}"C"} and builds a \texttt{cdylib}:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+#[no_mangle]
+pub extern "C" fn gcd(mut a: u64, mut b: u64) -> u64 \{
+    while b != 0 \{
+        let t = a % b;
+        a = b;
+        b = t;
+    \}
+    a
+\}
+
+#[no_mangle]
+pub extern "C" fn scale(a: *mut f64, n: i32, k: f64) \{
+    let v = unsafe \{ std::slice::from_raw_parts_mut(a, n as usize) \};
+    for x in v.iter_mut() \{
+        *x *= k;
+    \}
+\}
+\end{Verbatim}
+\end{uscribeshaded}
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+rustc --crate-type cdylib -O -o libgcd.so lib.rs
+\end{Verbatim}
+\end{uscribeshaded}
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+procedure main()
+   gcd := loadfunc("./libgcd.so", "gcd", "uint64_t gcd(uint64_t a, uint64_t b)")
+   scale := loadfunc("./libgcd.so", "scale", "void scale(double a[], int n, double k)")
+   write(gcd(84, 36))             # 12
+   L := [1.0, 2.5, 4.0]
+   scale(L, *L, 2.0)
+   every writes(!L, " ")          # 2.0 5.0 8.0
+   write()
+end
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+The rules for C apply to these functions as well. A pointer into a Unicon value is valid only during the call. Memory that the library allocates is freed by the library's own function, or by \texttt{free(\allowbreak{})} where the library allocates it with \texttt{malloc(\allowbreak{})}, as Go's \texttt{C.\allowbreak{}CString(\allowbreak{})} does. A language with its own run-time system, such as Go, starts it when the library is loaded and keeps its own threads beside the program's.
+
+\subsection*{7.9 Translator diagnostics}
+\phantomsection
+\addcontentsline{toc}{subsection}{7.9 Translator diagnostics}
+\label{utr31-7-9-translator-diagnostics}
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
 \caption{Diagnostics for \$C and C files} \\
 \hline
@@ -1932,14 +2101,14 @@ every 1 to secs * 4 do \{
 The LED on line 17 blinks at 2 Hz, and the wait for button edges provides the delay; other threads run during the wait. The line offsets are passed as a list, converted to an \texttt{unsigned\uscribettsp{}int} array for the call. When the request fails, the program saves \texttt{\&errno} before releasing the settings, since those calls may change it.
 
 
-This example has not been run on GPIO hardware. Its prototypes and enumeration values match \texttt{gpiod.\allowbreak{}h} of libgpiod 2 (C API 2.2.1). Against that library, both interpreted and compiled, the program binds, reports the library version, and reports the absence of a GPIO chip through \texttt{\&errno}. The blinking and the button events were verified against a substitute library with the same functions, which checks the calls, the conversions and the cleanup.
+The prototypes and enumeration values match \texttt{gpiod.\allowbreak{}h} of libgpiod 2 (C API 2.2.1). On a system without a GPIO chip the program reports the library version and then the failure to open the chip, with its \texttt{\&errno} text.
 
 \section*{9. Implementation notes}
 \phantomsection
 \addcontentsline{toc}{section}{9. Implementation notes}
 \label{utr31-sec-impl}
 
-\textbf{The prototype parser.} The parser tokenizes the prototype and reads a result type, an optional name and the parameters. Each type is represented by a \texttt{struct\uscribettsp{}uffi\_\allowbreak{}type}: a kind (void, integer, real, string, array, pointer), a size in bytes, and flags for unsigned, real, \texttt{const} and \texttt{\_\allowbreak{}Bool}; a pointer also carries its type name. A struct with a layout is represented by a \texttt{struct\uscribettsp{}uffi\_\allowbreak{}struct} that lists each field's name, offset, size and type, and caches its record constructor once resolved. A complete prototype is a \texttt{struct\uscribettsp{}uffi\_\allowbreak{}sig}. The same parser reads the element type of \texttt{array(\allowbreak{}n,\allowbreak{}\uscribettsp{}x,\allowbreak{}\uscribettsp{}ctype)}, so both interpret type names identically.
+\textbf{The prototype parser.} The parser tokenizes the prototype and reads a result type, an optional name and the parameters. Each type is represented by a \texttt{struct\uscribettsp{}uffi\_\allowbreak{}type}: a kind (void, integer, real, string, array, pointer, struct, struct pointer, function pointer), a size in bytes, and flags for unsigned, real, \texttt{const} and \texttt{\_\allowbreak{}Bool}; a pointer also carries its type name. A struct with a layout is represented by a \texttt{struct\uscribettsp{}uffi\_\allowbreak{}struct} that lists each field's name, offset, size and type, and caches its record constructor once resolved. A complete prototype is a \texttt{struct\uscribettsp{}uffi\_\allowbreak{}sig}. The same parser reads the element type of \texttt{array(\allowbreak{}n,\allowbreak{}\uscribettsp{}x,\allowbreak{}\uscribettsp{}ctype)}, so both interpret type names identically.
 
 
 \texttt{uffi\_\allowbreak{}prep(\allowbreak{})} translates the signature into a libffi call descriptor once, when the function is loaded, and \texttt{uffi\_\allowbreak{}call(\allowbreak{})} performs the call. Values cross the boundary between the run-time system and the libffi layer in a union holding a 64-bit integer, a double or a pointer; \texttt{uffi\_\allowbreak{}call(\allowbreak{})} narrows each argument to its C width and widens the result. The run-time system does not depend on libffi's header.
@@ -2068,7 +2237,7 @@ PATH="/c/Program Files/LLVM/bin:$PATH" CC=clang unicon prog.icn
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
 procedure main()
    L := [3, 4, 5]
-   write(sum(L))          # 12, not on Windows yet
+   write(sum(L))          # 12, not on Windows
    write(sum2(L, *L))     # 12 everywhere
 end
 
@@ -2142,7 +2311,26 @@ $Cend
 \end{uscribeshaded}
 
 
-The wrapper requires a C compiler. It has not been tested.
+The wrapper requires a C compiler.
+
+
+\textbf{Formatted I/O from the C runtime on Windows.} With the Universal C Runtime, \texttt{printf(\allowbreak{})}, \texttt{sscanf(\allowbreak{})} and the other members of the \texttt{printf} and \texttt{scanf} families are defined inline in the C headers, and \texttt{ucrtbase.\allowbreak{}dll} does not export them, so \texttt{loadfunc(\allowbreak{}"c",\allowbreak{}\uscribettsp{}"printf",\allowbreak{}\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{})} raises error 216 there. Inline C calls them as any C does:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+procedure main()
+   show("%d items\textbackslash{}n", 3)
+end
+
+$C
+#include <stdio.h>
+int show(const char *fmt, int n)
+\{
+   return printf(fmt, n);
+\}
+$Cend
+\end{Verbatim}
+\end{uscribeshaded}
 
 \section*{11. Limits}
 \phantomsection
@@ -2303,7 +2491,7 @@ memset(b, 255, 4096)       # 4096 bytes into a 4-byte array
 \addcontentsline{toc}{subsection}{12.1 The test suite}
 \label{utr31-12-1-the-test-suite}
 
-The interface has 24 test programs with expected output. They use a common test library and are skipped, with a message, in a build without the interface.
+The interface has 25 test programs with expected output. They use a common test library and are skipped, with a message, in a build without the interface.
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
 \caption{Interface tests} \\
@@ -2339,6 +2527,7 @@ Test & What it covers \\
 \texttt{cdecl} & \texttt{\$C} declarations, \texttt{as}, a \texttt{.\allowbreak{}c} entry \\
 \texttt{cinline} & inline C, \texttt{static}, two blocks in one file, the loadfunc convention, \texttt{\#include} beside the source \\
 \texttt{cinclude} & \texttt{\$include} of a \texttt{.\allowbreak{}c} file and of headers with and without a \texttt{.\allowbreak{}c} file; constants from \texttt{\#define} and \texttt{enum} \\
+\texttt{cplusplus} & C++ in \texttt{\$C}: \texttt{extern\uscribettsp{}"C"} definitions alone and in a block, the loadfunc convention, an exception caught inside (skipped without a C++ compiler) \\
 \texttt{cthreadgc} & \texttt{LeaveRuntime(\allowbreak{})} and \texttt{EnterRuntime(\allowbreak{})}: other threads collect during a wait in the loadfunc convention, and the argument is read again after \\
 \texttt{cerrors} & the translator's messages \\
 \texttt{cdemos} & the \texttt{ringstat} and \texttt{mandel} examples, cut down to output that is the same everywhere \\
@@ -2352,10 +2541,10 @@ Arrays are also tested in builds without libffi: \texttt{bigarray} covers arrays
 \addcontentsline{toc}{subsection}{12.2 Platforms}
 \label{utr31-12-2-platforms}
 
-The 24 tests pass on Ubuntu 24.04 (x86\_64, gcc 13.3, libffi from the distribution) under the interpreter and under the compiler (\texttt{unicon\uscribettsp{}-\allowbreak{}C\uscribettsp{}-\allowbreak{}fa}). Six of the seven example programs were built and run on the same system; their output appears in \hyperref[utr31-sec-examples]{section 8}. \texttt{gpioblink} was run against libgpiod on a system with no GPIO chip (\hyperref[utr31-sec-examples]{section 8.7}).
+The 25 tests pass on Ubuntu 24.04 (x86\_64, gcc 13.3, libffi from the distribution) under the interpreter and under the compiler (\texttt{unicon\uscribettsp{}-\allowbreak{}C\uscribettsp{}-\allowbreak{}fa}). Six of the seven example programs were built and run on the same system; their output appears in \hyperref[utr31-sec-examples]{section 8}. \texttt{gpioblink} was run against libgpiod on a system with no GPIO chip (\hyperref[utr31-sec-examples]{section 8.7}).
 
 
-The CI jobs run the tests on the other Linux distributions, Alpine on x86 and emulated riscv64, macOS on Intel and ARM, FreeBSD, Haiku, Windows (UCRT64), arm64 under the thread stress job, and a thread sanitizer build. The macOS, BSD and Haiku jobs skip \texttt{ffilibc}, which names glibc's libraries. The Windows jobs also skip \texttt{cinline}, which requires the run-time entries described in \hyperref[utr31-sec-portability]{section 10}, \texttt{cerrors}, which runs the translator through \texttt{sh}, and \texttt{fficbthread}, which starts a POSIX thread. Builds without threads skip \texttt{fficbthread}.
+The CI jobs run the tests on the other Linux distributions, Alpine on x86 and emulated riscv64, macOS on Intel and ARM, FreeBSD, Haiku, Windows (UCRT64), arm64 under the thread stress job, and a thread sanitizer build. The macOS, BSD and Haiku jobs skip \texttt{ffilibc}, which names glibc's libraries. The Windows jobs also skip \texttt{cinline}, which requires the run-time entries described in \hyperref[utr31-sec-portability]{section 10}, \texttt{cerrors}, which runs the translator through \texttt{sh}, and \texttt{fficbthread}, which starts a POSIX thread. Builds without threads skip \texttt{ffithreads}, \texttt{ffithreadgc}, \texttt{cthreadgc}, \texttt{fficbthread} and \texttt{fficbconcur}.
 
 \section*{13. Future work}
 \phantomsection
