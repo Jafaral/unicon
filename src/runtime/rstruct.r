@@ -1592,12 +1592,47 @@ int cplist2realarray(dptr dp, dptr dp2, word i, word j, word how)
           for (k=0; k<size; k++)
              a2[k]=(double) a[k];
           }
-        else{ /* regular list */
+        else if (size > 0) {
+          /*
+           * A regular list: walk its blocks once, from element i.  A
+           * value that is not a number may convert through a large integer,
+           * which allocates and may move the blocks; its place is then
+           * found again.
+           */
+          struct b_lelem *bp;
           tended struct descrip val;
-          for (k=0; k<size; k++,i++){
-            c_traverse(lp, &val, i); /* This is not very efficient */
-            if (!cnv:C_double(val, ap2->a[k]))
+          word slot, left, skip = i;
+          int moved = 1;
+          for (k=0; k<size; k++){
+            if (moved) {
+              skip = i + k;
+              bp = (struct b_lelem *) lp->listhead;
+              while (bp->nused <= skip) {
+                skip -= bp->nused;
+                bp = (struct b_lelem *) bp->listnext;
+                }
+              slot = bp->first + skip;
+              if (slot >= bp->nslots)
+                slot -= bp->nslots;
+              left = bp->nused - skip;
+              moved = 0;
+              }
+            while (left == 0) {
+              bp = (struct b_lelem *) bp->listnext;
+              slot = bp->first;
+              left = bp->nused;
+              }
+            if (!is:real(bp->lslots[slot]) && !is:integer(bp->lslots[slot])) {
+              val = bp->lslots[slot];
+              if (!cnv:C_double(val, ap2->a[k]))
+                return RunError;
+              moved = 1;
+              }
+            else if (!cnv:C_double(bp->lslots[slot], ap2->a[k]))
               return RunError;
+            if (++slot >= bp->nslots)
+              slot = 0;
+            left--;
             }
           }
         }
