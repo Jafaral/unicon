@@ -290,7 +290,7 @@ library, ui/ivib, and tools such as uscribe, udb, and iyacc. Windows
 ships two complete installers instead of these separate packages.</p>
 <h2 id="build-instructions">Build Instructions</h2>
 <p><em>Prerequisites</em> - Gnu/Unix utilities such as shell, make,
-grep, etc. - C language compiler that supports C99 such as gcc or
+grep, etc. - C language compiler that supports C11, such as gcc or
 clang</p>
 <p>The initial configuration is done via a standard GNU autoconf script,
 run:</p>
@@ -327,6 +327,32 @@ the test suite (<code>make Test</code>) to train it, and then rebuild
 since <code>iconx</code> is compiled three times and the tests are run
 once. The profile is kept in <code>pgo-profile</code> in the build
 directory and <code>make clean</code> removes it.</p>
+<h3 id="building-outside-the-source-tree">Building outside the source
+tree</h3>
+<p>To keep the source tree clean, run configure from another directory
+and build there:</p>
+<pre><code>mkdir build
+cd build
+../configure
+make</code></pre>
+<p>Everything the build writes stays in that directory, <code>bin</code>
+included, and the usual targets (<code>make Test</code>,
+<code>make install</code>, <code>make htmldoc</code>, …) work there. One
+source tree can serve several build directories with different configure
+options. The source tree itself must not be configured: run
+<code>make distclean</code> in it first if it is.</p>
+<p>The build directory holds only what the build writes: small makefiles
+that read the ones in the source tree, objects, ucode, programs and test
+output. It has no links to the sources and no copies of them. The
+programs built there find the include files and library sources through
+the source root that configure records (<code>unicon -features</code>
+shows it as “Sources at”), and the tests read their expected output and
+data from the source tree. Installed programs, from
+<code>make install</code>, a package or the Windows installer, have
+their own copies and never show “Sources at”. <code>make -j</code> and
+the parallel test runs work the same way in a build directory, and so
+does <code>make WinInstaller</code>, which writes the installer to
+<code>Output</code> there.</p>
 <h3 id="sdl-graphics">SDL graphics</h3>
 <p>SDL3 and FreeType draw 2D graphics, and 3D through OpenGL. This is
 the default on macOS when both are installed, and elsewhere when X11 is
@@ -360,6 +386,10 @@ fonts. <code>./configure --without-Xft</code> leaves it out of the
 binary. FreeType rasterizes TrueType/OpenType fonts for OpenGL graphics
 and is also used under Xft. See the Fonts section of the Unicon book
 (Chapter 7) and UTR 21/22.</p>
+<p><code>libunwind</code> (<code>libunwind-dev</code>,
+<code>libunwind-devel</code>) is used when configure finds it: a memory
+violation outside Unicon code then prints a C stack that names static
+functions too.</p>
 <p>Go into the Unicon directory and run:</p>
 <pre><code>./configure
 make -j</code></pre>

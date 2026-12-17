@@ -126,6 +126,7 @@ placeholder="Search..." aria-label="Filter section list">
 <p>Unicon's random operator ?x draws from a built-in 31-bit linear congruential generator whose state is the keyword &amp;random. This report describes how a program selects a different generator, an engine, for ?x. An engine is a random-byte handle opened with mode &quot;e?&quot;. Its source is a secure generator of the operating system, the processor or OpenSSL, the seedable generator splitmix64, or a generator that the program supplies as C functions in its own source. Assigning an engine to &amp;random makes every ?x in the current thread draw from it, assigning an integer or a string seeds it, and assigning &amp;null returns to the built-in generator. &amp;random remains an integer. The report defines the engines, their seeding and state, the mapping from random words to the results of ?x, the interface for engines written in C, and the behavior under threads and errors.</p>
 <p class="report-keywords"><span class="report-keywords-label">Keywords:</span> Unicon, random numbers, &amp;random, random operator, PRNG, CSPRNG, SplitMix64, OpenSSL, foreign function interface, runtime, technical report.</p>
 </div>
+<p class="report-organization">Unicon Project<br><a href="http://unicon.org">http://unicon.org</a></p>
 </header>
 <h2 id="sec-intro">
 1. Introduction
@@ -1311,7 +1312,7 @@ Assigning a seed to
 <em>
 random source cannot be seeded
 </em>
-, with the engine as the offending value. The same error results when an engine written in C refuses a seed.
+, with the engine as the offending value. The same error results when an engine written in C refuses a seed or has no seed function.
 </p>
 <p>
 This is an error and not a failure because a seed is nearly always a statement of its own: a failure would go unnoticed, and a program that expects a repeatable sequence would silently not get one. As with any run-time error, 
@@ -2073,9 +2074,7 @@ The next 32 random bits. Used when there is no
 <code>void NAME_seed(void *s, uint64_t v)</code>
 </td>
 <td>
-this, 
-<code>NAME_seedbytes</code>
- or both
+no
 </td>
 <td>
 Seeds the engine with an integer
@@ -2086,9 +2085,7 @@ Seeds the engine with an integer
 <code>void NAME_seedbytes(void *s, const char *b, size_t n)</code>
 </td>
 <td>
-this, 
-<code>NAME_seed</code>
- or both
+no
 </td>
 <td>
 Seeds the engine with the 
@@ -2142,6 +2139,32 @@ Moves the engine
  bytes back, for 
 <code>seek()</code>
 . Returns 0, or another value to refuse the move
+</td>
+</tr>
+<tr>
+<td>
+<code>int NAME_open(void *s)</code>
+</td>
+<td>
+no
+</td>
+<td>
+Prepares a new handle's state. Returns 0, or another value to make 
+<code>open()</code>
+ fail
+</td>
+</tr>
+<tr>
+<td>
+<code>void NAME_close(void *s)</code>
+</td>
+<td>
+no
+</td>
+<td>
+Releases what 
+<code>NAME_open</code>
+ acquired, when the handle is closed
 </td>
 </tr>
 </tbody>
@@ -2205,6 +2228,14 @@ The state parameter
  if it accepts every move.
 </p>
 </li>
+<li>
+<p>
+<code>NAME_close</code>
+ may return 
+<code>int</code>
+; the result is ignored.
+</p>
+</li>
 </ul>
 <h3 id="8-3-state">
 8.3 State
@@ -2224,6 +2255,105 @@ Two handles opened on the same engine name are independent generators.
  fails for an engine written in C (
 <a href="utr32.html#sec-bigstate">section 12.1</a>
 ).
+</p>
+<p>
+An engine that holds an operating-system resource, such as an open device, acquires it in 
+<code>NAME_open</code>
+ and releases it in 
+<code>NAME_close</code>
+. 
+<code>open()</code>
+ calls 
+<code>NAME_open</code>
+ once, after allocating the state and before any other call on it. When 
+<code>NAME_open</code>
+ returns a value other than 0, 
+<code>open()</code>
+ fails: if the function left 
+<code>errno</code>
+ set, 
+<code>&amp;errno</code>
+ and 
+<code>&amp;errortext</code>
+ report it as they do for a failed system call; otherwise 
+<code>&amp;errornumber</code>
+ is 1318 and 
+<code>&amp;errortext</code>
+ names the function and its result. 
+<code>NAME_close</code>
+ is called once, before the state is cleared, when a handle whose 
+<code>NAME_open</code>
+ succeeded, or that has no 
+<code>NAME_open</code>
+, is closed.
+</p>
+<p>
+The following engine reads the hardware random number generator that Linux provides as 
+<code>/dev/hwrng</code>
+. It has no seed function, so it takes no seed (
+<a href="utr32.html#sec-customseed">section 8.4</a>
+):
+</p>
+<pre><code class="language-unicon">procedure main()
+   &amp;random := open(&quot;hwrng&quot;, &quot;e?&quot;, &quot;provider=custom&quot;) |
+      stop(&amp;errortext)
+   every 1 to 10 do writes(?6, &quot; &quot;)
+   write()
+end
+
+$C
+#include &lt;fcntl.h&gt;
+#include &lt;stdint.h&gt;
+#include &lt;stddef.h&gt;
+#include &lt;unistd.h&gt;
+
+struct hwrng { int fd; };
+
+static int hwrng_fill(struct hwrng *h, void *b, size_t n)
+{
+   char *p = b;
+   while (n &gt; 0) {
+      ssize_t k = read(h-&gt;fd, p, n);
+      if (k &lt;= 0) return -1;
+      p += k;
+      n -= (size_t)k;
+      }
+   return 0;
+}
+
+size_t hwrng_size(void) { return sizeof(struct hwrng); }
+
+int hwrng_open(struct hwrng *h)
+{
+   h-&gt;fd = open(&quot;/dev/hwrng&quot;, O_RDONLY | O_CLOEXEC);
+   return h-&gt;fd &lt; 0 ? -1 : 0;
+}
+
+void hwrng_close(struct hwrng *h) { close(h-&gt;fd); }
+
+uint64_t hwrng_next(struct hwrng *h)
+{
+   uint64_t w = 0;
+   hwrng_fill(h, &amp;w, sizeof(w));
+   return w;
+}
+
+int hwrng_bytes(struct hwrng *h, char *b, size_t n)
+{
+   return hwrng_fill(h, b, n);
+}
+$Cend
+</code></pre>
+<p>
+Where the device is missing or the program may not read it, 
+<code>open()</code>
+ fails with the system's message, such as 
+<code>Permission denied</code>
+. 
+<code>reads()</code>
+ reports a failed read of the device through 
+<code>hwrng_bytes</code>
+.
 </p>
 <h3 id="sec-customseed">
 8.4 Seeding
@@ -2333,6 +2463,15 @@ An engine with only
  as its 64-bit two's complement on every build: 
 <code>&amp;random := -1</code>
  passes all ones.
+</p>
+<p>
+An engine with neither 
+<code>NAME_seed</code>
+ nor 
+<code>NAME_seedbytes</code>
+ takes no seed. It is drawn from without being seeded, and a seed given to it is refused as for a secure engine (
+<a href="utr32.html#sec-unseedable">section 5.3</a>
+).
 </p>
 <h3 id="sec-customdraws">
 8.5 Words, bytes, reals and moves

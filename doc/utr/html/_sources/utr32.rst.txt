@@ -4,6 +4,8 @@
 :trnumber: 32
 :date: November 2026
 :copyright: 2026, Jafar Al-Gharaibeh and Don Ward
+:organization: Unicon Project
+:contact: http://unicon.org
 :abstract: Unicon's random operator ?x draws from a built-in 31-bit
    linear congruential generator whose state is the keyword &random.
    This report describes how a program selects a different generator,
@@ -604,7 +606,7 @@ Engines written in C receive seeds through their own functions
 Assigning a seed to ``&random`` while a secure engine is installed is
 run-time error 1319, *random source cannot be seeded*, with the engine
 as the offending value. The same error results when an engine written
-in C refuses a seed.
+in C refuses a seed or has no seed function.
 
 This is an error and not a failure because a seed is nearly always a
 statement of its own: a failure would go unnoticed, and a program
@@ -1023,10 +1025,10 @@ with ``NAME_``.
      - this or ``NAME_next``
      - The next 32 random bits. Used when there is no ``NAME_next``
    * - ``void NAME_seed(void *s, uint64_t v)``
-     - this, ``NAME_seedbytes`` or both
+     - no
      - Seeds the engine with an integer
    * - ``void NAME_seedbytes(void *s, const char *b, size_t n)``
-     - this, ``NAME_seed`` or both
+     - no
      - Seeds the engine with the ``n`` bytes at ``b``
    * - ``double NAME_real(void *s)``
      - no
@@ -1039,6 +1041,13 @@ with ``NAME_``.
      - no
      - Moves the engine ``n`` bytes forward, or ``-n`` bytes back, for
        ``seek()``. Returns 0, or another value to refuse the move
+   * - ``int NAME_open(void *s)``
+     - no
+     - Prepares a new handle's state. Returns 0, or another value to
+       make ``open()`` fail
+   * - ``void NAME_close(void *s)``
+     - no
+     - Releases what ``NAME_open`` acquired, when the handle is closed
 
 The prototypes may vary as follows.
 
@@ -1054,6 +1063,7 @@ The prototypes may vary as follows.
 * ``NAME_bytes`` may return ``int``. A result other than 0 makes the
   read fail with ``&errornumber`` 1318.
 * ``NAME_skip`` may return ``void`` if it accepts every move.
+* ``NAME_close`` may return ``int``; the result is ignored.
 
 8.3 State
 ---------
@@ -1066,6 +1076,78 @@ cleared and freed when the handle is closed.
 Two handles opened on the same engine name are independent
 generators. ``r["state"]`` fails for an engine written in C
 (:ref:`section 12.1 <sec-bigstate>`).
+
+An engine that holds an operating-system resource, such as an open
+device, acquires it in ``NAME_open`` and releases it in
+``NAME_close``. ``open()`` calls ``NAME_open`` once, after allocating
+the state and before any other call on it. When ``NAME_open`` returns
+a value other than 0, ``open()`` fails: if the function left
+``errno`` set, ``&errno`` and ``&errortext`` report it as they do for
+a failed system call; otherwise ``&errornumber`` is 1318 and
+``&errortext`` names the function and its result. ``NAME_close`` is
+called once, before the state is cleared, when a handle whose
+``NAME_open`` succeeded, or that has no ``NAME_open``, is closed.
+
+The following engine reads the hardware random number generator that
+Linux provides as ``/dev/hwrng``. It has no seed function, so it takes
+no seed (:ref:`section 8.4 <sec-customseed>`):
+
+.. code-block:: unicon
+
+   procedure main()
+      &random := open("hwrng", "e?", "provider=custom") |
+         stop(&errortext)
+      every 1 to 10 do writes(?6, " ")
+      write()
+   end
+
+   $C
+   #include <fcntl.h>
+   #include <stdint.h>
+   #include <stddef.h>
+   #include <unistd.h>
+
+   struct hwrng { int fd; };
+
+   static int hwrng_fill(struct hwrng *h, void *b, size_t n)
+   {
+      char *p = b;
+      while (n > 0) {
+         ssize_t k = read(h->fd, p, n);
+         if (k <= 0) return -1;
+         p += k;
+         n -= (size_t)k;
+         }
+      return 0;
+   }
+
+   size_t hwrng_size(void) { return sizeof(struct hwrng); }
+
+   int hwrng_open(struct hwrng *h)
+   {
+      h->fd = open("/dev/hwrng", O_RDONLY | O_CLOEXEC);
+      return h->fd < 0 ? -1 : 0;
+   }
+
+   void hwrng_close(struct hwrng *h) { close(h->fd); }
+
+   uint64_t hwrng_next(struct hwrng *h)
+   {
+      uint64_t w = 0;
+      hwrng_fill(h, &w, sizeof(w));
+      return w;
+   }
+
+   int hwrng_bytes(struct hwrng *h, char *b, size_t n)
+   {
+      return hwrng_fill(h, b, n);
+   }
+   $Cend
+
+Where the device is missing or the program may not read it, ``open()``
+fails with the system's message, such as ``Permission denied``.
+``reads()`` reports a failed read of the device through
+``hwrng_bytes``.
 
 .. _sec-customseed:
 
@@ -1107,6 +1189,10 @@ operating system at that first draw. A ``NAME_seedbytes`` that takes
 a NUL-terminated string receives those 32 bytes as 64 hexadecimal
 digits. A negative integer reaches ``NAME_seed`` as its 64-bit two's
 complement on every build: ``&random := -1`` passes all ones.
+
+An engine with neither ``NAME_seed`` nor ``NAME_seedbytes`` takes no
+seed. It is drawn from without being seeded, and a seed given to it is
+refused as for a secure engine (:ref:`section 5.3 <sec-unseedable>`).
 
 .. _sec-customdraws:
 

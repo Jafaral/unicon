@@ -71,6 +71,7 @@ placeholder="Search..." aria-label="Filter section list">
 <p>Unicon could open TCP and UDP sockets, but applications had no way to join a multicast group, pick an interface, or set TTL from the language. This report describes trailing name=value attributes on open(), the same style as SSL and graphics windows, plus Attrib() after open() for mutation and f[&quot;name&quot;] / key(f) for status. Binding a UDP socket to a group address joins that group; source@group or source= selects source-specific multicast. Defaults cover reuse, all-interface IPv4 joins, and outbound interface selection so the common cases need no attributes at all.</p>
 <p class="report-keywords"><span class="report-keywords-label">Keywords:</span> Unicon, multicast, SSM, UDP, socket attributes, Attrib, runtime, technical report.</p>
 </div>
+<p class="report-organization">Unicon Project<br><a href="http://unicon.org">http://unicon.org</a></p>
 </header>
 <h2 id="sec-intro">
 1. Introduction
@@ -375,6 +376,7 @@ Add membership:
 <code>group</code>
  (ASM) or 
 <code>group,source</code>
+ (SSM). Repeatable. Set-only.
 </td>
 </tr>
 <tr>
@@ -384,7 +386,9 @@ Add membership:
 <td>
 Drop membership; same forms as 
 <code>join</code>
-. Pass
+. Pass 
+<code>iface=</code>
+ first when the join used a specific interface. Set-only.
 </td>
 </tr>
 <tr>
@@ -400,7 +404,9 @@ SSM source for a group bind (repeatable). Set-only.
 <code>iface=</code>
 </td>
 <td>
-IPv4 address, index, or name. Restricts join and
+IPv4 address, index, or name. Restricts join and multicast send. 
+<code>f[&quot;iface&quot;]</code>
+ peeks a dotted IPv4 address or an IPv6 ifindex.
 </td>
 </tr>
 <tr>
@@ -410,7 +416,7 @@ IPv4 address, index, or name. Restricts join and
 <td>
 Unicast and multicast hop limits. 
 <code>f[&quot;ttl&quot;]</code>
- peeks
+ peeks the multicast hop limit.
 </td>
 </tr>
 <tr>
@@ -418,7 +424,9 @@ Unicast and multicast hop limits.
 <code>mcastloop=yes|no</code>
 </td>
 <td>
-Whether the host receives its own multicasts. Kernel
+Whether the host receives its own multicasts. Kernel default is 
+<code>yes</code>
+.
 </td>
 </tr>
 <tr>
@@ -430,6 +438,19 @@ Whether the host receives its own multicasts. Kernel
 <td>
 Bind reuse. Listeners default to 
 <code>reuseaddr=yes</code>
+ (UNIX). Multicast receivers (a group bind or 
+<code>join=</code>
+) also get 
+<code>reuseport=yes</code>
+ where available (and 
+<code>reuseaddr=yes</code>
+ on Windows); other listeners do not. Where there is no 
+<code>SO_REUSEPORT</code>
+ (Windows), 
+<code>reuseport=no</code>
+ does nothing and 
+<code>reuseport=yes</code>
+ fails.
 </td>
 </tr>
 <tr>
@@ -487,6 +508,10 @@ Assignments in one call are applied together, preserving
 <code>join</code>
  order. Status is peeked with 
 <code>f[&quot;name&quot;]</code>
+, or with a bare name to 
+<code>Attrib()</code>
+, as in 
+<code>Attrib(f, &quot;ttl&quot;)</code>
 . Unknown names raise
 </p>
 <ol start="1310">
@@ -571,7 +596,10 @@ Dotted IPv4 address (
 <td>
 List of joined groups, e.g. 
 <code>239.1.1.1</code>
-; SSM as
+; SSM as 
+<code>192.0.2.1@239.1.1.1</code>
+. Unpopulated before any 
+<code>join=</code>
 </td>
 </tr>
 <tr>
@@ -630,6 +658,7 @@ IP protocol number:
 <code>2</code>
  (IGMP), 
 <code>89</code>
+ (OSPF); typical on raw sockets
 </td>
 </tr>
 <tr>
@@ -655,6 +684,11 @@ IP protocol number:
 <code>receive()</code>
  fills 
 <code>daddr</code>
+ (for multicast, the group), 
+<code>dport</code>
+ and 
+<code>ttl</code>
+ on UDP/multicast. One switch covers the destination and the received TTL. Off by default; not supported on Windows
 </td>
 </tr>
 </tbody>

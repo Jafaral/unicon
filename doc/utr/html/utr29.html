@@ -79,6 +79,7 @@ placeholder="Search..." aria-label="Filter section list">
 <p>Unicon already opened TCP and UDP sockets through open(), but IP-level protocols such as ICMP and IGMP were not supported. This report describes raw sockets: mode &quot;nr&quot; opens SOCK_RAW, proto= selects the IP protocol number, and writes()/receive() carry upper-layer bytes on the same datagram path UDP already uses. The runtime does not assemble protocol payloads. Package net supplies PacketSpec, a declarative engine for fixed binary layouts, plus ICMP echo and IGMPv2/v3 classes and session wrappers.</p>
 <p class="report-keywords"><span class="report-keywords-label">Keywords:</span> Unicon, raw sockets, SOCK_RAW, ICMP, IGMP, PacketSpec, runtime, technical report.</p>
 </div>
+<p class="report-organization">Unicon Project<br><a href="http://unicon.org">http://unicon.org</a></p>
 </header>
 <h2 id="sec-intro">
 1. Introduction
@@ -453,7 +454,11 @@ Role on a raw socket
 <td>
 Required. Consumed at 
 <code>socket()</code>
-. Peek with
+. Peek with 
+<code>f[&quot;proto&quot;]</code>
+; 
+<code>Attrib()</code>
+ cannot change it.
 </td>
 </tr>
 <tr>
@@ -463,7 +468,7 @@ Required. Consumed at
 <td>
 Sets 
 <code>IP_HDRINCL</code>
- so writes may include a complete IPv4
+ so writes may include a complete IPv4 header. Optional; ordinary ICMP/IGMP leave it off.
 </td>
 </tr>
 <tr>
@@ -473,7 +478,9 @@ Sets
 <td>
 Unicast and multicast hop limits (
 <code>IP_TTL</code>
- /
+ / 
+<code>IP_MULTICAST_TTL</code>
+, or the IPv6 hop options).
 </td>
 </tr>
 <tr>
@@ -509,6 +516,7 @@ Same meaning as UDP.
 <td>
 Multicast membership, including SSM 
 <code>source@group</code>
+ forms. Useful when sniffing IGMP on a group.
 </td>
 </tr>
 </tbody>
@@ -571,7 +579,15 @@ IP protocol number from
 <code>1</code>
  (
 <code>icmp</code>
-),
+), 
+<code>2</code>
+ (
+<code>igmp</code>
+), 
+<code>89</code>
+ (
+<code>ospf</code>
+)
 </td>
 </tr>
 <tr>
@@ -623,7 +639,8 @@ Outbound / join interface, e.g.
 <td>
 List of joined groups, e.g. 
 <code>239.1.1.1</code>
-; unpopulated
+; unpopulated until 
+<code>join=</code>
 </td>
 </tr>
 <tr>
@@ -633,7 +650,8 @@ List of joined groups, e.g.
 <code>reuseaddr</code>
  / 
 <code>reuseport</code>
- /
+ / 
+<code>broadcast</code>
 </td>
 <td>
 <code>&quot;yes&quot;</code>
