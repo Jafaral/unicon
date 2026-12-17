@@ -2,7 +2,7 @@
 <html lang="en" data-theme="basic"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>A Shader-Based Renderer for Unicon 3D Graphics</title>
+<title>Network Namespaces in Unicon</title>
 <script>
 (function(){try{var t=localStorage.getItem('uscribe-theme');
 if(t==='basic'||t==='classic'||t==='dark')
@@ -36,70 +36,21 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l1"><a href="#sec-principles">3. Design principles
 </a></li>
-<li class="toc-l1"><a href="#sec-use">4. Using the shader-based renderer
+<li class="toc-l1"><a href="#sec-open">4. Opening and closing
 </a></li>
-<li class="toc-l1"><a href="#sec-example">5. An example
+<li class="toc-l1"><a href="#sec-exec">5. Joining a namespace
 </a></li>
-<li class="toc-l1"><a href="#sec-arch">6. Architecture
+<li class="toc-l1"><a href="#sec-userns">6. Unprivileged bootstrap
 </a></li>
-<li class="toc-l2"><a href="#6-1-where-the-new-code-hooks-in">6.1 Where the new code hooks in
+<li class="toc-l1"><a href="#sec-peek">7. Status peek
 </a></li>
-<li class="toc-l2"><a href="#6-2-the-frontend">6.2 The frontend
+<li class="toc-l1"><a href="#sec-pkg">8. Link helpers
 </a></li>
-<li class="toc-l2"><a href="#sec-backend">6.3 The backend
+<li class="toc-l1"><a href="#sec-impl">9. Runtime implementation
 </a></li>
-<li class="toc-l2"><a href="#sec-cache">6.4 What is cached, and why that is safe
+<li class="toc-l1"><a href="#sec-status">10. Status and remaining work
 </a></li>
-<li class="toc-l1"><a href="#sec-render">7. Rendering details
-</a></li>
-<li class="toc-l2"><a href="#7-1-matrices-and-the-view">7.1 Matrices and the view
-</a></li>
-<li class="toc-l2"><a href="#sec-lighting">7.2 Lighting and materials
-</a></li>
-<li class="toc-l2"><a href="#7-3-textures">7.3 Textures
-</a></li>
-<li class="toc-l2"><a href="#7-4-shapes-polygons-and-mesh-modes">7.4 Shapes, polygons and mesh modes
-</a></li>
-<li class="toc-l2"><a href="#sec-lines">7.5 Lines and points
-</a></li>
-<li class="toc-l2"><a href="#7-6-3d-text">7.6 3D text
-</a></li>
-<li class="toc-l2"><a href="#sec-picking">7.7 Picking
-</a></li>
-<li class="toc-l2"><a href="#sec-looks">7.8 Looks and fog
-</a></li>
-<li class="toc-l2"><a href="#sec-particles">7.9 Particles
-</a></li>
-<li class="toc-l2"><a href="#sec-effects">7.10 Effects
-</a></li>
-<li class="toc-l2"><a href="#sec-skybox">7.11 Skybox
-</a></li>
-<li class="toc-l2"><a href="#sec-shadows">7.12 Shadows
-</a></li>
-<li class="toc-l1"><a href="#sec-contexts">8. Contexts per window system
-</a></li>
-<li class="toc-l2"><a href="#8-1-x11">8.1 X11
-</a></li>
-<li class="toc-l2"><a href="#8-2-sdl">8.2 SDL
-</a></li>
-<li class="toc-l2"><a href="#8-3-macos">8.3 macOS
-</a></li>
-<li class="toc-l1"><a href="#sec-view">9. The view: default frustum and 
-<code>fovangle</code>
-</a></li>
-<li class="toc-l1"><a href="#sec-fullscreen">10. The 
-<code>fullscreen</code>
- attribute
-</a></li>
-<li class="toc-l1"><a href="#sec-diffs">11. Differences programs may notice
-</a></li>
-<li class="toc-l1"><a href="#sec-testing">12. Testing and status
-</a></li>
-<li class="toc-l2"><a href="#12-1-the-test-suite">12.1 The test suite
-</a></li>
-<li class="toc-l2"><a href="#12-2-what-has-been-checked-where">12.2 What has been checked where
-</a></li>
-<li class="toc-l1"><a href="#sec-future">13. Future work
+<li class="toc-l1"><a href="#sec-coverage">Appendix: test coverage
 </a></li>
 <li class="toc-l1"><a href="#references">References
 </a></li>
@@ -108,2438 +59,908 @@ placeholder="Search..." aria-label="Filter section list">
 </nav>
 <div class="main">
 <header class="report-masthead">
-<h1 class="report-title">A Shader-Based Renderer for Unicon 3D Graphics</h1>
+<h1 class="report-title">Network Namespaces in Unicon</h1>
 <p class="report-authors">Jafar Al-Gharaibeh</p>
 <p class="report-tr">Unicon Technical Report: 30</p>
-<p class="report-date">December 2026</p>
+<p class="report-date">July 2026</p>
 <p class="report-pdf"><a href="utr30.pdf">pdf</a> | <a href="_sources/utr30.rst.txt">txt</a></p>
 <div class="report-abstract">
 <p class="report-abstract-label">Abstract</p>
-<p>Unicon 3D graphics were drawn with the fixed-function pipeline of OpenGL 1.x, which modern OpenGL no longer has. This report describes a new renderer that moves them to the OpenGL 3.3 core profile, where everything is drawn by shaders, as the first step toward shader effects and other graphics backends. A frontend keeps the matrix stacks, materials and lights, tessellates the built-in shapes, lays out 3D text with FreeType, and does picking on the CPU. A small backend turns that into vertex buffers, textures and one shader program. OpenGL 3.3 is the floor; macOS gets 4.1. The language-level API does not change. The environment variable UNICON3D=core selects the new renderer while it is proven; the fixed-function renderer is then to be removed. The report also covers the fovangle attribute, which now sets the view angle, the new fullscreen attribute, and two new functions: Shader(), which picks one of a few built-in looks, and Fog().</p>
-<p class="report-keywords"><span class="report-keywords-label">Keywords:</span> Unicon, 3D graphics, OpenGL, core profile, shaders, GLSL, FreeType, picking, SDL, macOS, technical report.</p>
+<p>Linux network namespaces isolate a process's network stack -- interfaces, addresses, and routes -- without a full container. This report describes native support in Unicon: open() mode &quot;j&quot; creates a namespace handle; an optional leading handle on fork(), spawn(), and system() runs the child inside that namespace; ns[&quot;name&quot;] / key(ns) peek status. Trailing persist=, bridge=, and userns= attributes cover ip(8) visibility, a pre-created bridge, and unprivileged bootstrap. Package net supplies link helpers (veth, bridge) on top of those handles.</p>
+<p class="report-keywords"><span class="report-keywords-label">Keywords:</span> Unicon, network namespaces, Linux, open, fork, spawn, system, runtime, technical report.</p>
 </div>
 </header>
 <h2 id="sec-intro">
 1. Introduction
 </h2>
 <p>
-This report describes the shader-based renderer for Unicon 3D graphics: why it exists, how to use it, how it is built, and how its pictures differ from those of the fixed-function renderer. It is formatted as a Unicon Technical Report 
-[<a class="cite" href="#cite-jeffery-utr15">1</a>]. The 3D graphics facilities themselves (
-<code>DrawSphere()</code>
-, 
-<code>Eye()</code>
-, 
-<code>WSection()</code>
-, 
-<code>Texture()</code>
- and the rest) are described in UTR 9 
-[<a class="cite" href="#cite-martinez-utr9">2</a>] and in 
+This report describes Linux network namespaces 
+[<a class="cite" href="#cite-namespaces7">1</a>] in Unicon: how a handle is opened, how a child process or thread joins it, how status is peeked, and what remains out of scope. It is formatted as a Unicon Technical Report 
+[<a class="cite" href="#cite-jeffery-utr15">2</a>]. The language-facing reference lives in 
 <em>
 Programming with Unicon
 </em>
  
-[<a class="cite" href="#cite-jeffery-pwu">3</a>]. Nothing in those documents changes here: the same programs run on both renderers.
+[<a class="cite" href="#cite-jeffery-pwu">3</a>] (Chapter 5, &quot;Network Namespaces&quot;; Chapter 14, 
+<code>unettopo</code>
+) and the language reference (
+<code>open</code>
+ mode 
+<code>j</code>
+, optional leading namespace file on 
+<code>fork</code>
+ / 
+<code>spawn</code>
+ / 
+<code>system</code>
+, subscript peek, 
+<code>key()</code>
+). Automated tests live in 
+<code>tests/posix/netns.icn</code>
+ and 
+<code>tests/unicon/nettopo.icn</code>
+.
 </p>
 <p>
-The frontend is 
-<code>src/runtime/r3dfront.ri</code>
- and the OpenGL backend is 
-<code>src/runtime/rglcore.ri</code>
-. The fixed-function renderer stays in 
-<code>src/runtime/ropengl.ri</code>
-. The tests are in 
-<code>tests/opengl</code>
-.
+The feature is optional and Linux-only. A build with 
+<code>unshare()</code>
+ / 
+<code>setns()</code>
+ and 
+<code>CLONE_NEWNET</code>
+ reports 
+<code>Network namespaces</code>
+ in 
+<code>&amp;features</code>
+ (the 
+<code>_NETNS</code>
+ flag). Other hosts omit the feature; mode 
+<code>j</code>
+ fails with error 1045.
 </p>
 <h2 id="sec-motivation">
 2. Motivation
 </h2>
 <p>
-Every 3D window in Unicon was drawn by the fixed-function pipeline: 
-<code>glBegin()</code>
- and 
-<code>glEnd()</code>
-, the OpenGL matrix stacks, 
-<code>glLight*()</code>
- and 
-<code>glMaterial*()</code>
-, GLU quadrics for spheres, cylinders and disks, texture coordinate generation, 
-<code>glRenderMode(GL_SELECT)</code>
- for picking, and FTGL 
-[<a class="cite" href="#cite-ftgl">4</a>] for 3D text. All of these belong to OpenGL 2.1 
-[<a class="cite" href="#cite-gl21">5</a>] and earlier. OpenGL 3.x deprecated them, and the core profile of OpenGL 3.3 
-[<a class="cite" href="#cite-gl33">6</a>] does not have them at all.
-</p>
-<p>
-The goal of this work is to move Unicon 3D graphics to modern OpenGL, where everything is drawn by shaders. That has three parts.
-</p>
-<p>
-<strong>
-A newer OpenGL.
-</strong>
- The renderer is written against the core profile of OpenGL 3.3. It is the oldest version that has everything the renderer needs, and the newest that nearly every current driver offers, so 3.3 is the floor. Newer versions are used for what they add, on top of the same code, when a driver has them. On macOS the core profile is the only way past OpenGL 2.1: Apple offers a legacy 2.1 context or a core context up to 4.1 
-[<a class="cite" href="#cite-gl41">7</a>], so the same renderer also gives macOS modern OpenGL.
-</p>
-<p>
-<strong>
-Shaders.
-</strong>
- Once every primitive is drawn by a shader, the shader can do more than the fixed-function pipeline could. The first step is a few built-in looks and fog, set from Unicon with 
-<code>Shader()</code>
- and 
-<code>Fog()</code>
- (
-<a href="utr30.html#sec-looks">section 7.8</a>
-), with no shader code in the program, particles for smoke, fire and sparks (
-<a href="utr30.html#sec-particles">section 7.9</a>
-), and effects over the whole frame, such as bloom and outlines (
-<a href="utr30.html#sec-effects">section 7.10</a>
-), a sky behind the scene (
-<a href="utr30.html#sec-skybox">section 7.11</a>
-), and shadows (
-<a href="utr30.html#sec-shadows">section 7.12</a>
-). Shader code of the program's own comes only if built-in effects fall short (
-<a href="utr30.html#sec-future">section 13</a>
-).
-</p>
-<p>
-<strong>
-A frontend separate from its backend.
-</strong>
- The renderer keeps its own matrices, lights and meshes, and hands the graphics API only vertices and a small description of state. The language-level facilities sit in a frontend; the graphics API sits in a backend, the same split that 2D graphics already has between its X11, SDL and Windows code. A second backend, such as one built on the SDL GPU API (Metal on macOS, Direct3D 12 on Windows, Vulkan elsewhere), can then be added without touching the frontend.
-</p>
-<p>
-Once the new renderer has proven itself, the fixed-function renderer is to be removed; there is no reason to maintain two.
-</p>
-<p>
-One rule held through the whole change: 
-<strong>
-no breaking changes at the language level.
-</strong>
- Programs keep using the same functions, attributes and display-list records. Images do not have to be pixel-identical to those of the old renderer. What programs can observe or rely on must stay: matrix and light semantics, attribute values, picking results, the display list itself.
+Test topologies on Linux are often a handful of network namespaces, veth pairs, and optional bridges: isolated stacks wired together, cheap enough to create per test run. Unicon already treats 
+<code>open()</code>
+ as the constructor for files, sockets, TLS, SSH, and crypto handles. Namespace membership is the same kind of resource: create it, pass it, close it. Shelling out to 
+<code>ip netns</code>
+ works, but it cannot join the Unicon process itself, and it cannot put 
+<code>fork()</code>
+ / 
+<code>spawn()</code>
+ / 
+<code>system()</code>
+ children into a namespace without a second 
+<code>ip netns exec</code>
+ wrapper.
 </p>
 <h2 id="sec-principles">
 3. Design principles
 </h2>
 <p>
 <strong>
-The display list is still walked on every redraw.
+One OS thread is in one network namespace for its lifetime.
 </strong>
- A 3D window keeps a Unicon list of records and lists, returned by 
-<code>WindowContents()</code>
-. Programs hold those entries and change their fields, then call 
-<code>Refresh()</code>
-. The renderer cannot see such changes, because Unicon records and lists have no write barrier. So it reads every entry on every redraw, as the fixed-function renderer does, and keeps nothing between two redraws that a program could change behind its back.
-</p>
-<p>
-<strong>
-Cache only what depends on parameters alone.
-</strong>
- A mesh is kept only if it is fully determined by the numbers it was built from, and it is looked up by those numbers each time. A sphere of a given number of slices and rings is the same mesh whatever its center or radius.
-</p>
-<p>
-<strong>
-The frontend makes no graphics calls.
-</strong>
- Matrix arithmetic, lighting state, tessellation, polygon triangulation, glyph outlines and picking are plain C code. The backend has fifteen entry points: make and free contexts, meshes and textures, set the viewport, clear, draw.
-</p>
-<p>
-<strong>
-One program, one renderer.
-</strong>
- The renderer is chosen when the first 3D window opens and stays for the life of the program. SDL builds share one kind of context among all 3D windows.
-</p>
-<p>
-<strong>
-The old renderer stays for now.
-</strong>
- The fixed-function renderer is the default and the fallback while the new one is being proven. Apart from the hooks that hand work to the frontend and the new view angle (
-<a href="utr30.html#sec-view">section 9</a>
-), its code is unchanged. It is to be removed once the new renderer covers every platform (
-<a href="utr30.html#sec-future">section 13</a>
-).
-</p>
-<h2 id="sec-use">
-4. Using the shader-based renderer
-</h2>
-<p>
-Set the environment variable 
-<code>UNICON3D</code>
- to 
-<code>core</code>
- before the program opens its first 3D window:
-</p>
-<pre><code class="language-sh">UNICON3D=core ./myprogram
-</code></pre>
-<p>
-Any other value, or no value, selects the fixed-function renderer. 
-<code>WAttrib(w, &quot;glversion&quot;)</code>
- reports the OpenGL context the window actually got, and 
-<code>glvendor</code>
+ Membership lives on the kernel 
+<code>nsproxy</code>
+. 
+<code>fork(ns)</code>
  and 
-<code>glrenderer</code>
- report the driver. With Mesa on Linux, for example, a core context reports a version string that contains 
-<code>(Core Profile)</code>
-, and a fixed-function window reports 
-<code>(Compatibility Profile)</code>
+<code>system(ns, ...)</code>
+ join in the child process; 
+<code>spawn(ns, ...)</code>
+ joins on the new OS thread before any Icon code runs. The runtime never migrates a live thread between namespaces.
+</p>
+<p>
+<strong>
+Existing verbs, not new globals.
+</strong>
+ Mode 
+<code>j</code>
+ and trailing 
+<code>name=value</code>
+ attributes follow SSL and SSH. 
+<code>fork</code>
+, 
+<code>spawn</code>
+, and 
+<code>system</code>
+ take an optional leading namespace file, the same role a window plays in 
+<code>DrawPoint(w, x, y)</code>
+. Link configuration that 
+<code>ip(8)</code>
+ already expresses stays in 
+<code>package net</code>
 .
 </p>
 <p>
 <strong>
-Fallback.
+Status is peeked; 
+<code>Attrib()</code>
+ does not set netns fields.
 </strong>
- If the shader-based renderer was asked for and cannot be had, the program says so on standard error and goes on with the fixed-function renderer. There are three messages:
-</p>
-<pre><code class="language-text">UNICON3D=core: this build has only the fixed-function renderer
-UNICON3D=core: no OpenGL 3.3 core profile is available; using the fixed-function renderer
-UNICON3D=core: cannot create an OpenGL 3.3 core profile context; using the fixed-function renderer
-</code></pre>
-<p>
-The first comes from a build without the shader-based renderer. Such builds used to ignore the variable silently. The second comes when the OpenGL functions the backend needs cannot be found, or (on SDL) when no core profile context can be made. The third comes when X11 refuses to create a core profile context. Each message is printed once.
+ 
+<code>ns[&quot;name&quot;]</code>
+ and 
+<code>key(ns)</code>
+ match sockets, TLS, SSH, and crypto handles. Writes for interfaces, addresses, and routes are deferred; use 
+<code>package net</code>
+.
 </p>
 <p>
 <strong>
-Which builds have it.
+Create needs privilege or a user namespace.
 </strong>
  
-<code>src/h/config.h</code>
- defines 
-<code>U3DCore</code>
- when the build has 3D graphics, links with OpenGL, and uses either X11 or SDL for graphics. Native Microsoft Windows builds do not have it yet. 3D text in the shader-based renderer needs FreeType 
-[<a class="cite" href="#cite-freetype">8</a>], which the Xft and SDL text paths already use. It does not need FTGL.
+<code>unshare(CLONE_NEWNET)</code>
+ requires 
+<code>CAP_NET_ADMIN</code>
+, or a successful unprivileged user-namespace bootstrap (
+<a href="utr30.html#sec-userns">section 6</a>
+).
 </p>
-<h2 id="sec-example">
-5. An example
+<h2 id="sec-open">
+4. Opening and closing
 </h2>
 <p>
-The program below opens a 3D window, draws five shapes, and sets a 60 degree view. The 
-<code>+</code>
- and 
-<code>-</code>
- keys narrow and widen the view, 
-<code>f</code>
- toggles fullscreen, and 
-<code>q</code>
- or Escape quits. It runs unchanged on both renderers.
+Mode 
+<code>&quot;j&quot;</code>
+ creates a namespace named 
+<code>s1</code>
+. The result is a file handle, not a read/write stream. Other mode letters combined with 
+<code>j</code>
+ are error 209.
 </p>
 <pre><code class="language-unicon">procedure main()
-   local w, fov
-   w := open(&quot;shapes&quot;, &quot;gl&quot;, &quot;size=480,360&quot;, &quot;bg=black&quot;) |
-      stop(&quot;no 3D window: &quot;, &amp;errortext)
-   write(&quot;OpenGL &quot;, WAttrib(w, &quot;glversion&quot;))
-   WAttrib(w, &quot;fovangle=60&quot;)
-
-   Fg(w, &quot;red&quot;);    DrawCube(w, -0.8, 0.4, -3.0, 0.5)
-   Fg(w, &quot;green&quot;);  DrawSphere(w, 0.0, 0.4, -3.0, 0.3)
-   Fg(w, &quot;blue&quot;);   DrawCylinder(w, 0.8, 0.2, -3.0, 0.4, 0.2, 0.2)
-   Fg(w, &quot;yellow&quot;); DrawTorus(w, -0.6, -0.5, -3.0, 0.1, 0.3)
-   Fg(w, &quot;cyan&quot;);   DrawDisk(w, 0.6, -0.5, -3.0, 0.1, 0.3)
-
-   repeat case Event(w) of {
-      &quot;+&quot;: if (fov := WAttrib(w, &quot;fovangle&quot;)) &gt; 10 then
-              WAttrib(w, &quot;fovangle=&quot; || (fov - 10))
-      &quot;-&quot;: if (fov := WAttrib(w, &quot;fovangle&quot;)) &lt; 170 then
-              WAttrib(w, &quot;fovangle=&quot; || (fov + 10))
-      &quot;f&quot;: WAttrib(w, &quot;fullscreen=&quot; ||
-              (if WAttrib(w, &quot;fullscreen&quot;) == &quot;on&quot; then &quot;off&quot;
-               else &quot;on&quot;))
-      &quot;q&quot; | &quot;\e&quot;: break
-      }
-   close(w)
+   local ns
+   ns := open(&quot;r1&quot;, &quot;j&quot;) | stop(&amp;errortext)
+   write(image(ns))
+   close(ns)
 end
 </code></pre>
 <p>
-Run it as 
-<code>./shapes</code>
- for the fixed-function renderer and as 
-<code>UNICON3D=core ./shapes</code>
- for the shader-based one. The first line of output tells which context the window got. Setting 
-<code>fovangle</code>
- redraws the window, so the keys need no 
-<code>Refresh()</code>
-.
+Output:
 </p>
-<figure class="figure" id="figure-figure-1-the-example-on-the-fixed-function-renderer-left-and-on-the-shader-based-one-right">
-<img src="utr30/shapes.png" alt="The example on the fixed-function renderer, left, and on the shader-based one, right.">
-<figcaption>Figure 1: The example on the fixed-function renderer, left, and on the shader-based one, right.</figcaption>
-</figure>
-<p>
-For the newer features, 
-<code>uni/gprogs/gltour.icn</code>
- flies a camera through a small scene and adds a look, fog, a sky, shadows, particles and effects one at a time, each with a caption naming the call that adds it. Build it in 
-<code>uni/gprogs</code>
- and run it there as 
-<code>UNICON3D=core ./gltour</code>
-; the window's title shows the frame rate.
-</p>
-<h2 id="sec-arch">
-6. Architecture
-</h2>
-<h3 id="6-1-where-the-new-code-hooks-in">
-6.1 Where the new code hooks in
-</h3>
-<p>
-The fixed-function renderer was never split into layers. Its entry points (
-<code>drawpoly()</code>
-, 
-<code>sphere()</code>
-, 
-<code>pushmatrix()</code>
-, 
-<code>setlight()</code>
-, 
-<code>texture()</code>
-, 
-<code>redraw3D()</code>
- and the others in 
-<code>ropengl.ri</code>
-) are called both by the functions in 
-<code>fwindow.r</code>
- and 
-<code>fwindow3d.r</code>
- and by the display-list walker 
-<code>traversefunctionlist()</code>
-. The shader-based renderer keeps all of those callers. Each entry point that touches OpenGL state asks the frontend instead when 
-<code>u3d_core</code>
- is set. Two macros in 
-<code>config.h</code>
- keep that short:
-</p>
-<pre><code class="language-text">#define CORE3D(stmt) if (u3d_core) { stmt; } else
-#define LEGACY3D if (!u3d_core)
+<pre><code class="language-text">netns(r1)
 </code></pre>
 <p>
-<code>CORE3D(u3d_translate(x, y, z)) glTranslated(x, y, z);</code>
- runs the frontend call with the new renderer and the OpenGL call with the old one. 
-<code>LEGACY3D</code>
- guards a statement that only the fixed-function renderer needs. In a build without 
-<code>U3DCore</code>
- both macros expand to nothing, and the old code is compiled as it was.
+Implementation: a short-lived child calls 
+<code>unshare(CLONE_NEWNET)</code>
+, bind-mounts 
+<code>/proc/self/ns/net</code>
+ onto a private path under 
+<code>/tmp/unicon-netns-&lt;uid&gt;/</code>
+, brings 
+<code>lo</code>
+ up, and exits. The private mount pins the kernel namespace. 
+<code>Fs_NETNS</code>
+ (
+<code>040</code>
+ when the feature is built) marks the handle; state is a 
+<code>struct NetnsFile *</code>
+ on the file block.
 </p>
 <p>
-So there is still one walker and one set of display-list semantics. 
-<code>WSection()</code>
- skipping, 
-<code>Fg()</code>
- and the material entries, 
-<code>Texture()</code>
+Trailing attributes are 
+<code>name=value</code>
+ strings. Booleans are exactly 
+<code>yes</code>
+ or 
+<code>no</code>
+. Unknown names or other boolean spellings are error 205.
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Attribute
+</th>
+<th>
+Role
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>persist=yes|no</code>
+</td>
+<td>
+Also bind-mount at 
+<code>/var/run/netns/&lt;name&gt;</code>
+ so 
+<code>ip netns list</code>
+ and 
+<code>ip netns exec</code>
+ can see it. Default 
+<code>no</code>
+.
+</td>
+</tr>
+<tr>
+<td>
+<code>bridge=yes|no</code>
+</td>
+<td>
+Best-effort 
+<code>bridge0</code>
+ inside the new namespace. Failure to create the bridge does not fail 
+<code>open()</code>
+.
+</td>
+</tr>
+<tr>
+<td>
+<code>userns=yes|no</code>
+</td>
+<td>
+Force or forbid the unprivileged bootstrap in 
+<a href="utr30.html#sec-userns">section 6</a>
+. Omitted: try privileged create, then retry once after bootstrap on 
+<code>EPERM</code>
+ / 
+<code>EACCES</code>
+.
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+Ephemeral opens (no 
+<code>persist</code>
+) have no user-visible 
+<code>ip netns</code>
+ name. Two ephemeral 
+<code>open(&quot;r1&quot;, &quot;j&quot;)</code>
+ calls yield two independent objects. 
+<code>persist=yes</code>
+ uses 
+<code>O_EXCL</code>
+; a second persist open of the same name fails.
+</p>
+<p>
+<code>close(ns)</code>
+ always unmounts this handle's pins. It does not wait on 
+<code>ns[&quot;refcount&quot;]</code>
+. Unmounting a pin does not destroy the kernel namespace: any process that already joined still holds an 
+<code>nsproxy</code>
+ reference. After 
+<code>close()</code>
+, a persist name disappears from 
+<code>ip netns list</code>
+, and a later 
+<code>open()</code>
+ of that name creates a new namespace. Live handles are also unmounted at process exit and on 
+<code>SIGINT</code>
+ / 
+<code>SIGTERM</code>
+ when those signals still have the default disposition. Cleanup runs only in the creating process, so 
+<code>fork()</code>
+ children that exit do not tear down the parent's pins. 
+<code>SIGKILL</code>
+ can still leave orphan mounts.
+</p>
+<h2 id="sec-exec">
+5. Joining a namespace
+</h2>
+<p>
+The namespace file leads when it is the scope of the call.
+</p>
+<p>
+<strong>
+<code>fork(ns)</code>
+</strong>
+ -- POSIX 
+<code>fork()</code>
+ with one optional argument. In the child, 
+<code>setns()</code>
+ runs before the function returns, so the first Icon statement is already namespaced. 
+<code>fork()</code>
+ with no argument is unchanged. 
+<code>exec()</code>
+ is unchanged: a child that already joined does not need extra namespace awareness.
+</p>
+<p>
+<strong>
+<code>spawn(ns, ce, ...)</code>
+</strong>
+ -- optional leading file, then the existing block/string/stack sizes. The argument after 
+<code>ns</code>
+ must be a co-expression (
+<code>spawn(ns, create ...)</code>
+). A procedure is not launched. 
+<code>spawn()</code>
+ holds the namespace object, stores it on the co-expression, and starts the OS thread. The trampoline joins before any Icon code runs on that thread, then releases the hold, so 
+<code>close(ns)</code>
+ from the parent cannot race the join. With concurrent threads, the OS thread starts immediately; no 
+<code>@ce</code>
+ activation is required. 
+<code>wait(ce)</code>
+ waits for it to finish.
+</p>
+<p>
+<strong>
+<code>system(ns, argv, ...)</code>
+</strong>
+ -- same leading-file convention. The child joins before 
+<code>dup</code>
+ / 
+<code>exec</code>
+.
+</p>
+<pre><code class="language-unicon">procedure main()
+   local ns, pid
+   ns := open(&quot;r1&quot;, &quot;j&quot;) | stop(&amp;errortext)
+   pid := fork(ns) | stop(&quot;fork failed: &quot;, &amp;errortext)
+   if pid = 0 then {
+      system([&quot;ip&quot;, &quot;link&quot;, &quot;show&quot;])
+      exit(0)
+      }
+   wait(pid)
+   system(ns, [&quot;ip&quot;, &quot;link&quot;, &quot;show&quot;])
+   close(ns)
+end
+</code></pre>
+<p>
+<code>fork()</code>
+ fails (no value) only on the system-call error. A successful child result is 
+<code>0</code>
+, so discriminate with comparison, not 
+<code>else</code>
+.
+</p>
+<h2 id="sec-userns">
+6. Unprivileged bootstrap
+</h2>
+<p>
+Creating a network namespace needs 
+<code>CAP_NET_ADMIN</code>
+ in the current user namespace 
+[<a class="cite" href="#cite-user-namespaces7">4</a>]. 
+<code>userns=yes</code>
+ enters a new user namespace, maps the calling uid/gid to 0 inside it, enters a private mount namespace, and then creates the netns. The mapping is written by a short-lived 
+<code>fork()</code>
+ helper that stays in the host user namespace; writing 
+<code>uid_map</code>
+ from the same process that called 
+<code>unshare(CLONE_NEWUSER)</code>
+ is rejected on hosts that restrict unprivileged user namespaces.
+</p>
+<p>
+If 
+<code>userns=</code>
+ is omitted and the privileged create fails with 
+<code>EPERM</code>
+ or 
+<code>EACCES</code>
 , 
-<code>Texcoord()</code>
-, 
-<code>Normals()</code>
-, 
-<code>MultMatrix()</code>
- and the attribute entries are interpreted by the same code for both renderers.
-</p>
-<h3 id="6-2-the-frontend">
-6.2 The frontend
-</h3>
-<p>
-<code>r3dfront.ri</code>
- keeps one 
-<code>struct u3d_state</code>
- per graphics context. It holds:
-</p>
-<ul>
-<li>
-<p>
-a modelview stack of 32 matrices and a projection stack of 2, the depths of the OpenGL stacks the old renderer used, with the current matrix mode;
-</p>
-</li>
-<li>
-<p>
-the current material (ambient, diffuse, specular and emission colors and shininess);
-</p>
-</li>
-<li>
-<p>
-eight lights, each on or off, with a direction and ambient, diffuse and specular colors;
-</p>
-</li>
-<li>
-<p>
-the texture in use;
-</p>
-</li>
-<li>
-<p>
-a cache of up to 256 shape meshes;
-</p>
-</li>
-<li>
-<p>
-a growable vertex buffer where primitives are assembled;
-</p>
-</li>
-<li>
-<p>
-up to 16 fonts for 3D text with their glyph caches;
-</p>
-</li>
-<li>
-<p>
-picking state (
-<a href="utr30.html#sec-picking">section 7.7</a>
-).
-</p>
-</li>
-</ul>
-<p>
-A vertex is a position, a normal and a pair of texture coordinates, all in single precision. Matrices are kept in double precision, by column as OpenGL keeps them, and converted to single precision for each draw.
+<code>open(..., &quot;j&quot;)</code>
+ retries once after the same bootstrap. Explicit 
+<code>userns=yes</code>
+ bootstraps up front. Explicit 
+<code>userns=no</code>
+ never bootstraps.
 </p>
 <p>
-The matrix functions change the 
+<code>unshare(CLONE_NEWUSER)</code>
+ fails with 
+<code>EINVAL</code>
+ if the process is already multithreaded. That must happen before any 
+<code>spawn()</code>
+-created thread exists; the 
+<code>&amp;errortext</code>
+ states the constraint.
+</p>
+<p>
+After a successful bootstrap the Unicon process is uid 0 
 <em>
-live
+inside
 </em>
- matrices, the ones that 
-<code>Translate()</code>
- and its relatives change when a program calls them. 
-<code>Refresh()</code>
- saves the live modelview matrix, loads the eye transform, walks the list, and puts the live matrix back. This is what the old renderer did with 
-<code>glPushMatrix()</code>
- and 
-<code>glPopMatrix()</code>
+ the user namespace for the rest of its life. Later 
+<code>open(..., &quot;j&quot;)</code>
+, 
+<code>fork(ns)</code>
+, 
+<code>spawn(ns, ...)</code>
+, 
+<code>system(ns, ...)</code>
+, and 
+<code>ip</code>
+ via 
+<code>package net</code>
+ need no further host privilege. A private tmpfs is mounted on 
+<code>/var/run/netns</code>
+ so 
+<code>persist=yes</code>
+ can create entries when the host directory is not writable to a mapped-root user namespace.
+</p>
+<p>
+Linux security modules may still deny further 
+<code>CLONE_NEWNS</code>
+ / 
+<code>CLONE_NEWNET</code>
+ unshares for unprivileged callers. In that case 
+<code>open()</code>
+ fails with the system 
+<code>&amp;errortext</code>
+; run with 
+<code>CAP_NET_ADMIN</code>
+, or relax the host policy.
+</p>
+<p>
+<code>ns[&quot;userns&quot;]</code>
+ reports whether this handle was created after bootstrap. The choice is fixed at 
+<code>open()</code>
+.
+</p>
+<h2 id="sec-peek">
+7. Status peek
+</h2>
+<pre><code class="language-unicon">procedure main()
+   local ns, k
+   ns := open(&quot;r1&quot;, &quot;j&quot;, &quot;persist=yes&quot;) | stop(&amp;errortext)
+   write(&quot;name=&quot;, ns[&quot;name&quot;])
+   write(&quot;persist=&quot;, \ns[&quot;persist&quot;] | &quot;no&quot;)
+   write(&quot;userns=&quot;, \ns[&quot;userns&quot;] | &quot;no&quot;)
+   write(&quot;refcount=&quot;, ns[&quot;refcount&quot;])
+   every k := key(ns) do
+      write(&quot;field &quot;, k)
+   close(ns)
+end
+</code></pre>
+<p>
+Unknown names raise 1336 (
+<code>bad netns status field</code>
+). An unpopulated field fails. Boolean fields that answered succeed with 
+<code>&quot;yes&quot;</code>
+ or 
+<code>&amp;null</code>
 . 
-<code>PushMatrix()</code>
- past the depth limit and 
-<code>PopMatrix()</code>
- of the last matrix still fail with run-time error 151.
+<code>key(ns)</code>
+ generates every answerable field. 
+<code>ns[&quot;*&quot;]</code>
+ snapshots those fields under one lock. Peeking a closed handle is error 174. 
+<code>key(ns)</code>
+ that has not yet produced a name also raises 174 if the handle is already closed.
 </p>
-<h3 id="sec-backend">
-6.3 The backend
-</h3>
+<table>
+<thead>
+<tr>
+<th>
+Name
+</th>
+<th>
+Value
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>name</code>
+</td>
+<td>
+Namespace name from 
+<code>open()</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>persist</code>
+</td>
+<td>
+<code>&quot;yes&quot;</code>
+ or 
+<code>&amp;null</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>userns</code>
+</td>
+<td>
+<code>&quot;yes&quot;</code>
+ or 
+<code>&amp;null</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>refcount</code>
+</td>
+<td>
+Integer; the open file plus any 
+<code>spawn()</code>
+ hold waiting to join. Informational only.
+</td>
+</tr>
+</tbody>
+</table>
 <p>
-<code>rglcore.ri</code>
- is the OpenGL 3.3 core backend. It needs nothing newer than OpenGL 1.1 from the system headers. The 31 newer functions it calls (shaders, programs, uniforms, buffers, vertex arrays, 
-<code>glGenerateMipmap</code>
-) are looked up by name when the first 3D window opens: with 
-<code>glXGetProcAddressARB</code>
- on X11 and 
-<code>SDL_GL_GetProcAddress</code>
- on SDL. There is no GLEW or other loader library. If any function is missing, the renderer is not used.
+<code>Attrib()</code>
+ has no netns setters. Interface, address, and route configuration lives in 
+<code>package net</code>
+.
+</p>
+<h2 id="sec-pkg">
+8. Link helpers
+</h2>
+<p>
+<code>uni/lib/netns.icn</code>
+ is pure Unicon. It shells out to 
+<code>ip</code>
+ / 
+<code>ip netns</code>
+. There is no rtnetlink binding.
 </p>
 <p>
-Each graphics context gets one shader program, one stream buffer for vertices that are drawn once, and the vertex buffers of its cached meshes. A core profile draws nothing without a vertex array object, and vertex array objects are never shared between OpenGL contexts. So each OpenGL context binds one vertex array object for good, and the vertex layout is given at each draw.
+<code>Netns(name)</code>
+ prefers native 
+<code>open(name, &quot;j&quot;, &quot;persist=yes&quot;)</code>
+ and keeps the file open so the persist mount stays pinned. If that fails it tries an ephemeral native open, then 
+<code>ip netns add</code>
+. 
+<code>delete()</code>
+ closes the file or runs 
+<code>ip netns del</code>
+.
 </p>
 <p>
-The stream buffer is 4 MB. Each draw appends to it with 
-<code>glBufferSubData</code>
-. When it is full it is orphaned with 
-<code>glBufferData(..., NULL, GL_STREAM_DRAW)</code>
- and filled from the start again. A single draw larger than the buffer grows it.
+<code>Link</code>
+ is the interface base. 
+<code>Veth</code>
+, 
+<code>Bridge</code>
+, 
+<code>Vrf</code>
+, and 
+<code>Tun</code>
+ create devices; a bare 
+<code>Link(name)</code>
+ wraps an existing interface. Every mutating method goes through 
+<code>run()</code>
+, which prefers 
+<code>system(nsfile, argv)</code>
+ on a native handle and otherwise uses 
+<code>ip netns exec</code>
+.
 </p>
 <p>
-The light uniforms are sent only when a light has changed since the program last saw them. Every other piece of state (matrices, material, texture mode) is sent with each draw.
+<code>Link.move(target)</code>
+ accepts a 
+<code>Netns</code>
+ instance, a string name, or a native file (
+<code>target[&quot;name&quot;]</code>
+). 
+<code>Veth.peer()</code>
+ returns a host-resident 
+<code>Link</code>
+ for the other end and does not copy 
+<code>ns</code>
+; the two ends usually move into different namespaces. Create a veth 
+<em>
+inside
+</em>
+ a namespace when running unprivileged: host RTNETLINK create is often denied after user-namespace bootstrap.
 </p>
-<h3 id="sec-cache">
-6.4 What is cached, and why that is safe
-</h3>
+<pre><code class="language-unicon">import net
+
+procedure main()
+   local a, b, v, peer
+   a := Netns(&quot;r1&quot;) | stop(&amp;errortext)
+   b := Netns(&quot;r2&quot;) | stop(&amp;errortext)
+   v := Veth(&quot;v1&quot;, &quot;v2&quot;, a) | stop(&amp;errortext)
+   peer := v.peer()
+   peer.move(b) | stop(&amp;errortext)
+   v.addr(&quot;10.0.0.1/24&quot;)
+   peer.addr(&quot;10.0.0.2/24&quot;)
+   v.up()
+   peer.up()
+   system(a.nsfile, [&quot;ping&quot;, &quot;-c&quot;, &quot;1&quot;, &quot;10.0.0.2&quot;])
+   v.delete()
+   a.delete()
+   b.delete()
+end
+</code></pre>
 <p>
-The built-in shapes are cached as meshes. The key of a cached mesh is its kind, its slices and rings, and up to four numbers it was built from:
+<code>uni/progs/unettopo.icn</code>
+ is that topology as a demo.
+</p>
+<h2 id="sec-impl">
+9. Runtime implementation
+</h2>
+<p>
+<strong>
+Open / close.
+</strong>
+ 
+<code>src/runtime/fsys.r</code>
+ parses mode 
+<code>j</code>
+ and the trailing attributes, then calls 
+<code>netns_create()</code>
+. 
+<code>close()</code>
+ releases the 
+<code>NetnsFile</code>
+.
+</p>
+<p>
+<strong>
+Join.
+</strong>
+ 
+<code>src/runtime/fxposix.ri</code>
+ (
+<code>fork</code>
+), 
+<code>src/runtime/fsys.r</code>
+ (
+<code>system</code>
+), and 
+<code>src/runtime/rcoexpr.r</code>
+ (
+<code>nctramp</code>
+ for 
+<code>spawn</code>
+) call 
+<code>netns_join()</code>
+. 
+<code>spawn()</code>
+ in 
+<code>fmisc.r</code>
+ uses 
+<code>OptNetns</code>
+ (
+<code>grttin.h</code>
+), the same optional-leading-arg pattern as 
+<code>OptWindow</code>
+.
+</p>
+<p>
+<strong>
+Helpers.
+</strong>
+ 
+<code>src/common/rnetns.c</code>
+ implements create, join, hold/release, userns bootstrap, and the exit/signal reaper. 
+<code>configure.ac</code>
+ link-checks 
+<code>unshare</code>
+ / 
+<code>setns</code>
+ / 
+<code>CLONE_NEWNET</code>
+. 
+<code>Fs_NETNS</code>
+ is 
+<code>0</code>
+ when the feature is off so 
+<code>OptNetns</code>
+ still compiles.
+</p>
+<p>
+<strong>
+Peek.
+</strong>
+ 
+<code>netns_peek</code>
+ in 
+<code>src/runtime/rposix.r</code>
+ uses the same 
+<code>filepeek</code>
+ table as sockets and SSH. 
+<code>oref.r</code>
+ implements 
+<code>ns[&quot;name&quot;]</code>
+; 
+<code>fstruct.r</code>
+ implements 
+<code>key(ns)</code>
+. Unknown names are 1336.
+</p>
+<p>
+<strong>
+Image.
+</strong>
+ 
+<code>image(ns)</code>
+ is 
+<code>netns(&lt;name&gt;)</code>
+.
+</p>
+<p>
+<strong>
+CLOEXEC.
+</strong>
+ No long-lived namespace fd is held; pins are paths. 
+<code>netns_join</code>
+ opens with 
+<code>O_CLOEXEC</code>
+. Create and bootstrap pipes use 
+<code>pipe2(O_CLOEXEC)</code>
+.
+</p>
+<h2 id="sec-status">
+10. Status and remaining work
+</h2>
+<p>
+The language surface described here is implemented: mode 
+<code>j</code>
+, persist/bridge/userns attributes, 
+<code>fork(ns)</code>
+ / 
+<code>spawn(ns, ...)</code>
+ / 
+<code>system(ns, ...)</code>
+, status peek, 
+<code>package net</code>
+ veth/bridge helpers, and the 
+<code>unettopo</code>
+ demo.
+</p>
+<p>
+<strong>
+Native rtnetlink.
+</strong>
+ Link helpers still shell out to 
+<code>ip(8)</code>
+.
+</p>
+<p>
+<strong>
+Other platforms.
+</strong>
+ No BSD jail or Windows backend.
+</p>
+<p>
+<strong>
+PID and mount isolation.
+</strong>
+ 
+<code>fork(ns)</code>
+ joins only the network namespace.
+</p>
+<p>
+<strong>
+<code>Attrib()</code>
+ writes
+</strong>
+ for interface, address, and route state. Use 
+<code>package net</code>
+.
+</p>
+<p>
+<strong>
+<code>Netns.list()</code>
+ / 
+<code>Netns.current()</code>
+</strong>
+, link statistics, and macvlan/ipvlan classes are not provided.
+</p>
+<h2 id="sec-coverage">
+Appendix: test coverage
+</h2>
+<p>
+<code>tests/posix/netns.icn</code>
+ drops to 
+<code>nobody</code>
+ when started as root, then opens with 
+<code>userns=yes</code>
+. It checks:
 </p>
 <ul>
 <li>
 <p>
-A sphere is built with radius 1 and a cube with side 1. The center and size go into the model matrix. Every sphere with the same slices and rings shares one mesh. The scale is uniform, and normals are renormalized in the fragment shader, so lighting is not affected.
+feature string and a successful 
+<code>open(..., &quot;j&quot;)</code>
 </p>
 </li>
 <li>
 <p>
-A cylinder, a disk and a torus depend on ratios of their dimensions, so the key holds the exact radii, height and angles. The position still goes into the model matrix.
+<code>ns[&quot;name&quot;]</code>
+, boolean 
+<code>persist</code>
+ / 
+<code>userns</code>
+, 
+<code>refcount</code>
+, 
+<code>key(ns)</code>
+, and 
+<code>ns[&quot;*&quot;]</code>
+</p>
+</li>
+<li>
+<p>
+<code>fork(ns)</code>
+ and 
+<code>system(ns, ...)</code>
+ see only 
+<code>lo</code>
+</p>
+</li>
+<li>
+<p>
+<code>spawn(ns, ...)</code>
+ when concurrent threads are present
+</p>
+</li>
+<li>
+<p>
+persist listing in 
+<code>ip netns list</code>
+, gone after 
+<code>close()</code>
+</p>
+</li>
+<li>
+<p>
+ephemeral name reuse vs persist 
+<code>O_EXCL</code>
 </p>
 </li>
 </ul>
 <p>
-When the cache is full, the mesh that has gone unused longest is replaced. A program that changes a cylinder's radius every frame gets a new tessellation every frame, as it would without a cache; one that does not change it gets a cache hit.
-</p>
-<p>
-Points, lines and polygons (
-<code>DrawPoint()</code>
-, 
-<code>DrawLine()</code>
-, 
-<code>DrawPolygon()</code>
-, 
-<code>FillPolygon()</code>
- and the rest) are never cached. Their coordinates are read from the program's arrays on every redraw, converted to floats, and appended to the stream buffer. A program that rewrites the vertices of a mesh in place each frame, or swaps in another array, sees the change at the next 
-<code>Refresh()</code>
+Without a working userns or 
+<code>CAP_NET_ADMIN</code>
+ it prints 
+<code>This Program Requires ...</code>
+ so 
+<code>Makefile.test</code>
+ does not treat the run as 
+<code>FAIL</code>
 .
 </p>
 <p>
-Nothing on the GPU refers to Unicon heap memory. The walker copies what it needs as it goes.
-</p>
-<h2 id="sec-render">
-7. Rendering details
-</h2>
-<h3 id="7-1-matrices-and-the-view">
-7.1 Matrices and the view
-</h3>
-<p>
-<code>Translate()</code>
-, 
-<code>Rotate()</code>
-, 
-<code>Scale()</code>
-, 
-<code>MultMatrix()</code>
-, 
-<code>IdentityMatrix()</code>
-, 
-<code>PushMatrix()</code>
-, 
-<code>PopMatrix()</code>
- and 
-<code>MatrixMode()</code>
- work on the frontend's stacks with the same meaning as the OpenGL calls they replace. 
-<code>Eye()</code>
- and the 
-<code>eye</code>
- attributes build the viewing transform the way 
-<code>gluLookAt()</code>
- does. The projection is the frustum described in 
-<a href="utr30.html#sec-view">section 9</a>
-, with the same near and far planes as before.
-</p>
-<h3 id="sec-lighting">
-7.2 Lighting and materials
-</h3>
-<p>
-The default shader computes the OpenGL 1.x lighting equation for directional lights, with the defaults the old renderer never changed: an infinite viewer, one-sided lighting, front material only, and a global ambient light of 0.2. For a unit normal 
-<code>n</code>
-, a material with ambient, diffuse, specular and emission colors 
-<code>Am</code>
-, 
-<code>Dm</code>
-, 
-<code>Sm</code>
-, 
-<code>Em</code>
- and shininess 
-<code>s</code>
-, and each enabled light 
-<code>i</code>
- with direction 
-<code>Li</code>
- and colors 
-<code>Ai</code>
-, 
-<code>Di</code>
-, 
-<code>Si</code>
-, the color is:
-</p>
-<pre><code class="language-text">c = Em + 0.2 Am
-    + sum over lights i of
-        Ai Am + max(n.Li, 0) Di Dm
-        + [n.Li &gt; 0] max(n.Hi, 0)^s Si Sm
-</code></pre>
-<p>
-where 
-<code>Hi</code>
- is the unit vector halfway between 
-<code>Li</code>
- and the view direction (0, 0, 1). A shininess of 0 makes the specular factor 1. The color is clamped to the range 0 to 1, and alpha is the alpha of the diffuse color.
+<code>tests/unicon/nettopo.icn</code>
+ covers 
+<code>package net</code>
+: two 
+<code>Netns</code>
+ objects, a veth created inside the first namespace, peer move, addresses, and 
+<code>ip netns exec</code>
+ iface lists.
 </p>
 <p>
-The equation is evaluated for every fragment, not for every vertex. The vertex shader passes on the transformed normal and the fragment shader normalizes it and lights it. Compared with the per-vertex (Gouraud) shading of the fixed-function pipeline, this gives smoother highlights on shapes with few slices and rings.
-</p>
-<p>
-Lights keep the semantics programs rely on. All lights are directional, as before. A light's direction is transformed by the live modelview matrix at the time 
-<code>WAttrib()</code>
- sets it, which does not include the 
-<code>Eye()</code>
- transform, and it stays there. Light 0 is white and on by default; the other seven are black and off. 
-<code>WAttrib(w, &quot;light0&quot;)</code>
- and the material attributes read their values back from the frontend, where the old renderer queried OpenGL.
-</p>
-<p>
-Colors given by 
-<code>Fg()</code>
- and the material attributes go through the window's gamma correction exactly as before.
-</p>
-<h3 id="7-3-textures">
-7.3 Textures
-</h3>
-<p>
-<code>Texture()</code>
- uploads the image as an RGB texture at its own size. The old renderer scaled any image whose sides were not powers of two down to the next smaller power of two with 
-<code>gluScaleImage()</code>
-. A core profile has no such restriction, so the image keeps its full resolution. Textures repeat, are magnified with the nearest texel as before, and are minified through mipmaps that are built when the image is uploaded.
-</p>
-<p>
-The 
-<code>texmode</code>
- attribute chooses how the texture combines with the lit color 
-<code>c</code>
- from 
-<a href="utr30.html#sec-lighting">section 7.2</a>
+Expected output is 
+<code>tests/posix/stand/netns.std</code>
 :
 </p>
-<table>
-<thead>
-<tr>
-<th>
-<code>texmode</code>
-</th>
-<th>
-Result
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>
-<code>off</code>
-</td>
-<td>
-<code>c</code>
-</td>
-</tr>
-<tr>
-<td>
-<code>on</code>
-</td>
-<td>
-the texture color, with the alpha of 
-<code>c</code>
-</td>
-</tr>
-<tr>
-<td>
-<code>modulate</code>
-</td>
-<td>
-<code>c</code>
- times the texture color
-</td>
-</tr>
-<tr>
-<td>
-<code>blend</code>
-</td>
-<td>
-<code>c</code>
- times (1 minus the texture color)
-</td>
-</tr>
-</tbody>
-</table>
-<p>
-<code>blend</code>
- matches 
-<code>GL_BLEND</code>
- with the texture environment color left at black, which the old renderer never changed.
-</p>
-<p>
-Texture coordinates come from the same places as before. A polygon with no 
-<code>Texcoord()</code>
- list gets the coordinates of 
-<code>GL_OBJECT_LINEAR</code>
- generation with the default planes: 
-<code>s</code>
- is the vertex's 
-<code>x</code>
- and 
-<code>t</code>
- is its 
-<code>y</code>
-. With a 
-<code>Texcoord()</code>
- list each vertex takes its own pair. Spheres, cylinders, disks and cubes get coordinates from their tessellators. A torus gets sphere-map coordinates, computed in the vertex shader from the reflected view vector, as 
-<code>GL_SPHERE_MAP</code>
- did.
-</p>
-<p>
-Texture names are kept in the display's table as before, so a texture made in one 3D window can be used in another (see 
-<a href="utr30.html#sec-contexts">section 8</a>
-).
-</p>
-<h3 id="7-4-shapes-polygons-and-mesh-modes">
-7.4 Shapes, polygons and mesh modes
-</h3>
-<p>
-The tessellators for spheres, cylinders, disks and tori are written from scratch. They use the standard parameterizations and give 
-<code>slices</code>
- and 
-<code>rings</code>
- the same meaning as GLU, but not GLU's exact vertices. The cube is 36 vertices with face normals.
-</p>
-<p>
-<code>meshmode</code>
- selects how the vertices of a polygon connect: 
-<code>points</code>
-, 
-<code>lines</code>
-, 
-<code>linestrip</code>
-, 
-<code>lineloop</code>
-, 
-<code>triangles</code>
-, 
-<code>trianglefan</code>
-, 
-<code>trianglestrip</code>
-, 
-<code>quads</code>
-, 
-<code>quadstrip</code>
- or 
-<code>polygon</code>
-. A core profile has no quads and no polygons. The frontend turns every mode other than points, lines and plain triangles into separate triangles: quads become two triangles each, a quad strip becomes pairs of triangles, a fan or a polygon becomes a fan of triangles from the first vertex, and a triangle strip keeps its alternating winding.
-</p>
-<p>
-With 
-<code>normode=auto</code>
- (the default), each triangle of a 3D polygon gets the normal of its own plane. A triangle with no area takes the normal of the one before it. With 
-<code>normode=on</code>
- the 
-<code>Normals()</code>
- list supplies a normal per vertex, and otherwise the normal is (0, 0, 1).
-</p>
-<h3 id="sec-lines">
-7.5 Lines and points
-</h3>
-<p>
-Lines and points are drawn with 
-<code>GL_LINES</code>
-, 
-<code>GL_LINE_STRIP</code>
-, 
-<code>GL_LINE_LOOP</code>
- and 
-<code>GL_POINTS</code>
- and are lit like everything else, as they were before. The 
-<code>linewidth</code>
- attribute still goes to 
-<code>glLineWidth()</code>
-. The frontend does not yet widen lines itself, and a forward compatible context, which is what macOS gives, has no lines wider than one pixel. On macOS the SDL build therefore asks for width 1 there.
-</p>
-<h3 id="7-6-3d-text">
-7.6 3D text
-</h3>
-<p>
-The old renderer drew 3D text with FTGL, a C++ library that renders through the fixed-function pipeline. The shader-based renderer draws it with FreeType directly. A 3D font names one of six styles, as before:
-</p>
-<table>
-<thead>
-<tr>
-<th>
-Style
-</th>
-<th>
-How it is drawn
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>
-<code>polygon</code>
-</td>
-<td>
-Triangles from the glyph outline, lit, in the scene.
-</td>
-</tr>
-<tr>
-<td>
-<code>outline</code>
-</td>
-<td>
-The lines of the glyph outline, in the scene.
-</td>
-</tr>
-<tr>
-<td>
-<code>extrude</code>
-</td>
-<td>
-The polygon with a back face and sides. The depth is 0
-</td>
-</tr>
-<tr>
-<td>
-<code>texture</code>
-</td>
-<td>
-One rectangle per character in the scene, textured with
-</td>
-</tr>
-<tr>
-<td>
-<code>pixmap</code>
-</td>
-<td>
-Anti-aliased glyphs at the font's size in pixels, facing
-</td>
-</tr>
-<tr>
-<td>
-<code>bitmap</code>
-</td>
-<td>
-As 
-<code>pixmap</code>
-, but rendered by FreeType in one bit per
-</td>
-</tr>
-</tbody>
-</table>
-<p>
-Outlines are read in font units. Curves are flattened into 3 to 12 line segments depending on their length. Each filled contour is joined with the holes inside it into a single ring, which is then cut into triangles by ear clipping 
-[<a class="cite" href="#cite-eberly-earclipping">9</a>]. No GLU tessellator is involved. Glyph images for the texture style are rendered at 48 pixels per em into 1024 by 1024 single-channel textures, and the pixmap and bitmap styles get their own pages at the font's size. Outlines and glyph images are made the first time a glyph is drawn and kept with the font.
-</p>
-<p>
-Strings are UTF-8. A byte that does not start a well-formed UTF-8 sequence is taken as a Latin-1 character, so existing Latin-1 strings still draw. Text is not shaped: there is one glyph per character, from left to right, with the font's kerning applied. The string's position is multiplied by 64 before layout, as the old renderer did for FTGL, so a program places text with the same numbers in both renderers.
-</p>
-<p>
-<code>DrawString()</code>
- on a 3D window now returns its display-list record, as the other 3D drawing functions do.
-</p>
-<h3 id="sec-picking">
-7.7 Picking
-</h3>
-<p>
-The old renderer picked by redrawing the scene in 
-<code>GL_SELECT</code>
- mode with a viewing volume three pixels wide around the pointer, pushing a name for each enabled 
-<code>WSection()</code>
-. Selection mode is not in the core profile, and a color-ID buffer would only report the front-most object, where selection mode reports every section under the pointer.
-</p>
-<p>
-The shader-based renderer does the same computation on the CPU. On a mouse event in a window that uses selection, it walks the display list with the projection narrowed to the 3 by 3 pixels around the pointer. Nothing is drawn. Each point, line and triangle is transformed into clip coordinates and clipped against the six planes of that volume. If any part of it is left, that is a hit on the sections that are open, with the nearest and farthest depths of what is left. When a section opens or closes, the hit on the current name stack is recorded as OpenGL recorded it: the number of names, the two depths, and the names.
-</p>
-<p>
-The hit records go to 
-<code>pickresult()</code>
-, the code that turns selection records into the list of section names for 
-<code>&amp;pick</code>
-, nearest first. Both renderers now share it. Shapes are tessellated for picking without using the mesh cache. 3D text is picked too: the outline, polygon, extrude and texture styles by their triangles, and the pixmap and bitmap styles by the rectangles they cover on the screen.
-</p>
-<h3 id="sec-looks">
-7.8 Looks and fog
-</h3>
-<p>
-Two new functions give programs some of what shaders can do without writing any shader code. Each puts a record on the display list and returns it, as the other 3D drawing functions do, so 
-<code>WindowContents()</code>
-, 
-<code>WSection()</code>
- and the mutable display list apply to them unchanged. What a record sets holds for everything drawn after it in the list, until the next record of its kind; every redraw starts with the default look and no fog.
-</p>
-<pre><code class="language-text">Shader(W, look, amount, color)    # record gl_shader
-Fog(W, color, near, far)          # record gl_fog
+<pre><code class="language-text">feature=yes
+open=ok name=ut-ns persist=no userns=yes refcount=1
+key=ok
+fork-child: ifaces=lo
+fork-parent: ok
+system: ifaces=lo
+spawn: ifaces=lo
+close=ok
+persist=ok name=ut-nsp persist=yes
+bridge: ifaces=bridge0,lo
+listed=yes
+listed-after-close=no
+dup-ephemeral=ok
+dup-persist=eexist
+done
 </code></pre>
-<p>
-<code>Shader()</code>
- picks how lit surfaces look. Its record has the fields 
-<code>look</code>
-, 
-<code>amount</code>
- and 
-<code>color</code>
-; a null field takes its default.
-</p>
-<ul>
-<li>
-<p>
-<code>default</code>
- (or a null look) is the lighting of 
-<a href="utr30.html#sec-lighting">section 7.2</a>
-.
-</p>
-</li>
-<li>
-<p>
-<code>flat</code>
- leaves lighting out: a surface has its diffuse color all over, as for markers, diagrams and user interfaces.
-</p>
-</li>
-<li>
-<p>
-<code>toon</code>
- puts the diffuse light in 
-<code>amount</code>
- bands (3 by default, at least 2) with no band dark, and makes the highlight either on or off, for a cartoon look.
-</p>
-</li>
-<li>
-<p>
-<code>rim</code>
- adds a glow of 
-<code>color</code>
- (white by default) where a surface turns away from the viewer, 
-<code>amount</code>
- times as strong (1 by default).
-</p>
-</li>
-</ul>
-<p>
-<code>Fog()</code>
- makes what is drawn fade into 
-<code>color</code>
- with distance: fully visible up to 
-<code>near</code>
- (default 0) and gone into the fog at 
-<code>far</code>
- (default 100), linearly in between, measured along the view direction from the eye. 
-<code>Fog(W)</code>
-, with no color, turns fog off for what follows.
-</p>
-<p>
-Both functions fail on a look they do not know, a color they cannot parse, an 
-<code>amount</code>
- below 0 (below 2 for 
-<code>toon</code>
-), or a 
-<code>far</code>
- that is not beyond 
-<code>near</code>
-. Colors go through the window's gamma correction, as 
-<code>Fg()</code>
- does.
-</p>
-<p>
-Changing a field of the returned record changes the next redraw, as it does for the other display-list records. There is no separate function to set shader values: the record's fields are them.
-</p>
-<pre><code class="language-unicon">s := Shader(W, &quot;rim&quot;, 0, &quot;orange&quot;)
-DrawSphere(W, 0, 0, -3, 1)
-Fog(W, &quot;gray&quot;, 2, 20)
-every DrawCube(W, 0, -1, -4 to -20 by -4, 1)
-...
-s.amount := 2; Refresh(W)        # the sphere glows
-</code></pre>
-<p>
-The program below draws a sphere in each look, and behind them a row of cubes that fade into fog. Like the other examples in section 7, it writes what it draws to the image file that its first argument names, if it has one, and otherwise waits for a key; run it with 
-<code>UNICON3D=core</code>
-.
-</p>
-<pre><code class="language-unicon"># The four looks on the same sphere, then a row of cubes in fog.
-procedure main(args)
-   local w, x, look
-   w := open(&quot;looks&quot;, &quot;gl&quot;, &quot;size=720,300&quot;, &quot;bg=light gray&quot;) |
-      stop(&quot;no 3D window: &quot;, &amp;errortext)
-   Eye(w, 0, 1.5, 8, 0, 0.4, -2)
-   Fg(w, &quot;diffuse red; specular white; shininess 40&quot;)
-   x := -2.4
-   every look := &quot;default&quot; | &quot;flat&quot; | &quot;toon&quot; | &quot;rim&quot; do {
-      Shader(w, look, , &quot;yellow&quot;)
-      DrawSphere(w, x, 0.9, 0, 0.7)
-      x +:= 1.6
-      }
-   Shader(w)                            # back to the default look
-   Fog(w, &quot;light gray&quot;, 4, 16)
-   Fg(w, &quot;diffuse steel blue; specular black&quot;)
-   every DrawCube(w, -3 to 3 by 2, -0.6, 0 to -12 by -3, 0.8)
-   Refresh(w)
-   if \args[1] then WriteImage(w, args[1])
-   else Event(w)
-end
-</code></pre>
-<figure class="figure" id="figure-figure-2-the-default-flat-toon-and-rim-looks-from-the-left-in-front-of-cubes-in-fog">
-<img src="utr30/looks.png" alt="The default, flat, toon and rim looks, from the left, in front of cubes in fog.">
-<figcaption>Figure 2: The default, flat, toon and rim looks, from the left, in front of cubes in fog.</figcaption>
-</figure>
-<p>
-The shader-based renderer draws all of this in its one shader program; the look and fog are a few more uniforms. The fixed-function renderer draws fog with 
-<code>glFog()</code>
- and draws every look as the default one, since its pipeline has no way to draw them.
-</p>
-<h3 id="sec-particles">
-7.9 Particles
-</h3>
-<p>
-Smoke trails, rocket flames, explosions, dust, steam, rain and snow are drawn as many small soft-edged sprites that move, grow and fade with age. One function draws an emitter of them, since every kind has the same fields; a kind is a set of defaults and a motion:
-</p>
-<pre><code class="language-text">DrawParticles(W, x, y, z, kind)   # record gl_particles
-</code></pre>
-<p>
-<code>kind</code>
- is 
-<code>&quot;smoke&quot;</code>
- (the default), 
-<code>&quot;flame&quot;</code>
-, 
-<code>&quot;spark&quot;</code>
-, 
-<code>&quot;dust&quot;</code>
-, 
-<code>&quot;steam&quot;</code>
-, 
-<code>&quot;rain&quot;</code>
- or 
-<code>&quot;snow&quot;</code>
-. The record has the fields 
-<code>x</code>
-, 
-<code>y</code>
-, 
-<code>z</code>
- and 
-<code>kind</code>
- from the call, and 
-<code>rate</code>
-, 
-<code>burst</code>
-, 
-<code>life</code>
-, 
-<code>size</code>
-, 
-<code>speed</code>
-, 
-<code>spread</code>
-, 
-<code>area</code>
-, 
-<code>dx</code>
-, 
-<code>dy</code>
-, 
-<code>dz</code>
-, 
-<code>color</code>
- and 
-<code>clock</code>
-, which start out null and take the kind's defaults:
-</p>
-<table>
-<thead>
-<tr>
-<th>
-kind
-</th>
-<th>
-rate
-</th>
-<th>
-life
-</th>
-<th>
-size
-</th>
-<th>
-speed
-</th>
-<th>
-spread
-</th>
-<th>
-area
-</th>
-<th>
-goes
-</th>
-<th>
-color
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>
-<code>smoke</code>
-</td>
-<td>
-20
-</td>
-<td>
-2.5
-</td>
-<td>
-0.25
-</td>
-<td>
-0.6
-</td>
-<td>
-15
-</td>
-<td>
-0
-</td>
-<td>
-up
-</td>
-<td>
-light gray
-</td>
-</tr>
-<tr>
-<td>
-<code>flame</code>
-</td>
-<td>
-60
-</td>
-<td>
-0.6
-</td>
-<td>
-0.2
-</td>
-<td>
-1.2
-</td>
-<td>
-12
-</td>
-<td>
-0
-</td>
-<td>
-up
-</td>
-<td>
-orange
-</td>
-</tr>
-<tr>
-<td>
-<code>spark</code>
-</td>
-<td>
-40
-</td>
-<td>
-0.9
-</td>
-<td>
-0.04
-</td>
-<td>
-3.0
-</td>
-<td>
-180
-</td>
-<td>
-0
-</td>
-<td>
-up
-</td>
-<td>
-pale yellow
-</td>
-</tr>
-<tr>
-<td>
-<code>dust</code>
-</td>
-<td>
-30
-</td>
-<td>
-1.5
-</td>
-<td>
-0.15
-</td>
-<td>
-1.0
-</td>
-<td>
-60
-</td>
-<td>
-0
-</td>
-<td>
-up
-</td>
-<td>
-tan
-</td>
-</tr>
-<tr>
-<td>
-<code>steam</code>
-</td>
-<td>
-30
-</td>
-<td>
-1.2
-</td>
-<td>
-0.12
-</td>
-<td>
-1.2
-</td>
-<td>
-10
-</td>
-<td>
-0
-</td>
-<td>
-up
-</td>
-<td>
-white
-</td>
-</tr>
-<tr>
-<td>
-<code>rain</code>
-</td>
-<td>
-300
-</td>
-<td>
-1.0
-</td>
-<td>
-0.015
-</td>
-<td>
-8.0
-</td>
-<td>
-2
-</td>
-<td>
-3
-</td>
-<td>
-down
-</td>
-<td>
-pale blue
-</td>
-</tr>
-<tr>
-<td>
-<code>snow</code>
-</td>
-<td>
-80
-</td>
-<td>
-6.0
-</td>
-<td>
-0.04
-</td>
-<td>
-0.8
-</td>
-<td>
-10
-</td>
-<td>
-3
-</td>
-<td>
-down
-</td>
-<td>
-white
-</td>
-</tr>
-</tbody>
-</table>
-<p>
-<code>rate</code>
- is particles per second, 
-<code>life</code>
- their life in seconds, 
-<code>size</code>
- the half width of one, 
-<code>speed</code>
- its speed in units per second, and 
-<code>spread</code>
- the angle in degrees of the cone around the direction (
-<code>dx</code>
-, 
-<code>dy</code>
-, 
-<code>dz</code>
-; the kind's when all three are null) in which they leave. They start within 
-<code>area</code>
- of the emitter, on a disk across the direction: rain and snow fall from a disk 3 units across by default, above the scene. 
-<code>burst</code>
- fires that many at once on the next draw and is then set back to 0. Each particle varies its own speed, size and life by about a quarter. Smoke slows down, grows to three times its size, billows and thins out; a flame shrinks and turns red; sparks fall; dust is thrown out, slows down and settles; steam swells and is soon gone; rain falls in streaks along its path; snow drifts down and sways. Flames and sparks add their light to what is behind them; the other kinds are blended over it. Particles do not collide with anything, so rain and snow fall for their 
-<code>life</code>
- times their 
-<code>speed</code>
-.
-</p>
-<p>
-A program animates particles the way it animates anything else on the display list: it changes fields of the record and redraws. Moving the emitter leaves a trail, since particles are made along the way from its last position at times spread over the time since its last draw. Time is real time unless 
-<code>clock</code>
- is a number, in which case it is the time in seconds; setting 
-<code>clock</code>
- makes the result repeatable, as the tests do, or pauses the particles. 
-<code>rate</code>
- 0 stops new particles; the ones already out live out their lives.
-</p>
-<pre><code class="language-unicon">trail := DrawParticles(W, x, y, z, &quot;smoke&quot;)
-flame := DrawParticles(W, x, y, z, &quot;flame&quot;)
-flame.dy := -1                    # out of the back of the rocket
-repeat {
-   ...                            # move the rocket
-   every (trail | flame).x := x
-   Refresh(W)
-   }
-boom := DrawParticles(W, x, y, z, &quot;spark&quot;)
-boom.rate := 0; boom.burst := 300
-</code></pre>
-<p>
-<code>DrawParticles()</code>
- fails on an unknown kind, a color it cannot parse, a negative 
-<code>rate</code>
-, 
-<code>burst</code>
-, 
-<code>size</code>
-, 
-<code>speed</code>
- or 
-<code>area</code>
-, a 
-<code>life</code>
- that is not positive, a 
-<code>spread</code>
- outside 0 to 180, or a negative 
-<code>clock</code>
-. Fog applies to particles: smoke fades into the fog color, and fire fades out.
-</p>
-<p>
-The first program below is the rocket of the fragment above, made whole. It flies for three seconds, or as many as its second argument says, at 30 frames a second with 
-<code>clock</code>
- set, so it draws the same each time. The second program draws every kind from an emitter of its own.
-</p>
-<pre><code class="language-unicon"># A rocket climbs on a flame, leaving a smoke trail, and blows up.
-# The second argument is how many seconds to run, 3 by default.
-procedure main(args)
-   local w, secs, body, flame, trail, boom, puff, f, t, x, y, p
-   secs := real(args[2]) | 3.0
-   w := open(&quot;rocket&quot;, &quot;gl&quot;, &quot;size=480,360&quot;, &quot;bg=black&quot;) |
-      stop(&quot;no 3D window: &quot;, &amp;errortext)
-   Fg(w, &quot;diffuse white&quot;)
-   body := DrawCylinder(w, -3, -2.5, -9, 0.5, 0.08, 0.08)
-   flame := DrawParticles(w, -3, -2.5, -9, &quot;flame&quot;)
-   flame.dy := -1                       # out of the back of the rocket
-   trail := DrawParticles(w, -3, -2.5, -9, &quot;smoke&quot;)
-   trail.rate := 40; trail.speed := 0.15; trail.dy := -1
-   every f := 1 to 30 * secs do {
-      t := f / 30.0                     # the time, the same every run
-      if t &lt; 1.8 then {                 # climbing up and to the right
-         x := -3 + 2 * t; y := -2.5 + 1.6 * t + 0.3 * t * t
-         body.x := x; body.y := y
-         every p := flame | trail do { p.x := x; p.y := y - 0.05 }
-         }
-      else if /boom then {              # gone in sparks and smoke
-         body.radius1 := body.radius2 := 0
-         flame.rate := trail.rate := 0
-         boom := DrawParticles(w, x, y, -9, &quot;spark&quot;)
-         boom.rate := 0; boom.burst := 300
-         puff := DrawParticles(w, x, y, -9, &quot;smoke&quot;)
-         puff.rate := 0; puff.burst := 60; puff.spread := 180
-         puff.speed := 0.8; puff.size := 0.35
-         }
-      every (flame | trail | \boom | \puff).clock := t
-      Refresh(w)
-      }
-   if \args[1] then WriteImage(w, args[1])
-   else Event(w)
-end
-</code></pre>
-<figure class="figure" id="figure-figure-3-the-rocket-after-1-5-seconds-left-and-after-2-4-right">
-<img src="utr30/rocket.png" alt="The rocket after 1.5 seconds, left, and after 2.4, right.">
-<figcaption>Figure 3: The rocket after 1.5 seconds, left, and after 2.4, right.</figcaption>
-</figure>
-<pre><code class="language-unicon"># Every kind of particles, each from an emitter of its own.
-procedure main(args)
-   local w, x, kind, p, L, f
-   w := open(&quot;particles&quot;, &quot;gl&quot;, &quot;size=960,320&quot;, &quot;bg=black&quot;) |
-      stop(&quot;no 3D window: &quot;, &amp;errortext)
-   WAttrib(w, &quot;fovangle=30&quot;)
-   Eye(w, 0, 1.2, 10, 0, 0.3, 0)
-   Fg(w, &quot;diffuse dark slate gray&quot;)
-   DrawPolygon(w, -9, -1, 9, 9, -1, 9, 9, -1, -4, -9, -1, -4)
-   L := []
-   x := -6
-   every kind := &quot;smoke&quot; | &quot;flame&quot; | &quot;spark&quot; | &quot;dust&quot; | &quot;steam&quot; |
-                 &quot;rain&quot; | &quot;snow&quot; do {
-      if kind == (&quot;rain&quot; | &quot;snow&quot;) then {
-         put(L, p := DrawParticles(w, x, 3.5, 0, kind))
-         p.area := 1                    # a narrow fall, not the default 3
-         }
-      else put(L, DrawParticles(w, x, -0.9, 0, kind))
-      x +:= 2
-      }
-   every f := 1 to 150 do {             # five seconds at 30 frames
-      every (!L).clock := f / 30.0
-      Refresh(w)
-      }
-   if \args[1] then WriteImage(w, args[1])
-   else Event(w)
-end
-</code></pre>
-<figure class="figure" id="figure-figure-4-smoke-flame-spark-dust-steam-rain-and-snow-from-the-left-after-five-seconds">
-<img src="utr30/particle-kinds.png" alt="Smoke, flame, spark, dust, steam, rain and snow, from the left, after five seconds.">
-<figcaption>Figure 4: Smoke, flame, spark, dust, steam, rain and snow, from the left, after five seconds.</figcaption>
-</figure>
-<p>
-The frontend keeps only when and where each particle started and a number to vary it by, and forgets particles that have lived 1.25 lives. An emitter that a redraw passes by is forgotten after the next. During a redraw, particles are drawn after everything else, so that what is drawn later in the list shows through them; they are depth tested but do not write depth. The backend draws each emitter with one instanced draw of a second, small shader program, which works out every particle's motion, size, color and fading from its age. The fixed-function renderer draws no particles.
-</p>
-<h3 id="sec-effects">
-7.10 Effects
-</h3>
-<p>
-Some looks belong to the whole frame rather than to one object: a glow around what is bright, outlines, blur, a color grade, or corners that fade to dark. Each is a pass over the finished frame, added to the display list by one function:
-</p>
-<pre><code class="language-text">Effect(W, kind, amount, color)    # record gl_effect
-</code></pre>
-<p>
-The record has the fields 
-<code>kind</code>
-, 
-<code>amount</code>
- and 
-<code>color</code>
-; null fields take the kind's defaults:
-</p>
-<table>
-<thead>
-<tr>
-<th>
-kind
-</th>
-<th>
-amount
-</th>
-<th>
-color
-</th>
-<th>
-what it does
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>
-<code>bloom</code>
-</td>
-<td>
-1
-</td>
-<td>
-(none)
-</td>
-<td>
-adds a blurred glow of what is bright
-</td>
-</tr>
-<tr>
-<td>
-<code>outline</code>
-</td>
-<td>
-1
-</td>
-<td>
-black
-</td>
-<td>
-draws lines 
-<code>amount</code>
- pixels wide
-</td>
-</tr>
-<tr>
-<td>
-</td>
-<td>
-</td>
-<td>
-</td>
-<td>
-where the depth jumps
-</td>
-</tr>
-<tr>
-<td>
-<code>blur</code>
-</td>
-<td>
-2
-</td>
-<td>
-(none)
-</td>
-<td>
-blurs by 
-<code>amount</code>
- pixels
-</td>
-</tr>
-<tr>
-<td>
-<code>grade</code>
-</td>
-<td>
-1.25
-</td>
-<td>
-white
-</td>
-<td>
-sets the saturation to 
-<code>amount</code>
-</td>
-</tr>
-<tr>
-<td>
-</td>
-<td>
-</td>
-<td>
-</td>
-<td>
-and tints the frame by 
-<code>color</code>
-</td>
-</tr>
-<tr>
-<td>
-<code>vignette</code>
-</td>
-<td>
-0.5
-</td>
-<td>
-black
-</td>
-<td>
-darkens the corners towards
-</td>
-</tr>
-<tr>
-<td>
-</td>
-<td>
-</td>
-<td>
-</td>
-<td>
-<code>color</code>
- by 
-<code>amount</code>
-</td>
-</tr>
-</tbody>
-</table>
-<p>
-Effects apply when a redraw has drawn everything else on the list, in the order they come in it, wherever they come: an outline and then a blur blurs the outlines. 
-<code>Effect(W)</code>
- with no kind takes away the effects that come before it in the list, the way 
-<code>Fog(W)</code>
- turns fog off. Changing a field shows at the next redraw. 
-<code>Effect()</code>
- redraws the window itself when it draws immediately, since the whole frame changes; what is drawn immediately after it is not part of a pass until the next redraw. Picking ignores effects.
-</p>
-<pre><code class="language-text">Effect(W, &quot;bloom&quot;)                # glowing engines and lasers
-Effect(W, &quot;outline&quot;, 2)           # a cartoon look, with Shader()
-v := Effect(W, &quot;vignette&quot;)
-v.color := &quot;dark red&quot;; v.amount := 1     # taking damage
-</code></pre>
-<p>
-<code>Effect()</code>
- fails on an unknown kind, a negative 
-<code>amount</code>
- or a color it cannot parse.
-</p>
-<p>
-The program below draws a small scene with the effect that its second argument names over it, bloom by default. Bloom picks up what is brightest: the ball lit from within and the pale cube.
-</p>
-<pre><code class="language-unicon"># A small scene with one effect over it, bloom by default.
-# The second argument names the effect, or &quot;none&quot;.
-procedure main(args)
-   local w, kind, p, f
-   kind := args[2] | &quot;bloom&quot;
-   w := open(&quot;effects&quot;, &quot;gl&quot;, &quot;size=320,240&quot;, &quot;bg=very dark blue&quot;) |
-      stop(&quot;no 3D window: &quot;, &amp;errortext)
-   Eye(w, 0, 1.5, 6, 0, 0, 0)
-   Fg(w, &quot;diffuse dark green&quot;)
-   DrawPolygon(w, -6, -1, 6, 6, -1, 6, 6, -1, -6, -6, -1, -6)
-   Fg(w, &quot;diffuse red&quot;); DrawSphere(w, -1.6, 0, 0, 0.8)
-   Fg(w, &quot;diffuse white; emission yellow&quot;); DrawSphere(w, 0, 0.2, -0.5, 0.6)
-   Fg(w, &quot;emission black; diffuse light blue&quot;); DrawCube(w, 1.6, 0, 0, 1.2)
-   Fg(w, &quot;diffuse orange&quot;); DrawTorus(w, 0, -0.6, 1.2, 0.15, 0.6)
-   p := DrawParticles(w, -1.6, 0.9, 0, &quot;flame&quot;)
-   if kind ~== &quot;none&quot; then
-      Effect(w, kind) | stop(&quot;no effect &quot;, kind)
-   every f := 1 to 60 do { p.clock := f / 30.0; Refresh(w) }
-   if \args[1] then WriteImage(w, args[1])
-   else Event(w)
-end
-</code></pre>
-<figure class="figure" id="figure-figure-5-the-scene-with-no-effect-and-with-each-kind-at-its-defaults">
-<img src="utr30/effects.png" alt="The scene with no effect, and with each kind at its defaults.">
-<figcaption>Figure 5: The scene with no effect, and with each kind at its defaults.</figcaption>
-</figure>
-<p>
-The backend copies the frame into a texture when the redraw is done, and its depth too if an outline needs it. Each pass is one triangle that covers the window, drawn by a third small shader program into another texture, and the last pass into the frame itself. The frame keeps its depth, so what is drawn later is still hidden behind what is in front of it. Bloom keeps the pixels brighter than about 0.6, blurs them across and then up and down, and adds them back; blur is the same two passes. Outlines turn depths into distances with the projection of the redraw and mark a pixel whose neighbors are more than about a tenth nearer or farther; if the depth cannot be copied, they mark jumps in brightness instead. The textures are kept per graphics context and made again when the window changes size. The fixed-function renderer keeps the records but draws no effects.
-</p>
-<h3 id="sec-skybox">
-7.11 Skybox
-</h3>
-<p>
-A scene in the open needs a sky behind it, one that turns with the view but never comes nearer. 
-<code>Skybox()</code>
- adds one to the display list:
-</p>
-<pre><code class="language-text">Skybox(W, top, horizon, bottom)   # record gl_skybox
-Skybox(W, s)                      # s an image file or Texture()
-</code></pre>
-<p>
-With colors, the sky goes from 
-<code>top</code>
-, straight up, through 
-<code>horizon</code>
- to 
-<code>bottom</code>
-, straight down. A null 
-<code>horizon</code>
- is the top color paled, and a null 
-<code>bottom</code>
- is the horizon. With the name of an image file, or the record that 
-<code>Texture()</code>
- returned, the image is drawn all around as a panorama: its width goes once around, and its height from straight down to straight up, the usual equirectangular layout. The record has the fields 
-<code>top</code>
-, 
-<code>horizon</code>
-, 
-<code>bottom</code>
- and 
-<code>texture</code>
-; for a panorama, 
-<code>top</code>
- is null and 
-<code>texture</code>
- holds the texture. Changing a field shows at the next redraw.
-</p>
-<pre><code class="language-text">Skybox(W, &quot;sky blue&quot;)                       # a clear day
-Skybox(W, &quot;black&quot;, &quot;dark blue&quot;, &quot;black&quot;)    # space
-Skybox(W, &quot;clouds.jpg&quot;)                     # a photographed sky
-</code></pre>
-<p>
-The sky lies behind everything, wherever the record is in the list: it covers only the pixels that nothing else has drawn. Moving the eye does not move it; turning the view turns it. Fog does not reach it, and picking ignores it. If the list holds more than one sky, the last one shows. 
-<code>Skybox()</code>
- fails on an image it cannot read or a color it cannot parse.
-</p>
-<p>
-The program below puts a gradient sky behind a small scene, or the panorama in the image file that its second argument names. 
-<code>utr30/pano.png</code>
- is such a panorama, 1024 by 512 pixels: a range of hills under an evening sky.
-</p>
-<pre><code class="language-unicon"># A sky behind a small scene: a gradient, or with a second argument,
-# the panorama in that image file.
-procedure main(args)
-   local w
-   w := open(&quot;skybox&quot;, &quot;gl&quot;, &quot;size=480,270&quot;, &quot;bg=black&quot;) |
-      stop(&quot;no 3D window: &quot;, &amp;errortext)
-   WAttrib(w, &quot;fovangle=60&quot;,
-      &quot;light0=on, diffuse white; position 0,1,1&quot;)   # from above
-   Eye(w, 0, 0.5, 6, 0, 1.2, 0)
-   if /args[2] then
-      Skybox(w, &quot;deep sky blue&quot;, &quot;light orange&quot;, &quot;dark olive green&quot;)
-   else
-      Skybox(w, args[2]) | stop(&quot;cannot read &quot;, args[2])
-   Fg(w, &quot;diffuse dark green&quot;)
-   DrawPolygon(w, -4, -1, 4, 4, -1, 4, 4, -1, -4, -4, -1, -4)
-   Fg(w, &quot;diffuse red&quot;); DrawSphere(w, -1.6, 0, 0, 0.8)
-   Fg(w, &quot;diffuse light blue&quot;); DrawCube(w, 1.6, 0, 0, 1.2)
-   Refresh(w)
-   if \args[1] then WriteImage(w, args[1])
-   else Event(w)
-end
-</code></pre>
-<figure class="figure" id="figure-figure-6-the-gradient-sky-left-and-the-panorama-right">
-<img src="utr30/skybox.png" alt="The gradient sky, left, and the panorama, right.">
-<figcaption>Figure 6: The gradient sky, left, and the panorama, right.</figcaption>
-</figure>
-<p>
-The backend draws one triangle that covers the window, with a fourth small shader program, at the far end of the depth range and with the depth test passing only where the depth is still the cleared one. Each pixel turns its place on the screen into a direction through the projection and the rotation of the view, and picks its color from that direction: by height for the colors, or by longitude and latitude in the panorama. The fixed-function renderer keeps the records but draws no sky.
-</p>
-<h3 id="sec-shadows">
-7.12 Shadows
-</h3>
-<p>
-Objects that stand on the ground look as if they float until they cast shadows. 
-<code>Shadows()</code>
- turns them on:
-</p>
-<pre><code class="language-text">Shadows(W, amount, size, light)   # record gl_shadows
-</code></pre>
-<p>
-Where something lies between a point and the light, 
-<code>amount</code>
- of that light's diffuse and specular light is taken away there; its ambient light, and the other lights, stay. The record has the fields 
-<code>amount</code>
-, 
-<code>size</code>
- and 
-<code>light</code>
-, and null fields take the defaults:
-</p>
-<table>
-<thead>
-<tr>
-<th>
-field
-</th>
-<th>
-default
-</th>
-<th>
-what it is
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>
-<code>amount</code>
-</td>
-<td>
-0.7
-</td>
-<td>
-from 0, no shadows, to 1, only the
-</td>
-</tr>
-<tr>
-<td>
-</td>
-<td>
-</td>
-<td>
-ambient light left
-</td>
-</tr>
-<tr>
-<td>
-<code>size</code>
-</td>
-<td>
-(all)
-</td>
-<td>
-shadows are cast within this distance
-</td>
-</tr>
-<tr>
-<td>
-</td>
-<td>
-</td>
-<td>
-of the point the eye looks at
-</td>
-</tr>
-<tr>
-<td>
-<code>light</code>
-</td>
-<td>
-(first on)
-</td>
-<td>
-the light, 0 to 7, that casts them
-</td>
-</tr>
-</tbody>
-</table>
-<p>
-Shadows apply to the whole scene, wherever the record is in the list, and the last 
-<code>Shadows()</code>
- in the list counts. Everything drawn with the projection of the redraw casts a shadow and receives one, 3D text in the scene included; particles, the sky, and bitmap or pixmap text, which faces the window, do not. Changing a field shows at the next redraw; 
-<code>amount</code>
- 0 turns shadows off. Picking ignores them.
-</p>
-<pre><code class="language-text">Shadows(W)                        # from the first light
-Shadows(W, 0.5, 20)               # paler, around the player
-s := Shadows(W, , , 1)            # from light1, the sun
-s.amount := 0                     # night falls
-</code></pre>
-<p>
-<code>Shadows()</code>
- fails on an 
-<code>amount</code>
- that is not from 0 to 1, a 
-<code>size</code>
- that is not positive, or a light that is not from 0 to 7.
-</p>
-<p>
-The program below lights a small scene from the upper left, under a sky, and turns shadows on. With 
-<code>turn</code>
- as its second argument, it moves the eye around to the right and makes the shadows paler by changing a field of the record.
-</p>
-<pre><code class="language-unicon"># Shadows from the sun on a small scene, under a gradient sky.  With a
-# second argument &quot;turn&quot;, the view turns and the shadows get paler.
-procedure main(args)
-   local w, s
-   w := open(&quot;shadows&quot;, &quot;gl&quot;, &quot;size=480,270&quot;, &quot;bg=black&quot;) |
-      stop(&quot;no 3D window: &quot;, &amp;errortext)
-   WAttrib(w, &quot;light0=on, diffuse white; position -1,1.5,1.5&quot;)
-   Eye(w, 0, 2.5, 7, 0, 0.6, 0)
-   Skybox(w, &quot;deep sky blue&quot;)
-   s := Shadows(w)
-   Fg(w, &quot;diffuse light gray&quot;)
-   DrawPolygon(w, -5, -1, 5, 5, -1, 5, 5, -1, -5, -5, -1, -5)
-   Fg(w, &quot;diffuse red&quot;); DrawSphere(w, -1.2, 0, 0, 0.8)
-   Fg(w, &quot;diffuse light blue&quot;); DrawCube(w, 1.4, -0.4, 0.5, 1.2)
-   Fg(w, &quot;diffuse yellow&quot;); DrawTorus(w, 0, 0.8, -1.5, 0.2, 0.7)
-   if args[2] == &quot;turn&quot; then {
-      Eye(w, 5, 3, 4, 0, 0, 0)
-      s.amount := 0.4
-      }
-   Refresh(w)
-   if \args[1] then WriteImage(w, args[1])
-   else Event(w)
-end
-</code></pre>
-<figure class="figure" id="figure-figure-7-the-scene-left-and-turned-with-the-amount-at-0-4-right">
-<img src="utr30/shadows.png" alt="The scene, left, and turned with the amount at 0.4, right.">
-<figcaption>Figure 7: The scene, left, and turned with the amount at 0.4, right.</figcaption>
-</figure>
-<p>
-Lights in Unicon are directional, so the shadows are those of the sun: the backend makes a shadow map, a 2048 by 2048 depth texture, from an orthographic view along the light. Before the frame is drawn, the display list is walked once more, as seen from the light, drawing only depths into the map; the frame then looks up, at every pixel, whether the map holds something nearer the light, over the 3 by 3 texels around it for softer edges. The light's view is a box around everything the last redraw drew, with a little room for what moves, or around the point the eye looks at if 
-<code>size</code>
- is given. A large scene, such as a wide ground, spreads the map thin, so a 
-<code>size</code>
- near the action gives sharper shadows. The first redraw that finds a 
-<code>Shadows()</code>
-, or one whose fields changed, is drawn twice, the second time with a map made for what the first found. The fixed-function renderer keeps the records but draws no shadows.
-</p>
-<h2 id="sec-contexts">
-8. Contexts per window system
-</h2>
-<h3 id="8-1-x11">
-8.1 X11
-</h3>
-<p>
-On X11 the visual is still chosen as before. When the shader-based renderer is wanted, the GLX framebuffer configuration of that visual is looked up, and contexts are made with 
-<code>glXCreateContextAttribsARB</code>
- 
-[<a class="cite" href="#cite-glxcreatecontext">10</a>] asking for a 3.3 core profile. A failure is reported as an X error, which is caught. If no core context has been made yet, the program then prints the third message of 
-<a href="utr30.html#sec-use">section 4</a>
- and uses the fixed-function renderer. Once one has, the renderer cannot change, and a window that cannot have a core context fails to open.
-</p>
-<p>
-Texture names come from the display's table and are made with 
-<code>glGenTextures()</code>
- in whatever context was current. A core profile binds only names made in its own share group. So the core contexts of a display all share with one extra context of that display. That context is never made current and lives as long as the display. Window contexts are destroyed when their windows close, and the share group survives them, so a closing window first deletes its own buffers, meshes and glyph textures, with its context current. The mesh caches stay per graphics context.
-</p>
-<h3 id="8-2-sdl">
-8.2 SDL
-</h3>
-<p>
-SDL builds 
-[<a class="cite" href="#cite-sdl3">11</a>] already drew 3D windows differently. There is one hidden window with a root context that is never deleted. Each 3D window has its own context, which shares objects with the root context and renders into a framebuffer object the size of the window. A finished frame is read back into the window's canvas, so 
-<code>Pixel()</code>
-, 
-<code>WriteImage()</code>
- and 
-<code>CopyArea()</code>
- see what was drawn.
-</p>
-<p>
-The shader-based renderer keeps that design. When it is wanted, the root context and every window context are made with a core profile: 4.1 with the forward compatible flag on macOS, and 3.3 elsewhere. The context attributes are set again before every context is made, because SDL's own 2D renderers change them. If no core profile root context can be made, a compatibility one is made instead, and the second message of 
-<a href="utr30.html#sec-use">section 4</a>
- is printed. A root context that no window has used yet is replaced if it is of the wrong kind.
-</p>
-<p>
-Because SDL contexts share buffers, textures and programs, these outlive the context that made them. The backend deletes them one by one when a graphics context is freed. Vertex array objects are not shared, hence one per OpenGL context (
-<a href="utr30.html#sec-backend">section 6.3</a>
-).
-</p>
-<p>
-As before, SDL builds open 3D windows only on the main thread.
-</p>
-<h3 id="8-3-macos">
-8.3 macOS
-</h3>
-<p>
-macOS has no core profile older than 3.2 and no compatibility profile, so the SDL build asks for 4.1 core, forward compatible. The shader source declares 
-<code>#version 330 core</code>
- 
-[<a class="cite" href="#cite-glsl330">12</a>], which 4.1 accepts, so one source serves every platform. On Apple silicon 
-<code>WAttrib(w, &quot;glversion&quot;)</code>
- then reports a version that begins 
-<code>4.1 Metal</code>
-.
-</p>
-<h2 id="sec-view">
-9. The view: default frustum and 
-<code>fovangle</code>
-</h2>
-<p>
-The default viewing volume has not changed. The near plane is at distance 0.25 and the far plane at 50000. At the near plane the view spans 
-<code>x</code>
- from -0.125 to 0.125, whatever the shape of the window, and its height follows the window's aspect ratio. That is a horizontal angle of about 53.13 degrees.
-</p>
-<p>
-The 
-<code>fovangle</code>
- attribute was stored but never used, and setting it on a 3D window was a run-time error. It now works in both renderers. 
-<code>WAttrib(w, &quot;fovangle=60&quot;)</code>
- sets the 
-<em>
-vertical
-</em>
- angle of view in degrees, as 
-<code>gluPerspective()</code>
- does: the half height at the near plane becomes 
-<code>0.25 tan(fovangle/2)</code>
- and the width follows the aspect ratio. The near and far planes stay where they are. Setting the attribute redraws the window. It may also be given in 
-<code>open()</code>
-, and the window then opens with that view. A value of 0 goes back to the default view, and so does never setting it. A value below 0, of 180 or more, or that is not a number makes the assignment fail. 
-<code>WAttrib(w, &quot;fovangle&quot;)</code>
- reports the angle, or 0.
-</p>
-<p>
-The two kinds of view behave differently when a window is resized. With the default, the width always spans the same view, so a taller window shows more above and below. With an angle, the height always spans the same view, so a wider window shows more at the sides. In a square window, 
-<code>fovangle=53.130102</code>
- gives the default view, since 
-<code>tan(53.13/2)</code>
- is 0.5.
-</p>
-<h2 id="sec-fullscreen">
-10. The 
-<code>fullscreen</code>
- attribute
-</h2>
-<p>
-<code>WAttrib(w, &quot;fullscreen=on&quot;)</code>
- makes a window fill the screen, and 
-<code>fullscreen=off</code>
- puts it back. 
-<code>WAttrib(w, &quot;fullscreen&quot;)</code>
- reports 
-<code>on</code>
- or 
-<code>off</code>
-. The attribute applies to 2D and 3D windows alike. Subwindows cannot be fullscreen. It may be given in 
-<code>open()</code>
-, in which case the window is made fullscreen when it is mapped.
-</p>
-<ul>
-<li>
-<p>
-<strong>
-SDL
-</strong>
- asks SDL for fullscreen, then takes the new size.
-</p>
-</li>
-<li>
-<p>
-<strong>
-X11
-</strong>
- asks the window manager with the 
-<code>_NET_WM_STATE_FULLSCREEN</code>
- state 
-[<a class="cite" href="#cite-ewmh">13</a>] when the window manager lists it as supported. A window that is not resizable has its size limits lifted while it is fullscreen. Without such a window manager, the window covers the screen itself: it moves to the top-left corner and takes the size of the display, and 
-<code>fullscreen=off</code>
- restores the old place and size.
-</p>
-</li>
-<li>
-<p>
-<strong>
-Windows
-</strong>
- drops the window frame and covers the monitor the window is on; 
-<code>off</code>
- puts back the frame, place and size.
-</p>
-</li>
-</ul>
-<p>
-A window manager may take a moment to resize the window, and on a system with several monitors it gives the window one of them.
-</p>
-<h2 id="sec-diffs">
-11. Differences programs may notice
-</h2>
-<p>
-Images are not pixel-identical between the two renderers. The differences below are deliberate: rendering details of the old renderer were not reproduced where they do not matter to programs.
-</p>
-<ul>
-<li>
-<p>
-<strong>
-Per-fragment lighting.
-</strong>
- Highlights are smoother, most visibly on spheres and cylinders with few slices.
-</p>
-</li>
-<li>
-<p>
-<strong>
-Tessellation.
-</strong>
- Shapes are built by new tessellators with the same 
-<code>slices</code>
- and 
-<code>rings</code>
-, so their vertices, and the lighting at them, differ slightly from GLU's.
-</p>
-</li>
-<li>
-<p>
-<strong>
-Full disks.
-</strong>
- The old renderer drew a full disk (
-<code>angle2</code>
- of 360 or more) with 15 slices and 5 rings whatever was asked, and honored 
-<code>slices</code>
- and 
-<code>rings</code>
- only for partial disks. The new renderer honors them for both.
-</p>
-</li>
-<li>
-<p>
-<strong>
-Automatic normals.
-</strong>
- The old renderer computed one normal, from the first three vertices, for a whole 3D polygon, and only when it had more than nine coordinates; otherwise the normal was (0, 0, 1). The new renderer gives every triangle the normal of its own plane.
-</p>
-</li>
-<li>
-<p>
-<strong>
-Textures.
-</strong>
- Images that are not powers of two keep their full size, and minified textures are filtered through mipmaps instead of taking the nearest texel.
-</p>
-</li>
-<li>
-<p>
-<strong>
-Wide lines
-</strong>
- are not wider than one pixel where the context does not allow it (
-<a href="utr30.html#sec-lines">section 7.5</a>
-).
-</p>
-</li>
-<li>
-<p>
-<strong>
-3D text
-</strong>
- is drawn by FreeType, not FTGL, with its own glyph rasterization and triangulation. It is available whenever the build has FreeType, even without FTGL.
-</p>
-</li>
-<li>
-<p>
-<strong>
-Looks.
-</strong>
- Only the shader-based renderer draws the looks of 
-<code>Shader()</code>
-; the fixed-function one draws them all as the default (
-<a href="utr30.html#sec-looks">section 7.8</a>
-).
-</p>
-</li>
-<li>
-<p>
-<strong>
-Particles.
-</strong>
- Only the shader-based renderer draws 
-<code>DrawParticles()</code>
-; the fixed-function one draws none (
-<a href="utr30.html#sec-particles">section 7.9</a>
-).
-</p>
-</li>
-<li>
-<p>
-<strong>
-Effects.
-</strong>
- Only the shader-based renderer draws 
-<code>Effect()</code>
-; the fixed-function one draws the frame without them (
-<a href="utr30.html#sec-effects">section 7.10</a>
-).
-</p>
-</li>
-<li>
-<p>
-<strong>
-Skybox.
-</strong>
- Only the shader-based renderer draws 
-<code>Skybox()</code>
-; the fixed-function one draws no sky (
-<a href="utr30.html#sec-skybox">section 7.11</a>
-).
-</p>
-</li>
-<li>
-<p>
-<strong>
-Shadows.
-</strong>
- Only the shader-based renderer draws 
-<code>Shadows()</code>
-; the fixed-function one draws none (
-<a href="utr30.html#sec-shadows">section 7.12</a>
-).
-</p>
-</li>
-</ul>
-<p>
-What programs can observe stays the same: the display list, matrix and light semantics, attribute values, matrix stack limits, the default view, and the contents of 
-<code>&amp;pick</code>
-.
-</p>
-<h2 id="sec-testing">
-12. Testing and status
-</h2>
-<h3 id="12-1-the-test-suite">
-12.1 The test suite
-</h3>
-<p>
-<code>tests/opengl</code>
- runs under X11, on 
-<code>$DISPLAY</code>
- or on a private Xvfb server through 
-<code>xvfb-run</code>
-. Mesa's software renderer is enough. On SDL builds other than macOS and Windows, only 
-<code>gl3d</code>
- runs, on SDL's offscreen video driver. In both cases the tests then run a second time with 
-<code>UNICON3D=core</code>
-. If a first run of 
-<code>gl3d</code>
- with 
-<code>UNICON3D=core</code>
- says that it fell back to the fixed-function renderer, the second pass is skipped with a message.
-</p>
-<p>
-The tests open 3D windows, subwindows and 2D windows next to them, and must run cleanly on any 3D build. 
-<code>gl3d</code>
- checks 3D drawing by the pixels it reads back. Nine tests are new:
-</p>
-<ul>
-<li>
-<p>
-<code>frames</code>
- draws thirteen scenes, each in a new window: shapes, sphere detail, materials, lights, transforms, 
-<code>Eye()</code>
-, 
-<code>fovangle</code>
-, lines, 
-<code>meshmode</code>
-, textures, fog and 3D text. It reduces each frame to an 8 by 6 grid of mean colors and compares it with 
-<code>frames.ref</code>
-. The reference names the renderer it was recorded with, today the fixed-function one; that renderer must stay within 16 of 255 in every cell, the other within 48, and 3D text is compared only with the renderer that recorded it. It is the first commit of this work, so the shader-based renderer is held to what the old one drew; the largest difference today, 35, is a sphere with six slices, which the shader-based renderer lights per pixel. 
-<code>FRAMES_RECORD=1</code>
- records the reference again, for instance from the shader-based renderer once the old one is gone.
-</p>
-</li>
-<li>
-<p>
-<code>font3d</code>
- draws an 
-<code>H</code>
- in each 3D text style and counts lit pixels in and around the letter. It checks that bitmap and pixmap text face the screen however the scene is turned, that UTF-8 and Latin-1 strings draw the same characters, and that a character beyond Latin-1 draws. The pixels are checked with 
-<code>UNICON3D=core</code>
-; with FTGL the text is only drawn.
-</p>
-</li>
-<li>
-<p>
-<code>fov</code>
- measures the height of a cube on the screen. It checks the default view, 
-<code>fovangle=53.130102</code>
- against the default in a square window, 90 degrees, a wide window with and without an angle, 90 degrees given in 
-<code>open()</code>
-, and that 180 and a non-number are refused.
-</p>
-</li>
-<li>
-<p>
-<code>fullscreen</code>
- turns 
-<code>fullscreen</code>
- on, checks that the window grew and a cube is still drawn, turns it off, and checks that the old size is back. It also opens a window with 
-<code>fullscreen=on</code>
-.
-</p>
-</li>
-<li>
-<p>
-<code>looks</code>
- reads the row of pixels across a lit sphere. With 
-<code>UNICON3D=core</code>
- it checks that 
-<code>flat</code>
- draws one color, that 
-<code>toon</code>
- draws a few, and that 
-<code>rim</code>
- lights the edge; with the fixed-function renderer, that every look draws the default. With both it checks fog, changes to the fields of the two records, turning fog off, and the values that are refused.
-</p>
-</li>
-<li>
-<p>
-<code>particles</code>
- sets the 
-<code>clock</code>
- field of its records and reads the pixels around an emitter. With 
-<code>UNICON3D=core</code>
- it checks that smoke is gray and goes away once its particles have lived, that a flame is yellow to red and points where told, that a burst is fired once, that snow and rain fall, and that a sphere in front hides particles behind it; with the fixed-function renderer, that none are drawn.
-</p>
-</li>
-<li>
-<p>
-<code>effects</code>
- reads the pixels across a red sphere. With 
-<code>UNICON3D=core</code>
- it checks that blur softens the edge, that an outline darkens it, that 
-<code>grade</code>
- 0 turns red gray and a later 
-<code>Effect(W)</code>
- takes that away, that a vignette darkens the corners, that bloom spreads light around a white sphere on black, and the values that are refused; with the fixed-function renderer, that the frame is drawn as it is.
-</p>
-</li>
-<li>
-<p>
-<code>skybox</code>
- reads a column of pixels down the window. With 
-<code>UNICON3D=core</code>
- it checks that a gradient goes from its top color to a paler horizon, that 
-<code>bottom</code>
- colors the lower half, that a sphere in front hides the sky, that a sky put after the sphere in the list still stays behind it, and that a panorama read from an image file is red above and blue below; with the fixed-function renderer, that no sky is drawn. With both it checks the values that are refused.
-</p>
-</li>
-<li>
-<p>
-<code>shadows</code>
- looks down on a red sphere above a white floor and finds the darkest gray in the window. With 
-<code>UNICON3D=core</code>
- it checks that the sphere's shadow darkens the floor, that a smaller 
-<code>amount</code>
- darkens it less, that 
-<code>size</code>
- and 
-<code>light</code>
- 0 still cast it, and that light1, which is off, 
-<code>amount</code>
- 0 and taking the record away cast none; with the fixed-function renderer, that the floor is never darkened. With both it checks the values that are refused.
-</p>
-</li>
-</ul>
-<h3 id="12-2-what-has-been-checked-where">
-12.2 What has been checked where
-</h3>
-<ul>
-<li>
-<p>
-<strong>
-Linux, Mesa, X11 and SDL.
-</strong>
- The suite runs with both renderers.
-</p>
-</li>
-<li>
-<p>
-<strong>
-macOS on Apple silicon, SDL build.
-</strong>
- With 
-<code>UNICON3D=core</code>
- the 3D windows get a context that reports 
-<code>4.1 Metal</code>
-, and an existing 3D game runs on the shader-based renderer. The OpenGL suite does not run on macOS, so this check was by hand.
-</p>
-</li>
-<li>
-<p>
-<strong>
-Windows.
-</strong>
- Untested. Native Windows builds do not have the shader-based renderer; the 
-<code>fullscreen</code>
- code for Windows has not been run.
-</p>
-</li>
-</ul>
-<p>
-No performance measurements have been taken.
-</p>
-<h2 id="sec-future">
-13. Future work
-</h2>
-<p>
-The work ahead, in roughly the order it is planned.
-</p>
-<p>
-<strong>
-Windows.
-</strong>
- Each window system keeps its native API as the default: GLX on X11 and WGL on Windows, with SDL where there is no native one, as on macOS. Native Windows builds therefore need a core context created through 
-<code>wglCreateContextAttribsARB</code>
- from a temporary legacy context. Until then they have only the fixed-function renderer.
-</p>
-<p>
-<strong>
-Retiring the fixed-function renderer.
-</strong>
- Once every platform has a core context, the new renderer becomes the only one, and 
-<code>ropengl.ri</code>
- shrinks to the code that the window systems share. The build then no longer needs GLU, FTGL, or the C++ file that calls FTGL. The Direct3D placeholder 
-<code>rd3d.ri</code>
-, a set of empty functions that was never compiled, goes too. OpenGL 3.3 becomes the minimum for 3D graphics. One setup loses 3D: indirect GLX, as used when a 3D program runs over 
-<code>ssh -X</code>
-, offers only OpenGL 2.1.
-</p>
-<p>
-<strong>
-A backend interface.
-</strong>
- The backend already has a small set of entry points (
-<a href="utr30.html#sec-backend">section 6.3</a>
-). With the old renderer gone, the frontend no longer has to follow the shape of the old OpenGL calls it was hooked into, and the backend can become a table of operations chosen when the first 3D window opens: buffers, textures, a pipeline, draw, and reading pixels back. Creating a context stays with each window system (GLX, WGL, SDL), so the renderer never asks which one it is on.
-</p>
-<p>
-<strong>
-Newer OpenGL on the same backend.
-</strong>
- 3.3 stays the floor. The OpenGL backend asks for a newer version and turns on what the context it gets offers, such as tessellation (4.0), compute shaders and debug output (4.3), rather than being duplicated per version.
-</p>
-<p>
-<strong>
-Meshes kept on the GPU.
-</strong>
- Polygons are streamed on every redraw. If measurements on large static scenes show this to be too slow, vertex buffers can be kept per display-list entry and checked against the entry on each redraw.
-</p>
-<p>
-<strong>
-Offscreen rendering.
-</strong>
- Framebuffer objects give render-to- texture, saving a 3D window as an image, and running the tests without a display.
-</p>
-<p>
-<strong>
-Wide lines and extruded text.
-</strong>
- Lines wider than one pixel should be expanded into screen-space quads in the frontend, so that they work in every core context. Extruded text needs a depth.
-</p>
-<p>
-<strong>
-Image comparison.
-</strong>
- 
-<code>frames</code>
- compares coarse grids. Keeping a difference image for each scene that strays would make the differences easier to judge, and would check a new backend against the OpenGL one.
-</p>
-<p>
-<strong>
-Effects.
-</strong>
- Shaders allow more than the built-in looks and fog of 
-<a href="utr30.html#sec-looks">section 7.8</a>
- and the effects of 
-<a href="utr30.html#sec-effects">section 7.10</a>
-. More looks and fog modes fit the same two functions, and more effects, such as depth of field or ambient occlusion, fit 
-<code>Effect()</code>
-. Bloom and blur could work on a frame of half the size, which would be faster and give a wider glow. Particles (
-<a href="utr30.html#sec-particles">section 7.9</a>
-) could gain textures and collisions with the ground; at very large counts, moving them in a compute shader (OpenGL 4.3) would take the bookkeeping off the CPU. Shadows (
-<a href="utr30.html#sec-shadows">section 7.12</a>
-) come from one light with one map; cascades of maps would keep them sharp from near to far, and positional lights, if Unicon gains them, would need maps of their own.
-</p>
-<p>
-<strong>
-User shaders.
-</strong>
- Shader code of a program's own should come only if built-in effects fall short. GLSL in Unicon strings reads badly in Unicon source, so the code would rather come from a file, or from a 
-<code>$shader</code>
- block that the preprocessor keeps as one string. The runtime would give every program the matrices, the material and light uniforms, the texture, and the vertex attributes under fixed names, and values of the program's own would again be fields of a record. A general way to call C from Unicon, which is being looked at separately, bears on the same question of how foreign code is kept in Unicon programs. None of this is designed in detail yet.
-</p>
-<p>
-<strong>
-An SDL GPU backend.
-</strong>
- The frontend makes no OpenGL calls, so a second backend can be written against the SDL GPU API, which uses Metal on macOS, Direct3D 12 on Windows and Vulkan elsewhere. That one backend reaches all three, so Unicon need not target Direct3D or Vulkan itself. It would serve SDL builds the way SDL already serves 2D.
-</p>
-<p>
-<strong>
-The shader language.
-</strong>
- OpenGL takes GLSL. SDL GPU takes SPIR-V, Metal's shading language or DXIL, depending on the driver. The default shader can ship precompiled for each, but user shaders need one source language that Unicon accepts and a translator, such as SDL_shadercross, for backends that do not take it. That choice decides how far a user shader can move between backends, and it is to be made with the user-shader interface.
-</p>
-<p>
-<strong>
-2D on the same backend.
-</strong>
- The OpenGL 2D drawing work could later sit on this backend instead of keeping its own OpenGL code.
-</p>
-<p>
-<strong>
-Open questions.
-</strong>
- Appending to the display list from one thread while another redraws the window is not protected, as it was not before.
-</p>
 <h2 id="references">
 References
 </h2>
 <div class="bibliography">
 <ol class="bibliography-list">
-<li id="cite-jeffery-utr15" value="1">
-Clinton Jeffery. &quot;How to Write a Unicon Technical Report&quot;. doc/utr/utr15.tex. 2013.
+<li id="cite-namespaces7" value="1">
+&quot;namespaces(7)&quot;. Linux man-pages. 2024.
 </li>
-<li id="cite-martinez-utr9" value="2">
-Naomi Martinez and Clinton Jeffery and Jafar Al-Gharaibeh. &quot;Unicon 3D Graphics User's Guide and Reference Manual&quot;. doc/utr/utr9.tex. 2014.
+<li id="cite-jeffery-utr15" value="2">
+Clinton Jeffery. &quot;How to Write a Unicon Technical Report&quot;. doc/utr/utr15.tex. 2013.
 </li>
 <li id="cite-jeffery-pwu" value="3">
 Clinton Jeffery and Shamim Mohamed and Jafar Al-Gharaibeh. &quot;Programming with Unicon&quot;. doc/book/. 2026.
 </li>
-<li id="cite-ftgl" value="4">
-Henry Maddocks. &quot;FTGL&quot;. C++ library for rendering FreeType fonts in OpenGL.
-</li>
-<li id="cite-gl21" value="5">
-Mark Segal and Kurt Akeley. &quot;The OpenGL Graphics System: A Specification (Version 2.1)&quot;. Khronos Group. 2006.
-</li>
-<li id="cite-gl33" value="6">
-Mark Segal and Kurt Akeley. &quot;The OpenGL Graphics System: A Specification (Version 3.3 (Core Profile))&quot;. Khronos Group. 2010.
-</li>
-<li id="cite-gl41" value="7">
-Mark Segal and Kurt Akeley. &quot;The OpenGL Graphics System: A Specification (Version 4.1 (Core Profile))&quot;. Khronos Group. 2010.
-</li>
-<li id="cite-freetype" value="8">
-David Turner and Robert Wilhelm and Werner Lemberg. &quot;The FreeType Project&quot;. Font rendering library.
-</li>
-<li id="cite-eberly-earclipping" value="9">
-David Eberly. &quot;Triangulation by Ear Clipping&quot;. Geometric Tools. 2002.
-</li>
-<li id="cite-glxcreatecontext" value="10">
-Khronos Group. &quot;GLX_ARB_create_context and GLX_ARB_create_context_profile&quot;. OpenGL extension specifications, OpenGL Registry. 2009.
-</li>
-<li id="cite-sdl3" value="11">
-Sam Lantinga and others. &quot;Simple DirectMedia Layer, version 3&quot;. Cross-platform multimedia library.
-</li>
-<li id="cite-glsl330" value="12">
-John Kessenich. &quot;The OpenGL Shading Language, Language Version 3.30&quot;. Khronos Group. 2010.
-</li>
-<li id="cite-ewmh" value="13">
-freedesktop.org. &quot;Extended Window Manager Hints&quot;. Window manager specification.
+<li id="cite-user-namespaces7" value="4">
+&quot;user\_namespaces(7)&quot;. Linux man-pages. 2024.
 </li>
 </ol></div>
 <footer class="footer" role="contentinfo">
