@@ -919,7 +919,9 @@ The pointer is valid only until the call returns, and only on the
 calling thread; C must not retain it. A call through the pointer
 from another thread returns zero, and the outer call ends with
 error 205, ``C called a procedure from another thread:`` followed
-by the procedure's name. A procedure called from C may itself
+by the procedure's name. A build without concurrent threads does
+not make this check, and there C must not call through the pointer
+from another thread. A procedure called from C may itself
 call C with a procedure, to any depth, and ``errno`` is preserved
 across the callback.
 
