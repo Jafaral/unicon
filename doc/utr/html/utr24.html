@@ -113,6 +113,7 @@ placeholder="Search..." aria-label="Filter section list">
 <p>Every Unicon source file passes through a line-oriented preprocessor before it is compiled. This report is a reference for that preprocessor: its directives and symbols, object-like and function-like $define macros, macro calls and definitions that span lines, triple-quoted multiline strings, and the built-in assert with its testing, debugging and release modes and run-time error 219. A final section summarizes the implementation for maintainers.</p>
 <p class="report-keywords"><span class="report-keywords-label">Keywords:</span> Unicon, preprocessor, macros, triple-quoted strings, assertions, run-time error 219, technical report.</p>
 </div>
+<p class="report-organization">Unicon Project<br><a href="http://unicon.org">http://unicon.org</a></p>
 </header>
 <h2 id="sec-pp-intro">
 1. Introduction
@@ -475,9 +476,15 @@ Names are not replaced inside string and cset literals or in comments. The repla
 <code>name(a1, a2, ...)</code>
  is replaced by 
 <code>body</code>
- with each parameter replaced by the text of the matching argument. As with any textual macro, parenthesize the parameters and the whole body when they are used in expressions.
+ with each parameter replaced by the text of the matching argument. Each argument is put in parentheses as it is substituted (
+<a href="utr24.html#sec-pp-args">section 3.3</a>
+), so a parameter needs no parentheses of its own in the body. The body is not put in parentheses: write them around a body that is an expression with operators, so that 
+<code>SUM(1, 2) * 3</code>
+ is 
+<code>(1 + 2) * 3</code>
+.
 </p>
-<pre><code class="language-unicon">$define SUM(a,b) ((a) + (b))
+<pre><code class="language-unicon">$define SUM(a,b) (a + b)
 $define TWICE(x) SUM(x,x)
 $define ZERO() 0
 procedure main()
@@ -564,13 +571,37 @@ Arguments are separated by commas at the top level of the call. A comma inside
  each pass one argument. White space around an argument is removed.
 </p>
 <p>
+Each argument replaces its parameter in parentheses, so it keeps its meaning whatever operators stand next to the parameter in the body. With 
+<code>$define DOUBLE(x) x * 2</code>
+, 
+<code>DOUBLE(1 + 2)</code>
+ is 
+<code>(1 + 2) * 2</code>
+, which is 6. An argument is left as written when it is empty or a single token: an identifier, a keyword, a literal, an operator, or text that is already in parentheses as a whole. The parentheses change nothing else, because a parenthesized expression has the value, and the variable, of the expression inside it: 
+<code>SET1(L[2])</code>
+ with 
+<code>$define SET1(v) v := 1</code>
+ assigns to 
+<code>L[2]</code>
+.
+</p>
+<p>
+An argument must therefore be an expression by itself. A subscript range such as 
+<code>1:3</code>
+ is not, so it cannot be passed as one argument for 
+<code>s[r]</code>
+; pass its two ends instead, as in 
+<code>$define SLICE(s,i,j) s[i:j]</code>
+.
+</p>
+<p>
 A call may span lines; no continuation character is needed. The preprocessor reads lines until it finds the closing 
 <code>)</code>
 .
 </p>
 <pre><code class="language-unicon">$define ID(x) x
-$define WRAP3(a,b,c) ((a) || &quot;|&quot; || (b) || &quot;|&quot; || (c))
-$define SUM(a,b) ((a) + (b))
+$define WRAP3(a,b,c) (a || &quot;|&quot; || b || &quot;|&quot; || c)
+$define SUM(a,b) (a + b)
 procedure main()
    write(ID(&quot;a,b&quot;))
    write(WRAP3(&quot;a,b&quot;, &quot;c(d)&quot;, [1,2][2]))
@@ -651,8 +682,8 @@ A
 &quot;there&quot;
 $define SPLIT &quot;hel\
 lo&quot;
-$define SUMCONT(a,b) ((a) + \
-                      (b))
+$define SUMCONT(a,b) (a + \
+                      b)
 procedure main()
    write(GREETING)
    write(SPLIT)
@@ -704,7 +735,7 @@ Defining an object-like macro again with the same value, or a function-like macr
 <code>$ifndef</code>
  see both kinds:
 </p>
-<pre><code class="language-unicon">$define SUM(a,b) ((a) + (b))
+<pre><code class="language-unicon">$define SUM(a,b) (a + b)
 $ifdef SUM
 $define HAS_SUM &quot;yes&quot;
 $endif
@@ -727,7 +758,7 @@ Output:
 <p>
 When the value of an object-like macro is the name of a function-like macro, a call written with the object-like name is a call of the function-like macro, as in C:
 </p>
-<pre><code class="language-unicon">$define SUM(a,b) ((a) + (b))
+<pre><code class="language-unicon">$define SUM(a,b) (a + b)
 $define PLUS SUM
 procedure main()
    write(PLUS(2, 3))
@@ -971,6 +1002,47 @@ The preprocessor has one built-in macro,
 <a href="utr24.html#sec-pp-assert-modes">section 5.2</a>
 ).
 </p>
+<p>
+In most programs, 
+<code>$define assert</code>
+ at the top of the file and 
+<code>-D__debug__</code>
+ on the command line are all that is needed:
+</p>
+<pre><code class="language-unicon">$define assert
+procedure average(L)
+   local s
+   assert(*L &gt; 0, &quot;empty list&quot;)
+   s := 0
+   every s +:= !L
+   return s / *L
+end
+procedure main()
+   write(average([2, 4, 6]))
+   write(average([]))
+end
+</code></pre>
+<p>
+Compiled with 
+<code>unicon -D__debug__ average.icn</code>
+, the second call stops the program at the check:
+</p>
+<pre><code class="language-text">4
+[average.icn:4] assertion failed: *L &gt; 0, empty list
+Traceback:
+   main()
+   average(list_2 = []) from line 11 in average.icn
+   assert(*L &gt; 0, &quot;empty list&quot;) from line 4 in average.icn
+</code></pre>
+<p>
+Compiled without 
+<code>-D__debug__</code>
+, the check is gone and costs nothing; the second call then divides by zero. With 
+<code>-D__test__</code>
+ instead, a failed check is reported and recorded, the program goes on, and the failures are listed when it ends (
+<a href="utr24.html#sec-pp-assert-test">section 5.4</a>
+). The sections that follow give the details.
+</p>
 <h3 id="sec-pp-assert-on">
 5.1 Turning 
 <code>assert</code>
@@ -1073,7 +1145,7 @@ Testing
  is defined
 </td>
 <td>
-Writes a message to standard output, then fails out of the enclosing procedure or method. The program continues.
+Writes a message to standard error, records the failure with a traceback, and fails out of the enclosing procedure or method. The program continues; when it ends, it lists the recorded failures and exits with a failure status.
 </td>
 </tr>
 <tr>
@@ -1117,15 +1189,7 @@ Define the symbols in the file (
 .
 </p>
 <p>
-Defining 
-<code>__test__</code>
- also defines 
-<code>__debug__</code>
- if it is not yet defined, and 
-<code>$undef __test__</code>
- removes a 
-<code>__debug__</code>
- that was defined that way. When both are defined the mode is testing.
+The two symbols are independent: defining one does not define the other. When both are defined the mode is testing.
 </p>
 <p>
 A file may set its own mode with 
@@ -1244,14 +1308,14 @@ The condition text.
 <p>
 In testing mode a failed check writes
 </p>
-<pre><code class="language-text">[file:line] assertion failed (condition) label
+<pre><code class="language-text">[file:line] assertion failed: condition, label
 </code></pre>
 <p>
-to standard output and then fails out of the procedure or method that holds the 
+to standard error and then fails out of the procedure or method that holds the 
 <code>assert</code>
 , as a 
 <code>fail</code>
- expression at that point would. The caller continues, so a test driver that keeps each group of checks in its own procedure runs all of them:
+ expression at that point would. The caller continues, so a test driver that keeps each group of checks in its own procedure runs all of them. Each failure is also recorded with its traceback. When the program ends, it writes the number of failed checks and the recorded failures to standard error, and its exit status is a failure:
 </p>
 <pre><code class="language-unicon">$define __test__
 $define assert
@@ -1263,9 +1327,14 @@ procedure check_size()
    assert(*&quot;abc&quot; = 3)
    return
 end
+procedure check_list(L)
+   assert(*L = 2, &quot;two elements&quot;)
+   return
+end
 procedure main()
    if not check_sum() then write(&quot;check_sum failed&quot;)
    if check_size() then write(&quot;check_size passed&quot;)
+   check_list([1, 2, 3])
    write(&quot;done&quot;)
 end
 </code></pre>
@@ -1274,15 +1343,48 @@ Output, for a file named
 <code>checks.icn</code>
 :
 </p>
-<pre><code class="language-text">[checks.icn:4] assertion failed (1 + 1 = 3) arithmetic
+<pre><code class="language-text">[checks.icn:4] assertion failed: 1 + 1 = 3, arithmetic
 check_sum failed
 check_size passed
+[checks.icn:12] assertion failed: *L = 2, two elements
 done
+
+2 assertions failed:
+[checks.icn:4] assertion failed: 1 + 1 = 3, arithmetic
+Traceback:
+   main()
+   check_sum() from line 16 in checks.icn
+   assert(1 + 1 = 3, &quot;arithmetic&quot;) from line 4 in checks.icn
+
+[checks.icn:12] assertion failed: *L = 2, two elements
+Traceback:
+   main()
+   check_list(list_1 = [1,2,3]) from line 18 in checks.icn
+   assert(*L = 2, &quot;two elements&quot;) from line 12 in checks.icn
 </code></pre>
 <p>
 Only the first failed check in a procedure is reported, because the procedure ends there. A check that fails in 
 <code>main</code>
- ends the program, with a normal exit status.
+ ends the program. Failed checks are recorded in every thread of a program; the list comes when the program ends, whether it ends normally, with 
+<code>exit()</code>
+ or 
+<code>stop()</code>
+, or with a run-time error. A program with no failed checks writes no list and keeps its exit status. A process made by 
+<code>fork()</code>
+ starts with no recorded failures; those made before the fork are listed by the parent.
+</p>
+<p>
+A testing-mode 
+<code>assert</code>
+ stands for a 
+<code>fail</code>
+ expression, so it is allowed only where 
+<code>fail</code>
+ is. In the expression of a 
+<code>create</code>
+ it is a compile-time error (
+<code>invalid context for return or fail</code>
+); put the check in a procedure that the co-expression calls instead.
 </p>
 <h3 id="sec-pp-assert-debug">
 5.5 Debugging mode
@@ -1424,7 +1526,14 @@ Output, for a file named
 <code>checker.icn</code>
 :
 </p>
-<pre><code class="language-text">[checker.icn:10] assertion failed (count = 2) count
+<pre><code class="language-text">[checker.icn:10] assertion failed: count = 2, count
+
+1 assertion failed:
+[checker.icn:10] assertion failed: count = 2, count
+Traceback:
+   main()
+   Checker_run(Checker_1) from line 14 in checker.icn
+   assert(count = 2, &quot;count&quot;) from line 10 in checker.icn
 </code></pre>
 <p>
 The name 
@@ -1457,9 +1566,9 @@ Programs compiled with
 <code>assertion failed: condition, label</code>
 , without 
 <code>[file:line]</code>
- and without a traceback. The message of testing mode does not depend on 
+ and without a traceback. In testing mode the message gives the position either way, and without 
 <code>-fd</code>
-.
+ the list at the end has no tracebacks.
 </p>
 <h2 id="sec-pp-error219">
 6. Run-time error 219
@@ -1467,7 +1576,13 @@ Programs compiled with
 <p>
 Run-time error 219, 
 <code>assertion failed</code>
-, is raised by a failed check in debugging mode. It is reported in its own format: the position and the assertion on one line,
+, is raised by a failed check in debugging mode and in testing mode. In testing mode the error is recorded as described in 
+<a href="utr24.html#sec-pp-assert-test">Section 5.4</a>
+ and the 
+<code>assert</code>
+ call fails, whatever the value of 
+<code>&amp;error</code>
+; the keywords below are not changed. In debugging mode it is reported in its own format: the position and the assertion on one line,
 </p>
 <pre><code class="language-text">[file:line] assertion failed: condition, label
 </code></pre>
@@ -1686,18 +1801,6 @@ The last input line read by the text line being scanned, when a triple-quoted st
 Input lines given back to be read again, such as the line of a directive found inside a call.
 </td>
 </tr>
-<tr>
-<td>
-<code>preproc_debug_implied</code>
-</td>
-<td>
-Set while 
-<code>__debug__</code>
- is defined only because 
-<code>__test__</code>
- implied it.
-</td>
-</tr>
 </tbody>
 </table>
 <p>
@@ -1736,7 +1839,11 @@ A function-like call is read by
 <code>preproc_scan_macro_args()</code>
 , which appends input lines to the text being scanned until the call closes. Lines for a call and for a 
 <code>$define</code>
- continuation are read from the current file only. A line that begins with a directive ends the call with an error and is given back to be read as a directive.
+ continuation are read from the current file only. A line that begins with a directive ends the call with an error and is given back to be read as a directive. 
+<code>preproc_subst_fmacro()</code>
+ then replaces each parameter in the body with its argument, which 
+<code>preproc_paren_arg()</code>
+ puts in parentheses unless it is empty or a single token.
 </p>
 <p>
 <strong>
@@ -1766,17 +1873,27 @@ The built-in assert.
 <code>if not (condition) then ... else &amp;null</code>
  expression in the checked modes, and 
 <code>()</code>
- in release mode. The testing expansion writes the file name and line of the call into the message as text. The debugging expansion calls 
+ in release mode. Both checked modes call 
 <code>runerr(219, payload)</code>
-, where the payload is a string that begins with 
+. In debugging mode the payload is a string that begins with 
 <code>char(28)</code>
  and holds the condition text, then 
 <code>char(30)</code>
- and the label if there is one. The run-time system recognizes that payload when it reports the error (
+ and the label if there is one. In testing mode it begins with 
+<code>char(29)</code>
+ and the file name and line of the call, written in as text so that no line information is needed at run time, then 
+<code>char(31)</code>
+, the condition text and the label as before; the call is followed by 
+<code>fail</code>
+. The run-time system recognizes the payload when it reports the error (
 <code>errmsg.r</code>
 ) and when it prints the traceback (
 <code>rdebug.r</code>
-); a 219 without it is reported as an ordinary run-time error. The translator's rule that a 
+); a 219 without it is reported as an ordinary run-time error. In testing mode it writes the message, records the message and the traceback, and makes 
+<code>runerr</code>
+ fail; 
+<code>c_exit()</code>
+ writes the recorded failures when the program ends. The translator's rule that a 
 <code>()</code>
  followed by another expression generates no code is in the code generator for expression lists (
 <code>N_Slist</code>

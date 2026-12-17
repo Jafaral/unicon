@@ -45,7 +45,7 @@
 \makeatother
 \begin{document}
 \begin{titlepage}
-\null\vfil\vskip 40pt
+\null\vfil
 \begin{center}
 {\LARGE\bfseries The Unicon Preprocessor \par}
 \vskip 3em
@@ -54,7 +54,7 @@
 {\bfseries Unicon Technical Report: 24\par}
 \vskip 1.0em
 {\large\bfseries April 2026\par}
-\vskip 5.5em
+\vskip 3em
 {\bfseries Abstract}\par
 \begin{quote}
 Every Unicon source file passes through a line-oriented preprocessor before it is compiled. This report is a reference for that preprocessor: its directives and symbols, object-like and function-like \$define macros, macro calls and definitions that span lines, triple-quoted multiline strings, and the built-in assert with its testing, debugging and release modes and run-time error 219. A final section summarizes the implementation for maintainers.
@@ -62,20 +62,18 @@ Every Unicon source file passes through a line-oriented preprocessor before it i
 \begin{quote}
 {\bfseries Keywords:} Unicon, preprocessor, macros, triple-quoted strings, assertions, run-time error 219, technical report.
 \end{quote}
-\vskip 0.8in
+\vskip 0.5in
 {\large\bfseries
 Unicon Project\\
-\url{http://unicon.org}\\
-\ \
-University of Idaho\\
-Department of Computer Science\\
-Moscow, ID, 83844, USA
+\url{http://unicon.org}
 }
 \end{center}
 \vfil\null
 \end{titlepage}
 \setcounter{page}{1}
-\section{1. Introduction}
+\section*{1. Introduction}
+\phantomsection
+\addcontentsline{toc}{section}{1. Introduction}
 \label{utr24-sec-pp-intro}
 
 The Unicon translator runs a preprocessor over every source file before lexical analysis. The preprocessor works on lines of text. It carries out the \texttt{\$} directives, replaces macro names, and rewrites a small number of source forms into plain Unicon. It does not parse expressions; it recognizes identifiers, string and cset literals, and comments, and leaves everything else alone.
@@ -114,7 +112,9 @@ The preprocessor derives from Bob Alexander's preprocessor for Jcon [1]. The dir
 
 To see what the preprocessor produces for a file, run \texttt{unicon\uscribettsp{}-\allowbreak{}E\uscribettsp{}file.\allowbreak{}icn}; the preprocessed source is written to standard output.
 
-\section{2. Directives and symbols}
+\section*{2. Directives and symbols}
+\phantomsection
+\addcontentsline{toc}{section}{2. Directives and symbols}
 \label{utr24-sec-pp-directives}
 
 A directive is a line whose first character, after optional white space, is \texttt{\$}, followed by the directive name. A \texttt{\#} comment may follow the directive on the same line.
@@ -148,7 +148,9 @@ Directive & Meaning \\
 
 An unknown directive name is an error. \texttt{\#line} is the only directive that begins with \texttt{\#}; any other line that begins with \texttt{\#} is a comment.
 
-\subsection{2.1 Predefined symbols and \texttt{-\allowbreak{}D}}
+\subsection*{2.1 Predefined symbols and \texttt{-\allowbreak{}D}}
+\phantomsection
+\addcontentsline{toc}{subsection}{2.1 Predefined symbols and \texttt{-\allowbreak{}D}}
 \label{utr24-sec-pp-symbols}
 
 The translator predefines a symbol with the value \texttt{1} for each feature of the Unicon installation, taken from \texttt{\&features}; for example \texttt{\_\allowbreak{}UNIX}, \texttt{\_\allowbreak{}MS\_\allowbreak{}WINDOWS}, \texttt{\_\allowbreak{}POSIX}, \texttt{\_\allowbreak{}GRAPHICS}, \texttt{\_\allowbreak{}CONCURRENT}, \texttt{\_\allowbreak{}LARGE\_\allowbreak{}INTEGERS} and \texttt{\_\allowbreak{}SSL}. \texttt{\_\allowbreak{}\_\allowbreak{}DATE\_\allowbreak{}\_\allowbreak{}} and \texttt{\_\allowbreak{}\_\allowbreak{}TIME\_\allowbreak{}\_\allowbreak{}} are string literals that hold the date and the time of compilation.
@@ -173,7 +175,9 @@ $endif
 \end{Verbatim}
 \end{uscribeshaded}
 
-\subsection{2.2 Conditional compilation}
+\subsection*{2.2 Conditional compilation}
+\phantomsection
+\addcontentsline{toc}{subsection}{2.2 Conditional compilation}
 \label{utr24-sec-pp-cond}
 
 \texttt{\$ifdef} and \texttt{\$ifndef} test whether a name is defined, as an object-like or a function-like macro; the value does not matter. Conditionals nest. Lines in a branch that is not selected are discarded: no macro is expanded in them, and directives other than the conditional ones are ignored. There is no conditional directive that evaluates an expression, and no \texttt{\$elif}.
@@ -191,14 +195,20 @@ $endif
 \end{Verbatim}
 \end{uscribeshaded}
 
-\subsection{2.3 Including files}
+\subsection*{2.3 Including files}
+\phantomsection
+\addcontentsline{toc}{subsection}{2.3 Including files}
 \label{utr24-sec-pp-include}
 
 \texttt{\$include\uscribettsp{}"file"} reads the named file as if its lines stood in place of the directive. Write the file name in quotes. The file is looked for in the current directory, then in the directory of the including file, then in the directories on \texttt{LPATH}. Definitions made in an included file remain in effect after it. A file that includes itself, directly or through other files, is an error.
 
-\section{3. Macros}
+\section*{3. Macros}
+\phantomsection
+\addcontentsline{toc}{section}{3. Macros}
 \label{utr24-sec-pp-macros}
-\subsection{3.1 Object-like macros}
+\subsection*{3.1 Object-like macros}
+\phantomsection
+\addcontentsline{toc}{subsection}{3.1 Object-like macros}
 \label{utr24-sec-pp-objmacros}
 
 \texttt{\$define\uscribettsp{}name\uscribettsp{}value} defines \texttt{name}. From there on, each occurrence of \texttt{name} as a whole identifier is replaced by \texttt{value}. The value is the rest of the line, without leading and trailing white space and without a trailing \texttt{\#} comment; it may be empty. A \texttt{\#} inside a string or cset literal is not a comment.
@@ -227,14 +237,16 @@ LIMIT is not replaced in a string
 
 Names are not replaced inside string and cset literals or in comments. The replacement text is scanned again, so a value may use other macros. A name is not replaced again inside its own expansion, so a definition that refers to itself, directly or through other macros, does not loop.
 
-\subsection{3.2 Function-like macros}
+\subsection*{3.2 Function-like macros}
+\phantomsection
+\addcontentsline{toc}{subsection}{3.2 Function-like macros}
 \label{utr24-sec-pp-fmacros}
 
-\texttt{\$define\uscribettsp{}name(\allowbreak{}p1,\allowbreak{}\uscribettsp{}p2,\allowbreak{}\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{})\uscribettsp{}body} defines a macro with parameters. A call \texttt{name(\allowbreak{}a1,\allowbreak{}\uscribettsp{}a2,\allowbreak{}\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{})} is replaced by \texttt{body} with each parameter replaced by the text of the matching argument. As with any textual macro, parenthesize the parameters and the whole body when they are used in expressions.
+\texttt{\$define\uscribettsp{}name(\allowbreak{}p1,\allowbreak{}\uscribettsp{}p2,\allowbreak{}\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{})\uscribettsp{}body} defines a macro with parameters. A call \texttt{name(\allowbreak{}a1,\allowbreak{}\uscribettsp{}a2,\allowbreak{}\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{})} is replaced by \texttt{body} with each parameter replaced by the text of the matching argument. Each argument is put in parentheses as it is substituted (\hyperref[utr24-sec-pp-args]{section 3.3}), so a parameter needs no parentheses of its own in the body. The body is not put in parentheses: write them around a body that is an expression with operators, so that \texttt{SUM(\allowbreak{}1,\allowbreak{}\uscribettsp{}2)\uscribettsp{}*\uscribettsp{}3} is \texttt{(\allowbreak{}1\uscribettsp{}+\uscribettsp{}2)\uscribettsp{}*\uscribettsp{}3}.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-$define SUM(a,b) ((a) + (b))
+$define SUM(a,b) (a + b)
 $define TWICE(x) SUM(x,x)
 $define ZERO() 0
 procedure main()
@@ -296,10 +308,18 @@ The expansion is scanned again, so the body and the arguments may contain other 
 
 
 \end{itemize}
-\subsection{3.3 Arguments and multiline calls}
+\subsection*{3.3 Arguments and multiline calls}
+\phantomsection
+\addcontentsline{toc}{subsection}{3.3 Arguments and multiline calls}
 \label{utr24-sec-pp-args}
 
 Arguments are separated by commas at the top level of the call. A comma inside \texttt{(\allowbreak{}\uscribettsp{})}, \texttt{[\allowbreak{}\uscribettsp{}]\allowbreak{}} or \texttt{\{\uscribettsp{}\}}, or inside a string or cset literal, does not separate arguments, so \texttt{M(\allowbreak{}L[\allowbreak{}1,\allowbreak{}2]\allowbreak{})} and \texttt{M(\allowbreak{}f(\allowbreak{}x,\allowbreak{}y))} each pass one argument. White space around an argument is removed.
+
+
+Each argument replaces its parameter in parentheses, so it keeps its meaning whatever operators stand next to the parameter in the body. With \texttt{\$define\uscribettsp{}DOUBLE(\allowbreak{}x)\uscribettsp{}x\uscribettsp{}*\uscribettsp{}2}, \texttt{DOUBLE(\allowbreak{}1\uscribettsp{}+\uscribettsp{}2)} is \texttt{(\allowbreak{}1\uscribettsp{}+\uscribettsp{}2)\uscribettsp{}*\uscribettsp{}2}, which is 6. An argument is left as written when it is empty or a single token: an identifier, a keyword, a literal, an operator, or text that is already in parentheses as a whole. The parentheses change nothing else, because a parenthesized expression has the value, and the variable, of the expression inside it: \texttt{SET1(\allowbreak{}L[\allowbreak{}2]\allowbreak{})} with \texttt{\$define\uscribettsp{}SET1(\allowbreak{}v)\uscribettsp{}v\uscribettsp{}:=\allowbreak{}\uscribettsp{}1} assigns to \texttt{L[\allowbreak{}2]\allowbreak{}}.
+
+
+An argument must therefore be an expression by itself. A subscript range such as \texttt{1:3} is not, so it cannot be passed as one argument for \texttt{s[\allowbreak{}r]\allowbreak{}}; pass its two ends instead, as in \texttt{\$define\uscribettsp{}SLICE(\allowbreak{}s,\allowbreak{}i,\allowbreak{}j)\uscribettsp{}s[\allowbreak{}i:j]\allowbreak{}}.
 
 
 A call may span lines; no continuation character is needed. The preprocessor reads lines until it finds the closing \texttt{)}.
@@ -307,8 +327,8 @@ A call may span lines; no continuation character is needed. The preprocessor rea
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
 $define ID(x) x
-$define WRAP3(a,b,c) ((a) || "|" || (b) || "|" || (c))
-$define SUM(a,b) ((a) + (b))
+$define WRAP3(a,b,c) (a || "|" || b || "|" || c)
+$define SUM(a,b) (a + b)
 procedure main()
    write(ID("a,b"))
    write(WRAP3("a,b", "c(d)", [1,2][2]))
@@ -364,7 +384,9 @@ An empty argument before a comma, as in \texttt{SUM3(\allowbreak{}1,\allowbreak{
 
 
 \end{itemize}
-\subsection{3.4 Continuing a \texttt{\$define} with \texttt{\allowbreak{}\textbackslash{}}}
+\subsection*{3.4 Continuing a \texttt{\$define} with \texttt{\allowbreak{}\textbackslash{}}}
+\phantomsection
+\addcontentsline{toc}{subsection}{3.4 Continuing a \texttt{\$define} with \texttt{\allowbreak{}\textbackslash{}}}
 \label{utr24-sec-pp-continuation}
 
 A \texttt{\$define} line that ends with a backslash continues on the next line. This holds for object-like and function-like macros. The backslash and the line break are removed and the two lines are joined; nothing else is added or removed, so the leading white space of the next line is part of the value, and a string literal may run across the join.
@@ -375,8 +397,8 @@ $define GREETING "hello " || \textbackslash{}
 "there"
 $define SPLIT "hel\textbackslash{}
 lo"
-$define SUMCONT(a,b) ((a) + \textbackslash{}
-                      (b))
+$define SUMCONT(a,b) (a + \textbackslash{}
+                      b)
 procedure main()
    write(GREETING)
    write(SPLIT)
@@ -421,7 +443,9 @@ Output:
 
 A continued definition must end in the file in which it starts.
 
-\subsection{3.5 Redefinition, \texttt{\$undef} and \texttt{\$ifdef}}
+\subsection*{3.5 Redefinition, \texttt{\$undef} and \texttt{\$ifdef}}
+\phantomsection
+\addcontentsline{toc}{subsection}{3.5 Redefinition, \texttt{\$undef} and \texttt{\$ifdef}}
 \label{utr24-sec-pp-redef}
 
 Defining an object-like macro again with the same value, or a function-like macro again with the same parameters and body, is allowed. Defining it again with a different value or body is an error; use \texttt{\$undef} first. A name is either object-like or function-like. Defining a name as the other kind replaces the earlier definition.
@@ -431,7 +455,7 @@ Defining an object-like macro again with the same value, or a function-like macr
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-$define SUM(a,b) ((a) + (b))
+$define SUM(a,b) (a + b)
 $ifdef SUM
 $define HAS_SUM "yes"
 $endif
@@ -454,14 +478,16 @@ yes no
 \end{Verbatim}
 \end{uscribeshaded}
 
-\subsection{3.6 A macro that names a function-like macro}
+\subsection*{3.6 A macro that names a function-like macro}
+\phantomsection
+\addcontentsline{toc}{subsection}{3.6 A macro that names a function-like macro}
 \label{utr24-sec-pp-alias}
 
 When the value of an object-like macro is the name of a function-like macro, a call written with the object-like name is a call of the function-like macro, as in C:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-$define SUM(a,b) ((a) + (b))
+$define SUM(a,b) (a + b)
 $define PLUS SUM
 procedure main()
    write(PLUS(2, 3))
@@ -481,7 +507,9 @@ Output:
 
 This is how \texttt{\$define\uscribettsp{}assert\uscribettsp{}\_\allowbreak{}\_\allowbreak{}assert} makes \texttt{assert(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{})} a call of the built-in (\hyperref[utr24-sec-pp-assert]{section 5}). The rule follows a chain of such names: after \texttt{\$define\uscribettsp{}ADD\uscribettsp{}PLUS}, \texttt{ADD(\allowbreak{}2,\allowbreak{}\uscribettsp{}3)} is also a call of \texttt{SUM}.
 
-\subsection{3.7 Line numbers}
+\subsection*{3.7 Line numbers}
+\phantomsection
+\addcontentsline{toc}{subsection}{3.7 Line numbers}
 \label{utr24-sec-pp-lines}
 
 Macro expansion does not disturb line numbers. \texttt{\&line} in the text of a macro is the line of the call, not a line of the definition. A call that spans lines counts as its first line, and the statement after it has its own line number:
@@ -512,7 +540,9 @@ log.icn:7 second call
 \end{Verbatim}
 \end{uscribeshaded}
 
-\subsection{3.8 Error messages}
+\subsection*{3.8 Error messages}
+\phantomsection
+\addcontentsline{toc}{subsection}{3.8 Error messages}
 \label{utr24-sec-pp-macro-errors}
 
 Preprocessor errors stop the compilation. Each is reported with the file and line. An error in a call that spans lines is reported at the line on which the call starts.
@@ -542,7 +572,9 @@ Message & Cause \\
 \texttt{directive\uscribettsp{}inside\uscribettsp{}a\uscribettsp{}macro\uscribettsp{}invocation} & A line inside a call that begins with a directive. \\
 \end{longtable}
 
-\section{4. Triple-quoted strings}
+\section*{4. Triple-quoted strings}
+\phantomsection
+\addcontentsline{toc}{section}{4. Triple-quoted strings}
 \label{utr24-sec-pp-triple}
 
 A string literal that begins and ends with \texttt{"""} may span lines. Everything between the delimiters is the value of the string, exactly as written: line breaks and indentation are kept, a backslash is an ordinary character and does not begin an escape sequence, and text that looks like a comment, a directive or a macro name is string content.
@@ -608,12 +640,53 @@ contains """ literally
 
 A triple-quoted string does not disturb line numbers: the statement that holds it, and any code after the closing delimiter on the same line, is reported at the line on which the string opens, and the lines after it keep their own numbers. A triple-quoted string may be an argument of a macro call. A string that is not closed by the end of the input is an error.
 
-\section{5. Built-in \texttt{assert}}
+\section*{5. Built-in \texttt{assert}}
+\phantomsection
+\addcontentsline{toc}{section}{5. Built-in \texttt{assert}}
 \label{utr24-sec-pp-assert}
 
 The preprocessor has one built-in macro, \texttt{\_\allowbreak{}\_\allowbreak{}assert}. A call \texttt{\_\allowbreak{}\_\allowbreak{}assert(\allowbreak{}condition)} or \texttt{\_\allowbreak{}\_\allowbreak{}assert(\allowbreak{}condition,\allowbreak{}\uscribettsp{}label)} checks that \texttt{condition} succeeds. What a failed check does, and whether there is a check at all, depends on the mode in which the file is compiled (\hyperref[utr24-sec-pp-assert-modes]{section 5.2}).
 
-\subsection{5.1 Turning \texttt{assert} on}
+
+In most programs, \texttt{\$define\uscribettsp{}assert} at the top of the file and \texttt{-\allowbreak{}D\_\allowbreak{}\_\allowbreak{}debug\_\allowbreak{}\_\allowbreak{}} on the command line are all that is needed:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+$define assert
+procedure average(L)
+   local s
+   assert(*L > 0, "empty list")
+   s := 0
+   every s +:= !L
+   return s / *L
+end
+procedure main()
+   write(average([2, 4, 6]))
+   write(average([]))
+end
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+Compiled with \texttt{unicon\uscribettsp{}-\allowbreak{}D\_\allowbreak{}\_\allowbreak{}debug\_\allowbreak{}\_\allowbreak{}\uscribettsp{}average.\allowbreak{}icn}, the second call stops the program at the check:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+4
+[average.icn:4] assertion failed: *L > 0, empty list
+Traceback:
+   main()
+   average(list_2 = []) from line 11 in average.icn
+   assert(*L > 0, "empty list") from line 4 in average.icn
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+Compiled without \texttt{-\allowbreak{}D\_\allowbreak{}\_\allowbreak{}debug\_\allowbreak{}\_\allowbreak{}}, the check is gone and costs nothing; the second call then divides by zero. With \texttt{-\allowbreak{}D\_\allowbreak{}\_\allowbreak{}test\_\allowbreak{}\_\allowbreak{}} instead, a failed check is reported and recorded, the program goes on, and the failures are listed when it ends (\hyperref[utr24-sec-pp-assert-test]{section 5.4}). The sections that follow give the details.
+
+\subsection*{5.1 Turning \texttt{assert} on}
+\phantomsection
+\addcontentsline{toc}{subsection}{5.1 Turning \texttt{assert} on}
 \label{utr24-sec-pp-assert-on}
 
 \texttt{assert} is not defined by default. It is an ordinary identifier, and a program is free to use the name for a procedure, method or variable of its own. A program makes \texttt{assert(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{})} the built-in check in any of these ways:
@@ -639,7 +712,9 @@ Form & Where \\
 
 The forms mean the same and may be combined; \texttt{-\allowbreak{}Dassert} together with \texttt{\$define\uscribettsp{}assert} in the file is not a redefinition. \texttt{-\allowbreak{}Dassert=\allowbreak{}}, with an empty value, is the same as \texttt{-\allowbreak{}Dassert}. \texttt{\$undef\uscribettsp{}assert} makes \texttt{assert} an ordinary identifier again, and a later \texttt{\$define\uscribettsp{}assert} turns the built-in back on. The built-in can also be called as \texttt{\_\allowbreak{}\_\allowbreak{}assert(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{})}, whether or not \texttt{assert} is defined.
 
-\subsection{5.2 Modes}
+\subsection*{5.2 Modes}
+\phantomsection
+\addcontentsline{toc}{subsection}{5.2 Modes}
 \label{utr24-sec-pp-assert-modes}
 
 Two symbols select the mode.
@@ -657,7 +732,7 @@ Mode & Selected by & A failed check \\
 \endfoot
 \hline
 \endlastfoot
-Testing & \texttt{\_\allowbreak{}\_\allowbreak{}test\_\allowbreak{}\_\allowbreak{}} is defined & Writes a message to standard output, then fails out of the enclosing procedure or method. The program continues. \\
+Testing & \texttt{\_\allowbreak{}\_\allowbreak{}test\_\allowbreak{}\_\allowbreak{}} is defined & Writes a message to standard error, records the failure with a traceback, and fails out of the enclosing procedure or method. The program continues; when it ends, it lists the recorded failures and exits with a failure status. \\
 Debugging & \texttt{\_\allowbreak{}\_\allowbreak{}debug\_\allowbreak{}\_\allowbreak{}} is defined and \texttt{\_\allowbreak{}\_\allowbreak{}test\_\allowbreak{}\_\allowbreak{}} is not & Raises run-time error 219. The program stops with a message and a traceback. \\
 Release & Neither is defined & There is no check. The call expands to \texttt{(\allowbreak{})} and its arguments are not evaluated. \\
 \end{longtable}
@@ -666,12 +741,14 @@ Release & Neither is defined & There is no check. The call expands to \texttt{(\
 Define the symbols in the file (\texttt{\$define\uscribettsp{}\_\allowbreak{}\_\allowbreak{}debug\_\allowbreak{}\_\allowbreak{}}) or on the command line (\texttt{-\allowbreak{}D\_\allowbreak{}\_\allowbreak{}debug\_\allowbreak{}\_\allowbreak{}}). The mode is decided where each call is expanded, so it follows the usual rules for \texttt{\$define} and \texttt{\$undef}.
 
 
-Defining \texttt{\_\allowbreak{}\_\allowbreak{}test\_\allowbreak{}\_\allowbreak{}} also defines \texttt{\_\allowbreak{}\_\allowbreak{}debug\_\allowbreak{}\_\allowbreak{}} if it is not yet defined, and \texttt{\$undef\uscribettsp{}\_\allowbreak{}\_\allowbreak{}test\_\allowbreak{}\_\allowbreak{}} removes a \texttt{\_\allowbreak{}\_\allowbreak{}debug\_\allowbreak{}\_\allowbreak{}} that was defined that way. When both are defined the mode is testing.
+The two symbols are independent: defining one does not define the other. When both are defined the mode is testing.
 
 
 A file may set its own mode with \texttt{\$define\uscribettsp{}\_\allowbreak{}\_\allowbreak{}debug\_\allowbreak{}\_\allowbreak{}} and still be compiled with \texttt{-\allowbreak{}D\_\allowbreak{}\_\allowbreak{}debug\_\allowbreak{}\_\allowbreak{}}; the two are not a redefinition. The same holds for \texttt{\_\allowbreak{}\_\allowbreak{}test\_\allowbreak{}\_\allowbreak{}}.
 
-\subsection{5.3 The check}
+\subsection*{5.3 The check}
+\phantomsection
+\addcontentsline{toc}{subsection}{5.3 The check}
 \label{utr24-sec-pp-assert-check}
 
 The check follows Unicon's success and failure, not a Boolean value: \texttt{assert(\allowbreak{}expr)} passes if \texttt{expr} succeeds, whatever value it produces. To assert that an expression fails, write \texttt{assert(\allowbreak{}not\uscribettsp{}(\allowbreak{}expr))}. The condition is evaluated once, as a bounded expression; it is not resumed. A call with no condition passes.
@@ -734,19 +811,21 @@ The label is evaluated once.
 
 \textbf{The condition text.} The message shows the condition as it is written in the source, without surrounding white space. A call that spans lines, including a string literal continued with \texttt{\_\allowbreak{}}, is shown on one line and is reported at the line on which it starts.
 
-\subsection{5.4 Testing mode}
+\subsection*{5.4 Testing mode}
+\phantomsection
+\addcontentsline{toc}{subsection}{5.4 Testing mode}
 \label{utr24-sec-pp-assert-test}
 
 In testing mode a failed check writes
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-[file:line] assertion failed (condition) label
+[file:line] assertion failed: condition, label
 \end{Verbatim}
 \end{uscribeshaded}
 
 
-to standard output and then fails out of the procedure or method that holds the \texttt{assert}, as a \texttt{fail} expression at that point would. The caller continues, so a test driver that keeps each group of checks in its own procedure runs all of them:
+to standard error and then fails out of the procedure or method that holds the \texttt{assert}, as a \texttt{fail} expression at that point would. The caller continues, so a test driver that keeps each group of checks in its own procedure runs all of them. Each failure is also recorded with its traceback. When the program ends, it writes the number of failed checks and the recorded failures to standard error, and its exit status is a failure:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -760,9 +839,14 @@ procedure check_size()
    assert(*"abc" = 3)
    return
 end
+procedure check_list(L)
+   assert(*L = 2, "two elements")
+   return
+end
 procedure main()
    if not check_sum() then write("check_sum failed")
    if check_size() then write("check_size passed")
+   check_list([1, 2, 3])
    write("done")
 end
 \end{Verbatim}
@@ -773,17 +857,36 @@ Output, for a file named \texttt{checks.\allowbreak{}icn}:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-[checks.icn:4] assertion failed (1 + 1 = 3) arithmetic
+[checks.icn:4] assertion failed: 1 + 1 = 3, arithmetic
 check_sum failed
 check_size passed
+[checks.icn:12] assertion failed: *L = 2, two elements
 done
+
+2 assertions failed:
+[checks.icn:4] assertion failed: 1 + 1 = 3, arithmetic
+Traceback:
+   main()
+   check_sum() from line 16 in checks.icn
+   assert(1 + 1 = 3, "arithmetic") from line 4 in checks.icn
+
+[checks.icn:12] assertion failed: *L = 2, two elements
+Traceback:
+   main()
+   check_list(list_1 = [1,2,3]) from line 18 in checks.icn
+   assert(*L = 2, "two elements") from line 12 in checks.icn
 \end{Verbatim}
 \end{uscribeshaded}
 
 
-Only the first failed check in a procedure is reported, because the procedure ends there. A check that fails in \texttt{main} ends the program, with a normal exit status.
+Only the first failed check in a procedure is reported, because the procedure ends there. A check that fails in \texttt{main} ends the program. Failed checks are recorded in every thread of a program; the list comes when the program ends, whether it ends normally, with \texttt{exit(\allowbreak{})} or \texttt{stop(\allowbreak{})}, or with a run-time error. A program with no failed checks writes no list and keeps its exit status. A process made by \texttt{fork(\allowbreak{})} starts with no recorded failures; those made before the fork are listed by the parent.
 
-\subsection{5.5 Debugging mode}
+
+A testing-mode \texttt{assert} stands for a \texttt{fail} expression, so it is allowed only where \texttt{fail} is. In the expression of a \texttt{create} it is a compile-time error (\texttt{invalid\uscribettsp{}context\uscribettsp{}for\uscribettsp{}return\uscribettsp{}or\uscribettsp{}fail}); put the check in a procedure that the co-expression calls instead.
+
+\subsection*{5.5 Debugging mode}
+\phantomsection
+\addcontentsline{toc}{subsection}{5.5 Debugging mode}
 \label{utr24-sec-pp-assert-debug}
 
 In debugging mode a failed check raises run-time error 219 with the condition text and the label. The program stops; the message and a traceback are written to standard error, and the last line of the traceback shows the \texttt{assert} call:
@@ -820,7 +923,9 @@ Traceback:
 
 \hyperref[utr24-sec-pp-error219]{Section 6} describes the error and its conversion to failure with \texttt{\&error}.
 
-\subsection{5.6 Release mode}
+\subsection*{5.6 Release mode}
+\phantomsection
+\addcontentsline{toc}{subsection}{5.6 Release mode}
 \label{utr24-sec-pp-assert-release}
 
 With neither mode symbol defined, each call expands to \texttt{(\allowbreak{})}, the empty expression. Nothing is checked and the arguments are not evaluated, so a program must not depend on a side effect of a condition or a label:
@@ -853,7 +958,9 @@ The Unicon translator generates no code for a \texttt{(\allowbreak{})} that is f
 
 \texttt{assert} is meant to be used as a statement. Where the value is used, release mode can differ from the checked modes in one case: \texttt{(\allowbreak{})} as the only element of a list constructor adds no element, so \texttt{[\allowbreak{}assert(\allowbreak{}x)]\allowbreak{}} is an empty list in release mode and a list of one \texttt{\&null} in the other modes.
 
-\subsection{5.7 \texttt{assert} as a name in the program}
+\subsection*{5.7 \texttt{assert} as a name in the program}
+\phantomsection
+\addcontentsline{toc}{subsection}{5.7 \texttt{assert} as a name in the program}
 \label{utr24-sec-pp-assert-names}
 
 Without \texttt{\$define\uscribettsp{}assert} (or \texttt{-\allowbreak{}Dassert}), the preprocessor does not touch the name \texttt{assert}.
@@ -898,7 +1005,14 @@ Output, for a file named \texttt{checker.\allowbreak{}icn}:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-[checker.icn:10] assertion failed (count = 2) count
+[checker.icn:10] assertion failed: count = 2, count
+
+1 assertion failed:
+[checker.icn:10] assertion failed: count = 2, count
+Traceback:
+   main()
+   Checker_run(Checker_1) from line 14 in checker.icn
+   assert(count = 2, "count") from line 10 in checker.icn
 \end{Verbatim}
 \end{uscribeshaded}
 
@@ -908,15 +1022,19 @@ The name \texttt{assert} not followed by \texttt{(\allowbreak{}} is also left as
 
 \texttt{\_\allowbreak{}\_\allowbreak{}assert} itself can be replaced. A function-like \texttt{\$define\uscribettsp{}\_\allowbreak{}\_\allowbreak{}assert(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{})} or an object-like \texttt{\$define\uscribettsp{}\_\allowbreak{}\_\allowbreak{}assert\uscribettsp{}value} takes the place of the built-in, and \texttt{\$undef\uscribettsp{}\_\allowbreak{}\_\allowbreak{}assert} removes it.
 
-\subsection{5.8 With the Unicon compiler}
+\subsection*{5.8 With the Unicon compiler}
+\phantomsection
+\addcontentsline{toc}{subsection}{5.8 With the Unicon compiler}
 \label{utr24-sec-pp-assert-iconc}
 
-Programs compiled with \texttt{unicon\uscribettsp{}-\allowbreak{}C} behave as described above. Without debugging information, \texttt{-\allowbreak{}fd}, a failed check in debugging mode is reported as \texttt{assertion\uscribettsp{}failed:\uscribettsp{}condition,\allowbreak{}\uscribettsp{}label}, without \texttt{[\allowbreak{}file:line]\allowbreak{}} and without a traceback. The message of testing mode does not depend on \texttt{-\allowbreak{}fd}.
+Programs compiled with \texttt{unicon\uscribettsp{}-\allowbreak{}C} behave as described above. Without debugging information, \texttt{-\allowbreak{}fd}, a failed check in debugging mode is reported as \texttt{assertion\uscribettsp{}failed:\uscribettsp{}condition,\allowbreak{}\uscribettsp{}label}, without \texttt{[\allowbreak{}file:line]\allowbreak{}} and without a traceback. In testing mode the message gives the position either way, and without \texttt{-\allowbreak{}fd} the list at the end has no tracebacks.
 
-\section{6. Run-time error 219}
+\section*{6. Run-time error 219}
+\phantomsection
+\addcontentsline{toc}{section}{6. Run-time error 219}
 \label{utr24-sec-pp-error219}
 
-Run-time error 219, \texttt{assertion\uscribettsp{}failed}, is raised by a failed check in debugging mode. It is reported in its own format: the position and the assertion on one line,
+Run-time error 219, \texttt{assertion\uscribettsp{}failed}, is raised by a failed check in debugging mode and in testing mode. In testing mode the error is recorded as described in \hyperref[utr24-sec-pp-assert-test]{Section 5.4} and the \texttt{assert} call fails, whatever the value of \texttt{\&error}; the keywords below are not changed. In debugging mode it is reported in its own format: the position and the assertion on one line,
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -976,7 +1094,9 @@ Output:
 
 A program may raise the error itself with \texttt{runerr(\allowbreak{}219,\allowbreak{}\uscribettsp{}value)}. That is reported in the standard format of run-time errors, with the error number, the text \texttt{assertion\uscribettsp{}failed} and the offending value.
 
-\section{7. Implementation notes}
+\section*{7. Implementation notes}
+\phantomsection
+\addcontentsline{toc}{section}{7. Implementation notes}
 \label{utr24-sec-pp-impl}
 
 The preprocessor is \texttt{uni/\allowbreak{}unicon/\allowbreak{}preproce.\allowbreak{}icn}. The translator and the standalone parser in \texttt{uni/\allowbreak{}parser} link the same file.
@@ -1009,7 +1129,6 @@ Global & Purpose \\
 \texttt{preproc\_\allowbreak{}ml\_\allowbreak{}anchor} & The first line of a macro call that spans lines. \\
 \texttt{preproc\_\allowbreak{}end\_\allowbreak{}line} & The last input line read by the text line being scanned, when a triple-quoted string or a continued string read beyond it. A macro call that reads further lines continues after it. \\
 \texttt{preproc\_\allowbreak{}pushback} & Input lines given back to be read again, such as the line of a directive found inside a call. \\
-\texttt{preproc\_\allowbreak{}debug\_\allowbreak{}implied} & Set while \texttt{\_\allowbreak{}\_\allowbreak{}debug\_\allowbreak{}\_\allowbreak{}} is defined only because \texttt{\_\allowbreak{}\_\allowbreak{}test\_\allowbreak{}\_\allowbreak{}} implied it. \\
 \end{longtable}
 
 
@@ -1033,13 +1152,13 @@ scans each replacement again, passing along the set of names being expanded, whi
 
 \end{enumerate}
 
-A function-like call is read by \texttt{preproc\_\allowbreak{}scan\_\allowbreak{}macro\_\allowbreak{}args(\allowbreak{})}, which appends input lines to the text being scanned until the call closes. Lines for a call and for a \texttt{\$define} continuation are read from the current file only. A line that begins with a directive ends the call with an error and is given back to be read as a directive.
+A function-like call is read by \texttt{preproc\_\allowbreak{}scan\_\allowbreak{}macro\_\allowbreak{}args(\allowbreak{})}, which appends input lines to the text being scanned until the call closes. Lines for a call and for a \texttt{\$define} continuation are read from the current file only. A line that begins with a directive ends the call with an error and is given back to be read as a directive. \texttt{preproc\_\allowbreak{}subst\_\allowbreak{}fmacro(\allowbreak{})} then replaces each parameter in the body with its argument, which \texttt{preproc\_\allowbreak{}paren\_\allowbreak{}arg(\allowbreak{})} puts in parentheses unless it is empty or a single token.
 
 
 \textbf{Line numbers.} The preprocessor emits one output line per input line where it can, and a \texttt{\#line} directive or blank lines where the two would otherwise drift apart (\texttt{preproc\_\allowbreak{}sync\_\allowbreak{}lines(\allowbreak{})}). A feature that reads extra input lines or changes the number of output lines must leave \texttt{preproc\_\allowbreak{}line} and \texttt{preproc\_\allowbreak{}print\_\allowbreak{}line} consistent; \texttt{unicon\uscribettsp{}-\allowbreak{}E} shows the result.
 
 
-\textbf{The built-in assert.} \texttt{\_\allowbreak{}\_\allowbreak{}assert} is installed in the function table as a marker. Its expansion is built by \texttt{preproc\_\allowbreak{}expand\_\allowbreak{}builtin\_\allowbreak{}assert(\allowbreak{})} from the argument text: an \texttt{if\uscribettsp{}not\uscribettsp{}(\allowbreak{}condition)\uscribettsp{}then\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{}\uscribettsp{}else\uscribettsp{}\&null} expression in the checked modes, and \texttt{(\allowbreak{})} in release mode. The testing expansion writes the file name and line of the call into the message as text. The debugging expansion calls \texttt{runerr(\allowbreak{}219,\allowbreak{}\uscribettsp{}payload)}, where the payload is a string that begins with \texttt{char(\allowbreak{}28)} and holds the condition text, then \texttt{char(\allowbreak{}30)} and the label if there is one. The run-time system recognizes that payload when it reports the error (\texttt{errmsg.\allowbreak{}r}) and when it prints the traceback (\texttt{rdebug.\allowbreak{}r}); a 219 without it is reported as an ordinary run-time error. The translator's rule that a \texttt{(\allowbreak{})} followed by another expression generates no code is in the code generator for expression lists (\texttt{N\_\allowbreak{}Slist} in \texttt{src/\allowbreak{}icont/\allowbreak{}tcode.\allowbreak{}c}).
+\textbf{The built-in assert.} \texttt{\_\allowbreak{}\_\allowbreak{}assert} is installed in the function table as a marker. Its expansion is built by \texttt{preproc\_\allowbreak{}expand\_\allowbreak{}builtin\_\allowbreak{}assert(\allowbreak{})} from the argument text: an \texttt{if\uscribettsp{}not\uscribettsp{}(\allowbreak{}condition)\uscribettsp{}then\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{}\uscribettsp{}else\uscribettsp{}\&null} expression in the checked modes, and \texttt{(\allowbreak{})} in release mode. Both checked modes call \texttt{runerr(\allowbreak{}219,\allowbreak{}\uscribettsp{}payload)}. In debugging mode the payload is a string that begins with \texttt{char(\allowbreak{}28)} and holds the condition text, then \texttt{char(\allowbreak{}30)} and the label if there is one. In testing mode it begins with \texttt{char(\allowbreak{}29)} and the file name and line of the call, written in as text so that no line information is needed at run time, then \texttt{char(\allowbreak{}31)}, the condition text and the label as before; the call is followed by \texttt{fail}. The run-time system recognizes the payload when it reports the error (\texttt{errmsg.\allowbreak{}r}) and when it prints the traceback (\texttt{rdebug.\allowbreak{}r}); a 219 without it is reported as an ordinary run-time error. In testing mode it writes the message, records the message and the traceback, and makes \texttt{runerr} fail; \texttt{c\_\allowbreak{}exit(\allowbreak{})} writes the recorded failures when the program ends. The translator's rule that a \texttt{(\allowbreak{})} followed by another expression generates no code is in the code generator for expression lists (\texttt{N\_\allowbreak{}Slist} in \texttt{src/\allowbreak{}icont/\allowbreak{}tcode.\allowbreak{}c}).
 
 
 \textbf{Extending.} A new directive is a case in \texttt{preproc\_\allowbreak{}scan\_\allowbreak{}directive(\allowbreak{})}; guard it with the null test of \texttt{preproc\_\allowbreak{}if\_\allowbreak{}state} unless it must also run in regions that are not compiled. A new predefined symbol goes in \texttt{predefs(\allowbreak{})}. A new source form that is rewritten to plain Unicon is a phase in \texttt{preproc\_\allowbreak{}scan\_\allowbreak{}text(\allowbreak{})}, placed with regard to the order above and to the line accounting. Report errors with \texttt{preproc\_\allowbreak{}error(\allowbreak{})}.
@@ -1047,7 +1166,9 @@ A function-like call is read by \texttt{preproc\_\allowbreak{}scan\_\allowbreak{
 
 \textbf{Tests.} The tests are in \texttt{tests/\allowbreak{}unicon}: \texttt{triple\_\allowbreak{}strings.\allowbreak{}icn}, \texttt{macros*.\allowbreak{}icn} and \texttt{assert\_\allowbreak{}*.\allowbreak{}icn}, with expected output under \texttt{stand/\allowbreak{}} and the sources of the error cases under \texttt{data/\allowbreak{}}.
 
-\section{8. Related documents}
+\section*{8. Related documents}
+\phantomsection
+\addcontentsline{toc}{section}{8. Related documents}
 \label{utr24-sec-pp-related}
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
 \hline
@@ -1068,8 +1189,12 @@ Implementation notes [5] & "The Unicon Preprocessor": the generator interface, t
 UTR \#15 [4] & How to write a Unicon Technical Report. \\
 \end{longtable}
 
-\section{References}
+\section*{References}
+\phantomsection
+\addcontentsline{toc}{section}{References}
 \label{utr24-references}
+\begingroup
+\def\section#1#2{}\def\chapter#1#2{}%
 \begin{thebibliography}{99}
 \bibitem[1]{cite-alexander-jcon-preproc}
 Bob Alexander. "Preprocessor for Jcon". Basis for Unicon's preproce.icn.
@@ -1087,4 +1212,5 @@ Clinton Jeffery. "How to Write a Unicon Technical Report". doc/utr/utr15.tex. 20
 Clinton Jeffery. "The Unicon Compiler". Course notes, doc/ib/p3-unicon.tex, section "The Unicon Preprocessor".
 
 \end{thebibliography}
+\endgroup
 \end{document}

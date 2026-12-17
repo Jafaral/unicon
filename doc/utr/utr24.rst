@@ -14,6 +14,8 @@
 :keywords: Unicon, preprocessor, macros, triple-quoted strings,
    assertions, run-time error 219, technical report.
 :docclass: report
+:organization: Unicon Project
+:contact: http://unicon.org
 
 .. _sec-pp-intro:
 
@@ -218,12 +220,15 @@ through other macros, does not loop.
 ``$define name(p1, p2, ...) body`` defines a macro with
 parameters. A call ``name(a1, a2, ...)`` is replaced by ``body``
 with each parameter replaced by the text of the matching
-argument. As with any textual macro, parenthesize the parameters
-and the whole body when they are used in expressions.
+argument. Each argument is put in parentheses as it is
+substituted (:ref:`section 3.3 <sec-pp-args>`), so a parameter
+needs no parentheses of its own in the body. The body is not put
+in parentheses: write them around a body that is an expression
+with operators, so that ``SUM(1, 2) * 3`` is ``(1 + 2) * 3``.
 
 .. code-block:: unicon
 
-   $define SUM(a,b) ((a) + (b))
+   $define SUM(a,b) (a + b)
    $define TWICE(x) SUM(x,x)
    $define ZERO() 0
    procedure main()
@@ -271,14 +276,30 @@ cset literal, does not separate arguments, so ``M(L[1,2])`` and
 ``M(f(x,y))`` each pass one argument. White space around an
 argument is removed.
 
+Each argument replaces its parameter in parentheses, so it keeps
+its meaning whatever operators stand next to the parameter in the
+body. With ``$define DOUBLE(x) x * 2``, ``DOUBLE(1 + 2)`` is
+``(1 + 2) * 2``, which is 6. An argument is left as written when
+it is empty or a single token: an identifier, a keyword, a
+literal, an operator, or text that is already in parentheses as
+a whole. The parentheses change nothing else, because a
+parenthesized expression has the value, and the variable, of the
+expression inside it: ``SET1(L[2])`` with
+``$define SET1(v) v := 1`` assigns to ``L[2]``.
+
+An argument must therefore be an expression by itself. A
+subscript range such as ``1:3`` is not, so it cannot be passed as
+one argument for ``s[r]``; pass its two ends instead, as in
+``$define SLICE(s,i,j) s[i:j]``.
+
 A call may span lines; no continuation character is needed. The
 preprocessor reads lines until it finds the closing ``)``.
 
 .. code-block:: unicon
 
    $define ID(x) x
-   $define WRAP3(a,b,c) ((a) || "|" || (b) || "|" || (c))
-   $define SUM(a,b) ((a) + (b))
+   $define WRAP3(a,b,c) (a || "|" || b || "|" || c)
+   $define SUM(a,b) (a + b)
    procedure main()
       write(ID("a,b"))
       write(WRAP3("a,b", "c(d)", [1,2][2]))
@@ -328,8 +349,8 @@ literal may run across the join.
    "there"
    $define SPLIT "hel\
    lo"
-   $define SUMCONT(a,b) ((a) + \
-                         (b))
+   $define SUMCONT(a,b) (a + \
+                         b)
    procedure main()
       write(GREETING)
       write(SPLIT)
@@ -379,7 +400,7 @@ earlier definition.
 
 .. code-block:: unicon
 
-   $define SUM(a,b) ((a) + (b))
+   $define SUM(a,b) (a + b)
    $ifdef SUM
    $define HAS_SUM "yes"
    $endif
@@ -406,7 +427,7 @@ a call of the function-like macro, as in C:
 
 .. code-block:: unicon
 
-   $define SUM(a,b) ((a) + (b))
+   $define SUM(a,b) (a + b)
    $define PLUS SUM
    procedure main()
       write(PLUS(2, 3))
@@ -568,6 +589,43 @@ that ``condition`` succeeds. What a failed check does, and whether
 there is a check at all, depends on the mode in which the file is
 compiled (:ref:`section 5.2 <sec-pp-assert-modes>`).
 
+In most programs, ``$define assert`` at the top of the file and
+``-D__debug__`` on the command line are all that is needed:
+
+.. code-block:: unicon
+
+   $define assert
+   procedure average(L)
+      local s
+      assert(*L > 0, "empty list")
+      s := 0
+      every s +:= !L
+      return s / *L
+   end
+   procedure main()
+      write(average([2, 4, 6]))
+      write(average([]))
+   end
+
+Compiled with ``unicon -D__debug__ average.icn``, the second call
+stops the program at the check:
+
+.. code-block:: text
+
+   4
+   [average.icn:4] assertion failed: *L > 0, empty list
+   Traceback:
+      main()
+      average(list_2 = []) from line 11 in average.icn
+      assert(*L > 0, "empty list") from line 4 in average.icn
+
+Compiled without ``-D__debug__``, the check is gone and costs
+nothing; the second call then divides by zero. With
+``-D__test__`` instead, a failed check is reported and recorded,
+the program goes on, and the failures are listed when it ends
+(:ref:`section 5.4 <sec-pp-assert-test>`). The sections that
+follow give the details.
+
 .. _sec-pp-assert-on:
 
 5.1 Turning ``assert`` on
@@ -614,8 +672,10 @@ Two symbols select the mode.
      - A failed check
    * - Testing
      - ``__test__`` is defined
-     - Writes a message to standard output, then fails out of the
-       enclosing procedure or method. The program continues.
+     - Writes a message to standard error, records the failure
+       with a traceback, and fails out of the enclosing procedure
+       or method. The program continues; when it ends, it lists
+       the recorded failures and exits with a failure status.
    * - Debugging
      - ``__debug__`` is defined and ``__test__`` is not
      - Raises run-time error 219. The program stops with a
@@ -630,9 +690,8 @@ command line (``-D__debug__``). The mode is decided where each
 call is expanded, so it follows the usual rules for ``$define``
 and ``$undef``.
 
-Defining ``__test__`` also defines ``__debug__`` if it is not
-yet defined, and ``$undef __test__`` removes a ``__debug__`` that
-was defined that way. When both are defined the mode is testing.
+The two symbols are independent: defining one does not define
+the other. When both are defined the mode is testing.
 
 A file may set its own mode with ``$define __debug__`` and still
 be compiled with ``-D__debug__``; the two are not a redefinition.
@@ -712,12 +771,15 @@ In testing mode a failed check writes
 
 ::
 
-   [file:line] assertion failed (condition) label
+   [file:line] assertion failed: condition, label
 
-to standard output and then fails out of the procedure or method
+to standard error and then fails out of the procedure or method
 that holds the ``assert``, as a ``fail`` expression at that point
 would. The caller continues, so a test driver that keeps each
-group of checks in its own procedure runs all of them:
+group of checks in its own procedure runs all of them. Each
+failure is also recorded with its traceback. When the program
+ends, it writes the number of failed checks and the recorded
+failures to standard error, and its exit status is a failure:
 
 .. code-block:: unicon
 
@@ -731,22 +793,52 @@ group of checks in its own procedure runs all of them:
       assert(*"abc" = 3)
       return
    end
+   procedure check_list(L)
+      assert(*L = 2, "two elements")
+      return
+   end
    procedure main()
       if not check_sum() then write("check_sum failed")
       if check_size() then write("check_size passed")
+      check_list([1, 2, 3])
       write("done")
    end
 
 Output, for a file named ``checks.icn``::
 
-   [checks.icn:4] assertion failed (1 + 1 = 3) arithmetic
+   [checks.icn:4] assertion failed: 1 + 1 = 3, arithmetic
    check_sum failed
    check_size passed
+   [checks.icn:12] assertion failed: *L = 2, two elements
    done
+
+   2 assertions failed:
+   [checks.icn:4] assertion failed: 1 + 1 = 3, arithmetic
+   Traceback:
+      main()
+      check_sum() from line 16 in checks.icn
+      assert(1 + 1 = 3, "arithmetic") from line 4 in checks.icn
+
+   [checks.icn:12] assertion failed: *L = 2, two elements
+   Traceback:
+      main()
+      check_list(list_1 = [1,2,3]) from line 18 in checks.icn
+      assert(*L = 2, "two elements") from line 12 in checks.icn
 
 Only the first failed check in a procedure is reported, because
 the procedure ends there. A check that fails in ``main`` ends the
-program, with a normal exit status.
+program. Failed checks are recorded in every thread of a program;
+the list comes when the program ends, whether it ends normally,
+with ``exit()`` or ``stop()``, or with a run-time error. A
+program with no failed checks writes no list and keeps its exit
+status. A process made by ``fork()`` starts with no recorded
+failures; those made before the fork are listed by the parent.
+
+A testing-mode ``assert`` stands for a ``fail`` expression, so it
+is allowed only where ``fail`` is. In the expression of a
+``create`` it is a compile-time error (``invalid context for
+return or fail``); put the check in a procedure that the
+co-expression calls instead.
 
 .. _sec-pp-assert-debug:
 
@@ -857,7 +949,14 @@ method or procedure still compiles:
 
 Output, for a file named ``checker.icn``::
 
-   [checker.icn:10] assertion failed (count = 2) count
+   [checker.icn:10] assertion failed: count = 2, count
+
+   1 assertion failed:
+   [checker.icn:10] assertion failed: count = 2, count
+   Traceback:
+      main()
+      Checker_run(Checker_1) from line 14 in checker.icn
+      assert(count = 2, "count") from line 10 in checker.icn
 
 The name ``assert`` not followed by ``(`` is also left as
 written, so a record or class field or a variable named
@@ -877,8 +976,9 @@ Programs compiled with ``unicon -C`` behave as described above.
 Without debugging information, ``-fd``, a failed check in
 debugging mode is reported as
 ``assertion failed: condition, label``, without ``[file:line]``
-and without a traceback. The message of testing mode does not
-depend on ``-fd``.
+and without a traceback. In testing mode the message gives the
+position either way, and without ``-fd`` the list at the end has
+no tracebacks.
 
 .. _sec-pp-error219:
 
@@ -886,7 +986,11 @@ depend on ``-fd``.
 =====================
 
 Run-time error 219, ``assertion failed``, is raised by a failed
-check in debugging mode. It is reported in its own format: the
+check in debugging mode and in testing mode. In testing mode the
+error is recorded as described in
+:ref:`Section 5.4 <sec-pp-assert-test>` and the ``assert`` call
+fails, whatever the value of ``&error``; the keywords below are
+not changed. In debugging mode it is reported in its own format: the
 position and the assertion on one line,
 
 ::
@@ -989,9 +1093,6 @@ names begin with ``preproc_``. The main ones:
    * - ``preproc_pushback``
      - Input lines given back to be read again, such as the line
        of a directive found inside a call.
-   * - ``preproc_debug_implied``
-     - Set while ``__debug__`` is defined only because
-       ``__test__`` implied it.
 
 **Processing a line.** A line that starts with ``$`` and a
 directive name, or with ``#line``, goes to
@@ -1012,7 +1113,10 @@ which appends input lines to the text being scanned until the
 call closes. Lines for a call and for a ``$define`` continuation
 are read from the current file only. A line that begins with a
 directive ends the call with an error and is given back to be
-read as a directive.
+read as a directive. ``preproc_subst_fmacro()`` then replaces each
+parameter in the body with its argument, which
+``preproc_paren_arg()`` puts in parentheses unless it is empty or
+a single token.
 
 **Line numbers.** The preprocessor emits one output line per
 input line where it can, and a ``#line`` directive or blank
@@ -1026,15 +1130,20 @@ lines or changes the number of output lines must leave
 function table as a marker. Its expansion is built by
 ``preproc_expand_builtin_assert()`` from the argument text: an
 ``if not (condition) then ... else &null`` expression in the
-checked modes, and ``()`` in release mode. The testing expansion
-writes the file name and line of the call into the message as
-text. The debugging
-expansion calls ``runerr(219, payload)``, where the payload is a
+checked modes, and ``()`` in release mode. Both checked modes
+call ``runerr(219, payload)``. In debugging mode the payload is a
 string that begins with ``char(28)`` and holds the condition
-text, then ``char(30)`` and the label if there is one. The
-run-time system recognizes that payload when it reports the error
+text, then ``char(30)`` and the label if there is one. In testing
+mode it begins with ``char(29)`` and the file name and line of
+the call, written in as text so that no line information is
+needed at run time, then ``char(31)``, the condition text and the
+label as before; the call is followed by ``fail``. The run-time
+system recognizes the payload when it reports the error
 (``errmsg.r``) and when it prints the traceback (``rdebug.r``); a
-219 without it is reported as an ordinary run-time error. The
+219 without it is reported as an ordinary run-time error. In
+testing mode it writes the message, records the message and the
+traceback, and makes ``runerr`` fail; ``c_exit()`` writes the
+recorded failures when the program ends. The
 translator's rule that a ``()`` followed by another expression
 generates no code is in the code generator for expression lists
 (``N_Slist`` in ``src/icont/tcode.c``).
