@@ -225,7 +225,7 @@ Attribute & Meaning \\
 \end{longtable}
 
 
-Socket attributes (\texttt{reuseaddr}, \texttt{ttl}, \texttt{iface}, \texttt{join}, \texttt{proto}, \texttt{timeout}, ...) are applied separately, and a TLS socket answers their peeks too: \texttt{conn[\allowbreak{}"rcvbuf"]\allowbreak{}} reads the socket's receive buffer size. Live-session status is \hyperref[utr30-sec-peek]{section 6.4}.
+Socket attributes (\texttt{reuseaddr}, \texttt{ttl}, \texttt{iface}, \texttt{join}, \texttt{proto}, \texttt{timeout}, ...) are applied separately, and a TLS socket answers their peeks too: \texttt{conn[\allowbreak{}"rcvbuf"]\allowbreak{}} reads the socket's receive buffer size. Live-session status is \hyperref[utr27-sec-peek]{section 6.4}.
 
 \subsection*{6.2 Crypto attributes}
 \phantomsection
@@ -258,7 +258,7 @@ Attribute & Meaning & Used with \\
 \texttt{key=\allowbreak{}} on a crypto handle is typed by content and by the operation: PEM / DER private keys for \texttt{sign} and TLS; raw bytes for \texttt{encrypt}, \texttt{decrypt}, and \texttt{hmac}. A role mismatch fails.
 
 
-Without \texttt{iv=\allowbreak{}}, \texttt{encrypt} generates a fresh random IV per operation and prepends it to the ciphertext; \texttt{decrypt} reads that prefix. Supplying \texttt{iv=\allowbreak{}} opts out -- useful for a wire format that does not prepend an IV, or for test vectors -- and hands uniqueness back to the caller. The default cipher is AEAD; the runtime appends the authentication tag after the ciphertext. Status peeks are \hyperref[utr30-sec-peek]{section 6.4}.
+Without \texttt{iv=\allowbreak{}}, \texttt{encrypt} generates a fresh random IV per operation and prepends it to the ciphertext; \texttt{decrypt} reads that prefix. Supplying \texttt{iv=\allowbreak{}} opts out -- useful for a wire format that does not prepend an IV, or for test vectors -- and hands uniqueness back to the caller. The default cipher is AEAD; the runtime appends the authentication tag after the ciphertext. Status peeks are \hyperref[utr27-sec-peek]{section 6.4}.
 
 \subsection*{6.3 Shared names with SSH}
 \phantomsection
@@ -878,7 +878,7 @@ conn  := open("host:443", "ne", certh, keyh)
 \end{uscribeshaded}
 
 
-After a handshake, \texttt{conn[\allowbreak{}"cipher"]\allowbreak{}} peeks the negotiated suite and \texttt{conn[\allowbreak{}"certchain"]\allowbreak{}} is a list of peer certificates as PEM strings; see \hyperref[utr30-sec-peek]{section 6.4} (\texttt{tests/\allowbreak{}crypto/\allowbreak{}tlspeek.\allowbreak{}icn}). \texttt{certh[\allowbreak{}"type"]\allowbreak{}} / \texttt{keyh[\allowbreak{}"type"]\allowbreak{}} are material-handle peeks, not session fields.
+After a handshake, \texttt{conn[\allowbreak{}"cipher"]\allowbreak{}} peeks the negotiated suite and \texttt{conn[\allowbreak{}"certchain"]\allowbreak{}} is a list of peer certificates as PEM strings; see \hyperref[utr27-sec-peek]{section 6.4} (\texttt{tests/\allowbreak{}crypto/\allowbreak{}tlspeek.\allowbreak{}icn}). \texttt{certh[\allowbreak{}"type"]\allowbreak{}} / \texttt{keyh[\allowbreak{}"type"]\allowbreak{}} are material-handle peeks, not session fields.
 
 
 Encrypted UDP (DTLS) uses \texttt{"nue"} / \texttt{"naue"}. The runtime selects a DTLS context when the socket is datagram. After the handshake, a read waits at most 5 seconds for a datagram on the client side and 1 second on the server side, then fails.
@@ -932,7 +932,7 @@ On a data-pipe handle, \texttt{write(\allowbreak{})} accumulates and \texttt{rea
 On \texttt{we}, writes encrypt to the file and \texttt{close(\allowbreak{})} flushes the AEAD tag. On \texttt{re} with \texttt{op=\allowbreak{}decrypt}, \texttt{reads(\allowbreak{})} yields plaintext chunks. On \texttt{re} with \texttt{op=\allowbreak{}hash}, the first \texttt{read(\allowbreak{})} returns the digest.
 
 
-\texttt{Attrib(\allowbreak{})} during the idle window may change \texttt{op=\allowbreak{}}, \texttt{alg=\allowbreak{}}, \texttt{cipher=\allowbreak{}}, \texttt{iv=\allowbreak{}}, and \texttt{sig=\allowbreak{}}. A change while a digest or cipher is in flight fails (1316). Status gets are \hyperref[utr30-sec-peek]{section 6.4}. Handles are not valid \texttt{Attrib(\allowbreak{})} values.
+\texttt{Attrib(\allowbreak{})} during the idle window may change \texttt{op=\allowbreak{}}, \texttt{alg=\allowbreak{}}, \texttt{cipher=\allowbreak{}}, \texttt{iv=\allowbreak{}}, and \texttt{sig=\allowbreak{}}. A change while a digest or cipher is in flight fails (1316). Status gets are \hyperref[utr27-sec-peek]{section 6.4}. Handles are not valid \texttt{Attrib(\allowbreak{})} values.
 
 
 Framing is owned by the runtime: IV prepended, tag appended, both fixed-length per cipher. The same layout is used for \texttt{e} / \texttt{er} output and for \texttt{we} files.
