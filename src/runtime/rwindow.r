@@ -822,7 +822,7 @@ static int texturephrase(char *buf, long *r, long *g, long *b, long *a);
 
 int parsecolor(wbp w, char *buf, long *r, long *g, long *b, long *a)
    {
-   int len, mul, texture;
+   int len, mul, texture, alpha = 0;
    char *fmt, c;
    double dr, dg, db, da = 1.0;
 
@@ -837,6 +837,7 @@ int parsecolor(wbp w, char *buf, long *r, long *g, long *b, long *a)
    /* try interpreting as four comma-separated numbers */
    if (sscanf(buf, "%lf,%lf,%lf,%lf%c", &dr, &dg, &db, &da, &c) == 4) {
       *a = da;
+      alpha = 1;
       goto RGBnums;
       }
 #endif                                  /* Graphics3D */
@@ -868,6 +869,8 @@ RGBnums:
          *r *= 257;
          *g *= 257;
          *b *= 257;
+         if (alpha)                     /* given on the same scale */
+            *a *= 257;
          break;
       case 2:                   /* no-op, 48 bit color is internal default */
          break;
@@ -880,7 +883,8 @@ normalized:
          }
 
 
-      if (*r>=0 && *r<=65535 && *g>=0 && *g<=65535 && *b>=0 && *b<=65535)
+      if (*r>=0 && *r<=65535 && *g>=0 && *g<=65535 && *b>=0 && *b<=65535 &&
+          *a>=0 && *a<=65535)
          return Succeeded;
       else
          return Failed;
