@@ -20,7 +20,8 @@
    the view angle, the new fullscreen attribute, and new
    functions for what only shaders draw: Shader(), which picks
    one of a few built-in looks, Fog(), DrawParticles(), Effect(),
-   Skybox() and Shadows().
+   Skybox() and Shadows(), and DrawModel(), which draws animated
+   models with both renderers.
 :keywords: Unicon, 3D graphics, OpenGL, core profile, shaders, GLSL,
    FreeType, picking, SDL, macOS, technical report.
 :docclass: report
@@ -82,7 +83,8 @@ fire and sparks (:ref:`section 7.9 <sec-particles>`), and
 effects over the whole frame, such as bloom and outlines
 (:ref:`section 7.10 <sec-effects>`), a sky behind the scene
 (:ref:`section 7.11 <sec-skybox>`), and shadows
-(:ref:`section 7.12 <sec-shadows>`). Shader code of the
+(:ref:`section 7.12 <sec-shadows>`). Animated models are skinned
+by the vertex shader (:ref:`section 7.13 <sec-models>`). Shader code of the
 program's own comes only if built-in effects fall short
 (:ref:`section 13 <sec-future>`).
 
@@ -130,10 +132,10 @@ its coordinates.
 
 **The frontend makes no graphics calls.** Matrix arithmetic,
 lighting state, tessellation, polygon triangulation, glyph
-outlines and picking are plain C code. The backend has twenty
-entry points: make and free contexts, meshes and textures, set
-the viewport, clear, draw, and draw particles, the sky, effects
-and shadows.
+outlines and picking are plain C code. The backend has twenty-four
+entry points: make and free contexts, meshes, models and textures,
+set the viewport, clear, draw, and draw particles, the sky, effects,
+shadows and models.
 
 **One program, one renderer.** The renderer is chosen when the
 first 3D window opens and stays for the life of the program. SDL
@@ -1049,6 +1051,173 @@ one whose fields changed, is drawn twice, the second time with
 a map made for what the first found. The fixed-function renderer
 keeps the records but draws no shadows.
 
+.. _sec-models:
+
+7.13 Animated models
+--------------------
+
+A character that walks, swings a sword or falls is a mesh whose
+vertices follow a skeleton of bones, and an animation is a set of
+keys that say where each bone is at a time. One function draws
+such a model, and the fields of its record say which animation
+plays and where it is:
+
+::
+
+   DrawModel(W, x, y, z, model, animation)   # record gl_model
+
+``model`` is the name of a DirectX ``.x`` text file. The file is
+read the first time it is named and kept for the life of the
+program, so drawing a model many times, in one window or in
+several, reads it once. ``animation`` is the name of
+one of the file's animation sets; null draws the model in the
+pose it was made in. The record has the fields ``x``, ``y``,
+``z``, ``model`` and ``animation`` from the call, and:
+
+==============  ===========  ======================================
+field           default      what it is
+==============  ===========  ======================================
+``frame``       (plays)      where the animation is, in keys
+``speed``       1            how fast it plays, as a multiple of
+                             the pace the file gives
+``loop``        (on)         0 plays the animation once and keeps
+                             its last pose
+``clock``       (real time)  the time in seconds
+``fade``        0            seconds a change of animation takes
+``animations``               a table of the names of the model's
+                             animations and their lengths in keys
+``bones``                    a table of the names of the model's
+                             bones; a value moves that bone
+==============  ===========  ======================================
+
+With a null ``frame`` the animation plays by itself as long as
+the window is redrawn: every redraw moves it on by the time since
+the last one, times ``speed``, times the keys per second that the
+file gives (``AnimTicksPerSecond``; 4800, the format's default,
+if it gives none). At its end it starts again, or stays there if
+``loop`` is 0. A record that is given another ``animation``
+starts that one at its beginning. Time is real time unless
+``clock`` is a number, as for particles
+(:ref:`section 7.9 <sec-particles>`); setting ``clock`` makes
+the result repeatable or pauses the animation. A program that
+keeps time itself sets ``frame`` instead, to a key from 0 to the
+length that ``animations`` gives; the pose is interpolated
+between the keys on either side.
+
+::
+
+   guard := DrawModel(W, x, 0, z, "guard.x", "Idle")
+   every write(key(guard.animations))  # Idle, Walk, Swing, ...
+   guard.animation := "Walk"           # from its first key
+   guard.speed := 1.5
+   guard.x +:= 0.1                     # and moves
+   guard.animation := "Swing"; guard.loop := 0
+   guard.frame := 300                  # or pose it at a key
+
+Given a ``fade``, a record that changes ``animation`` moves from
+the pose it has to the new animation over that many seconds,
+instead of jumping to it. Each bone goes its own way: its
+position and scaling along a line and its rotation along the
+shorter arc. The new animation plays from its beginning during
+the fade, and the pose the fade starts from stays as it was when
+the animation was changed. A change in the middle of a fade
+starts a new one from the pose shown at that moment. The time of
+a fade is that of ``clock``, and ``speed`` does not stretch it.
+A null or zero ``fade`` changes the pose at once.
+
+``bones`` holds a key for every named bone of the model's
+skeleton, with null values. Assigning a list to one of them
+moves that bone on top of the pose its animation gives it, and
+null leaves it alone again. A list of four numbers is an angle in
+degrees and an axis, the arguments of ``Rotate()``; a list of
+sixteen is a matrix as ``MultMatrix()`` takes, which can also
+move and scale. Either is applied in the bone's own coordinates
+and about its joint, as ``Rotate()`` or ``MultMatrix()`` called
+after the bone is placed would be, so the mesh the bone moves and
+all the bones below it follow. This is how a program makes a
+figure look at something, aim, or lean into a turn while its
+animation plays:
+
+::
+
+   guard.fade := 0.3                   # blend over 0.3 seconds
+   guard.animation := "Walk"
+   every write(key(guard.bones))       # Hips, Spine, Head, ...
+   guard.bones["Head"] := [40, 0, 1, 0]      # look aside
+   guard.bones["Spine"] := [-10, 1, 0, 0]    # and lean
+   guard.bones["Head"] := &null        # as the animation has it
+
+A model is placed like any other shape: at ``x``, ``y``, ``z``
+under the transformations in effect, so ``Rotate()`` turns it and
+``Scale()`` sizes it. It is drawn in the materials of its file,
+with their textures, which are looked for under the name the
+file gives, then beside the model, then in the current
+directory; a part without a material is drawn in the material
+and texture in effect. With ``texmode=replace`` or
+``texmode=blend`` a material's texture is applied that way;
+otherwise it is multiplied by the lit material. A file without
+normals gets smooth ones. Models are lit, fogged, picked, given
+looks and effects, and cast and receive shadows like everything
+else in the scene.
+
+``DrawModel()`` fails if the file cannot be read as a ``.x``
+text file or the model has no animation of that name. ``frame``,
+``speed``, ``clock`` and ``fade`` are not negative. A ``frame``
+past the end of an animation that loops counts from its beginning
+again. The keys of ``bones`` are names of the model's bones, and
+their values null or lists of 4 or 16 numbers.
+
+The program below draws one model three times, each record with
+its own animation, speed and looping. The walker turns its head
+to its side through ``bones``.
+
+.. literalinclude:: utr30/models.icn
+   :language: unicon
+
+.. figure:: utr30/models.png
+
+   The three figures after 0.4 seconds, left, and after 1.3, right.
+
+The loader keeps a model as one array of vertices, each with up
+to four bones and their weights, triangles grouped by material,
+the frames of the skeleton and the keys of each animation set.
+Posing gives one matrix for each bone: its keys, or the frame's
+own transformation where the animation has none, are interpolated
+at the time asked, multiplied down the skeleton, and combined
+with the bone's offset matrix. Keys may be matrices or separate
+rotations, scalings and translations; rotations are interpolated
+as quaternions. During a fade the matrix a bone has in its
+parent is taken apart into a position, a rotation and a scaling,
+each is blended with the part of the pose the fade started from,
+and the matrix is put together again. The matrices of ``bones``
+are then multiplied in before the skeleton is multiplied down,
+which is what makes the bones below follow. The shader-based
+renderer keeps the vertices and
+triangles of each model on the GPU for as long as the window
+lasts. At each draw it sends only the bone matrices, as the rows
+of a small floating-point texture, and the default vertex shader
+blends them by the weights of every vertex, so an animated model
+costs no more to draw than a still one and takes part in the
+shadow pass with the same shader. Picking, which is done on the
+CPU, applies the same matrices in C. The fixed-function renderer
+does too, and draws the resulting vertices as arrays, so both
+renderers draw the same poses. What a record plays, where it
+is, and the pose it had when it was last drawn, from which a fade
+starts, are kept with the model's data and not on the display
+list.
+
+The ``graphics3d`` package of ``uni/3d`` draws its skinned models
+this way in the rendering mode ``"native"``:
+``SkinnedModelObject3D(name, "native")`` loads and renders as in
+the other modes, and ``calc_animation()`` then sets the
+animation and frame of the record instead of moving every vertex
+in Unicon. The record is the object's ``native`` field once
+the object is rendered, and a program sets its ``fade`` and
+``bones`` there. Twelve characters of 54,000 vertices and 506 bones
+together take about 100 milliseconds a frame to pose in Unicon
+and 5 to 8 to pose and draw this way, with Mesa's software
+renderer on one core.
+
 .. _sec-contexts:
 
 8. Contexts per window system
@@ -1261,7 +1430,7 @@ with a message.
 
 The tests open 3D windows, subwindows and 2D windows next to
 them, and must run cleanly on any 3D build. ``gl3d`` checks 3D
-drawing by the pixels it reads back. Twelve tests are new:
+drawing by the pixels it reads back. Thirteen tests are new:
 
 - ``frames`` draws thirteen scenes, each in a new window:
   shapes, sphere detail, materials, lights, transforms,
@@ -1333,6 +1502,26 @@ drawing by the pixels it reads back. Twelve tests are new:
   none; with the fixed-function renderer, that the floor is
   never darkened. With both it checks the values that are
   refused.
+- ``model`` writes a small ``.x`` model, an arm of two bones
+  with two animations, and draws it with ``DrawModel()``. It
+  compares a grid of mean colors of several poses, set by
+  ``frame``, with ``model.ref``, which both renderers must
+  match. With ``clock`` set, it then checks against those poses
+  that an animation plays at the file's pace and at the
+  ``speed`` asked, stops at speed 0, starts again at its end or
+  stays there with ``loop`` 0, and starts at its beginning when
+  the record is given another animation. Bones are then turned
+  and moved through ``bones``: half of the animation's quarter
+  turn set on the upper bone gives the pose of its middle key,
+  and on top of that key the pose of its last; a matrix on the
+  lower bone moves the upper one with it, and one more pose is
+  compared with the reference. With ``fade`` set, a change of animation shows the
+  old pose at first, the pose half way between the two in the
+  middle and the new one at the end, a change in the middle of a
+  fade starts from the pose shown, and a zero or null ``fade``
+  changes at once. ``xmodel`` draws its
+  model once more in the ``"native"`` mode of the ``graphics3d``
+  package.
 - ``batch`` draws a floor of 800 triangles under a sphere that
   casts a shadow on it, and reads a grid of pixels. It checks
   that the floor is drawn the same after several redraws, when
@@ -1497,6 +1686,14 @@ bookkeeping off the CPU. Shadows
 map; cascades of maps would keep them sharp from near to far,
 and positional lights, if Unicon gains them, would need maps of
 their own.
+
+**Models.** ``DrawModel()`` (:ref:`section 7.13 <sec-models>`)
+plays one animation at a time and blends only from one to the
+next. Playing two animations together, such as a wave of the arm
+over a walk, and attaching one model to a bone of another fit the
+same record as further fields. Other file formats, such as glTF,
+need only a loader
+that fills the same model data.
 
 **User shaders.** Shader code of a program's own should come
 only if built-in effects fall short. GLSL in Unicon strings
