@@ -34,11 +34,12 @@ leading namespace file on ``fork`` / ``spawn`` / ``system``,
 subscript peek, ``key()``). Automated tests live in
 ``tests/posix/netns.icn`` and ``tests/unicon/nettopo.icn``.
 
-The feature is optional and Linux-only. A build with
-``unshare()`` / ``setns()`` and ``CLONE_NEWNET`` reports
-``Network namespaces`` in ``&features`` (the ``_NETNS``
-flag). Other hosts omit the feature; mode ``j`` fails with
-error 1045.
+The feature is optional, Linux-only, and disabled by
+default. ``configure --enable-netns`` turns it on and stops
+if the host lacks ``unshare()`` / ``setns()`` and
+``CLONE_NEWNET``. Such a build reports ``Network
+namespaces`` in ``&features`` (the ``_NETNS`` flag). Other
+builds omit the feature; mode ``j`` fails with error 1045.
 
 .. _sec-motivation:
 
@@ -107,13 +108,16 @@ Output::
 
    netns(r1)
 
-Implementation: a short-lived child calls
+A short-lived child process calls
 ``unshare(CLONE_NEWNET)``, bind-mounts ``/proc/self/ns/net``
-onto a private path under ``/tmp/unicon-netns-<uid>/``,
-brings ``lo`` up, and exits. The private mount pins the
-kernel namespace. ``Fs_NETNS`` (``040`` when the feature is
-built) marks the handle; state is a ``struct NetnsFile *``
-on the file block.
+onto a private path (under ``$XDG_RUNTIME_DIR/unicon-netns``
+or ``/tmp/unicon-netns-<uid>/``), brings ``lo`` up, and
+exits. The private mount pins the kernel namespace.
+
+The handle is not a stream: ``read()``, ``write()``,
+``seek()`` and ``where()`` do not apply to it, and
+``select()`` does not accept it. ``seek()`` and ``where()``
+fail with error 174 in ``&errortext``.
 
 Trailing attributes are ``name=value`` strings. Booleans are
 exactly ``yes`` or ``no``. Unknown names or other boolean
@@ -142,18 +146,22 @@ Ephemeral opens (no ``persist``) have no user-visible
 yield two independent objects. ``persist=yes`` uses
 ``O_EXCL``; a second persist open of the same name fails.
 
-``close(ns)`` always unmounts this handle's pins. It does
-not wait on ``ns["refcount"]``. Unmounting a pin does not
-destroy the kernel namespace: any process that already
-joined still holds an ``nsproxy`` reference. After
-``close()``, a persist name disappears from ``ip netns
-list``, and a later ``open()`` of that name creates a new
-namespace. Live handles are also unmounted at process exit
-and on ``SIGINT`` / ``SIGTERM`` when those signals still
-have the default disposition. Cleanup runs only in the
-creating process, so ``fork()`` children that exit do not
-tear down the parent's pins. ``SIGKILL`` can still leave
-orphan mounts.
+``close(ns)`` ends the handle at once. The pins are removed
+when the last reference goes: usually at ``close()``, or
+later when a ``spawn(ns, ...)`` thread that has not yet
+joined does so. Removing a pin does not destroy the kernel
+namespace; any process that already joined keeps it alive.
+Once the pins are gone, a persist name disappears from
+``ip netns list``, and a later ``open()`` of that name
+creates a new namespace. Live handles are also unmounted at
+process exit and on ``SIGINT`` / ``SIGTERM`` when those
+signals still have the default disposition.
+
+Pins belong to the process that created them. A ``fork()``
+child that closes an inherited handle, or exits, leaves the
+parent's pins in place; namespaces the child creates itself
+are cleaned up when the child exits. ``SIGKILL`` can still
+leave orphan mounts.
 
 .. _sec-exec:
 
@@ -183,6 +191,13 @@ finish.
 
 **``system(ns, argv, ...)``** -- same leading-file
 convention. The child joins before ``dup`` / ``exec``.
+
+If the child cannot join (for example, the namespace belongs
+to a user namespace the caller has no rights in),
+``fork(ns)`` and ``system(ns, ...)`` reap the child and fail
+with the system ``&errortext``. A ``spawn(ns, ...)`` thread
+that cannot join writes ``spawn: setns() failed:`` and the
+reason to standard error and ends without running.
 
 .. code-block:: unicon
 
@@ -224,19 +239,22 @@ once after the same bootstrap. Explicit ``userns=yes``
 bootstraps up front. Explicit ``userns=no`` never
 bootstraps.
 
-``unshare(CLONE_NEWUSER)`` fails with ``EINVAL`` if the
-process is already multithreaded. That must happen before
-any ``spawn()``-created thread exists; the ``&errortext``
-states the constraint.
+The bootstrap must run before any ``spawn()``-created
+thread exists: the kernel refuses a new user namespace to a
+multithreaded process. ``open()`` then fails with error 1337
+(``user namespace needs a single-threaded program``) in
+``&errortext``.
 
 After a successful bootstrap the Unicon process is uid 0
 *inside* the user namespace for the rest of its life. Later
 ``open(..., "j")``, ``fork(ns)``, ``spawn(ns, ...)``,
 ``system(ns, ...)``, and ``ip`` via ``package net`` need no
-further host privilege. A private tmpfs is mounted on
-``/var/run/netns`` so ``persist=yes`` can create entries
-when the host directory is not writable to a mapped-root
-user namespace.
+further host privilege. Where possible, a private tmpfs is
+mounted on ``/var/run/netns`` so ``persist=yes`` can create
+entries when the host directory is not writable to a
+mapped-root user namespace. Where that is not possible,
+ephemeral namespaces still work and ``persist=yes`` fails
+with the system ``&errortext``.
 
 Linux security modules may still deny further
 ``CLONE_NEWNS`` / ``CLONE_NEWNET`` unshares for
@@ -302,8 +320,11 @@ route configuration lives in ``package net``.
 
 ``Netns(name)`` prefers native
 ``open(name, "j", "persist=yes")`` and keeps the file open
-so the persist mount stays pinned. If that fails it tries
-an ephemeral native open, then ``ip netns add``.
+so the persist mount stays pinned. If ``/var/run/netns``
+is not writable it uses an ephemeral native namespace; if
+native namespaces are unavailable it runs ``ip netns add``.
+Any other failure, such as a name already in use, makes
+``Netns()`` fail.
 ``delete()`` closes the file or runs ``ip netns del``.
 
 ``Link`` is the interface base. ``Veth``, ``Bridge``,
@@ -313,10 +334,12 @@ through ``run()``, which prefers ``system(nsfile, argv)``
 on a native handle and otherwise uses ``ip netns exec``.
 
 ``Link.move(target)`` accepts a ``Netns`` instance, a
-string name, or a native file (``target["name"]``).
-``Veth.peer()`` returns a host-resident ``Link`` for the
-other end and does not copy ``ns``; the two ends usually
-move into different namespaces. Create a veth *inside* a
+string name, or a native file. An ephemeral native
+namespace has no ``ip netns`` name, so ``move()`` runs a
+short-lived process inside it and moves the link to that
+process's namespace. ``Veth.peer()`` returns a ``Link`` for
+the other end in the same namespace as this end; the two
+ends usually then move into different namespaces. Create a veth *inside* a
 namespace when running unprivileged: host RTNETLINK create
 is often denied after user-namespace bootstrap.
 
@@ -361,7 +384,7 @@ pattern as ``OptWindow``.
 
 **Helpers.** ``src/common/rnetns.c`` implements create,
 join, hold/release, userns bootstrap, and the exit/signal
-reaper. ``configure.ac`` link-checks ``unshare`` /
+reaper. ``--enable-netns`` link-checks ``unshare`` /
 ``setns`` / ``CLONE_NEWNET``. ``Fs_NETNS`` is ``0`` when
 the feature is off so ``OptNetns`` still compiles.
 

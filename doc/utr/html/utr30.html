@@ -102,19 +102,21 @@ Programming with Unicon
 .
 </p>
 <p>
-The feature is optional and Linux-only. A build with 
+The feature is optional, Linux-only, and disabled by default. 
+<code>configure --enable-netns</code>
+ turns it on and stops if the host lacks 
 <code>unshare()</code>
  / 
 <code>setns()</code>
  and 
 <code>CLONE_NEWNET</code>
- reports 
+. Such a build reports 
 <code>Network namespaces</code>
  in 
 <code>&amp;features</code>
  (the 
 <code>_NETNS</code>
- flag). Other hosts omit the feature; mode 
+ flag). Other builds omit the feature; mode 
 <code>j</code>
  fails with error 1045.
 </p>
@@ -226,21 +228,36 @@ Output:
 <pre><code class="language-text">netns(r1)
 </code></pre>
 <p>
-Implementation: a short-lived child calls 
+A short-lived child process calls 
 <code>unshare(CLONE_NEWNET)</code>
 , bind-mounts 
 <code>/proc/self/ns/net</code>
- onto a private path under 
+ onto a private path (under 
+<code>$XDG_RUNTIME_DIR/unicon-netns</code>
+ or 
 <code>/tmp/unicon-netns-&lt;uid&gt;/</code>
-, brings 
+), brings 
 <code>lo</code>
- up, and exits. The private mount pins the kernel namespace. 
-<code>Fs_NETNS</code>
- (
-<code>040</code>
- when the feature is built) marks the handle; state is a 
-<code>struct NetnsFile *</code>
- on the file block.
+ up, and exits. The private mount pins the kernel namespace.
+</p>
+<p>
+The handle is not a stream: 
+<code>read()</code>
+, 
+<code>write()</code>
+, 
+<code>seek()</code>
+ and 
+<code>where()</code>
+ do not apply to it, and 
+<code>select()</code>
+ does not accept it. 
+<code>seek()</code>
+ and 
+<code>where()</code>
+ fail with error 174 in 
+<code>&amp;errortext</code>
+.
 </p>
 <p>
 Trailing attributes are 
@@ -322,13 +339,11 @@ Ephemeral opens (no
 </p>
 <p>
 <code>close(ns)</code>
- always unmounts this handle's pins. It does not wait on 
-<code>ns[&quot;refcount&quot;]</code>
-. Unmounting a pin does not destroy the kernel namespace: any process that already joined still holds an 
-<code>nsproxy</code>
- reference. After 
+ ends the handle at once. The pins are removed when the last reference goes: usually at 
 <code>close()</code>
-, a persist name disappears from 
+, or later when a 
+<code>spawn(ns, ...)</code>
+ thread that has not yet joined does so. Removing a pin does not destroy the kernel namespace; any process that already joined keeps it alive. Once the pins are gone, a persist name disappears from 
 <code>ip netns list</code>
 , and a later 
 <code>open()</code>
@@ -336,9 +351,12 @@ Ephemeral opens (no
 <code>SIGINT</code>
  / 
 <code>SIGTERM</code>
- when those signals still have the default disposition. Cleanup runs only in the creating process, so 
+ when those signals still have the default disposition.
+</p>
+<p>
+Pins belong to the process that created them. A 
 <code>fork()</code>
- children that exit do not tear down the parent's pins. 
+ child that closes an inherited handle, or exits, leaves the parent's pins in place; namespaces the child creates itself are cleaned up when the child exits. 
 <code>SIGKILL</code>
  can still leave orphan mounts.
 </p>
@@ -389,6 +407,19 @@ The namespace file leads when it is the scope of the call.
  / 
 <code>exec</code>
 .
+</p>
+<p>
+If the child cannot join (for example, the namespace belongs to a user namespace the caller has no rights in), 
+<code>fork(ns)</code>
+ and 
+<code>system(ns, ...)</code>
+ reap the child and fail with the system 
+<code>&amp;errortext</code>
+. A 
+<code>spawn(ns, ...)</code>
+ thread that cannot join writes 
+<code>spawn: setns() failed:</code>
+ and the reason to standard error and ends without running.
 </p>
 <pre><code class="language-unicon">procedure main()
    local ns, pid
@@ -444,14 +475,15 @@ If
  never bootstraps.
 </p>
 <p>
-<code>unshare(CLONE_NEWUSER)</code>
- fails with 
-<code>EINVAL</code>
- if the process is already multithreaded. That must happen before any 
+The bootstrap must run before any 
 <code>spawn()</code>
--created thread exists; the 
+-created thread exists: the kernel refuses a new user namespace to a multithreaded process. 
+<code>open()</code>
+ then fails with error 1337 (
+<code>user namespace needs a single-threaded program</code>
+) in 
 <code>&amp;errortext</code>
- states the constraint.
+.
 </p>
 <p>
 After a successful bootstrap the Unicon process is uid 0 
@@ -470,11 +502,15 @@ inside
 <code>ip</code>
  via 
 <code>package net</code>
- need no further host privilege. A private tmpfs is mounted on 
+ need no further host privilege. Where possible, a private tmpfs is mounted on 
 <code>/var/run/netns</code>
  so 
 <code>persist=yes</code>
- can create entries when the host directory is not writable to a mapped-root user namespace.
+ can create entries when the host directory is not writable to a mapped-root user namespace. Where that is not possible, ephemeral namespaces still work and 
+<code>persist=yes</code>
+ fails with the system 
+<code>&amp;errortext</code>
+.
 </p>
 <p>
 Linux security modules may still deny further 
@@ -599,9 +635,13 @@ Integer; the open file plus any
 <code>Netns(name)</code>
  prefers native 
 <code>open(name, &quot;j&quot;, &quot;persist=yes&quot;)</code>
- and keeps the file open so the persist mount stays pinned. If that fails it tries an ephemeral native open, then 
+ and keeps the file open so the persist mount stays pinned. If 
+<code>/var/run/netns</code>
+ is not writable it uses an ephemeral native namespace; if native namespaces are unavailable it runs 
 <code>ip netns add</code>
-. 
+. Any other failure, such as a name already in use, makes 
+<code>Netns()</code>
+ fail. 
 <code>delete()</code>
  closes the file or runs 
 <code>ip netns del</code>
@@ -631,15 +671,15 @@ Integer; the open file plus any
 <code>Link.move(target)</code>
  accepts a 
 <code>Netns</code>
- instance, a string name, or a native file (
-<code>target[&quot;name&quot;]</code>
-). 
+ instance, a string name, or a native file. An ephemeral native namespace has no 
+<code>ip netns</code>
+ name, so 
+<code>move()</code>
+ runs a short-lived process inside it and moves the link to that process's namespace. 
 <code>Veth.peer()</code>
- returns a host-resident 
+ returns a 
 <code>Link</code>
- for the other end and does not copy 
-<code>ns</code>
-; the two ends usually move into different namespaces. Create a veth 
+ for the other end in the same namespace as this end; the two ends usually then move into different namespaces. Create a veth 
 <em>
 inside
 </em>
@@ -726,7 +766,7 @@ Helpers.
  
 <code>src/common/rnetns.c</code>
  implements create, join, hold/release, userns bootstrap, and the exit/signal reaper. 
-<code>configure.ac</code>
+<code>--enable-netns</code>
  link-checks 
 <code>unshare</code>
  / 
