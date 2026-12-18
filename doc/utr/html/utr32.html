@@ -54,6 +54,8 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#sec-seedsplitmix">5.2 Seeding 
 <code>splitmix64</code>
+ and 
+<code>rabbit</code>
 </a></li>
 <li class="toc-l2"><a href="#sec-unseedable">5.3 Engines that cannot be seeded
 </a></li>
@@ -123,7 +125,7 @@ placeholder="Search..." aria-label="Filter section list">
 <p class="report-pdf"><a href="utr32.pdf">pdf</a> | <a href="_sources/utr32.rst.txt">txt</a></p>
 <div class="report-abstract">
 <p class="report-abstract-label">Abstract</p>
-<p>Unicon's random operator ?x draws from a built-in 31-bit linear congruential generator whose state is the keyword &amp;random. This report describes how a program selects a different generator, an engine, for ?x. An engine is a random-byte handle opened with mode &quot;e?&quot;. Its source is a secure generator of the operating system, the processor or OpenSSL, the seedable generator splitmix64, or a generator that the program supplies as C functions in its own source. Assigning an engine to &amp;random makes every ?x in the current thread draw from it, assigning an integer or a string seeds it, and assigning &amp;null returns to the built-in generator. &amp;random remains an integer. The report defines the engines, their seeding and state, the mapping from random words to the results of ?x, the interface for engines written in C, and the behavior under threads and errors.</p>
+<p>Unicon's random operator ?x draws from a built-in 31-bit linear congruential generator whose state is the keyword &amp;random. This report describes how a program selects a different generator, an engine, for ?x. An engine is a random-byte handle opened with mode &quot;e?&quot;. Its source is a secure generator of the operating system, the processor or OpenSSL, the seedable generators splitmix64 and rabbit, or a generator that the program supplies as C functions in its own source. Assigning an engine to &amp;random makes every ?x in the current thread draw from it, assigning an integer or a string seeds it, and assigning &amp;null returns to the built-in generator. &amp;random remains an integer. The report defines the engines, their seeding and state, the mapping from random words to the results of ?x, the interface for engines written in C, and the behavior under threads and errors.</p>
 <p class="report-keywords"><span class="report-keywords-label">Keywords:</span> Unicon, random numbers, &amp;random, random operator, PRNG, CSPRNG, SplitMix64, OpenSSL, foreign function interface, runtime, technical report.</p>
 </div>
 <p class="report-organization">Unicon Project<br><a href="http://unicon.org">http://unicon.org</a></p>
@@ -345,10 +347,24 @@ The installed engine, or the built-in generator when there is none
 </tr>
 <tr>
 <td>
+Cryptographically secure
+</td>
+<td>
+A property of a generator: given any amount of its output, no feasible computation predicts a later or an earlier output, or recovers the generator's state, with a probability better than chance. The property depends on the algorithm and on a seed that is unpredictable and kept secret
+</td>
+</tr>
+<tr>
+<td>
 Secure engine
 </td>
 <td>
-An engine whose source is a cryptographically secure generator. It cannot be seeded and its output cannot be repeated
+An engine whose source is a cryptographically secure generator of the operating system, the processor or OpenSSL. The program cannot seed it, and its output cannot be repeated unless a DRBG takes a repeatable source in the 
+<code>&quot;seed&quot;</code>
+ role (
+<a href="utr32.html#sec-entropy">section 5.4</a>
+). An engine that implements a cryptographically secure algorithm and accepts a seed, such as 
+<code>rabbit</code>
+, is a seedable engine: its output is as unpredictable as its seed is secret
 </td>
 </tr>
 <tr>
@@ -358,6 +374,8 @@ Seedable engine
 <td>
 An engine that accepts a seed and then produces a sequence determined by it: 
 <code>splitmix64</code>
+, 
+<code>rabbit</code>
  and engines written in C
 </td>
 </tr>
@@ -685,6 +703,20 @@ yes
 </tr>
 <tr>
 <td>
+<code>rabbit</code>
+</td>
+<td>
+The Rabbit stream cipher 
+[<a class="cite" href="#cite-rfc4503">5</a>]</td>
+<td>
+algorithm
+</td>
+<td>
+yes
+</td>
+</tr>
+<tr>
+<td>
 A name with 
 <code>provider=custom</code>
 </td>
@@ -703,7 +735,7 @@ yes
 </tbody>
 </table>
 <p>
-The names in the first six rows are case-insensitive.
+The names in the first seven rows are case-insensitive.
 </p>
 <p>
 <code>cpu</code>
@@ -731,9 +763,22 @@ The secure engines are seeded by the operating system or by OpenSSL. They are th
  is the engine for repeatable sequences. Its state is one 64-bit integer and its period is 
 <code>2^64</code>
 . It passes the BigCrush test battery 
-[<a class="cite" href="#cite-lecuyer-testu01">5</a>], every 64-bit value is a valid seed, and a draw costs a few arithmetic operations. It is not secure. Opened without 
+[<a class="cite" href="#cite-lecuyer-testu01">6</a>], every 64-bit value is a valid seed, and a draw costs a few arithmetic operations. It is not secure. Opened without 
 <code>seed=</code>
 , it starts from a seed supplied by the operating system, so two unseeded handles produce different sequences.
+</p>
+<p>
+<code>rabbit</code>
+ is the engine for repeatable sequences that must stay unpredictable to anyone who does not know the seed. Its output is the keystream of the Rabbit stream cipher 
+[<a class="cite" href="#cite-rfc4503">5</a>], under a 128-bit key and a 64-bit IV, byte for byte; Rabbit is part of the eSTREAM software portfolio. The algorithm is cryptographically secure, so the output is as unpredictable as the seed is secret, and the Secure column above reads &quot;algorithm&quot;: a seed chosen by the program makes 
+<code>rabbit</code>
+ a seedable engine rather than a secure one. Opened without 
+<code>seed=</code>
+, it takes its key and IV from the operating system, and 
+<code>open()</code>
+ fails with 
+<code>&amp;errornumber</code>
+ 1318 when the operating system supplies none. It runs on 32-bit and 64-bit builds, and its keystream does not depend on the word size.
 </p>
 <h3 id="sec-providers">
 3.3 Providers
@@ -747,6 +792,8 @@ Without
 <code>os</code>
 , the CPU sources, 
 <code>splitmix64</code>
+, 
+<code>rabbit</code>
 ) and then among OpenSSL's 
 <code>EVP_RAND</code>
  names, preferring OpenSSL's default provider. 
@@ -832,7 +879,7 @@ A provider name starts with a letter and holds only letters, digits,
 A TPM 2.0 is reached through the 
 <code>tpm2</code>
  provider of the tpm2-openssl project 
-[<a class="cite" href="#cite-tpm2-openssl">6</a>]. The provider registers its generator as 
+[<a class="cite" href="#cite-tpm2-openssl">7</a>]. The provider registers its generator as 
 <code>CTR-DRBG</code>
  for compatibility; the bytes come from the TPM.
 </p>
@@ -1008,7 +1055,13 @@ On
 <code>reads(r, 3)</code>
  advances the engine by one word and discards the rest of it. An engine written in C may instead produce the bytes itself (
 <a href="utr32.html#sec-customdraws">section 8.5</a>
-).
+). On 
+<code>rabbit</code>
+ the bytes of 
+<code>reads()</code>
+ are the keystream itself, and 
+<code>reads(r, 3)</code>
+ consumes three bytes of it.
 </p>
 <pre><code class="language-unicon">procedure main()
    local r, s, os
@@ -1238,7 +1291,11 @@ A string that converts to an integer is that integer, however the number is writ
 <p>
 Any other string seeds the engine with its bytes. This includes a string of digits too long for a word, and a key such as 
 <code>&quot;9f86d081884c7d65&quot;</code>
-. A key that must be used as bytes should not read as a number.
+. A key that must be used as bytes should not read as a number. 
+<code>rabbit</code>
+ reads its hexadecimal keys before this rule and rule 2 (
+<a href="utr32.html#sec-seedsplitmix">section 5.2</a>
+).
 </p>
 </li>
 <li>
@@ -1282,6 +1339,8 @@ prints each seed and the state of
 <h3 id="sec-seedsplitmix">
 5.2 Seeding 
 <code>splitmix64</code>
+ and 
+<code>rabbit</code>
 </h3>
 <p>
 An integer seed becomes the state of 
@@ -1297,6 +1356,52 @@ A string seed is folded into the state eight bytes at a time, least significant 
 <code>&quot;a\0&quot;</code>
  give different states. The same string always gives the same state.
 </p>
+<p>
+<code>rabbit</code>
+ takes a key and an IV from a seed and starts its keystream from the beginning:
+</p>
+<ul>
+<li>
+<p>
+A string of 48 hexadecimal digits is a key of 32 digits followed by an IV of 16, each in memory order: the first two digits are the first byte.
+</p>
+</li>
+<li>
+<p>
+A string of 16 hexadecimal digits is a new IV under the current key. It is read as hexadecimal even when it consists of decimal digits only.
+</p>
+</li>
+<li>
+<p>
+An integer, or a string that converts to one, gives its eight bytes, least significant first, twice as the key and once as the IV. A negative integer is taken in two's complement.
+</p>
+</li>
+<li>
+<p>
+Any other string gives the first 24 bytes of its SHA-256 digest as the key and the IV.
+</p>
+</li>
+</ul>
+<pre><code class="language-unicon">procedure main()
+   local r, s
+   r := open(&quot;rabbit&quot;, &quot;e?&quot;) | stop(&amp;errortext)
+   &amp;random := r
+   &amp;random := &quot;000102030405060708090a0b0c0d0e0f1011121314151617&quot;
+   s := reads(r, 8)
+   &amp;random := &quot;1011121314151617&quot;         # the same IV again
+   write(if reads(r, 8) == s then &quot;keystream restarted&quot;)
+   &amp;random := &quot;correct horse battery staple&quot;
+   s := reads(r, 8)
+   &amp;random := &quot;correct horse battery staple&quot;
+   write(if reads(r, 8) == s then &quot;same passphrase, same keystream&quot;)
+end
+</code></pre>
+<p>
+prints:
+</p>
+<pre><code class="language-text">keystream restarted
+same passphrase, same keystream
+</code></pre>
 <p>
 Engines written in C receive seeds through their own functions (
 <a href="utr32.html#sec-customseed">section 8.4</a>
@@ -1479,7 +1584,7 @@ random source cannot be seeded
 Under OpenSSL's FIPS provider (
 <code>provider=fips</code>
 ), OpenSSL uses bytes that a program supplies as additional input rather than entropy, as NIST SP 800-90A 
-[<a class="cite" href="#cite-nist-sp800-90a">7</a>] requires.
+[<a class="cite" href="#cite-nist-sp800-90a">8</a>] requires.
 </p>
 <h2 id="sec-reading">
 6. State
@@ -1683,6 +1788,14 @@ How an engine moves depends on its source.
 </li>
 <li>
 <p>
+<code>rabbit</code>
+ moves by bytes in either direction, back as far as the start of the keystream; a move further back fails with 
+<code>&amp;errornumber</code>
+ 1328. Rabbit computes its keystream in blocks of 16 bytes, one step of the cipher for each block passed over, and a move back computes the keystream again from its start.
+</p>
+</li>
+<li>
+<p>
 An engine written in C with 
 <code>NAME_skip</code>
  moves itself (
@@ -1867,7 +1980,9 @@ The mapping of the built-in generator is fixed: a program that seeds it gets the
 </p>
 <p>
 <code>splitmix64</code>
- computes each word directly. The secure engines supply each word from their byte stream with one call to the source, so 
+ computes each word directly, and 
+<code>rabbit</code>
+ one block of 16 bytes for every two words. The secure engines supply each word from their byte stream with one call to the source, so 
 <code>?x</code>
  on them is far slower. They are for programs that need unpredictable draws, not fast ones. The following times are one measurement in the interpreter on x86-64 Linux.
 </p>
@@ -1889,7 +2004,7 @@ Seconds
 Built-in generator
 </td>
 <td>
-0.7
+0.6
 </td>
 </tr>
 <tr>
@@ -1897,7 +2012,15 @@ Built-in generator
 <code>splitmix64</code>
 </td>
 <td>
-0.9
+0.8
+</td>
+</tr>
+<tr>
+<td>
+<code>rabbit</code>
+</td>
+<td>
+1.2
 </td>
 </tr>
 <tr>
@@ -1905,7 +2028,7 @@ Built-in generator
 <code>os</code>
 </td>
 <td>
-5.2
+5.5
 </td>
 </tr>
 <tr>
@@ -1913,7 +2036,7 @@ Built-in generator
 <code>ctr-drbg</code>
 </td>
 <td>
-8.9
+9.1
 </td>
 </tr>
 <tr>
@@ -1921,7 +2044,7 @@ Built-in generator
 <code>default</code>
 </td>
 <td>
-11.7
+13.9
 </td>
 </tr>
 </tbody>
@@ -1948,7 +2071,7 @@ With
  files named by 
 <code>$include</code>
  
-[<a class="cite" href="#cite-algharaibeh-utr31">8</a>]. Nothing is built or installed separately. The resulting handle is an engine like any other: it serves 
+[<a class="cite" href="#cite-algharaibeh-utr31">9</a>]. Nothing is built or installed separately. The resulting handle is an engine like any other: it serves 
 <code>reads()</code>
 , it can be installed in 
 <code>&amp;random</code>
@@ -1964,7 +2087,7 @@ Engines written in C require a build with both OpenSSL and the foreign function 
 The following program supplies and uses 
 <code>xorshift64*</code>
  
-[<a class="cite" href="#cite-vigna-xorshift">9</a>], a generator with 64 bits of state:
+[<a class="cite" href="#cite-vigna-xorshift">10</a>], a generator with 64 bits of state:
 </p>
 <pre><code class="language-unicon">procedure main()
    &amp;random := open(&quot;xs&quot;, &quot;e?&quot;, &quot;provider=custom&quot;, &quot;seed=1&quot;) |
@@ -2562,7 +2685,7 @@ An engine without
 </p>
 <p>
 The following engine uses the optional forms. It is the 32-bit PCG generator 
-[<a class="cite" href="#cite-oneill-pcg">10</a>], with a state of two integers, a seed function that takes bytes and refuses an empty seed, and reals of its own:
+[<a class="cite" href="#cite-oneill-pcg">11</a>], with a state of two integers, a seed function that takes bytes and refuses an empty seed, and reals of its own:
 </p>
 <pre><code class="language-unicon">procedure main()
    local r
@@ -2617,13 +2740,13 @@ random source cannot be seeded
 </code></pre>
 <p>
 Two larger engines are among the examples of the foreign function interface (
-[<a class="cite" href="#cite-algharaibeh-utr31">8</a>], section 8.8): 
+[<a class="cite" href="#cite-algharaibeh-utr31">9</a>], section 8.8): 
 <code>mtengine</code>
 , the 64-bit Mersenne Twister 
-[<a class="cite" href="#cite-nishimura-mt64">11</a>], and 
+[<a class="cite" href="#cite-nishimura-mt64">12</a>], and 
 <code>rabbitengine</code>
 , the Rabbit stream cipher 
-[<a class="cite" href="#cite-rfc4503">12</a>].
+[<a class="cite" href="#cite-rfc4503">5</a>].
 </p>
 <h3 id="8-6-names-lookup-and-errors">
 8.6 Names, lookup and errors
@@ -2753,6 +2876,25 @@ None; errors are reported through
  as that library.
 </p>
 <p>
+The built-in 
+<code>rabbit</code>
+ engine produces the same keystream as 
+<code>rngRbt</code>
+ for the same 48-digit key and IV, and for the same integer seed. Its 
+<code>?x</code>
+ results differ: 
+<code>rabbit</code>
+ draws words as every built-in source does (
+<a href="utr32.html#sec-draws">section 7</a>
+), while 
+<code>rngRbt</code>
+ scales a real for each draw and discards the bytes left in a block. 
+<code>rabbitengine</code>
+ is the engine for reproducing 
+<code>rngRbt</code>
+'s results.
+</p>
+<p>
 PR #200's function 
 <code>rngbits(n)</code>
  gives 
@@ -2818,7 +2960,9 @@ Shared handles.
 </strong>
  The creator and the new thread share one handle, and so one state. Draws from a shared handle are safe, and their interleaving between threads is unspecified. On 
 <code>splitmix64</code>
- and on engines written in C each draw takes its own step of the engine, so the threads together draw exactly the values that one thread would draw from the same seed, in some order:
+, 
+<code>rabbit</code>
+ and engines written in C each draw takes its own step of the engine, so the threads together draw exactly the values that one thread would draw from the same seed, in some order:
 </p>
 <pre><code class="language-unicon">procedure main()
    local shared, solo, T, i
@@ -3263,7 +3407,13 @@ seed ignored: random source cannot be seeded
 <code>&amp;random</code>
  report the state of an engine only when that state is one integer, which is the case for 
 <code>splitmix64</code>
- alone. An engine written in C has no means to export or restore its state; a program resumes such an engine by seeding it again and repeating its draws. A state attribute whose value is a string, tagged with the engine's name so that one engine rejects the state of another, would remove this limitation and is not implemented.
+ alone. 
+<code>rabbit</code>
+ and engines written in C have no means to export or restore their state; a program resumes such an engine by seeding it again and repeating its draws, or on 
+<code>rabbit</code>
+ by seeding it again and moving through the keystream with 
+<code>seek()</code>
+. A state attribute whose value is a string, tagged with the engine's name so that one engine rejects the state of another, would remove this limitation and is not implemented.
 </p>
 <h3 id="sec-noopenssl">
 12.2 Build requirements
@@ -3333,7 +3483,9 @@ A build with OpenSSL and the foreign function interface
 <code>os</code>
 , the CPU sources and 
 <code>splitmix64</code>
- use nothing from OpenSSL, but are available only where the handles are.
+ use nothing from OpenSSL, and 
+<code>rabbit</code>
+ only its SHA-256 for a passphrase seed; all of them are available only where the handles are.
 </p>
 <h3 id="12-3-compiled-programs">
 12.3 Compiled programs
@@ -3418,7 +3570,13 @@ Opening every source and provider,
 <code>reseed=</code>
  takes enough bytes for a DRBG's strength and any number on 
 <code>default</code>
-; and invalid sources, roles and values are refused
+; and invalid sources, roles and values are refused. 
+<code>rabbit</code>
+ reproduces the test vectors of RFC 4503, Appendix A.2; its seed forms give the keys and IVs of 
+<a href="utr32.html#sec-seedsplitmix">section 5.2</a>
+; 
+<code>seek()</code>
+ moves it both ways by bytes and refuses a move before the start of the keystream
 </td>
 </tr>
 <tr>
@@ -3428,7 +3586,13 @@ Opening every source and provider,
 <td>
 Four threads draw from one shared 
 <code>splitmix64</code>
- handle; sorted, their draws are those of one thread from the same seed. Four threads open DRBGs on one shared source engine, draw from two shared DRBGs and reseed one of them at once
+ handle, and from one shared 
+<code>rabbit</code>
+ handle with 
+<code>?x</code>
+ and 
+<code>reads()</code>
+; sorted, their draws are those of one thread from the same seed. Four threads open DRBGs on one shared source engine, draw from two shared DRBGs and reseed one of them at once
 </td>
 </tr>
 <tr>
@@ -3504,30 +3668,30 @@ The OpenSSL Project. &quot;OpenSSL -- Cryptography and SSL/TLS Toolkit&quot;. ht
 <li id="cite-steele-splitmix" value="4">
 Guy L. Steele and Doug Lea and Christine H. Flood. &quot;Fast Splittable Pseudorandom Number Generators&quot;. Proceedings of OOPSLA 2014, pages 453--472. 2014.
 </li>
-<li id="cite-lecuyer-testu01" value="5">
+<li id="cite-rfc4503" value="5">
+M. Boesgaard and M. Vesterager and E. Zenner. &quot;A Description of the Rabbit Stream Cipher Algorithm&quot;. RFC 4503. 2006.
+</li>
+<li id="cite-lecuyer-testu01" value="6">
 Pierre L'Ecuyer and Richard Simard. &quot;TestU01: A C Library for Empirical Testing of Random Number Generators&quot;. ACM Transactions on Mathematical Software 33(4). 2007.
 </li>
-<li id="cite-tpm2-openssl" value="6">
+<li id="cite-tpm2-openssl" value="7">
 The tpm2-software community. &quot;tpm2-openssl: Provider for Integration of TPM 2.0 to OpenSSL 3.0&quot;. https://github.com/tpm2-software/tpm2-openssl. 2026.
 </li>
-<li id="cite-nist-sp800-90a" value="7">
+<li id="cite-nist-sp800-90a" value="8">
 Elaine Barker and John Kelsey. &quot;Recommendation for Random Number Generation Using
                   Deterministic Random Bit Generators&quot;. 2015.
 </li>
-<li id="cite-algharaibeh-utr31" value="8">
+<li id="cite-algharaibeh-utr31" value="9">
 Jafar Al-Gharaibeh and Don Ward. &quot;A Foreign Function Interface for Unicon&quot;. doc/utr/utr31.rst. 2026.
 </li>
-<li id="cite-vigna-xorshift" value="9">
+<li id="cite-vigna-xorshift" value="10">
 Sebastiano Vigna. &quot;An Experimental Exploration of Marsaglia's xorshift Generators, Scrambled&quot;. ACM Transactions on Mathematical Software 42(4). 2016.
 </li>
-<li id="cite-oneill-pcg" value="10">
+<li id="cite-oneill-pcg" value="11">
 Melissa E. O'Neill. &quot;PCG: A Family of Simple Fast Space-Efficient Statistically Good Algorithms for Random Number Generation&quot;. Harvey Mudd College. 2014.
 </li>
-<li id="cite-nishimura-mt64" value="11">
+<li id="cite-nishimura-mt64" value="12">
 Takuji Nishimura. &quot;Tables of 64-bit Mersenne Twisters&quot;. ACM Transactions on Modeling and Computer Simulation 10(4), pages 348--357. 2000.
-</li>
-<li id="cite-rfc4503" value="12">
-M. Boesgaard and M. Vesterager and E. Zenner. &quot;A Description of the Rabbit Stream Cipher Algorithm&quot;. RFC 4503. 2006.
 </li>
 <li id="cite-ward-pr200" value="13">
 Don Ward. &quot;Loadable Random Number Generators&quot;. Unicon pull request 200. 2022.

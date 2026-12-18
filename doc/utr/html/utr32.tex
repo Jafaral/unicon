@@ -57,7 +57,7 @@
 \vskip 3em
 {\bfseries Abstract}\par
 \begin{quote}
-Unicon's random operator ?x draws from a built-in 31-bit linear congruential generator whose state is the keyword \&random. This report describes how a program selects a different generator, an engine, for ?x. An engine is a random-byte handle opened with mode "e?". Its source is a secure generator of the operating system, the processor or OpenSSL, the seedable generator splitmix64, or a generator that the program supplies as C functions in its own source. Assigning an engine to \&random makes every ?x in the current thread draw from it, assigning an integer or a string seeds it, and assigning \&null returns to the built-in generator. \&random remains an integer. The report defines the engines, their seeding and state, the mapping from random words to the results of ?x, the interface for engines written in C, and the behavior under threads and errors.
+Unicon's random operator ?x draws from a built-in 31-bit linear congruential generator whose state is the keyword \&random. This report describes how a program selects a different generator, an engine, for ?x. An engine is a random-byte handle opened with mode "e?". Its source is a secure generator of the operating system, the processor or OpenSSL, the seedable generators splitmix64 and rabbit, or a generator that the program supplies as C functions in its own source. Assigning an engine to \&random makes every ?x in the current thread draw from it, assigning an integer or a string seeds it, and assigning \&null returns to the built-in generator. \&random remains an integer. The report defines the engines, their seeding and state, the mapping from random words to the results of ?x, the interface for engines written in C, and the behavior under threads and errors.
 \end{quote}
 \begin{quote}
 {\bfseries Keywords:} Unicon, random numbers, \&random, random operator, PRNG, CSPRNG, SplitMix64, OpenSSL, foreign function interface, runtime, technical report.
@@ -156,8 +156,9 @@ Engine & A handle opened with mode \texttt{e?}. It produces random bytes for \te
 Source & What an engine draws from, named by the \texttt{open(\allowbreak{})} target: \texttt{default}, \texttt{os}, \texttt{splitmix64} and so on \\
 Installed engine & The engine most recently assigned to \texttt{\&random} in a thread. A thread has at most one \\
 Generator in use & The installed engine, or the built-in generator when there is none \\
-Secure engine & An engine whose source is a cryptographically secure generator. It cannot be seeded and its output cannot be repeated \\
-Seedable engine & An engine that accepts a seed and then produces a sequence determined by it: \texttt{splitmix64} and engines written in C \\
+Cryptographically secure & A property of a generator: given any amount of its output, no feasible computation predicts a later or an earlier output, or recovers the generator's state, with a probability better than chance. The property depends on the algorithm and on a seed that is unpredictable and kept secret \\
+Secure engine & An engine whose source is a cryptographically secure generator of the operating system, the processor or OpenSSL. The program cannot seed it, and its output cannot be repeated unless a DRBG takes a repeatable source in the \texttt{"seed"} role (\hyperref[utr32-sec-entropy]{section 5.4}). An engine that implements a cryptographically secure algorithm and accepts a seed, such as \texttt{rabbit}, is a seedable engine: its output is as unpredictable as its seed is secret \\
+Seedable engine & An engine that accepts a seed and then produces a sequence determined by it: \texttt{splitmix64}, \texttt{rabbit} and engines written in C \\
 Word & An unsigned integer of the machine's word size \texttt{w}: 64 bits, or 32 bits on a 32-bit build \\
 \end{longtable}
 
@@ -298,11 +299,12 @@ Target & Source & Secure & Seedable \\
 \texttt{rdrand}, \texttt{rdseed}, \texttt{rndr}, \texttt{rndrrs} & The named instruction, on the architecture that has it & yes & no \\
 \texttt{ctr-\allowbreak{}drbg}, \texttt{hash-\allowbreak{}drbg}, \texttt{hmac-\allowbreak{}drbg}, \texttt{seed-\allowbreak{}src} and any other OpenSSL \texttt{EVP\_\allowbreak{}RAND} name & A private OpenSSL generator for this handle; requires OpenSSL 3 & yes & no \\
 \texttt{splitmix64} & SplitMix64 [4]; 64-bit builds only & no & yes \\
+\texttt{rabbit} & The Rabbit stream cipher [5] & algorithm & yes \\
 A name with \texttt{provider=\allowbreak{}custom} & C functions in the program (\hyperref[utr32-sec-custom]{section 8}) & as written & yes \\
 \end{longtable}
 
 
-The names in the first six rows are case-insensitive.
+The names in the first seven rows are case-insensitive.
 
 
 \texttt{cpu} uses RDRAND on x86-64 and RNDR on 64-bit ARM; \texttt{cpuseed} uses the instruction intended for seeding, RDSEED or RNDRRS. On a \texttt{cpu} or \texttt{cpuseed} handle, \texttt{r[\allowbreak{}"source"]\allowbreak{}} reports the instruction in use, such as \texttt{"rdrand"}. The instruction names are accepted only on their own architecture. A CPU source fails to open with error 1311 when the processor lacks the instruction; on 64-bit ARM the instructions are detected on Linux and FreeBSD.
@@ -311,14 +313,17 @@ The names in the first six rows are case-insensitive.
 The secure engines are seeded by the operating system or by OpenSSL. They are the engines to install when the results of \texttt{?x} must be unpredictable: passwords, tokens, shuffles that an observer must not reconstruct. \texttt{default} is the usual choice.
 
 
-\texttt{splitmix64} is the engine for repeatable sequences. Its state is one 64-bit integer and its period is \texttt{2\textasciicircum{}64}. It passes the BigCrush test battery [5], every 64-bit value is a valid seed, and a draw costs a few arithmetic operations. It is not secure. Opened without \texttt{seed=\allowbreak{}}, it starts from a seed supplied by the operating system, so two unseeded handles produce different sequences.
+\texttt{splitmix64} is the engine for repeatable sequences. Its state is one 64-bit integer and its period is \texttt{2\textasciicircum{}64}. It passes the BigCrush test battery [6], every 64-bit value is a valid seed, and a draw costs a few arithmetic operations. It is not secure. Opened without \texttt{seed=\allowbreak{}}, it starts from a seed supplied by the operating system, so two unseeded handles produce different sequences.
+
+
+\texttt{rabbit} is the engine for repeatable sequences that must stay unpredictable to anyone who does not know the seed. Its output is the keystream of the Rabbit stream cipher [5], under a 128-bit key and a 64-bit IV, byte for byte; Rabbit is part of the eSTREAM software portfolio. The algorithm is cryptographically secure, so the output is as unpredictable as the seed is secret, and the Secure column above reads "algorithm": a seed chosen by the program makes \texttt{rabbit} a seedable engine rather than a secure one. Opened without \texttt{seed=\allowbreak{}}, it takes its key and IV from the operating system, and \texttt{open(\allowbreak{})} fails with \texttt{\&errornumber} 1318 when the operating system supplies none. It runs on 32-bit and 64-bit builds, and its keystream does not depend on the word size.
 
 \subsection*{3.3 Providers}
 \phantomsection
 \addcontentsline{toc}{subsection}{3.3 Providers}
 \label{utr32-sec-providers}
 
-Without \texttt{provider=\allowbreak{}}, a target is looked up among Unicon's own sources first (\texttt{default}, \texttt{os}, the CPU sources, \texttt{splitmix64}) and then among OpenSSL's \texttt{EVP\_\allowbreak{}RAND} names, preferring OpenSSL's default provider. \texttt{provider=\allowbreak{}} restricts the lookup:
+Without \texttt{provider=\allowbreak{}}, a target is looked up among Unicon's own sources first (\texttt{default}, \texttt{os}, the CPU sources, \texttt{splitmix64}, \texttt{rabbit}) and then among OpenSSL's \texttt{EVP\_\allowbreak{}RAND} names, preferring OpenSSL's default provider. \texttt{provider=\allowbreak{}} restricts the lookup:
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
 \caption{Values of provider=} \\
@@ -347,7 +352,7 @@ A provider name starts with a letter and holds only letters, digits, \texttt{-\a
 \texttt{r[\allowbreak{}"provider"]\allowbreak{}} reports where an engine came from: \texttt{unicon}, \texttt{openssl}, \texttt{custom}, or the name of the OpenSSL provider.
 
 
-A TPM 2.0 is reached through the \texttt{tpm2} provider of the tpm2-openssl project [6]. The provider registers its generator as \texttt{CTR-\allowbreak{}DRBG} for compatibility; the bytes come from the TPM.
+A TPM 2.0 is reached through the \texttt{tpm2} provider of the tpm2-openssl project [7]. The provider registers its generator as \texttt{CTR-\allowbreak{}DRBG} for compatibility; the bytes come from the TPM.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -395,7 +400,7 @@ Operation & Result \\
 \texttt{Attrib(\allowbreak{})} and \texttt{open(\allowbreak{})} read the value of \texttt{seed=\allowbreak{}} as a string seed is read in \hyperref[utr32-sec-seedforms]{section 5.1}. \texttt{seed=\allowbreak{}}, \texttt{entropy=\allowbreak{}} and \texttt{reseed=\allowbreak{}} are the attributes that \texttt{Attrib(\allowbreak{})} sets on an engine; the others are fixed by \texttt{open(\allowbreak{})}. \texttt{Attrib(\allowbreak{})} applies its settings in order, and a refused setting leaves the earlier ones in effect.
 
 
-On \texttt{splitmix64} and on engines written in C, the bytes of \texttt{reads(\allowbreak{})} are the engine's words, least significant byte first. Each call consumes whole words, so \texttt{reads(\allowbreak{}r,\allowbreak{}\uscribettsp{}3)} advances the engine by one word and discards the rest of it. An engine written in C may instead produce the bytes itself (\hyperref[utr32-sec-customdraws]{section 8.5}).
+On \texttt{splitmix64} and on engines written in C, the bytes of \texttt{reads(\allowbreak{})} are the engine's words, least significant byte first. Each call consumes whole words, so \texttt{reads(\allowbreak{}r,\allowbreak{}\uscribettsp{}3)} advances the engine by one word and discards the rest of it. An engine written in C may instead produce the bytes itself (\hyperref[utr32-sec-customdraws]{section 8.5}). On \texttt{rabbit} the bytes of \texttt{reads(\allowbreak{})} are the keystream itself, and \texttt{reads(\allowbreak{}r,\allowbreak{}\uscribettsp{}3)} consumes three bytes of it.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -542,7 +547,7 @@ A string that converts to an integer is that integer, however the number is writ
 
 \item 
 
-Any other string seeds the engine with its bytes. This includes a string of digits too long for a word, and a key such as \texttt{"9f86d081884c7d65"}. A key that must be used as bytes should not read as a number.
+Any other string seeds the engine with its bytes. This includes a string of digits too long for a word, and a key such as \texttt{"9f86d081884c7d65"}. A key that must be used as bytes should not read as a number. \texttt{rabbit} reads its hexadecimal keys before this rule and rule 2 (\hyperref[utr32-sec-seedsplitmix]{section 5.2}).
 
 
 \item 
@@ -584,15 +589,68 @@ prints each seed and the state of \texttt{splitmix64} that results:
 
 \texttt{seed=\allowbreak{}} in \texttt{open(\allowbreak{})} and \texttt{Attrib(\allowbreak{})} supplies a string, read by rules 2 and 3.
 
-\subsection*{5.2 Seeding \texttt{splitmix64}}
+\subsection*{5.2 Seeding \texttt{splitmix64} and \texttt{rabbit}}
 \phantomsection
-\addcontentsline{toc}{subsection}{5.2 Seeding \texttt{splitmix64}}
+\addcontentsline{toc}{subsection}{5.2 Seeding \texttt{splitmix64} and \texttt{rabbit}}
 \label{utr32-sec-seedsplitmix}
 
 An integer seed becomes the state of \texttt{splitmix64}. Seed 0 produces the published SplitMix64 sequence, whose first word is \texttt{16rE220A8397B1DCDAF}.
 
 
 A string seed is folded into the state eight bytes at a time, least significant byte first, with the last group padded with zeros. Each group is mixed with SplitMix64's output function, and the length of the string is mixed in last, so \texttt{"a"} and \texttt{"a\allowbreak{}\textbackslash{}0"} give different states. The same string always gives the same state.
+
+
+\texttt{rabbit} takes a key and an IV from a seed and starts its keystream from the beginning:
+
+\begin{itemize}
+\item 
+
+A string of 48 hexadecimal digits is a key of 32 digits followed by an IV of 16, each in memory order: the first two digits are the first byte.
+
+
+\item 
+
+A string of 16 hexadecimal digits is a new IV under the current key. It is read as hexadecimal even when it consists of decimal digits only.
+
+
+\item 
+
+An integer, or a string that converts to one, gives its eight bytes, least significant first, twice as the key and once as the IV. A negative integer is taken in two's complement.
+
+
+\item 
+
+Any other string gives the first 24 bytes of its SHA-256 digest as the key and the IV.
+
+
+\end{itemize}
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+procedure main()
+   local r, s
+   r := open("rabbit", "e?") | stop(&errortext)
+   &random := r
+   &random := "000102030405060708090a0b0c0d0e0f1011121314151617"
+   s := reads(r, 8)
+   &random := "1011121314151617"         # the same IV again
+   write(if reads(r, 8) == s then "keystream restarted")
+   &random := "correct horse battery staple"
+   s := reads(r, 8)
+   &random := "correct horse battery staple"
+   write(if reads(r, 8) == s then "same passphrase, same keystream")
+end
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+prints:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+keystream restarted
+same passphrase, same keystream
+\end{Verbatim}
+\end{uscribeshaded}
 
 
 Engines written in C receive seeds through their own functions (\hyperref[utr32-sec-customseed]{section 8.4}).
@@ -707,7 +765,7 @@ random source cannot be seeded
 \texttt{seed=\allowbreak{}} and \texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}n} still cannot seed a DRBG (\hyperref[utr32-sec-unseedable]{section 5.3}); a repeatable DRBG takes a source engine in the \texttt{"seed"} role.
 
 
-Under OpenSSL's FIPS provider (\texttt{provider=\allowbreak{}fips}), OpenSSL uses bytes that a program supplies as additional input rather than entropy, as NIST SP 800-90A [7] requires.
+Under OpenSSL's FIPS provider (\texttt{provider=\allowbreak{}fips}), OpenSSL uses bytes that a program supplies as additional input rather than entropy, as NIST SP 800-90A [8] requires.
 
 \section*{6. State}
 \phantomsection
@@ -830,6 +888,11 @@ How an engine moves depends on its source.
 
 \item 
 
+\texttt{rabbit} moves by bytes in either direction, back as far as the start of the keystream; a move further back fails with \texttt{\&errornumber} 1328. Rabbit computes its keystream in blocks of 16 bytes, one step of the cipher for each block passed over, and a move back computes the keystream again from its start.
+
+
+\item 
+
 An engine written in C with \texttt{NAME\_\allowbreak{}skip} moves itself (\hyperref[utr32-sec-customdraws]{section 8.5}).
 
 
@@ -916,7 +979,7 @@ Expression & Result \\
 The mapping of the built-in generator is fixed: a program that seeds it gets the same results in every release of Unicon. With an engine, rejection makes every value of \texttt{?n} equally likely for any \texttt{n} that fits a word. On a 32-bit build a real takes 27 and 26 bits of two words. Large-integer \texttt{?n} is not exactly uniform under any generator.
 
 
-\texttt{splitmix64} computes each word directly. The secure engines supply each word from their byte stream with one call to the source, so \texttt{?x} on them is far slower. They are for programs that need unpredictable draws, not fast ones. The following times are one measurement in the interpreter on x86-64 Linux.
+\texttt{splitmix64} computes each word directly, and \texttt{rabbit} one block of 16 bytes for every two words. The secure engines supply each word from their byte stream with one call to the source, so \texttt{?x} on them is far slower. They are for programs that need unpredictable draws, not fast ones. The following times are one measurement in the interpreter on x86-64 Linux.
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
 \caption{Seconds for twenty million ?100} \\
@@ -932,11 +995,12 @@ Generator in use & Seconds \\
 \endfoot
 \hline
 \endlastfoot
-Built-in generator & 0.7 \\
-\texttt{splitmix64} & 0.9 \\
-\texttt{os} & 5.2 \\
-\texttt{ctr-\allowbreak{}drbg} & 8.9 \\
-\texttt{default} & 11.7 \\
+Built-in generator & 0.6 \\
+\texttt{splitmix64} & 0.8 \\
+\texttt{rabbit} & 1.2 \\
+\texttt{os} & 5.5 \\
+\texttt{ctr-\allowbreak{}drbg} & 9.1 \\
+\texttt{default} & 13.9 \\
 \end{longtable}
 
 
@@ -947,7 +1011,7 @@ With no engine installed, engines cost \texttt{?x} one test per draw.
 \addcontentsline{toc}{section}{8. Engines Written in C}
 \label{utr32-sec-custom}
 
-With \texttt{provider=\allowbreak{}custom}, the target of \texttt{open(\allowbreak{})} names an engine that the program itself supplies as C functions: in \texttt{\$C} blocks of its source, or in \texttt{.\allowbreak{}c} and \texttt{.\allowbreak{}h} files named by \texttt{\$include} [8]. Nothing is built or installed separately. The resulting handle is an engine like any other: it serves \texttt{reads(\allowbreak{})}, it can be installed in \texttt{\&random}, and it can be seeded.
+With \texttt{provider=\allowbreak{}custom}, the target of \texttt{open(\allowbreak{})} names an engine that the program itself supplies as C functions: in \texttt{\$C} blocks of its source, or in \texttt{.\allowbreak{}c} and \texttt{.\allowbreak{}h} files named by \texttt{\$include} [9]. Nothing is built or installed separately. The resulting handle is an engine like any other: it serves \texttt{reads(\allowbreak{})}, it can be installed in \texttt{\&random}, and it can be seeded.
 
 
 Engines written in C require a build with both OpenSSL and the foreign function interface.
@@ -957,7 +1021,7 @@ Engines written in C require a build with both OpenSSL and the foreign function 
 \addcontentsline{toc}{subsection}{8.1 A complete engine}
 \label{utr32-8-1-a-complete-engine}
 
-The following program supplies and uses \texttt{xorshift64*} [9], a generator with 64 bits of state:
+The following program supplies and uses \texttt{xorshift64*} [10], a generator with 64 bits of state:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -1208,7 +1272,7 @@ An engine with \texttt{NAME\_\allowbreak{}skip} serves \texttt{seek(\allowbreak{
 An engine without \texttt{NAME\_\allowbreak{}real} serves \texttt{?x} from its words, as every built-in engine does (\hyperref[utr32-sec-draws]{section 7}). An engine with \texttt{NAME\_\allowbreak{}real} serves \texttt{?x} from its reals alone: \texttt{?0} is the engine's real, and \texttt{?n} and the structure forms scale one real by \texttt{n}. \texttt{reads(\allowbreak{})} still delivers words. A real outside \texttt{[\allowbreak{}0,\allowbreak{}1)} is run-time error 1318.
 
 
-The following engine uses the optional forms. It is the 32-bit PCG generator [10], with a state of two integers, a seed function that takes bytes and refuses an empty seed, and reals of its own:
+The following engine uses the optional forms. It is the 32-bit PCG generator [11], with a state of two integers, a seed function that takes bytes and refuses an empty seed, and reals of its own:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -1270,7 +1334,7 @@ random source cannot be seeded
 \end{uscribeshaded}
 
 
-Two larger engines are among the examples of the foreign function interface ([8], section 8.8): \texttt{mtengine}, the 64-bit Mersenne Twister [11], and \texttt{rabbitengine}, the Rabbit stream cipher [12].
+Two larger engines are among the examples of the foreign function interface ([9], section 8.8): \texttt{mtengine}, the 64-bit Mersenne Twister [12], and \texttt{rabbitengine}, the Rabbit stream cipher [5].
 
 \subsection*{8.6 Names, lookup and errors}
 \phantomsection
@@ -1328,6 +1392,9 @@ PR \#200 entry point & Engine function \\
 \texttt{rabbitengine} is the Rabbit generator of PR \#200's \texttt{rngRbt} library written as an engine. For the same seeds it produces the same results from \texttt{?x} as that library.
 
 
+The built-in \texttt{rabbit} engine produces the same keystream as \texttt{rngRbt} for the same 48-digit key and IV, and for the same integer seed. Its \texttt{?x} results differ: \texttt{rabbit} draws words as every built-in source does (\hyperref[utr32-sec-draws]{section 7}), while \texttt{rngRbt} scales a real for each draw and discards the bytes left in a block. \texttt{rabbitengine} is the engine for reproducing \texttt{rngRbt}'s results.
+
+
 PR \#200's function \texttt{rngbits(\allowbreak{}n)} gives \texttt{n} bits of a generator's output as a list of integers, and \texttt{rngbits(\allowbreak{}-\allowbreak{}n)} moves the generator past \texttt{n} bits. On an engine with \texttt{NAME\_\allowbreak{}bytes} and \texttt{NAME\_\allowbreak{}skip}, \texttt{reads(\allowbreak{})} and \texttt{seek(\allowbreak{})} make the same calls into the generator, so \texttt{rngbits(\allowbreak{})} can be written in Unicon with identical results. For \texttt{rabbitengine} each call is one call of the keystream function or of the block skip, as in \texttt{rngRbt}:
 
 \begin{uscribeshaded}
@@ -1360,7 +1427,7 @@ The installed engine is a property of a thread, like \texttt{\&random} itself.
 \textbf{Inheritance.} A new thread, created with \texttt{thread} or \texttt{spawn(\allowbreak{})}, starts with the engine its creator had installed at that moment. A program that installs a secure engine therefore keeps it in every thread it creates afterwards. The new thread's built-in generator has a fresh seed of its own, which the thread uses if it assigns \texttt{\&null}. A thread whose creator had no engine starts on the built-in generator.
 
 
-\textbf{Shared handles.} The creator and the new thread share one handle, and so one state. Draws from a shared handle are safe, and their interleaving between threads is unspecified. On \texttt{splitmix64} and on engines written in C each draw takes its own step of the engine, so the threads together draw exactly the values that one thread would draw from the same seed, in some order:
+\textbf{Shared handles.} The creator and the new thread share one handle, and so one state. Draws from a shared handle are safe, and their interleaving between threads is unspecified. On \texttt{splitmix64}, \texttt{rabbit} and engines written in C each draw takes its own step of the engine, so the threads together draw exactly the values that one thread would draw from the same seed, in some order:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -1586,7 +1653,7 @@ seed ignored: random source cannot be seeded
 \addcontentsline{toc}{subsection}{12.1 State of engines other than \texttt{splitmix64}}
 \label{utr32-sec-bigstate}
 
-\texttt{r[\allowbreak{}"state"]\allowbreak{}} and the value of \texttt{\&random} report the state of an engine only when that state is one integer, which is the case for \texttt{splitmix64} alone. An engine written in C has no means to export or restore its state; a program resumes such an engine by seeding it again and repeating its draws. A state attribute whose value is a string, tagged with the engine's name so that one engine rejects the state of another, would remove this limitation and is not implemented.
+\texttt{r[\allowbreak{}"state"]\allowbreak{}} and the value of \texttt{\&random} report the state of an engine only when that state is one integer, which is the case for \texttt{splitmix64} alone. \texttt{rabbit} and engines written in C have no means to export or restore their state; a program resumes such an engine by seeding it again and repeating its draws, or on \texttt{rabbit} by seeding it again and moving through the keystream with \texttt{seek(\allowbreak{})}. A state attribute whose value is a string, tagged with the engine's name so that one engine rejects the state of another, would remove this limitation and is not implemented.
 
 \subsection*{12.2 Build requirements}
 \phantomsection
@@ -1613,7 +1680,7 @@ Engines written in C & A build with OpenSSL and the foreign function interface \
 \end{longtable}
 
 
-\texttt{os}, the CPU sources and \texttt{splitmix64} use nothing from OpenSSL, but are available only where the handles are.
+\texttt{os}, the CPU sources and \texttt{splitmix64} use nothing from OpenSSL, and \texttt{rabbit} only its SHA-256 for a passphrase seed; all of them are available only where the handles are.
 
 \subsection*{12.3 Compiled programs}
 \phantomsection
@@ -1642,8 +1709,8 @@ Tests & Verify \\
 \endfoot
 \hline
 \endlastfoot
-\texttt{tests/\allowbreak{}crypto} & Opening every source and provider, \texttt{reads(\allowbreak{})} and \texttt{read(\allowbreak{})}, and refusal of invalid arguments. \texttt{splitmix64} reproduces the published sequence for seed 0. Engines are installed, replaced and removed, and the built-in generator resumes where it was. \texttt{\&random}, \texttt{r[\allowbreak{}"state"]\allowbreak{}} and \texttt{seed=\allowbreak{}} agree, and a saved state resumes \texttt{?n}, \texttt{?0}, strings, lists and large integers. \texttt{?n} and \texttt{?0} stay in range. Errors 1316 and 1319 carry the documented offending values. Reversible assignment and swaps restore the generator. An engine referenced only by \texttt{\&random} survives garbage collection. Co-expressions and new threads draw from the expected engine. \texttt{seek(\allowbreak{})} moves \texttt{splitmix64} both ways by whole words, \texttt{\&random} follows it, and other sources refuse to move back. DRBGs take a source engine in both roles; in the \texttt{"seed"} role the same source gives the same stream for all three DRBGs, also after \texttt{reseed=\allowbreak{}}; \texttt{entropy=\allowbreak{}} reads more bytes; a closed source stays with its DRBG; \texttt{reseed=\allowbreak{}} takes enough bytes for a DRBG's strength and any number on \texttt{default}; and invalid sources, roles and values are refused \\
-\texttt{tests/\allowbreak{}thread} & Four threads draw from one shared \texttt{splitmix64} handle; sorted, their draws are those of one thread from the same seed. Four threads open DRBGs on one shared source engine, draw from two shared DRBGs and reseed one of them at once \\
+\texttt{tests/\allowbreak{}crypto} & Opening every source and provider, \texttt{reads(\allowbreak{})} and \texttt{read(\allowbreak{})}, and refusal of invalid arguments. \texttt{splitmix64} reproduces the published sequence for seed 0. Engines are installed, replaced and removed, and the built-in generator resumes where it was. \texttt{\&random}, \texttt{r[\allowbreak{}"state"]\allowbreak{}} and \texttt{seed=\allowbreak{}} agree, and a saved state resumes \texttt{?n}, \texttt{?0}, strings, lists and large integers. \texttt{?n} and \texttt{?0} stay in range. Errors 1316 and 1319 carry the documented offending values. Reversible assignment and swaps restore the generator. An engine referenced only by \texttt{\&random} survives garbage collection. Co-expressions and new threads draw from the expected engine. \texttt{seek(\allowbreak{})} moves \texttt{splitmix64} both ways by whole words, \texttt{\&random} follows it, and other sources refuse to move back. DRBGs take a source engine in both roles; in the \texttt{"seed"} role the same source gives the same stream for all three DRBGs, also after \texttt{reseed=\allowbreak{}}; \texttt{entropy=\allowbreak{}} reads more bytes; a closed source stays with its DRBG; \texttt{reseed=\allowbreak{}} takes enough bytes for a DRBG's strength and any number on \texttt{default}; and invalid sources, roles and values are refused. \texttt{rabbit} reproduces the test vectors of RFC 4503, Appendix A.2; its seed forms give the keys and IVs of \hyperref[utr32-sec-seedsplitmix]{section 5.2}; \texttt{seek(\allowbreak{})} moves it both ways by bytes and refuses a move before the start of the keystream \\
+\texttt{tests/\allowbreak{}thread} & Four threads draw from one shared \texttt{splitmix64} handle, and from one shared \texttt{rabbit} handle with \texttt{?x} and \texttt{reads(\allowbreak{})}; sorted, their draws are those of one thread from the same seed. Four threads open DRBGs on one shared source engine, draw from two shared DRBGs and reseed one of them at once \\
 \texttt{tests/\allowbreak{}ffi} & Engines written in C: the 64-bit Mersenne Twister reproduces its reference output for seed 5489; engines with only \texttt{NAME\_\allowbreak{}next32} or only \texttt{NAME\_\allowbreak{}seedbytes} receive words and seeds as \hyperref[utr32-sec-custom]{section 8} specifies; missing and mismatched functions are rejected by name; a package engine opens as \texttt{pkg::NAME}; a shared handle is drawn from by several threads; a real outside \texttt{[\allowbreak{}0,\allowbreak{}1)} and a refused seed raise 1318 and 1319; \texttt{NAME\_\allowbreak{}bytes} receives each read in one call; \texttt{NAME\_\allowbreak{}skip} moves an engine both ways and its refusal fails \texttt{seek(\allowbreak{})}; an engine without it moves forward only \\
 \texttt{tests/\allowbreak{}rand} & Reference output of PR \#200's Rabbit generator for six seeds, \texttt{rngbits(\allowbreak{})} included, which the Rabbit engine in \texttt{tests/\allowbreak{}ffi} reproduces exactly through \texttt{?x}, \texttt{reads(\allowbreak{})} and \texttt{seek(\allowbreak{})} \\
 \end{longtable}
@@ -1677,30 +1744,30 @@ The OpenSSL Project. "OpenSSL -- Cryptography and SSL/TLS Toolkit". https://www.
 \bibitem[4]{cite-steele-splitmix}
 Guy L. Steele and Doug Lea and Christine H. Flood. "Fast Splittable Pseudorandom Number Generators". Proceedings of OOPSLA 2014, pages 453--472. 2014.
 
-\bibitem[5]{cite-lecuyer-testu01}
+\bibitem[5]{cite-rfc4503}
+M. Boesgaard and M. Vesterager and E. Zenner. "A Description of the Rabbit Stream Cipher Algorithm". RFC 4503. 2006.
+
+\bibitem[6]{cite-lecuyer-testu01}
 Pierre L'Ecuyer and Richard Simard. "TestU01: A C Library for Empirical Testing of Random Number Generators". ACM Transactions on Mathematical Software 33(4). 2007.
 
-\bibitem[6]{cite-tpm2-openssl}
+\bibitem[7]{cite-tpm2-openssl}
 The tpm2-software community. "tpm2-openssl: Provider for Integration of TPM 2.0 to OpenSSL 3.0". https://github.com/tpm2-software/tpm2-openssl. 2026.
 
-\bibitem[7]{cite-nist-sp800-90a}
+\bibitem[8]{cite-nist-sp800-90a}
 Elaine Barker and John Kelsey. "Recommendation for Random Number Generation Using
                   Deterministic Random Bit Generators". 2015.
 
-\bibitem[8]{cite-algharaibeh-utr31}
+\bibitem[9]{cite-algharaibeh-utr31}
 Jafar Al-Gharaibeh and Don Ward. "A Foreign Function Interface for Unicon". doc/utr/utr31.rst. 2026.
 
-\bibitem[9]{cite-vigna-xorshift}
+\bibitem[10]{cite-vigna-xorshift}
 Sebastiano Vigna. "An Experimental Exploration of Marsaglia's xorshift Generators, Scrambled". ACM Transactions on Mathematical Software 42(4). 2016.
 
-\bibitem[10]{cite-oneill-pcg}
+\bibitem[11]{cite-oneill-pcg}
 Melissa E. O'Neill. "PCG: A Family of Simple Fast Space-Efficient Statistically Good Algorithms for Random Number Generation". Harvey Mudd College. 2014.
 
-\bibitem[11]{cite-nishimura-mt64}
+\bibitem[12]{cite-nishimura-mt64}
 Takuji Nishimura. "Tables of 64-bit Mersenne Twisters". ACM Transactions on Modeling and Computer Simulation 10(4), pages 348--357. 2000.
-
-\bibitem[12]{cite-rfc4503}
-M. Boesgaard and M. Vesterager and E. Zenner. "A Description of the Rabbit Stream Cipher Algorithm". RFC 4503. 2006.
 
 \bibitem[13]{cite-ward-pr200}
 Don Ward. "Loadable Random Number Generators". Unicon pull request 200. 2022.
