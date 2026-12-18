@@ -57,7 +57,7 @@
 \vskip 3em
 {\bfseries Abstract}\par
 \begin{quote}
-Every Unicon source file passes through a line-oriented preprocessor before it is compiled. This report is a reference for that preprocessor: its directives and symbols, object-like and function-like \$define macros, macro calls and definitions that span lines, triple-quoted multiline strings, and the built-in assert with its testing, debugging and release modes and run-time error 219. A final section summarizes the implementation for maintainers.
+Every Unicon source file passes through a line-oriented preprocessor before it is compiled. This report is a reference for that preprocessor: its directives and symbols, object-like and function-like \$define macros, macro calls and definitions that span lines, triple-quoted multiline strings, and the built-in assert with its testing, debugging and release modes and run-time error 219. A final section summarizes the implementation.
 \end{quote}
 \begin{quote}
 {\bfseries Keywords:} Unicon, preprocessor, macros, triple-quoted strings, assertions, run-time error 219, technical report.
@@ -673,10 +673,10 @@ Compiled with \texttt{unicon\uscribettsp{}-\allowbreak{}D\_\allowbreak{}\_\allow
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
 4
-[average.icn:4] assertion failed: *L > 0, empty list
+[average.icn:4] assertion failed: *L > 0 (0 > 0), empty list
 Traceback:
    main()
-   average(list_2 = []) from line 11 in average.icn
+   average(list_3 = []) from line 11 in average.icn
    assert(*L > 0, "empty list") from line 4 in average.icn
 \end{Verbatim}
 \end{uscribeshaded}
@@ -811,6 +811,40 @@ The label is evaluated at most once: a generator gives only its first value.
 
 \textbf{The condition text.} The message shows the condition as it is written in the source, without surrounding white space and without parentheses around the whole of it. In the body of another macro the condition is shown with that macro's parameters replaced: with \texttt{\$define\uscribettsp{}CHECK(\allowbreak{}v)\uscribettsp{}assert(\allowbreak{}v\uscribettsp{}>\uscribettsp{}N)}, \texttt{CHECK(\allowbreak{}2)} shows \texttt{2\uscribettsp{}>\uscribettsp{}N}. A call that spans lines, including a string literal continued with \texttt{\_\allowbreak{}}, is shown on one line and is reported at the line on which it starts.
 
+
+\textbf{The values.} When the condition is a single comparison, a failed check also shows the values of its two operands, as \texttt{image(\allowbreak{})} gives them, in parentheses after the condition:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+$define __test__
+$define assert
+procedure check(s)
+   assert(s == "help", "greeting")
+end
+procedure main()
+   check("hello")
+end
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+reports:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+[vals.icn:4] assertion failed: s == "help" ("hello" == "help"), greeting
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+A single comparison is one of the operators \texttt{=\allowbreak{}}, \texttt{\textasciitilde{}=\allowbreak{}}, \texttt{<}, \texttt{<=\allowbreak{}}, \texttt{>}, \texttt{>=\allowbreak{}}, \texttt{=\allowbreak{}=\allowbreak{}}, \texttt{\textasciitilde{}=\allowbreak{}=\allowbreak{}}, \texttt{<<}, \texttt{<<=\allowbreak{}}, \texttt{>>}, \texttt{>>=\allowbreak{}}, \texttt{=\allowbreak{}=\allowbreak{}=\allowbreak{}} and \texttt{\textasciitilde{}=\allowbreak{}=\allowbreak{}=\allowbreak{}} between two operands that contain no operator of lower precedence: \texttt{x\uscribettsp{}=\allowbreak{}\uscribettsp{}3}, \texttt{*L\uscribettsp{}>\uscribettsp{}0} and \texttt{(\allowbreak{}x\uscribettsp{}+\uscribettsp{}1)\uscribettsp{}*\uscribettsp{}2\uscribettsp{}=\allowbreak{}\uscribettsp{}7} qualify; \texttt{1\uscribettsp{}<\uscribettsp{}x\uscribettsp{}<\uscribettsp{}2}, \texttt{x\uscribettsp{}=\allowbreak{}\uscribettsp{}1\uscribettsp{}|\allowbreak{}\uscribettsp{}x\uscribettsp{}=\allowbreak{}\uscribettsp{}5} and \texttt{a\uscribettsp{}=\allowbreak{}\uscribettsp{}b\uscribettsp{}\&\uscribettsp{}c\uscribettsp{}=\allowbreak{}\uscribettsp{}d} do not. An operand that uses a macro does not qualify either, since the text of a macro can change how the comparison is grouped. The operands are evaluated once and compared as the comparison alone compares them, so a check of a comparison passes and fails exactly as it would without the values.
+
+
+The values are left out when they read the same as the condition (\texttt{2\uscribettsp{}=\allowbreak{}\uscribettsp{}3}) and when an operand fails, so that there is no pair to show. With a generator in an operand, they are the last pair compared. An image longer than 80 characters is shortened to its first 77 characters and \texttt{.\allowbreak{}.\allowbreak{}.\allowbreak{}}. The \texttt{assert} line of a traceback shows the call as written, without the values.
+
+
+The check of a comparison keeps its two values in a local variable named \texttt{\_\allowbreak{}\_\allowbreak{}assert\_\allowbreak{}v}, and the checked modes call the built-in function \texttt{runerr}. A program should not use either name for a variable.
+
 \subsection*{5.4 Testing mode}
 \phantomsection
 \addcontentsline{toc}{subsection}{5.4 Testing mode}
@@ -820,7 +854,7 @@ In testing mode a failed check writes
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-[file:line] assertion failed: condition, label
+[file:line] assertion failed: condition (values), label
 \end{Verbatim}
 \end{uscribeshaded}
 
@@ -852,19 +886,19 @@ Output, for a file named \texttt{bank.\allowbreak{}icn}:
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
 70
-[bank.icn:5] assertion failed: amount <= balance, overdraft
-[bank.icn:4] assertion failed: amount > 0, positive amount
+[bank.icn:5] assertion failed: amount <= balance (130 <= 100), overdraft
+[bank.icn:4] assertion failed: amount > 0 (-5 > 0), positive amount
 30
 done
 
 2 assertions failed:
-[bank.icn:5] assertion failed: amount <= balance, overdraft
+[bank.icn:5] assertion failed: amount <= balance (130 <= 100), overdraft
 Traceback:
    main()
    withdraw(100,130) from line 10 in bank.icn
    assert(amount <= balance, "overdraft") from line 5 in bank.icn
 
-[bank.icn:4] assertion failed: amount > 0, positive amount
+[bank.icn:4] assertion failed: amount > 0 (-5 > 0), positive amount
 Traceback:
    main()
    withdraw(100,-5) from line 11 in bank.icn
@@ -881,6 +915,48 @@ Only the first failed check in a procedure is reported, because the procedure en
 
 A testing-mode \texttt{assert} stands for a \texttt{fail} expression, so it is allowed only where \texttt{fail} is. In the expression of a \texttt{create} it is a compile-time error (\texttt{invalid\uscribettsp{}context\uscribettsp{}for\uscribettsp{}return\uscribettsp{}or\uscribettsp{}fail}); put the check in a procedure that the co-expression calls instead.
 
+
+A failed check also sets \texttt{\&errornumber} to 219 and \texttt{\&errortext} and \texttt{\&errorvalue} to describe it (\hyperref[utr24-sec-pp-error219]{section 6}), whatever the value of \texttt{\&error}. A test driver can therefore tell that a test failed a check, also when the check is in a procedure that the test calls and only that procedure failed. \texttt{errorclear(\allowbreak{})} clears the keywords before the next test:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+$define __test__
+$define assert
+procedure positive(x)
+   assert(x > 0)
+   return
+end
+procedure test_sign()
+   positive(-1)
+   return
+end
+procedure main()
+   errorclear()
+   test_sign()
+   if &errornumber = 219 then
+      write("test_sign failed: ", &errorvalue)
+end
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+Output, for a file named \texttt{sign.\allowbreak{}icn}:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+[sign.icn:4] assertion failed: x > 0 (-1 > 0)
+test_sign failed: x > 0 (-1 > 0)
+
+1 assertion failed:
+[sign.icn:4] assertion failed: x > 0 (-1 > 0)
+Traceback:
+   main()
+   test_sign() from line 13 in sign.icn
+   positive(-1) from line 8 in sign.icn
+   assert(x > 0) from line 4 in sign.icn
+\end{Verbatim}
+\end{uscribeshaded}
+
 \subsection*{5.5 Debugging mode}
 \phantomsection
 \addcontentsline{toc}{subsection}{5.5 Debugging mode}
@@ -891,7 +967,7 @@ In debugging mode a failed check raises run-time error 219 with the condition te
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
 70
-[bank.icn:5] assertion failed: amount <= balance, overdraft
+[bank.icn:5] assertion failed: amount <= balance (130 <= 100), overdraft
 Traceback:
    main()
    withdraw(100,130) from line 10 in bank.icn
@@ -932,7 +1008,7 @@ Output:
 \end{uscribeshaded}
 
 
-The Unicon translator generates no code for a \texttt{(\allowbreak{})} that is followed by another expression in the same expression list, which is the usual position of a statement; such an \texttt{assert} costs nothing at run time. As the last expression of a \texttt{\{\uscribettsp{}\}} block, a \texttt{(\allowbreak{})} costs what an empty expression costs.
+For the interpreter, the translator generates no code for a \texttt{(\allowbreak{})} that is followed by another expression in the same expression list, which is the usual position of a statement; such an \texttt{assert} costs nothing at run time. As the last expression of a \texttt{\{\uscribettsp{}\}} block, a \texttt{(\allowbreak{})} costs what an empty expression costs.
 
 
 \texttt{assert} is meant to be used as a statement. Where the value is used, release mode can differ from the checked modes in one case: \texttt{(\allowbreak{})} as the only element of a list constructor adds no element, so \texttt{[\allowbreak{}assert(\allowbreak{}x)]\allowbreak{}} is an empty list in release mode and a list of one \texttt{\&null} in the other modes.
@@ -984,10 +1060,10 @@ Output, for a file named \texttt{checker.\allowbreak{}icn}:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-[checker.icn:10] assertion failed: count = 2, count
+[checker.icn:10] assertion failed: count = 2 (1 = 2), count
 
 1 assertion failed:
-[checker.icn:10] assertion failed: count = 2, count
+[checker.icn:10] assertion failed: count = 2 (1 = 2), count
 Traceback:
    main()
    Checker_run(Checker_1) from line 14 in checker.icn
@@ -1006,23 +1082,23 @@ The name \texttt{assert} not followed by \texttt{(\allowbreak{}} is also left as
 \addcontentsline{toc}{subsection}{5.8 With the Unicon compiler}
 \label{utr24-sec-pp-assert-iconc}
 
-Programs compiled with \texttt{unicon\uscribettsp{}-\allowbreak{}C} behave as described above. Without debugging information, \texttt{-\allowbreak{}fd}, a failed check in debugging mode is reported as \texttt{assertion\uscribettsp{}failed:\uscribettsp{}condition,\allowbreak{}\uscribettsp{}label}, without \texttt{[\allowbreak{}file:line]\allowbreak{}} and without a traceback. In testing mode the message gives the position either way, and without \texttt{-\allowbreak{}fd} the list at the end has no tracebacks.
+Programs compiled with \texttt{unicon\uscribettsp{}-\allowbreak{}C} behave as described above. Without debugging information, \texttt{-\allowbreak{}fd}, a failed check in debugging mode is reported as \texttt{assertion\uscribettsp{}failed:\uscribettsp{}condition\uscribettsp{}(\allowbreak{}values),\allowbreak{}\uscribettsp{}label}, without \texttt{[\allowbreak{}file:line]\allowbreak{}} and without a traceback. In testing mode the message gives the position either way, and without \texttt{-\allowbreak{}fd} the list at the end has no tracebacks.
 
 \section*{6. Run-time error 219}
 \phantomsection
 \addcontentsline{toc}{section}{6. Run-time error 219}
 \label{utr24-sec-pp-error219}
 
-Run-time error 219, \texttt{assertion\uscribettsp{}failed}, is raised by a failed check in debugging mode and in testing mode. In testing mode the error is recorded as described in \hyperref[utr24-sec-pp-assert-test]{Section 5.4} and the \texttt{assert} call fails, whatever the value of \texttt{\&error}; the keywords below are not changed. In debugging mode it is reported in its own format: the position and the assertion on one line,
+Run-time error 219, \texttt{assertion\uscribettsp{}failed}, is raised by a failed check in debugging mode and in testing mode. In testing mode the error is recorded as described in \hyperref[utr24-sec-pp-assert-test]{Section 5.4} and the \texttt{assert} call fails, whatever the value of \texttt{\&error}; the keywords below are set, and \texttt{\&errortext} begins with \texttt{[\allowbreak{}file:line]\allowbreak{}}. In debugging mode the error is reported in its own format: the position and the assertion on one line,
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-[file:line] assertion failed: condition, label
+[file:line] assertion failed: condition (values), label
 \end{Verbatim}
 \end{uscribeshaded}
 
 
-followed by the traceback, whose last line is the call in the form \texttt{assert(\allowbreak{}condition,\allowbreak{}\uscribettsp{}"label")}. The label parts are absent when the call has no label. The exit status is that of any run-time error.
+followed by the traceback, whose last line is the call in the form \texttt{assert(\allowbreak{}condition,\allowbreak{}\uscribettsp{}"label")}. The values and the label are absent when there are none (\hyperref[utr24-sec-pp-assert-check]{section 5.3}). The exit status is that of any run-time error.
 
 
 Like other run-time errors, error 219 is converted to failure of the \texttt{assert} call when \texttt{\&error} is not zero. The keywords then hold:
@@ -1041,8 +1117,8 @@ Keyword & Value \\
 \hline
 \endlastfoot
 \texttt{\&errornumber} & \texttt{219} \\
-\texttt{\&errortext} & \texttt{assertion\uscribettsp{}failed:\uscribettsp{}condition,\allowbreak{}\uscribettsp{}label} \\
-\texttt{\&errorvalue} & The string \texttt{condition,\allowbreak{}\uscribettsp{}label} \\
+\texttt{\&errortext} & \texttt{assertion\uscribettsp{}failed:\uscribettsp{}condition\uscribettsp{}(\allowbreak{}values),\allowbreak{}\uscribettsp{}label} \\
+\texttt{\&errorvalue} & The string \texttt{condition\uscribettsp{}(\allowbreak{}values),\allowbreak{}\uscribettsp{}label} \\
 \end{longtable}
 
 \begin{uscribeshaded}
@@ -1066,7 +1142,7 @@ Output:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-219: assertion failed: n > 0, n must be positive
+219: assertion failed: n > 0 (0 > 0), n must be positive
 \end{Verbatim}
 \end{uscribeshaded}
 
@@ -1078,72 +1154,67 @@ A program may raise the error itself with \texttt{runerr(\allowbreak{}219,\allow
 \addcontentsline{toc}{section}{7. Implementation notes}
 \label{utr24-sec-pp-impl}
 
-The preprocessor is \texttt{uni/\allowbreak{}unicon/\allowbreak{}preproce.\allowbreak{}icn}. The translator and the standalone parser in \texttt{uni/\allowbreak{}parser} link the same file.
+\textbf{Interface.} The preprocessor is written in Unicon and linked by the translator and by the standalone parser library. \texttt{preprocessor(\allowbreak{}fname,\allowbreak{}\uscribettsp{}predefined\_\allowbreak{}syms,\allowbreak{}\uscribettsp{}srcname)} is a generator that produces the output lines. \texttt{fname} is a file name, \texttt{"\_\allowbreak{}stdin.\allowbreak{}icn"} for standard input, or a list of strings to be read as the lines of a file. \texttt{predefined\_\allowbreak{}syms} is a table of symbols and values; \texttt{predefs(\allowbreak{})} builds the default table and the translator adds the \texttt{-\allowbreak{}D} options to it. \texttt{srcname}, if given, is the file name to report in place of \texttt{fname}. The translator collects the generated lines and parses the result; a preprocessor error stops it before parsing.
 
 
-\textbf{Interface.} \texttt{preprocessor(\allowbreak{}fname,\allowbreak{}\uscribettsp{}predefined\_\allowbreak{}syms,\allowbreak{}\uscribettsp{}srcname)} is a generator that produces the output lines. \texttt{fname} is a file name, \texttt{"\_\allowbreak{}stdin.\allowbreak{}icn"} for standard input, or a list of strings to be read as the lines of a file. \texttt{predefined\_\allowbreak{}syms} is a table of symbols and values; \texttt{predefs(\allowbreak{})} builds the default table and the translator adds the \texttt{-\allowbreak{}D} options to it. \texttt{srcname}, if given, is the file name to report in place of \texttt{fname}. The translator collects the generated lines and parses the result; a preprocessor error stops it before parsing.
-
-
-\textbf{State.} The preprocessor keeps its state in globals whose names begin with \texttt{preproc\_\allowbreak{}}. The main ones:
-
-\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
-\hline
-Global & Purpose \\
-\hline
-\endfirsthead
-\hline
-Global & Purpose \\
-\hline
-\endhead
-\hline
-\endfoot
-\hline
-\endlastfoot
-\texttt{preproc\_\allowbreak{}sym\_\allowbreak{}table} & Object-like macros: name to replacement text. \\
-\texttt{preproc\_\allowbreak{}fun\_\allowbreak{}table} & Function-like macros: name to a \texttt{preproc\_\allowbreak{}fmacro} record (parameter names and body). \\
-\texttt{preproc\_\allowbreak{}builtin\_\allowbreak{}fun\_\allowbreak{}table} & Names in \texttt{preproc\_\allowbreak{}fun\_\allowbreak{}table} that are expanded by code rather than by substitution (\texttt{\_\allowbreak{}\_\allowbreak{}assert}). \\
-\texttt{preproc\_\allowbreak{}if\_\allowbreak{}stack}, \texttt{preproc\_\allowbreak{}if\_\allowbreak{}state} & Conditional compilation. A null state means the current region is compiled. \\
-\texttt{preproc\_\allowbreak{}file\_\allowbreak{}stack}, \texttt{preproc\_\allowbreak{}include\_\allowbreak{}set} & The \texttt{\$include} stack and the set of files being read. \\
-\texttt{preproc\_\allowbreak{}line}, \texttt{preproc\_\allowbreak{}print\_\allowbreak{}line} & The current input line and the line the output has reached; their difference drives \texttt{\#line} output. \\
-\texttt{preproc\_\allowbreak{}ml\_\allowbreak{}anchor} & The first line of a macro call that spans lines. \\
-\texttt{preproc\_\allowbreak{}end\_\allowbreak{}line} & The last input line read by the text line being scanned, when a triple-quoted string or a continued string read beyond it. A macro call that reads further lines continues after it. \\
-\texttt{preproc\_\allowbreak{}pushback} & Input lines given back to be read again, such as the line of a directive found inside a call. \\
-\end{longtable}
-
-
-\textbf{Processing a line.} A line that starts with \texttt{\$} and a directive name, or with \texttt{\#line}, goes to \texttt{preproc\_\allowbreak{}scan\_\allowbreak{}directive(\allowbreak{})}. Any other line goes to \texttt{preproc\_\allowbreak{}scan\_\allowbreak{}text(\allowbreak{})}, which, in a compiled region:
+\textbf{Processing a line.} A line that starts with \texttt{\$} and a directive name, or with \texttt{\#line}, is a directive. In a compiled region, any other line is processed in three steps:
 
 \begin{enumerate}
 \item 
 
-rewrites triple-quoted strings into ordinary string literals, reading further lines as needed, so that their content is never scanned for comments or macros;
+Triple-quoted strings are rewritten into ordinary string literals, reading further lines as needed, so that their content is never scanned for comments or macros.
 
 
 \item 
 
-scans for comments, literals and identifiers, and looks each identifier up as a function-like macro first and as an object-like macro second;
+Comments, literals and identifiers are scanned, and each identifier is looked up as a function-like macro first and as an object-like macro second.
 
 
 \item 
 
-scans each replacement again, passing along the set of names being expanded, which is what stops recursion.
+Each replacement is scanned again with the set of names being expanded, which stops recursion.
 
 
 \end{enumerate}
 
-A function-like call is read by \texttt{preproc\_\allowbreak{}scan\_\allowbreak{}macro\_\allowbreak{}args(\allowbreak{})}, which appends input lines to the text being scanned until the call closes. Lines for a call and for a \texttt{\$define} continuation are read from the current file only. A line that begins with a directive ends the call with an error and is given back to be read as a directive. \texttt{preproc\_\allowbreak{}subst\_\allowbreak{}fmacro(\allowbreak{})} then replaces each parameter in the body with its argument, which \texttt{preproc\_\allowbreak{}paren\_\allowbreak{}arg(\allowbreak{})} puts in parentheses unless it is empty, a single token or a sequence of expressions.
+A function-like call adds input lines to the text being scanned until the call closes. Lines for a call and for a \texttt{\$define} continuation are read from the current file only. A line that begins with a directive ends the call with an error and is read again as a directive. Each argument is put in parentheses as it replaces its parameter, unless it is empty, a single token or a sequence of expressions.
 
 
-\textbf{Line numbers.} The preprocessor emits one output line per input line where it can, and a \texttt{\#line} directive or blank lines where the two would otherwise drift apart (\texttt{preproc\_\allowbreak{}sync\_\allowbreak{}lines(\allowbreak{})}). A feature that reads extra input lines or changes the number of output lines must leave \texttt{preproc\_\allowbreak{}line} and \texttt{preproc\_\allowbreak{}print\_\allowbreak{}line} consistent; \texttt{unicon\uscribettsp{}-\allowbreak{}E} shows the result.
+\textbf{Line numbers.} The preprocessor emits one output line per input line where it can, and a \texttt{\#line} directive or blank lines where the two would otherwise drift apart. A feature that reads extra input lines or changes the number of output lines must keep the input line and the output line in step; \texttt{unicon\uscribettsp{}-\allowbreak{}E} shows the result.
 
 
-\textbf{The built-in assert.} \texttt{\_\allowbreak{}\_\allowbreak{}assert} is installed in the function table as a marker. Its expansion is built by \texttt{preproc\_\allowbreak{}expand\_\allowbreak{}builtin\_\allowbreak{}assert(\allowbreak{})} from the argument text: an \texttt{if\uscribettsp{}not\uscribettsp{}(\allowbreak{}condition)\uscribettsp{}then\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{}\uscribettsp{}else\uscribettsp{}\&null} expression in the checked modes, and \texttt{(\allowbreak{})} in release mode. Both checked modes call \texttt{runerr(\allowbreak{}219,\allowbreak{}\uscribettsp{}payload)}. In debugging mode the payload is a string that begins with \texttt{char(\allowbreak{}28)} and holds the condition text, then \texttt{char(\allowbreak{}30)} and the label if there is one. In testing mode it begins with \texttt{char(\allowbreak{}29)} and the file name and line of the call, written in as text so that no line information is needed at run time, then \texttt{char(\allowbreak{}31)}, the condition text and the label as before; the call is followed by \texttt{fail}. The run-time system recognizes the payload when it reports the error (\texttt{errmsg.\allowbreak{}r}) and when it prints the traceback (\texttt{rdebug.\allowbreak{}r}); a 219 without it is reported as an ordinary run-time error. In testing mode it writes the message, records the message and the traceback, and makes \texttt{runerr} fail; \texttt{c\_\allowbreak{}exit(\allowbreak{})} writes the recorded failures when the program ends. The translator's rule that a \texttt{(\allowbreak{})} followed by another expression generates no code is in the code generator for expression lists (\texttt{N\_\allowbreak{}Slist} in \texttt{src/\allowbreak{}icont/\allowbreak{}tcode.\allowbreak{}c}).
+\textbf{The built-in assert.} \texttt{\_\allowbreak{}\_\allowbreak{}assert} is a function-like macro whose expansion is built from the text of its arguments: \texttt{(\allowbreak{})} in release mode, and in the checked modes
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+(if not (condition) then runerr(219, payload, label, ...) else &null)
+\end{Verbatim}
+\end{uscribeshaded}
 
 
-\textbf{Extending.} A new directive is a case in \texttt{preproc\_\allowbreak{}scan\_\allowbreak{}directive(\allowbreak{})}; guard it with the null test of \texttt{preproc\_\allowbreak{}if\_\allowbreak{}state} unless it must also run in regions that are not compiled. A new predefined symbol goes in \texttt{predefs(\allowbreak{})}. A new source form that is rewritten to plain Unicon is a phase in \texttt{preproc\_\allowbreak{}scan\_\allowbreak{}text(\allowbreak{})}, placed with regard to the order above and to the line accounting. Report errors with \texttt{preproc\_\allowbreak{}error(\allowbreak{})}.
+followed in testing mode by \texttt{fail} after the \texttt{runerr} call. The payload is a string constant. In debugging mode it is \texttt{char(\allowbreak{}28)} and the condition text. In testing mode it is \texttt{char(\allowbreak{}29)}, the file name and line of the call, \texttt{char(\allowbreak{}31)} and the condition text; the position is written in as text so that no line information is needed at run time. Each argument after the payload produces at most one value, so a \texttt{runerr} that fails is not called again.
 
 
-\textbf{Tests.} The tests are in \texttt{tests/\allowbreak{}unicon}: \texttt{triple\_\allowbreak{}strings.\allowbreak{}icn}, \texttt{macros*.\allowbreak{}icn} and \texttt{assert\_\allowbreak{}*.\allowbreak{}icn}, with expected output under \texttt{stand/\allowbreak{}} and the sources of the error cases under \texttt{data/\allowbreak{}}.
+For a single comparison the condition becomes
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+not ((__assert_v := &null) & (__assert_v := [left, right]) &
+     (__assert_v[1] op __assert_v[2]))
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+which evaluates and dereferences both operands as the comparison does, and \texttt{runerr} also receives the operator, the comparison as written and \texttt{\_\allowbreak{}\_\allowbreak{}assert\_\allowbreak{}v}.
+
+
+\texttt{runerr(\allowbreak{}219,\allowbreak{}\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{})} with a payload and further arguments builds the report text: \texttt{char(\allowbreak{}31)} and the images of the two operands, unless they read the same as the comparison, then \texttt{char(\allowbreak{}30)} and the label, if it converts to a non-empty string. Making these conversions in the run-time system keeps a local variable such as \texttt{image} or \texttt{string} from changing the check. The error handler recognizes the payload and writes the message described in Section 6 in place of the usual report; a 219 without the payload is reported as an ordinary run-time error. In testing mode the handler records the message and the traceback, sets the error keywords and makes \texttt{runerr} fail; the recorded failures are written when the program ends. The traceback shows the \texttt{runerr} call as the \texttt{assert} call.
+
+
+\textbf{Extending.} A new directive is a case of the directive scanner; unless it must also run in regions that are not compiled, it does nothing when the current region is skipped. A new predefined symbol goes in \texttt{predefs(\allowbreak{})}. A new source form that is rewritten to plain Unicon is a step of text processing, placed with regard to the order above and to the line accounting.
+
+
+\textbf{Tests.} The tests are in \texttt{tests/\allowbreak{}unicon}: \texttt{triple\_\allowbreak{}strings.\allowbreak{}icn}, \texttt{macros*.\allowbreak{}icn} and \texttt{assert\_\allowbreak{}*.\allowbreak{}icn}.
 
 \section*{8. Related documents}
 \phantomsection
@@ -1179,7 +1250,8 @@ UTR \#15 [4] & How to write a Unicon Technical Report. \\
 Bob Alexander. "Preprocessor for Jcon". Basis for Unicon's preproce.icn.
 
 \bibitem[2]{cite-jeffery-pwu}
-Clinton Jeffery and Shamim Mohamed and Jafar Al-Gharaibeh. "Programming with Unicon". doc/book/. 2026.
+Clinton Jeffery and Shamim Mohamed and Jafar Al-Gharaibeh
+                  and Ray Pereda and Robert Parlett. "Programming with Unicon". doc/book/. 2026.
 
 \bibitem[3]{cite-jeffery-utr8}
 Clinton Jeffery. "Unicon Language Reference". doc/unicon/utr8.html.

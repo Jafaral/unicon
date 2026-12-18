@@ -110,7 +110,7 @@ placeholder="Search..." aria-label="Filter section list">
 <p class="report-pdf"><a href="utr24.pdf">pdf</a> | <a href="_sources/utr24.rst.txt">txt</a></p>
 <div class="report-abstract">
 <p class="report-abstract-label">Abstract</p>
-<p>Every Unicon source file passes through a line-oriented preprocessor before it is compiled. This report is a reference for that preprocessor: its directives and symbols, object-like and function-like $define macros, macro calls and definitions that span lines, triple-quoted multiline strings, and the built-in assert with its testing, debugging and release modes and run-time error 219. A final section summarizes the implementation for maintainers.</p>
+<p>Every Unicon source file passes through a line-oriented preprocessor before it is compiled. This report is a reference for that preprocessor: its directives and symbols, object-like and function-like $define macros, macro calls and definitions that span lines, triple-quoted multiline strings, and the built-in assert with its testing, debugging and release modes and run-time error 219. A final section summarizes the implementation.</p>
 <p class="report-keywords"><span class="report-keywords-label">Keywords:</span> Unicon, preprocessor, macros, triple-quoted strings, assertions, run-time error 219, technical report.</p>
 </div>
 <p class="report-organization">Unicon Project<br><a href="http://unicon.org">http://unicon.org</a></p>
@@ -1032,10 +1032,10 @@ Compiled with
 , the second call stops the program at the check:
 </p>
 <pre><code class="language-text">4
-[average.icn:4] assertion failed: *L &gt; 0, empty list
+[average.icn:4] assertion failed: *L &gt; 0 (0 &gt; 0), empty list
 Traceback:
    main()
-   average(list_2 = []) from line 11 in average.icn
+   average(list_3 = []) from line 11 in average.icn
    assert(*L &gt; 0, &quot;empty list&quot;) from line 4 in average.icn
 </code></pre>
 <p>
@@ -1314,13 +1314,94 @@ The condition text.
 <code>_</code>
 , is shown on one line and is reported at the line on which it starts.
 </p>
+<p>
+<strong>
+The values.
+</strong>
+ When the condition is a single comparison, a failed check also shows the values of its two operands, as 
+<code>image()</code>
+ gives them, in parentheses after the condition:
+</p>
+<pre><code class="language-unicon">$define __test__
+$define assert
+procedure check(s)
+   assert(s == &quot;help&quot;, &quot;greeting&quot;)
+end
+procedure main()
+   check(&quot;hello&quot;)
+end
+</code></pre>
+<p>
+reports:
+</p>
+<pre><code class="language-text">[vals.icn:4] assertion failed: s == &quot;help&quot; (&quot;hello&quot; == &quot;help&quot;), greeting
+</code></pre>
+<p>
+A single comparison is one of the operators 
+<code>=</code>
+, 
+<code>~=</code>
+, 
+<code>&lt;</code>
+, 
+<code>&lt;=</code>
+, 
+<code>&gt;</code>
+, 
+<code>&gt;=</code>
+, 
+<code>==</code>
+, 
+<code>~==</code>
+, 
+<code>&lt;&lt;</code>
+, 
+<code>&lt;&lt;=</code>
+, 
+<code>&gt;&gt;</code>
+, 
+<code>&gt;&gt;=</code>
+, 
+<code>===</code>
+ and 
+<code>~===</code>
+ between two operands that contain no operator of lower precedence: 
+<code>x = 3</code>
+, 
+<code>*L &gt; 0</code>
+ and 
+<code>(x + 1) * 2 = 7</code>
+ qualify; 
+<code>1 &lt; x &lt; 2</code>
+, 
+<code>x = 1 | x = 5</code>
+ and 
+<code>a = b &amp; c = d</code>
+ do not. An operand that uses a macro does not qualify either, since the text of a macro can change how the comparison is grouped. The operands are evaluated once and compared as the comparison alone compares them, so a check of a comparison passes and fails exactly as it would without the values.
+</p>
+<p>
+The values are left out when they read the same as the condition (
+<code>2 = 3</code>
+) and when an operand fails, so that there is no pair to show. With a generator in an operand, they are the last pair compared. An image longer than 80 characters is shortened to its first 77 characters and 
+<code>...</code>
+. The 
+<code>assert</code>
+ line of a traceback shows the call as written, without the values.
+</p>
+<p>
+The check of a comparison keeps its two values in a local variable named 
+<code>__assert_v</code>
+, and the checked modes call the built-in function 
+<code>runerr</code>
+. A program should not use either name for a variable.
+</p>
 <h3 id="sec-pp-assert-test">
 5.4 Testing mode
 </h3>
 <p>
 In testing mode a failed check writes
 </p>
-<pre><code class="language-text">[file:line] assertion failed: condition, label
+<pre><code class="language-text">[file:line] assertion failed: condition (values), label
 </code></pre>
 <p>
 to standard error and then fails out of the procedure or method that holds the 
@@ -1350,19 +1431,19 @@ Output, for a file named
 :
 </p>
 <pre><code class="language-text">70
-[bank.icn:5] assertion failed: amount &lt;= balance, overdraft
-[bank.icn:4] assertion failed: amount &gt; 0, positive amount
+[bank.icn:5] assertion failed: amount &lt;= balance (130 &lt;= 100), overdraft
+[bank.icn:4] assertion failed: amount &gt; 0 (-5 &gt; 0), positive amount
 30
 done
 
 2 assertions failed:
-[bank.icn:5] assertion failed: amount &lt;= balance, overdraft
+[bank.icn:5] assertion failed: amount &lt;= balance (130 &lt;= 100), overdraft
 Traceback:
    main()
    withdraw(100,130) from line 10 in bank.icn
    assert(amount &lt;= balance, &quot;overdraft&quot;) from line 5 in bank.icn
 
-[bank.icn:4] assertion failed: amount &gt; 0, positive amount
+[bank.icn:4] assertion failed: amount &gt; 0 (-5 &gt; 0), positive amount
 Traceback:
    main()
    withdraw(100,-5) from line 11 in bank.icn
@@ -1397,6 +1478,54 @@ A testing-mode
 <code>invalid context for return or fail</code>
 ); put the check in a procedure that the co-expression calls instead.
 </p>
+<p>
+A failed check also sets 
+<code>&amp;errornumber</code>
+ to 219 and 
+<code>&amp;errortext</code>
+ and 
+<code>&amp;errorvalue</code>
+ to describe it (
+<a href="utr24.html#sec-pp-error219">section 6</a>
+), whatever the value of 
+<code>&amp;error</code>
+. A test driver can therefore tell that a test failed a check, also when the check is in a procedure that the test calls and only that procedure failed. 
+<code>errorclear()</code>
+ clears the keywords before the next test:
+</p>
+<pre><code class="language-unicon">$define __test__
+$define assert
+procedure positive(x)
+   assert(x &gt; 0)
+   return
+end
+procedure test_sign()
+   positive(-1)
+   return
+end
+procedure main()
+   errorclear()
+   test_sign()
+   if &amp;errornumber = 219 then
+      write(&quot;test_sign failed: &quot;, &amp;errorvalue)
+end
+</code></pre>
+<p>
+Output, for a file named 
+<code>sign.icn</code>
+:
+</p>
+<pre><code class="language-text">[sign.icn:4] assertion failed: x &gt; 0 (-1 &gt; 0)
+test_sign failed: x &gt; 0 (-1 &gt; 0)
+
+1 assertion failed:
+[sign.icn:4] assertion failed: x &gt; 0 (-1 &gt; 0)
+Traceback:
+   main()
+   test_sign() from line 13 in sign.icn
+   positive(-1) from line 8 in sign.icn
+   assert(x &gt; 0) from line 4 in sign.icn
+</code></pre>
 <h3 id="sec-pp-assert-debug">
 5.5 Debugging mode
 </h3>
@@ -1412,7 +1541,7 @@ In debugging mode a failed check raises run-time error 219 with the condition te
 , stops at the first failed check:
 </p>
 <pre><code class="language-text">70
-[bank.icn:5] assertion failed: amount &lt;= balance, overdraft
+[bank.icn:5] assertion failed: amount &lt;= balance (130 &lt;= 100), overdraft
 Traceback:
    main()
    withdraw(100,130) from line 10 in bank.icn
@@ -1447,7 +1576,7 @@ Output:
 <pre><code class="language-text">0
 </code></pre>
 <p>
-The Unicon translator generates no code for a 
+For the interpreter, the translator generates no code for a 
 <code>()</code>
  that is followed by another expression in the same expression list, which is the usual position of a statement; such an 
 <code>assert</code>
@@ -1527,10 +1656,10 @@ Output, for a file named
 <code>checker.icn</code>
 :
 </p>
-<pre><code class="language-text">[checker.icn:10] assertion failed: count = 2, count
+<pre><code class="language-text">[checker.icn:10] assertion failed: count = 2 (1 = 2), count
 
 1 assertion failed:
-[checker.icn:10] assertion failed: count = 2, count
+[checker.icn:10] assertion failed: count = 2 (1 = 2), count
 Traceback:
    main()
    Checker_run(Checker_1) from line 14 in checker.icn
@@ -1564,7 +1693,7 @@ Programs compiled with
  behave as described above. Without debugging information, 
 <code>-fd</code>
 , a failed check in debugging mode is reported as 
-<code>assertion failed: condition, label</code>
+<code>assertion failed: condition (values), label</code>
 , without 
 <code>[file:line]</code>
  and without a traceback. In testing mode the message gives the position either way, and without 
@@ -1583,14 +1712,20 @@ Run-time error 219,
 <code>assert</code>
  call fails, whatever the value of 
 <code>&amp;error</code>
-; the keywords below are not changed. In debugging mode it is reported in its own format: the position and the assertion on one line,
+; the keywords below are set, and 
+<code>&amp;errortext</code>
+ begins with 
+<code>[file:line]</code>
+. In debugging mode the error is reported in its own format: the position and the assertion on one line,
 </p>
-<pre><code class="language-text">[file:line] assertion failed: condition, label
+<pre><code class="language-text">[file:line] assertion failed: condition (values), label
 </code></pre>
 <p>
 followed by the traceback, whose last line is the call in the form 
 <code>assert(condition, &quot;label&quot;)</code>
-. The label parts are absent when the call has no label. The exit status is that of any run-time error.
+. The values and the label are absent when there are none (
+<a href="utr24.html#sec-pp-assert-check">section 5.3</a>
+). The exit status is that of any run-time error.
 </p>
 <p>
 Like other run-time errors, error 219 is converted to failure of the 
@@ -1624,7 +1759,7 @@ Value
 <code>&amp;errortext</code>
 </td>
 <td>
-<code>assertion failed: condition, label</code>
+<code>assertion failed: condition (values), label</code>
 </td>
 </tr>
 <tr>
@@ -1633,7 +1768,7 @@ Value
 </td>
 <td>
 The string 
-<code>condition, label</code>
+<code>condition (values), label</code>
 </td>
 </tr>
 </tbody>
@@ -1653,7 +1788,7 @@ end
 <p>
 Output:
 </p>
-<pre><code class="language-text">219: assertion failed: n &gt; 0, n must be positive
+<pre><code class="language-text">219: assertion failed: n &gt; 0 (0 &gt; 0), n must be positive
 </code></pre>
 <p>
 A program may raise the error itself with 
@@ -1666,17 +1801,10 @@ A program may raise the error itself with
 7. Implementation notes
 </h2>
 <p>
-The preprocessor is 
-<code>uni/unicon/preproce.icn</code>
-. The translator and the standalone parser in 
-<code>uni/parser</code>
- link the same file.
-</p>
-<p>
 <strong>
 Interface.
 </strong>
- 
+ The preprocessor is written in Unicon and linked by the translator and by the standalone parser library. 
 <code>preprocessor(fname, predefined_syms, srcname)</code>
  is a generator that produces the output lines. 
 <code>fname</code>
@@ -1696,155 +1824,35 @@ Interface.
 </p>
 <p>
 <strong>
-State.
-</strong>
- The preprocessor keeps its state in globals whose names begin with 
-<code>preproc_</code>
-. The main ones:
-</p>
-<table>
-<thead>
-<tr>
-<th>
-Global
-</th>
-<th>
-Purpose
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>
-<code>preproc_sym_table</code>
-</td>
-<td>
-Object-like macros: name to replacement text.
-</td>
-</tr>
-<tr>
-<td>
-<code>preproc_fun_table</code>
-</td>
-<td>
-Function-like macros: name to a 
-<code>preproc_fmacro</code>
- record (parameter names and body).
-</td>
-</tr>
-<tr>
-<td>
-<code>preproc_builtin_fun_table</code>
-</td>
-<td>
-Names in 
-<code>preproc_fun_table</code>
- that are expanded by code rather than by substitution (
-<code>__assert</code>
-).
-</td>
-</tr>
-<tr>
-<td>
-<code>preproc_if_stack</code>
-, 
-<code>preproc_if_state</code>
-</td>
-<td>
-Conditional compilation. A null state means the current region is compiled.
-</td>
-</tr>
-<tr>
-<td>
-<code>preproc_file_stack</code>
-, 
-<code>preproc_include_set</code>
-</td>
-<td>
-The 
-<code>$include</code>
- stack and the set of files being read.
-</td>
-</tr>
-<tr>
-<td>
-<code>preproc_line</code>
-, 
-<code>preproc_print_line</code>
-</td>
-<td>
-The current input line and the line the output has reached; their difference drives 
-<code>#line</code>
- output.
-</td>
-</tr>
-<tr>
-<td>
-<code>preproc_ml_anchor</code>
-</td>
-<td>
-The first line of a macro call that spans lines.
-</td>
-</tr>
-<tr>
-<td>
-<code>preproc_end_line</code>
-</td>
-<td>
-The last input line read by the text line being scanned, when a triple-quoted string or a continued string read beyond it. A macro call that reads further lines continues after it.
-</td>
-</tr>
-<tr>
-<td>
-<code>preproc_pushback</code>
-</td>
-<td>
-Input lines given back to be read again, such as the line of a directive found inside a call.
-</td>
-</tr>
-</tbody>
-</table>
-<p>
-<strong>
 Processing a line.
 </strong>
  A line that starts with 
 <code>$</code>
  and a directive name, or with 
 <code>#line</code>
-, goes to 
-<code>preproc_scan_directive()</code>
-. Any other line goes to 
-<code>preproc_scan_text()</code>
-, which, in a compiled region:
+, is a directive. In a compiled region, any other line is processed in three steps:
 </p>
 <ol start="1">
 <li>
 <p>
-rewrites triple-quoted strings into ordinary string literals, reading further lines as needed, so that their content is never scanned for comments or macros;
+Triple-quoted strings are rewritten into ordinary string literals, reading further lines as needed, so that their content is never scanned for comments or macros.
 </p>
 </li>
 <li>
 <p>
-scans for comments, literals and identifiers, and looks each identifier up as a function-like macro first and as an object-like macro second;
+Comments, literals and identifiers are scanned, and each identifier is looked up as a function-like macro first and as an object-like macro second.
 </p>
 </li>
 <li>
 <p>
-scans each replacement again, passing along the set of names being expanded, which is what stops recursion.
+Each replacement is scanned again with the set of names being expanded, which stops recursion.
 </p>
 </li>
 </ol>
 <p>
-A function-like call is read by 
-<code>preproc_scan_macro_args()</code>
-, which appends input lines to the text being scanned until the call closes. Lines for a call and for a 
+A function-like call adds input lines to the text being scanned until the call closes. Lines for a call and for a 
 <code>$define</code>
- continuation are read from the current file only. A line that begins with a directive ends the call with an error and is given back to be read as a directive. 
-<code>preproc_subst_fmacro()</code>
- then replaces each parameter in the body with its argument, which 
-<code>preproc_paren_arg()</code>
- puts in parentheses unless it is empty, a single token or a sequence of expressions.
+ continuation are read from the current file only. A line that begins with a directive ends the call with an error and is read again as a directive. Each argument is put in parentheses as it replaces its parameter, unless it is empty, a single token or a sequence of expressions.
 </p>
 <p>
 <strong>
@@ -1852,13 +1860,7 @@ Line numbers.
 </strong>
  The preprocessor emits one output line per input line where it can, and a 
 <code>#line</code>
- directive or blank lines where the two would otherwise drift apart (
-<code>preproc_sync_lines()</code>
-). A feature that reads extra input lines or changes the number of output lines must leave 
-<code>preproc_line</code>
- and 
-<code>preproc_print_line</code>
- consistent; 
+ directive or blank lines where the two would otherwise drift apart. A feature that reads extra input lines or changes the number of output lines must keep the input line and the output line in step; 
 <code>unicon -E</code>
  shows the result.
 </p>
@@ -1868,55 +1870,65 @@ The built-in assert.
 </strong>
  
 <code>__assert</code>
- is installed in the function table as a marker. Its expansion is built by 
-<code>preproc_expand_builtin_assert()</code>
- from the argument text: an 
-<code>if not (condition) then ... else &amp;null</code>
- expression in the checked modes, and 
+ is a function-like macro whose expansion is built from the text of its arguments: 
 <code>()</code>
- in release mode. Both checked modes call 
-<code>runerr(219, payload)</code>
-. In debugging mode the payload is a string that begins with 
-<code>char(28)</code>
- and holds the condition text, then 
-<code>char(30)</code>
- and the label if there is one. In testing mode it begins with 
-<code>char(29)</code>
- and the file name and line of the call, written in as text so that no line information is needed at run time, then 
-<code>char(31)</code>
-, the condition text and the label as before; the call is followed by 
+ in release mode, and in the checked modes
+</p>
+<pre><code class="language-unicon">(if not (condition) then runerr(219, payload, label, ...) else &amp;null)
+</code></pre>
+<p>
+followed in testing mode by 
 <code>fail</code>
-. The run-time system recognizes the payload when it reports the error (
-<code>errmsg.r</code>
-) and when it prints the traceback (
-<code>rdebug.r</code>
-); a 219 without it is reported as an ordinary run-time error. In testing mode it writes the message, records the message and the traceback, and makes 
+ after the 
 <code>runerr</code>
- fail; 
-<code>c_exit()</code>
- writes the recorded failures when the program ends. The translator's rule that a 
-<code>()</code>
- followed by another expression generates no code is in the code generator for expression lists (
-<code>N_Slist</code>
- in 
-<code>src/icont/tcode.c</code>
-).
+ call. The payload is a string constant. In debugging mode it is 
+<code>char(28)</code>
+ and the condition text. In testing mode it is 
+<code>char(29)</code>
+, the file name and line of the call, 
+<code>char(31)</code>
+ and the condition text; the position is written in as text so that no line information is needed at run time. Each argument after the payload produces at most one value, so a 
+<code>runerr</code>
+ that fails is not called again.
+</p>
+<p>
+For a single comparison the condition becomes
+</p>
+<pre><code class="language-unicon">not ((__assert_v := &amp;null) &amp; (__assert_v := [left, right]) &amp;
+     (__assert_v[1] op __assert_v[2]))
+</code></pre>
+<p>
+which evaluates and dereferences both operands as the comparison does, and 
+<code>runerr</code>
+ also receives the operator, the comparison as written and 
+<code>__assert_v</code>
+.
+</p>
+<p>
+<code>runerr(219, ...)</code>
+ with a payload and further arguments builds the report text: 
+<code>char(31)</code>
+ and the images of the two operands, unless they read the same as the comparison, then 
+<code>char(30)</code>
+ and the label, if it converts to a non-empty string. Making these conversions in the run-time system keeps a local variable such as 
+<code>image</code>
+ or 
+<code>string</code>
+ from changing the check. The error handler recognizes the payload and writes the message described in Section 6 in place of the usual report; a 219 without the payload is reported as an ordinary run-time error. In testing mode the handler records the message and the traceback, sets the error keywords and makes 
+<code>runerr</code>
+ fail; the recorded failures are written when the program ends. The traceback shows the 
+<code>runerr</code>
+ call as the 
+<code>assert</code>
+ call.
 </p>
 <p>
 <strong>
 Extending.
 </strong>
- A new directive is a case in 
-<code>preproc_scan_directive()</code>
-; guard it with the null test of 
-<code>preproc_if_state</code>
- unless it must also run in regions that are not compiled. A new predefined symbol goes in 
+ A new directive is a case of the directive scanner; unless it must also run in regions that are not compiled, it does nothing when the current region is skipped. A new predefined symbol goes in 
 <code>predefs()</code>
-. A new source form that is rewritten to plain Unicon is a phase in 
-<code>preproc_scan_text()</code>
-, placed with regard to the order above and to the line accounting. Report errors with 
-<code>preproc_error()</code>
-.
+. A new source form that is rewritten to plain Unicon is a step of text processing, placed with regard to the order above and to the line accounting.
 </p>
 <p>
 <strong>
@@ -1930,10 +1942,6 @@ Tests.
 <code>macros*.icn</code>
  and 
 <code>assert_*.icn</code>
-, with expected output under 
-<code>stand/</code>
- and the sources of the error cases under 
-<code>data/</code>
 .
 </p>
 <h2 id="sec-pp-related">
@@ -1997,7 +2005,8 @@ References
 Bob Alexander. &quot;Preprocessor for Jcon&quot;. Basis for Unicon's preproce.icn.
 </li>
 <li id="cite-jeffery-pwu" value="2">
-Clinton Jeffery and Shamim Mohamed and Jafar Al-Gharaibeh. &quot;Programming with Unicon&quot;. doc/book/. 2026.
+Clinton Jeffery and Shamim Mohamed and Jafar Al-Gharaibeh
+                  and Ray Pereda and Robert Parlett. &quot;Programming with Unicon&quot;. doc/book/. 2026.
 </li>
 <li id="cite-jeffery-utr8" value="3">
 Clinton Jeffery. &quot;Unicon Language Reference&quot;. doc/unicon/utr8.html.

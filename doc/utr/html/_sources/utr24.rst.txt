@@ -10,7 +10,7 @@
    that span lines, triple-quoted multiline strings, and the
    built-in assert with its testing, debugging and release modes
    and run-time error 219. A final section summarizes the
-   implementation for maintainers.
+   implementation.
 :keywords: Unicon, preprocessor, macros, triple-quoted strings,
    assertions, run-time error 219, technical report.
 :docclass: report
@@ -616,10 +616,10 @@ stops the program at the check:
 .. code-block:: text
 
    4
-   [average.icn:4] assertion failed: *L > 0, empty list
+   [average.icn:4] assertion failed: *L > 0 (0 > 0), empty list
    Traceback:
       main()
-      average(list_2 = []) from line 11 in average.icn
+      average(list_3 = []) from line 11 in average.icn
       assert(*L > 0, "empty list") from line 4 in average.icn
 
 Compiled without ``-D__debug__``, the check is gone and costs
@@ -770,6 +770,49 @@ that spans lines, including a string literal continued with
 ``_``, is shown on one line and is reported at the line on which
 it starts.
 
+**The values.** When the condition is a single comparison, a
+failed check also shows the values of its two operands, as
+``image()`` gives them, in parentheses after the condition:
+
+.. code-block:: unicon
+
+   $define __test__
+   $define assert
+   procedure check(s)
+      assert(s == "help", "greeting")
+   end
+   procedure main()
+      check("hello")
+   end
+
+reports::
+
+   [vals.icn:4] assertion failed: s == "help" ("hello" == "help"), greeting
+
+A single comparison is one of the operators ``=``, ``~=``,
+``<``, ``<=``, ``>``, ``>=``, ``==``, ``~==``, ``<<``, ``<<=``,
+``>>``, ``>>=``, ``===`` and ``~===`` between two operands that
+contain no operator of lower precedence: ``x = 3``,
+``*L > 0`` and ``(x + 1) * 2 = 7`` qualify; ``1 < x < 2``,
+``x = 1 | x = 5`` and ``a = b & c = d`` do not. An operand that
+uses a macro does not qualify either, since the text of a macro
+can change how the comparison is grouped. The operands are
+evaluated once and compared as the comparison alone compares
+them, so a check of a comparison passes and fails exactly as it
+would without the values.
+
+The values are left out when they read the same as the condition
+(``2 = 3``) and when an operand fails, so that there is no pair
+to show. With a generator in an operand, they are the last pair
+compared. An image longer than 80 characters is shortened to its
+first 77 characters and ``...``. The ``assert`` line of a
+traceback shows the call as written, without the values.
+
+The check of a comparison keeps its two values in a local
+variable named ``__assert_v``, and the checked modes call the
+built-in function ``runerr``. A program should not use either
+name for a variable.
+
 .. _sec-pp-assert-test:
 
 5.4 Testing mode
@@ -779,7 +822,7 @@ In testing mode a failed check writes
 
 ::
 
-   [file:line] assertion failed: condition, label
+   [file:line] assertion failed: condition (values), label
 
 to standard error and then fails out of the procedure or method
 that holds the ``assert``, as a ``fail`` expression at that point
@@ -809,19 +852,19 @@ failures to standard error, and its exit status is a failure:
 Output, for a file named ``bank.icn``::
 
    70
-   [bank.icn:5] assertion failed: amount <= balance, overdraft
-   [bank.icn:4] assertion failed: amount > 0, positive amount
+   [bank.icn:5] assertion failed: amount <= balance (130 <= 100), overdraft
+   [bank.icn:4] assertion failed: amount > 0 (-5 > 0), positive amount
    30
    done
 
    2 assertions failed:
-   [bank.icn:5] assertion failed: amount <= balance, overdraft
+   [bank.icn:5] assertion failed: amount <= balance (130 <= 100), overdraft
    Traceback:
       main()
       withdraw(100,130) from line 10 in bank.icn
       assert(amount <= balance, "overdraft") from line 5 in bank.icn
 
-   [bank.icn:4] assertion failed: amount > 0, positive amount
+   [bank.icn:4] assertion failed: amount > 0 (-5 > 0), positive amount
    Traceback:
       main()
       withdraw(100,-5) from line 11 in bank.icn
@@ -845,6 +888,46 @@ is allowed only where ``fail`` is. In the expression of a
 return or fail``); put the check in a procedure that the
 co-expression calls instead.
 
+A failed check also sets ``&errornumber`` to 219 and
+``&errortext`` and ``&errorvalue`` to describe it
+(:ref:`section 6 <sec-pp-error219>`), whatever the value of
+``&error``. A test driver can therefore tell that a test failed a
+check, also when the check is in a procedure that the test
+calls and only that procedure failed. ``errorclear()`` clears
+the keywords before the next test:
+
+.. code-block:: unicon
+
+   $define __test__
+   $define assert
+   procedure positive(x)
+      assert(x > 0)
+      return
+   end
+   procedure test_sign()
+      positive(-1)
+      return
+   end
+   procedure main()
+      errorclear()
+      test_sign()
+      if &errornumber = 219 then
+         write("test_sign failed: ", &errorvalue)
+   end
+
+Output, for a file named ``sign.icn``::
+
+   [sign.icn:4] assertion failed: x > 0 (-1 > 0)
+   test_sign failed: x > 0 (-1 > 0)
+
+   1 assertion failed:
+   [sign.icn:4] assertion failed: x > 0 (-1 > 0)
+   Traceback:
+      main()
+      test_sign() from line 13 in sign.icn
+      positive(-1) from line 8 in sign.icn
+      assert(x > 0) from line 4 in sign.icn
+
 .. _sec-pp-assert-debug:
 
 5.5 Debugging mode
@@ -861,7 +944,7 @@ the first failed check:
 ::
 
    70
-   [bank.icn:5] assertion failed: amount <= balance, overdraft
+   [bank.icn:5] assertion failed: amount <= balance (130 <= 100), overdraft
    Traceback:
       main()
       withdraw(100,130) from line 10 in bank.icn
@@ -895,10 +978,10 @@ Output::
 
    0
 
-The Unicon translator generates no code for a ``()`` that is
-followed by another expression in the same expression list,
-which is the usual position of a statement; such an ``assert``
-costs nothing at run time. As the last expression of a ``{ }``
+For the interpreter, the translator generates no code for a
+``()`` that is followed by another expression in the same
+expression list, which is the usual position of a statement; such
+an ``assert`` costs nothing at run time. As the last expression of a ``{ }``
 block, a ``()`` costs what an empty expression costs.
 
 ``assert`` is meant to be used as a statement. Where the value is
@@ -944,10 +1027,10 @@ method or procedure still compiles:
 
 Output, for a file named ``checker.icn``::
 
-   [checker.icn:10] assertion failed: count = 2, count
+   [checker.icn:10] assertion failed: count = 2 (1 = 2), count
 
    1 assertion failed:
-   [checker.icn:10] assertion failed: count = 2, count
+   [checker.icn:10] assertion failed: count = 2 (1 = 2), count
    Traceback:
       main()
       Checker_run(Checker_1) from line 14 in checker.icn
@@ -970,7 +1053,7 @@ written, so a record or class field or a variable named
 Programs compiled with ``unicon -C`` behave as described above.
 Without debugging information, ``-fd``, a failed check in
 debugging mode is reported as
-``assertion failed: condition, label``, without ``[file:line]``
+``assertion failed: condition (values), label``, without ``[file:line]``
 and without a traceback. In testing mode the message gives the
 position either way, and without ``-fd`` the list at the end has
 no tracebacks.
@@ -985,16 +1068,18 @@ check in debugging mode and in testing mode. In testing mode the
 error is recorded as described in
 :ref:`Section 5.4 <sec-pp-assert-test>` and the ``assert`` call
 fails, whatever the value of ``&error``; the keywords below are
-not changed. In debugging mode it is reported in its own format: the
-position and the assertion on one line,
+set, and ``&errortext`` begins with ``[file:line]``. In debugging
+mode the error is reported in its own format: the position and
+the assertion on one line,
 
 ::
 
-   [file:line] assertion failed: condition, label
+   [file:line] assertion failed: condition (values), label
 
 followed by the traceback, whose last line is the call in the
-form ``assert(condition, "label")``. The label parts are absent
-when the call has no label. The exit status is that of any
+form ``assert(condition, "label")``. The values and the label
+are absent when there are none
+(:ref:`section 5.3 <sec-pp-assert-check>`). The exit status is that of any
 run-time error.
 
 Like other run-time errors, error 219 is converted to failure of
@@ -1009,9 +1094,9 @@ then hold:
    * - ``&errornumber``
      - ``219``
    * - ``&errortext``
-     - ``assertion failed: condition, label``
+     - ``assertion failed: condition (values), label``
    * - ``&errorvalue``
-     - The string ``condition, label``
+     - The string ``condition (values), label``
 
 .. code-block:: unicon
 
@@ -1029,7 +1114,7 @@ then hold:
 
 Output::
 
-   219: assertion failed: n > 0, n must be positive
+   219: assertion failed: n > 0 (0 > 0), n must be positive
 
 A program may raise the error itself with ``runerr(219, value)``.
 That is reported in the standard format of run-time errors, with
@@ -1041,121 +1126,97 @@ value.
 7. Implementation notes
 =======================
 
-The preprocessor is ``uni/unicon/preproce.icn``. The translator
-and the standalone parser in ``uni/parser`` link the same file.
-
-**Interface.** ``preprocessor(fname, predefined_syms, srcname)``
-is a generator that produces the output lines. ``fname`` is a
-file name, ``"_stdin.icn"`` for standard input, or a list of
-strings to be read as the lines of a file. ``predefined_syms`` is
-a table of symbols and values; ``predefs()`` builds the default
-table and the translator adds the ``-D`` options to it.
-``srcname``, if given, is the file name to report in place of
-``fname``. The translator collects the generated lines and
-parses the result; a preprocessor error stops it before parsing.
-
-**State.** The preprocessor keeps its state in globals whose
-names begin with ``preproc_``. The main ones:
-
-.. list-table::
-   :header-rows: 1
-
-   * - Global
-     - Purpose
-   * - ``preproc_sym_table``
-     - Object-like macros: name to replacement text.
-   * - ``preproc_fun_table``
-     - Function-like macros: name to a ``preproc_fmacro`` record
-       (parameter names and body).
-   * - ``preproc_builtin_fun_table``
-     - Names in ``preproc_fun_table`` that are expanded by code
-       rather than by substitution (``__assert``).
-   * - ``preproc_if_stack``, ``preproc_if_state``
-     - Conditional compilation. A null state means the current
-       region is compiled.
-   * - ``preproc_file_stack``, ``preproc_include_set``
-     - The ``$include`` stack and the set of files being read.
-   * - ``preproc_line``, ``preproc_print_line``
-     - The current input line and the line the output has
-       reached; their difference drives ``#line`` output.
-   * - ``preproc_ml_anchor``
-     - The first line of a macro call that spans lines.
-   * - ``preproc_end_line``
-     - The last input line read by the text line being scanned,
-       when a triple-quoted string or a continued string read
-       beyond it. A macro call that reads further lines continues
-       after it.
-   * - ``preproc_pushback``
-     - Input lines given back to be read again, such as the line
-       of a directive found inside a call.
+**Interface.** The preprocessor is written in Unicon and linked
+by the translator and by the standalone parser library.
+``preprocessor(fname, predefined_syms, srcname)`` is a generator
+that produces the output lines. ``fname`` is a file name,
+``"_stdin.icn"`` for standard input, or a list of strings to be
+read as the lines of a file. ``predefined_syms`` is a table of
+symbols and values; ``predefs()`` builds the default table and
+the translator adds the ``-D`` options to it. ``srcname``, if
+given, is the file name to report in place of ``fname``. The
+translator collects the generated lines and parses the result; a
+preprocessor error stops it before parsing.
 
 **Processing a line.** A line that starts with ``$`` and a
-directive name, or with ``#line``, goes to
-``preproc_scan_directive()``. Any other line goes to
-``preproc_scan_text()``, which, in a compiled region:
+directive name, or with ``#line``, is a directive. In a compiled
+region, any other line is processed in three steps:
 
-1. rewrites triple-quoted strings into ordinary string literals,
-   reading further lines as needed, so that their content is
-   never scanned for comments or macros;
-2. scans for comments, literals and identifiers, and looks each
-   identifier up as a function-like macro first and as an
-   object-like macro second;
-3. scans each replacement again, passing along the set of names
-   being expanded, which is what stops recursion.
+1. Triple-quoted strings are rewritten into ordinary string
+   literals, reading further lines as needed, so that their
+   content is never scanned for comments or macros.
+2. Comments, literals and identifiers are scanned, and each
+   identifier is looked up as a function-like macro first and as
+   an object-like macro second.
+3. Each replacement is scanned again with the set of names being
+   expanded, which stops recursion.
 
-A function-like call is read by ``preproc_scan_macro_args()``,
-which appends input lines to the text being scanned until the
-call closes. Lines for a call and for a ``$define`` continuation
-are read from the current file only. A line that begins with a
-directive ends the call with an error and is given back to be
-read as a directive. ``preproc_subst_fmacro()`` then replaces each
-parameter in the body with its argument, which
-``preproc_paren_arg()`` puts in parentheses unless it is empty, a
-single token or a sequence of expressions.
+A function-like call adds input lines to the text being scanned
+until the call closes. Lines for a call and for a ``$define``
+continuation are read from the current file only. A line that
+begins with a directive ends the call with an error and is read
+again as a directive. Each argument is put in parentheses as it
+replaces its parameter, unless it is empty, a single token or a
+sequence of expressions.
 
 **Line numbers.** The preprocessor emits one output line per
-input line where it can, and a ``#line`` directive or blank
-lines where the two would otherwise drift apart
-(``preproc_sync_lines()``). A feature that reads extra input
-lines or changes the number of output lines must leave
-``preproc_line`` and ``preproc_print_line`` consistent;
-``unicon -E`` shows the result.
+input line where it can, and a ``#line`` directive or blank lines
+where the two would otherwise drift apart. A feature that reads
+extra input lines or changes the number of output lines must keep
+the input line and the output line in step; ``unicon -E`` shows
+the result.
 
-**The built-in assert.** ``__assert`` is installed in the
-function table as a marker. Its expansion is built by
-``preproc_expand_builtin_assert()`` from the argument text: an
-``if not (condition) then ... else &null`` expression in the
-checked modes, and ``()`` in release mode. Both checked modes
-call ``runerr(219, payload)``. In debugging mode the payload is a
-string that begins with ``char(28)`` and holds the condition
-text, then ``char(30)`` and the label if there is one. In testing
-mode it begins with ``char(29)`` and the file name and line of
-the call, written in as text so that no line information is
-needed at run time, then ``char(31)``, the condition text and the
-label as before; the call is followed by ``fail``. The run-time
-system recognizes the payload when it reports the error
-(``errmsg.r``) and when it prints the traceback (``rdebug.r``); a
-219 without it is reported as an ordinary run-time error. In
-testing mode it writes the message, records the message and the
-traceback, and makes ``runerr`` fail; ``c_exit()`` writes the
-recorded failures when the program ends. The
-translator's rule that a ``()`` followed by another expression
-generates no code is in the code generator for expression lists
-(``N_Slist`` in ``src/icont/tcode.c``).
+**The built-in assert.** ``__assert`` is a function-like macro
+whose expansion is built from the text of its arguments: ``()``
+in release mode, and in the checked modes
 
-**Extending.** A new directive is a case in
-``preproc_scan_directive()``; guard it with the null test of
-``preproc_if_state`` unless it must also run in regions that are
-not compiled. A new predefined symbol goes in ``predefs()``. A
-new source form that is rewritten to plain Unicon is a phase in
-``preproc_scan_text()``, placed with regard to the order above
-and to the line accounting. Report errors with
-``preproc_error()``.
+.. code-block:: unicon
+
+   (if not (condition) then runerr(219, payload, label, ...) else &null)
+
+followed in testing mode by ``fail`` after the ``runerr`` call.
+The payload is a string constant. In debugging mode it is
+``char(28)`` and the condition text. In testing mode it is
+``char(29)``, the file name and line of the call, ``char(31)`` and
+the condition text; the position is written in as text so that
+no line information is needed at run time. Each argument after
+the payload produces at most one value, so a ``runerr`` that
+fails is not called again.
+
+For a single comparison the condition becomes
+
+.. code-block:: unicon
+
+   not ((__assert_v := &null) & (__assert_v := [left, right]) &
+        (__assert_v[1] op __assert_v[2]))
+
+which evaluates and dereferences both operands as the comparison
+does, and ``runerr`` also receives the operator, the comparison as
+written and ``__assert_v``.
+
+``runerr(219, ...)`` with a payload and further arguments builds
+the report text: ``char(31)`` and the images of the two operands,
+unless they read the same as the comparison, then ``char(30)`` and
+the label, if it converts to a non-empty string. Making these
+conversions in the run-time system keeps a local variable such as
+``image`` or ``string`` from changing the check. The error
+handler recognizes the payload and writes the message described
+in Section 6 in place of the usual report; a 219 without the
+payload is reported as an ordinary run-time error. In testing mode
+the handler records the message and the traceback, sets the error
+keywords and makes ``runerr`` fail; the recorded failures are
+written when the program ends. The traceback shows the ``runerr``
+call as the ``assert`` call.
+
+**Extending.** A new directive is a case of the directive
+scanner; unless it must also run in regions that are not
+compiled, it does nothing when the current region is skipped. A
+new predefined symbol goes in ``predefs()``. A new source form
+that is rewritten to plain Unicon is a step of text processing,
+placed with regard to the order above and to the line accounting.
 
 **Tests.** The tests are in ``tests/unicon``:
-``triple_strings.icn``, ``macros*.icn`` and ``assert_*.icn``,
-with expected output under ``stand/`` and the sources of the
-error cases under ``data/``.
+``triple_strings.icn``, ``macros*.icn`` and ``assert_*.icn``.
 
 .. _sec-pp-related:
 
