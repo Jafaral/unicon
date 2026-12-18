@@ -1,0 +1,42 @@
+# An animated model, drawn three times: walking, swinging its sword and
+# falling.  The walker looks to its side.  The first argument is the
+# model, the warrior of uni/3d/models by default.  With a second argument, an image of the window is written
+# there after 1.3 seconds, or as many as the third argument says;
+# otherwise the figures move until a key is pressed.
+procedure main(args)
+   local w, file, walker, fighter, faller, k, secs
+   file := \args[1] | "../../../uni/3d/models/warrior.x"
+   w := open("models", "gl", "size=480,270", "bg=black") |
+      stop("no 3D window: ", &errortext)
+   WAttrib(w, "light0=on, diffuse white; ambient gray; position -1,1.5,1.5")
+   Eye(w, 0, 50, 210, 0, 28, 0)
+   Skybox(w, "deep sky blue")
+   Shadows(w).size := 150
+   Fg(w, "diffuse light gray")
+   DrawPolygon(w, -300, 0, 300, 300, 0, 300, 300, 0, -300, -300, 0, -300)
+
+   walker := DrawModel(w, -60, 0, 0, file, "Walk") | stop("no model ", file)
+   fighter := DrawModel(w, 0, 0, 0, file, "Swing")
+   faller := DrawModel(w, 60, 0, 0, file, "Die")
+   every k := key(walker.animations) do
+      write(k, ": ", walker.animations[k], " keys")
+
+   # the file's keys are frames of a 24 frames a second animation
+   every (walker | fighter | faller).speed := 24 / 4800.0
+   fighter.speed /:= 2                  # a slow swing
+   faller.loop := 0                     # falls once and stays down
+   walker.bones["Bip01_Head"] := [50, 1, 0, 0]     # looks to its side
+
+   if \args[2] then {
+      secs := real(args[3]) | 1.3
+      every (walker | fighter | faller).clock := 0
+      Refresh(w)
+      every (walker | fighter | faller).clock := secs
+      Refresh(w)
+      WriteImage(w, args[2])
+      }
+   else until *Pending(w) > 0 do {
+      Refresh(w)
+      delay(20)
+      }
+end

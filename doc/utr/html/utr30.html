@@ -76,6 +76,8 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#sec-shadows">7.12 Shadows
 </a></li>
+<li class="toc-l2"><a href="#sec-models">7.13 Animated models
+</a></li>
 <li class="toc-l1"><a href="#sec-contexts">8. Contexts per window system
 </a></li>
 <li class="toc-l2"><a href="#8-1-x11">8.1 X11
@@ -117,7 +119,7 @@ placeholder="Search..." aria-label="Filter section list">
 <p class="report-pdf"><a href="utr30.pdf">pdf</a> | <a href="_sources/utr30.rst.txt">txt</a></p>
 <div class="report-abstract">
 <p class="report-abstract-label">Abstract</p>
-<p>Unicon 3D graphics were drawn with the fixed-function pipeline of OpenGL 1.x, which modern OpenGL no longer has. This report describes a new renderer that moves them to the OpenGL 3.3 core profile, where everything is drawn by shaders, as the first step toward shader effects and other graphics backends. A frontend keeps the matrix stacks, materials and lights, tessellates the built-in shapes, lays out 3D text with FreeType, and does picking on the CPU. A small backend turns that into vertex buffers, textures and a few shader programs. OpenGL 3.3 is the floor; macOS gets 4.1. The language-level API does not change. The environment variable UNICON3D=core selects the new renderer while it is proven; the fixed-function renderer is then to be removed. The report also covers the fovangle attribute, which now sets the view angle, the new fullscreen attribute, and new functions for what only shaders draw: Shader(), which picks one of a few built-in looks, Fog(), DrawParticles(), Effect(), Skybox() and Shadows().</p>
+<p>Unicon 3D graphics were drawn with the fixed-function pipeline of OpenGL 1.x, which modern OpenGL no longer has. This report describes a new renderer that moves them to the OpenGL 3.3 core profile, where everything is drawn by shaders, as the first step toward shader effects and other graphics backends. A frontend keeps the matrix stacks, materials and lights, tessellates the built-in shapes, lays out 3D text with FreeType, and does picking on the CPU. A small backend turns that into vertex buffers, textures and a few shader programs. OpenGL 3.3 is the floor; macOS gets 4.1. The language-level API does not change. The environment variable UNICON3D=core selects the new renderer while it is proven; the fixed-function renderer is then to be removed. The report also covers the fovangle attribute, which now sets the view angle, the new fullscreen attribute, and new functions for what only shaders draw: Shader(), which picks one of a few built-in looks, Fog(), DrawParticles(), Effect(), Skybox() and Shadows(), and DrawModel(), which draws animated models with both renderers.</p>
 <p class="report-keywords"><span class="report-keywords-label">Keywords:</span> Unicon, 3D graphics, OpenGL, core profile, shaders, GLSL, FreeType, picking, SDL, macOS, technical report.</p>
 </div>
 </header>
@@ -200,6 +202,8 @@ Shaders.
 <a href="utr30.html#sec-skybox">section 7.11</a>
 ), and shadows (
 <a href="utr30.html#sec-shadows">section 7.12</a>
+). Animated models are skinned by the vertex shader (
+<a href="utr30.html#sec-models">section 7.13</a>
 ). Shader code of the program's own comes only if built-in effects fall short (
 <a href="utr31.html#sec-future">section 13</a>
 ).
@@ -231,19 +235,19 @@ The display list is still walked on every redraw.
 <code>WindowContents()</code>
 . Programs hold those entries and change their fields, then call 
 <code>Refresh()</code>
-. The renderer cannot see such changes, because Unicon records and lists have no write barrier. So it reads every entry on every redraw, as the fixed-function renderer does, and keeps nothing between two redraws that a program could change behind its back.
+. The renderer cannot see such changes, because Unicon records and lists have no write barrier. So it reads every entry on every redraw, as the fixed-function renderer does, and uses nothing kept from an earlier redraw that a program could have changed since.
 </p>
 <p>
 <strong>
 Cache only what depends on parameters alone.
 </strong>
- A mesh is kept only if it is fully determined by the numbers it was built from, and it is looked up by those numbers each time. A sphere of a given number of slices and rings is the same mesh whatever its center or radius.
+ A mesh is kept only if it is fully determined by the numbers it was built from, and it is looked up by those numbers each time. A sphere of a given number of slices and rings is the same mesh whatever its center or radius. A large batch of polygons is kept the same way, looked up by its coordinates.
 </p>
 <p>
 <strong>
 The frontend makes no graphics calls.
 </strong>
- Matrix arithmetic, lighting state, tessellation, polygon triangulation, glyph outlines and picking are plain C code. The backend has twenty entry points: make and free contexts, meshes and textures, set the viewport, clear, draw, and draw particles, the sky, effects and shadows.
+ Matrix arithmetic, lighting state, tessellation, polygon triangulation, glyph outlines and picking are plain C code. The backend has twenty-four entry points: make and free contexts, meshes, models and textures, set the viewport, clear, draw, and draw particles, the sky, effects, shadows and models.
 </p>
 <p>
 <strong>
@@ -515,7 +519,7 @@ live
 </h3>
 <p>
 <code>rglcore.ri</code>
- is the OpenGL 3.3 core backend. It needs nothing newer than OpenGL 1.1 from the system headers. The 41 newer functions it calls (shaders, programs, uniforms, buffers, vertex arrays, 
+ is the OpenGL 3.3 core backend. It needs nothing newer than OpenGL 1.1 from the system headers. The 43 newer functions it calls (shaders, programs, uniforms, buffers, vertex arrays, framebuffers, 
 <code>glGenerateMipmap</code>
 ) are looked up by name when the first 3D window opens: with 
 <code>glXGetProcAddressARB</code>
@@ -566,9 +570,18 @@ Points, lines and polygons (
 <code>DrawPolygon()</code>
 , 
 <code>FillPolygon()</code>
- and the rest) are never cached. Their coordinates are read from the program's arrays on every redraw, converted to floats, and appended to the stream buffer. A program that rewrites the vertices of a mesh in place each frame, or swaps in another array, sees the change at the next 
+ and the rest) are read from the program's arrays on every redraw. Points, lines and small batches of polygons are converted to floats and appended to the stream buffer each time.
+</p>
+<p>
+A batch of polygons of 64 vertices or more, such as the triangles of a terrain or of a model, is kept on the GPU once it has been drawn unchanged in two redraws. Its key is three word-sized hashes of its coordinates, of the normals and texture coordinates it is drawn with, and of how they are read (the 
+<code>meshmode</code>
+, the 
+<code>dim</code>
+ and the 
+<code>normode</code>
+). A kept batch also keeps a copy of those numbers. When a redraw reads a batch from arrays it was drawn from before, the arrays are compared with the copy, once per redraw however many passes draw them; other arrays are hashed. A batch whose numbers match is drawn from its vertex buffer, with no vertex converted, triangulated or sent. One that does not match is streamed, so a program that rewrites the vertices of a mesh in place each frame, or swaps in another array, sees the change at the next 
 <code>Refresh()</code>
-.
+, and pays for nothing but the comparison and the hashing. Several arrays with the same numbers, such as copies of one model, share a batch. Up to 256 batches are kept. The one unused longest is replaced first, and a batch that 600 redraws have not drawn is freed. Picking reads the arrays themselves.
 </p>
 <p>
 Nothing on the GPU refers to Unicon heap memory. The walker copies what it needs as it goes.
@@ -814,11 +827,14 @@ Lines and points are drawn with
 <code>GL_LINE_LOOP</code>
  and 
 <code>GL_POINTS</code>
- and are lit like everything else, as they were before. The 
+ and are lit like everything else, as they were before.
+</p>
+<p>
+A core profile need not draw lines wider than one pixel, and a forward compatible context, which is what macOS gives, draws none. So the frontend widens lines itself. With a 
 <code>linewidth</code>
- attribute still goes to 
-<code>glLineWidth()</code>
-. The frontend does not yet widen lines itself, and a forward compatible context, which is what macOS gives, has no lines wider than one pixel. On macOS the SDL build therefore asks for width 1 there.
+ above 1, each segment becomes a rectangle of two triangles that faces the screen. The segment is clipped to the near plane, and at each end the two corners are placed half the width apart from the line, across its direction in the window, at the depth of that end. A line is therefore as many pixels wide in the distance as nearby, as OpenGL's wide lines are. The rectangles carry the normals and texture coordinates of the segment's ends and are lit, fogged and shadowed like any polygon. Line strips and loops are widened segment by segment, with square ends and no joins. The lines of the 
+<code>outline</code>
+ text style are widened the same way. In the shadow map, and for picking, a line stays one pixel wide.
 </p>
 <h3 id="7-6-3d-text">
 7.6 3D text
@@ -892,7 +908,7 @@ As
 </table>
 <p>
 Outlines are read in font units. Curves are flattened into 3 to 12 line segments depending on their length. Each filled contour is joined with the holes inside it into a single ring, which is then cut into triangles by ear clipping 
-[<a class="cite" href="#cite-eberly-earclipping">9</a>]. No GLU tessellator is involved. Glyph images for the texture style are rendered at 48 pixels per em into 1024 by 1024 single-channel textures, and the pixmap and bitmap styles get their own pages at the font's size. Outlines and glyph images are made the first time a glyph is drawn and kept with the font.
+[<a class="cite" href="#cite-eberly-earclipping">9</a>]. No GLU tessellator is involved. Glyph images for the texture style are rendered at 48 pixels per em into 1024 by 1024 single-channel textures, and the pixmap and bitmap styles get their own pages at the font's size. Outlines and glyph images are made the first time a glyph is drawn and kept with the font, which holds the glyph images of the eight sizes and styles drawn most recently.
 </p>
 <p>
 Strings are UTF-8. A byte that does not start a well-formed UTF-8 sequence is taken as a Latin-1 character, so existing Latin-1 strings still draw. Text is not shaped: there is one glyph per character, from left to right, with the font's kerning applied. The string's position is multiplied by 64 before layout, as the old renderer did for FTGL, so a program places text with the same numbers in both renderers.
@@ -1923,6 +1939,334 @@ Lights in Unicon are directional, so the shadows are those of the sun: the backe
 <code>Shadows()</code>
 , or one whose fields changed, is drawn twice, the second time with a map made for what the first found. The fixed-function renderer keeps the records but draws no shadows.
 </p>
+<h3 id="sec-models">
+7.13 Animated models
+</h3>
+<p>
+A character that walks, swings a sword or falls is a mesh whose vertices follow a skeleton of bones, and an animation is a set of keys that say where each bone is at a time. One function draws such a model, and the fields of its record say which animation plays and where it is:
+</p>
+<pre><code class="language-text">DrawModel(W, x, y, z, model, animation)   # record gl_model
+</code></pre>
+<p>
+<code>model</code>
+ is the name of a DirectX 
+<code>.x</code>
+ text file. The file is read the first time it is named and kept for the life of the program, so drawing a model many times, in one window or in several, reads it once. 
+<code>animation</code>
+ is the name of one of the file's animation sets; null draws the model in the pose it was made in. The record has the fields 
+<code>x</code>
+, 
+<code>y</code>
+, 
+<code>z</code>
+, 
+<code>model</code>
+ and 
+<code>animation</code>
+ from the call, and:
+</p>
+<table>
+<thead>
+<tr>
+<th>
+field
+</th>
+<th>
+default
+</th>
+<th>
+what it is
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>frame</code>
+</td>
+<td>
+(plays)
+</td>
+<td>
+where the animation is, in keys
+</td>
+</tr>
+<tr>
+<td>
+<code>speed</code>
+</td>
+<td>
+1
+</td>
+<td>
+how fast it plays, as a multiple of
+</td>
+</tr>
+<tr>
+<td>
+</td>
+<td>
+</td>
+<td>
+the pace the file gives
+</td>
+</tr>
+<tr>
+<td>
+<code>loop</code>
+</td>
+<td>
+(on)
+</td>
+<td>
+0 plays the animation once and keeps
+</td>
+</tr>
+<tr>
+<td>
+</td>
+<td>
+</td>
+<td>
+its last pose
+</td>
+</tr>
+<tr>
+<td>
+<code>clock</code>
+</td>
+<td>
+(real time)
+</td>
+<td>
+the time in seconds
+</td>
+</tr>
+<tr>
+<td>
+<code>fade</code>
+</td>
+<td>
+0
+</td>
+<td>
+seconds a change of animation takes
+</td>
+</tr>
+<tr>
+<td>
+<code>animations</code>
+</td>
+<td>
+</td>
+<td>
+a table of the names of the model's
+</td>
+</tr>
+<tr>
+<td>
+</td>
+<td>
+</td>
+<td>
+animations and their lengths in keys
+</td>
+</tr>
+<tr>
+<td>
+<code>bones</code>
+</td>
+<td>
+</td>
+<td>
+a table of the names of the model's
+</td>
+</tr>
+<tr>
+<td>
+</td>
+<td>
+</td>
+<td>
+bones; a value moves that bone
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+With a null 
+<code>frame</code>
+ the animation plays by itself as long as the window is redrawn: every redraw moves it on by the time since the last one, times 
+<code>speed</code>
+, times the keys per second that the file gives (
+<code>AnimTicksPerSecond</code>
+; 4800, the format's default, if it gives none). At its end it starts again, or stays there if 
+<code>loop</code>
+ is 0. A record that is given another 
+<code>animation</code>
+ starts that one at its beginning. Time is real time unless 
+<code>clock</code>
+ is a number, as for particles (
+<a href="utr30.html#sec-particles">section 7.9</a>
+); setting 
+<code>clock</code>
+ makes the result repeatable or pauses the animation. A program that keeps time itself sets 
+<code>frame</code>
+ instead, to a key from 0 to the length that 
+<code>animations</code>
+ gives; the pose is interpolated between the keys on either side.
+</p>
+<pre><code class="language-unicon">guard := DrawModel(W, x, 0, z, &quot;guard.x&quot;, &quot;Idle&quot;)
+every write(key(guard.animations))  # Idle, Walk, Swing, ...
+guard.animation := &quot;Walk&quot;           # from its first key
+guard.speed := 1.5
+guard.x +:= 0.1                     # and moves
+guard.animation := &quot;Swing&quot;; guard.loop := 0
+guard.frame := 300                  # or pose it at a key
+</code></pre>
+<p>
+Given a 
+<code>fade</code>
+, a record that changes 
+<code>animation</code>
+ moves from the pose it has to the new animation over that many seconds, instead of jumping to it. Each bone goes its own way: its position and scaling along a line and its rotation along the shorter arc. The new animation plays from its beginning during the fade, and the pose the fade starts from stays as it was when the animation was changed. A change in the middle of a fade starts a new one from the pose shown at that moment. The time of a fade is that of 
+<code>clock</code>
+, and 
+<code>speed</code>
+ does not stretch it. A null or zero 
+<code>fade</code>
+ changes the pose at once.
+</p>
+<p>
+<code>bones</code>
+ holds a key for every named bone of the model's skeleton, with null values. Assigning a list to one of them moves that bone on top of the pose its animation gives it, and null leaves it alone again. A list of four numbers is an angle in degrees and an axis, the arguments of 
+<code>Rotate()</code>
+; a list of sixteen is a matrix as 
+<code>MultMatrix()</code>
+ takes, which can also move and scale. Either is applied in the bone's own coordinates and about its joint, as 
+<code>Rotate()</code>
+ or 
+<code>MultMatrix()</code>
+ called after the bone is placed would be, so the mesh the bone moves and all the bones below it follow. This is how a program makes a figure look at something, aim, or lean into a turn while its animation plays:
+</p>
+<pre><code class="language-text">guard.fade := 0.3                   # blend over 0.3 seconds
+guard.animation := &quot;Walk&quot;
+every write(key(guard.bones))       # Hips, Spine, Head, ...
+guard.bones[&quot;Head&quot;] := [40, 0, 1, 0]      # look aside
+guard.bones[&quot;Spine&quot;] := [-10, 1, 0, 0]    # and lean
+guard.bones[&quot;Head&quot;] := &amp;null        # as the animation has it
+</code></pre>
+<p>
+A model is placed like any other shape: at 
+<code>x</code>
+, 
+<code>y</code>
+, 
+<code>z</code>
+ under the transformations in effect, so 
+<code>Rotate()</code>
+ turns it and 
+<code>Scale()</code>
+ sizes it. It is drawn in the materials of its file, with their textures, which are looked for under the name the file gives, then beside the model, then in the current directory; a part without a material is drawn in the material and texture in effect. With 
+<code>texmode=replace</code>
+ or 
+<code>texmode=blend</code>
+ a material's texture is applied that way; otherwise it is multiplied by the lit material. A file without normals gets smooth ones. Models are lit, fogged, picked, given looks and effects, and cast and receive shadows like everything else in the scene.
+</p>
+<p>
+<code>DrawModel()</code>
+ fails if the file cannot be read as a 
+<code>.x</code>
+ text file or the model has no animation of that name. 
+<code>frame</code>
+, 
+<code>speed</code>
+, 
+<code>clock</code>
+ and 
+<code>fade</code>
+ are not negative. A 
+<code>frame</code>
+ past the end of an animation that loops counts from its beginning again. The keys of 
+<code>bones</code>
+ are names of the model's bones, and their values null or lists of 4 or 16 numbers.
+</p>
+<p>
+The program below draws one model three times, each record with its own animation, speed and looping. The walker turns its head to its side through 
+<code>bones</code>
+.
+</p>
+<pre><code class="language-unicon"># An animated model, drawn three times: walking, swinging its sword and
+# falling.  The walker looks to its side.  The first argument is the
+# model, the warrior of uni/3d/models by default.  With a second argument, an image of the window is written
+# there after 1.3 seconds, or as many as the third argument says;
+# otherwise the figures move until a key is pressed.
+procedure main(args)
+   local w, file, walker, fighter, faller, k, secs
+   file := \args[1] | &quot;../../../uni/3d/models/warrior.x&quot;
+   w := open(&quot;models&quot;, &quot;gl&quot;, &quot;size=480,270&quot;, &quot;bg=black&quot;) |
+      stop(&quot;no 3D window: &quot;, &amp;errortext)
+   WAttrib(w, &quot;light0=on, diffuse white; ambient gray; position -1,1.5,1.5&quot;)
+   Eye(w, 0, 50, 210, 0, 28, 0)
+   Skybox(w, &quot;deep sky blue&quot;)
+   Shadows(w).size := 150
+   Fg(w, &quot;diffuse light gray&quot;)
+   DrawPolygon(w, -300, 0, 300, 300, 0, 300, 300, 0, -300, -300, 0, -300)
+
+   walker := DrawModel(w, -60, 0, 0, file, &quot;Walk&quot;) | stop(&quot;no model &quot;, file)
+   fighter := DrawModel(w, 0, 0, 0, file, &quot;Swing&quot;)
+   faller := DrawModel(w, 60, 0, 0, file, &quot;Die&quot;)
+   every k := key(walker.animations) do
+      write(k, &quot;: &quot;, walker.animations[k], &quot; keys&quot;)
+
+   # the file's keys are frames of a 24 frames a second animation
+   every (walker | fighter | faller).speed := 24 / 4800.0
+   fighter.speed /:= 2                  # a slow swing
+   faller.loop := 0                     # falls once and stays down
+   walker.bones[&quot;Bip01_Head&quot;] := [50, 1, 0, 0]     # looks to its side
+
+   if \args[2] then {
+      secs := real(args[3]) | 1.3
+      every (walker | fighter | faller).clock := 0
+      Refresh(w)
+      every (walker | fighter | faller).clock := secs
+      Refresh(w)
+      WriteImage(w, args[2])
+      }
+   else until *Pending(w) &gt; 0 do {
+      Refresh(w)
+      delay(20)
+      }
+end
+</code></pre>
+<figure class="figure" id="figure-figure-8-the-three-figures-after-0-4-seconds-left-and-after-1-3-right">
+<img src="utr30/models.png" alt="The three figures after 0.4 seconds, left, and after 1.3, right.">
+<figcaption>Figure 8: The three figures after 0.4 seconds, left, and after 1.3, right.</figcaption>
+</figure>
+<p>
+The loader keeps a model as one array of vertices, each with up to four bones and their weights, triangles grouped by material, the frames of the skeleton and the keys of each animation set. Posing gives one matrix for each bone: its keys, or the frame's own transformation where the animation has none, are interpolated at the time asked, multiplied down the skeleton, and combined with the bone's offset matrix. Keys may be matrices or separate rotations, scalings and translations; rotations are interpolated as quaternions. During a fade the matrix a bone has in its parent is taken apart into a position, a rotation and a scaling, each is blended with the part of the pose the fade started from, and the matrix is put together again. The matrices of 
+<code>bones</code>
+ are then multiplied in before the skeleton is multiplied down, which is what makes the bones below follow. The shader-based renderer keeps the vertices and triangles of each model on the GPU for as long as the window lasts. At each draw it sends only the bone matrices, as the rows of a small floating-point texture, and the default vertex shader blends them by the weights of every vertex, so an animated model costs no more to draw than a still one and takes part in the shadow pass with the same shader. Picking, which is done on the CPU, applies the same matrices in C. The fixed-function renderer does too, and draws the resulting vertices as arrays, so both renderers draw the same poses. What a record plays, where it is, and the pose it had when it was last drawn, from which a fade starts, are kept with the model's data and not on the display list.
+</p>
+<p>
+The 
+<code>graphics3d</code>
+ package of 
+<code>uni/3d</code>
+ draws its skinned models this way in the rendering mode 
+<code>&quot;native&quot;</code>
+: 
+<code>SkinnedModelObject3D(name, &quot;native&quot;)</code>
+ loads and renders as in the other modes, and 
+<code>calc_animation()</code>
+ then sets the animation and frame of the record instead of moving every vertex in Unicon. The record is the object's 
+<code>native</code>
+ field once the object is rendered, and a program sets its 
+<code>fade</code>
+ and 
+<code>bones</code>
+ there. Twelve characters of 54,000 vertices and 506 bones together take about 100 milliseconds a frame to pose in Unicon and 5 to 8 to pose and draw this way, with Mesa's software renderer on one core.
+</p>
 <h2 id="sec-contexts">
 8. Contexts per window system
 </h2>
@@ -2133,7 +2477,9 @@ Textures.
 <strong>
 Wide lines
 </strong>
- are not wider than one pixel where the context does not allow it (
+ are rectangles with square ends, as wide as 
+<code>linewidth</code>
+ says on every platform, where OpenGL's own were limited to the widths its driver offered (
 <a href="utr30.html#sec-lines">section 7.5</a>
 ).
 </p>
@@ -2245,7 +2591,7 @@ What programs can observe stays the same: the display list, matrix and light sem
 <p>
 The tests open 3D windows, subwindows and 2D windows next to them, and must run cleanly on any 3D build. 
 <code>gl3d</code>
- checks 3D drawing by the pixels it reads back. Nine tests are new:
+ checks 3D drawing by the pixels it reads back. Thirteen tests are new:
 </p>
 <ul>
 <li>
@@ -2269,7 +2615,7 @@ The tests open 3D windows, subwindows and 2D windows next to them, and must run 
 <code>font3d</code>
  draws an 
 <code>H</code>
- in each 3D text style and counts lit pixels in and around the letter. It checks that bitmap and pixmap text face the screen however the scene is turned, that UTF-8 and Latin-1 strings draw the same characters, and that a character beyond Latin-1 draws. The pixels are checked with 
+ in each 3D text style and counts lit pixels in and around the letter. It checks that bitmap and pixmap text face the screen however the scene is turned, that UTF-8 and Latin-1 strings draw the same characters, and that a character beyond Latin-1 draws. It draws pixmap text at more sizes than glyph images are kept for, and the first size again. The pixels are checked with 
 <code>UNICON3D=core</code>
 ; with FTGL the text is only drawn.
 </p>
@@ -2354,6 +2700,70 @@ The tests open 3D windows, subwindows and 2D windows next to them, and must run 
  0 still cast it, and that light1, which is off, 
 <code>amount</code>
  0 and taking the record away cast none; with the fixed-function renderer, that the floor is never darkened. With both it checks the values that are refused.
+</p>
+</li>
+<li>
+<p>
+<code>model</code>
+ writes a small 
+<code>.x</code>
+ model, an arm of two bones with two animations, and draws it with 
+<code>DrawModel()</code>
+. It compares a grid of mean colors of several poses, set by 
+<code>frame</code>
+, with 
+<code>model.ref</code>
+, which both renderers must match. With 
+<code>clock</code>
+ set, it then checks against those poses that an animation plays at the file's pace and at the 
+<code>speed</code>
+ asked, stops at speed 0, starts again at its end or stays there with 
+<code>loop</code>
+ 0, and starts at its beginning when the record is given another animation. Bones are then turned and moved through 
+<code>bones</code>
+: half of the animation's quarter turn set on the upper bone gives the pose of its middle key, and on top of that key the pose of its last; a matrix on the lower bone moves the upper one with it, and one more pose is compared with the reference. With 
+<code>fade</code>
+ set, a change of animation shows the old pose at first, the pose half way between the two in the middle and the new one at the end, a change in the middle of a fade starts from the pose shown, and a zero or null 
+<code>fade</code>
+ changes at once. 
+<code>xmodel</code>
+ draws its model once more in the 
+<code>&quot;native&quot;</code>
+ mode of the 
+<code>graphics3d</code>
+ package.
+</p>
+</li>
+<li>
+<p>
+<code>batch</code>
+ draws a floor of 800 triangles under a sphere that casts a shadow on it, and reads a grid of pixels. It checks that the floor is drawn the same after several redraws, when the shader-based renderer draws it from the GPU, that coordinates changed through 
+<code>WindowContents()</code>
+ show at the next 
+<code>Refresh()</code>
+ and stay, and that changed normals do too.
+</p>
+</li>
+<li>
+<p>
+<code>lines</code>
+ draws lines with 
+<code>linewidth</code>
+ 1, 2, 5 and 11 and counts the pixels across them. With 
+<code>UNICON3D=core</code>
+ it checks that each is exactly as wide as asked, that a line is as long as its ends are apart, that a line is as wide far away as nearby, and that a strip, a line through the near plane and a line of no length are drawn; with the fixed-function renderer, that the lines are drawn and no wider than asked.
+</p>
+</li>
+<li>
+<p>
+<code>state</code>
+ checks what one draw must not leave for the next: a textured polygon after a sphere that has no texture, the alpha of an 
+<code>r,g,b,a</code>
+ color with 
+<code>rgbmode=24</code>
+, and colors given to 
+<code>open()</code>
+ in two windows.
 </p>
 </li>
 </ul>
@@ -2559,21 +2969,15 @@ Drawing straight into SDL windows.
 </p>
 <p>
 <strong>
-Meshes kept on the GPU.
-</strong>
- Polygons are streamed on every redraw. If measurements on large static scenes show this to be too slow, vertex buffers can be kept per display-list entry and checked against the entry on each redraw.
-</p>
-<p>
-<strong>
 Offscreen rendering.
 </strong>
  Framebuffer objects give render-to- texture, saving a 3D window as an image, and running the tests without a display.
 </p>
 <p>
 <strong>
-Wide lines and extruded text.
+Extruded text.
 </strong>
- Lines wider than one pixel should be expanded into screen-space quads in the frontend, so that they work in every core context. Extruded text needs a depth.
+ Extruded text needs a depth.
 </p>
 <p>
 <strong>
@@ -2598,6 +3002,16 @@ Effects.
 ) could gain textures and collisions with the ground; at very large counts, moving them in a compute shader (OpenGL 4.3) would take the bookkeeping off the CPU. Shadows (
 <a href="utr30.html#sec-shadows">section 7.12</a>
 ) come from one light with one map; cascades of maps would keep them sharp from near to far, and positional lights, if Unicon gains them, would need maps of their own.
+</p>
+<p>
+<strong>
+Models.
+</strong>
+ 
+<code>DrawModel()</code>
+ (
+<a href="utr30.html#sec-models">section 7.13</a>
+) plays one animation at a time and blends only from one to the next. Playing two animations together, such as a wave of the arm over a walk, and attaching one model to a bone of another fit the same record as further fields. Other file formats, such as glTF, need only a loader that fills the same model data.
 </p>
 <p>
 <strong>

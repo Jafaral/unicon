@@ -20,7 +20,8 @@
    the view angle, the new fullscreen attribute, and new
    functions for what only shaders draw: Shader(), which picks
    one of a few built-in looks, Fog(), DrawParticles(), Effect(),
-   Skybox() and Shadows().
+   Skybox() and Shadows(), and DrawModel(), which draws animated
+   models with both renderers.
 :keywords: Unicon, 3D graphics, OpenGL, core profile, shaders, GLSL,
    FreeType, picking, SDL, macOS, technical report.
 :docclass: report
@@ -82,7 +83,8 @@ fire and sparks (:ref:`section 7.9 <sec-particles>`), and
 effects over the whole frame, such as bloom and outlines
 (:ref:`section 7.10 <sec-effects>`), a sky behind the scene
 (:ref:`section 7.11 <sec-skybox>`), and shadows
-(:ref:`section 7.12 <sec-shadows>`). Shader code of the
+(:ref:`section 7.12 <sec-shadows>`). Animated models are skinned
+by the vertex shader (:ref:`section 7.13 <sec-models>`). Shader code of the
 program's own comes only if built-in effects fall short
 (:ref:`section 13 <sec-future>`).
 
@@ -117,21 +119,23 @@ window keeps a Unicon list of records and lists, returned by
 their fields, then call ``Refresh()``. The renderer cannot see
 such changes, because Unicon records and lists have no write
 barrier. So it reads every entry on every redraw, as the
-fixed-function renderer does, and keeps nothing between two
-redraws that a program could change behind its back.
+fixed-function renderer does, and uses nothing kept from an
+earlier redraw that a program could have changed since.
 
 **Cache only what depends on parameters alone.** A mesh is kept
 only if it is fully determined by the numbers it was built
 from, and it is looked up by those numbers each time. A sphere
 of a given number of slices and rings is the same mesh whatever
 its center or radius.
+A large batch of polygons is kept the same way, looked up by
+its coordinates.
 
 **The frontend makes no graphics calls.** Matrix arithmetic,
 lighting state, tessellation, polygon triangulation, glyph
-outlines and picking are plain C code. The backend has twenty
-entry points: make and free contexts, meshes and textures, set
-the viewport, clear, draw, and draw particles, the sky, effects
-and shadows.
+outlines and picking are plain C code. The backend has twenty-four
+entry points: make and free contexts, meshes, models and textures,
+set the viewport, clear, draw, and draw particles, the sky, effects,
+shadows and models.
 
 **One program, one renderer.** The renderer is chosen when the
 first 3D window opens and stays for the life of the program. SDL
@@ -320,9 +324,9 @@ error 151.
 ---------------
 
 ``rglcore.ri`` is the OpenGL 3.3 core backend. It needs nothing
-newer than OpenGL 1.1 from the system headers. The 41 newer
+newer than OpenGL 1.1 from the system headers. The 43 newer
 functions it calls (shaders, programs, uniforms, buffers,
-vertex arrays, ``glGenerateMipmap``) are looked up by name when
+vertex arrays, framebuffers, ``glGenerateMipmap``) are looked up by name when
 the first 3D window opens: with ``glXGetProcAddressARB`` on X11
 and ``SDL_GL_GetProcAddress`` on SDL. There is no GLEW or other
 loader library. If any function is missing, the renderer is not
@@ -371,12 +375,31 @@ frame gets a new tessellation every frame, as it would without
 a cache; one that does not change it gets a cache hit.
 
 Points, lines and polygons (``DrawPoint()``, ``DrawLine()``,
-``DrawPolygon()``, ``FillPolygon()`` and the rest) are never
-cached. Their coordinates are read from the program's arrays on
-every redraw, converted to floats, and appended to the stream
-buffer. A program that rewrites the vertices of a mesh in place
-each frame, or swaps in another array, sees the change at the
-next ``Refresh()``.
+``DrawPolygon()``, ``FillPolygon()`` and the rest) are read from
+the program's arrays on every redraw. Points, lines and small
+batches of polygons are converted to floats and appended to the
+stream buffer each time.
+
+A batch of polygons of 64 vertices or more, such as the
+triangles of a terrain or of a model, is kept on the GPU once it
+has been drawn unchanged in two redraws. Its key is three
+word-sized hashes of its coordinates, of the normals and texture
+coordinates it is drawn with, and of how they are read (the
+``meshmode``, the ``dim`` and the ``normode``). A kept batch
+also keeps a copy of those numbers. When a redraw reads a batch
+from arrays it was drawn from before, the arrays are compared
+with the copy, once per redraw however many passes draw them;
+other arrays are hashed. A batch whose numbers match is drawn
+from its vertex buffer, with no vertex converted, triangulated
+or sent. One that does not match is streamed, so a program that
+rewrites the vertices of a mesh in place each frame, or swaps in
+another array, sees the change at the next ``Refresh()``, and
+pays for nothing but the comparison and the hashing. Several
+arrays with the same numbers, such as copies of one model, share
+a batch. Up to 256 batches are kept.
+The one unused longest is replaced first, and a batch that 600
+redraws have not drawn is freed. Picking reads the arrays
+themselves.
 
 Nothing on the GPU refers to Unicon heap memory. The walker
 copies what it needs as it goes.
@@ -520,12 +543,23 @@ otherwise the normal is (0, 0, 1).
 
 Lines and points are drawn with ``GL_LINES``,
 ``GL_LINE_STRIP``, ``GL_LINE_LOOP`` and ``GL_POINTS`` and are
-lit like everything else, as they were before. The
-``linewidth`` attribute still goes to ``glLineWidth()``. The
-frontend does not yet widen lines itself, and a forward
-compatible context, which is what macOS gives, has no lines
-wider than one pixel. On macOS the SDL build therefore asks for
-width 1 there.
+lit like everything else, as they were before.
+
+A core profile need not draw lines wider than one pixel, and a
+forward compatible context, which is what macOS gives, draws
+none. So the frontend widens lines itself. With a ``linewidth``
+above 1, each segment becomes a rectangle of two triangles that
+faces the screen. The segment is clipped to the near plane, and
+at each end the two corners are placed half the width apart
+from the line, across its direction in the window, at the depth
+of that end. A line is therefore as many pixels wide in the
+distance as nearby, as OpenGL's wide lines are. The rectangles
+carry the normals and texture coordinates of the segment's
+ends and are lit, fogged and shadowed like any polygon. Line
+strips and loops are widened segment by segment, with square
+ends and no joins. The lines of the ``outline`` text style are
+widened the same way. In the shadow map, and for picking, a
+line stays one pixel wide.
 
 7.6 3D text
 -----------
@@ -568,7 +602,8 @@ Glyph images for the texture style are rendered at 48 pixels
 per em into 1024 by 1024 single-channel textures, and the
 pixmap and bitmap styles get their own pages at the font's
 size. Outlines and glyph images are made the first time a
-glyph is drawn and kept with the font.
+glyph is drawn and kept with the font, which holds the glyph
+images of the eight sizes and styles drawn most recently.
 
 Strings are UTF-8. A byte that does not start a well-formed
 UTF-8 sequence is taken as a Latin-1 character, so existing
@@ -1016,6 +1051,173 @@ one whose fields changed, is drawn twice, the second time with
 a map made for what the first found. The fixed-function renderer
 keeps the records but draws no shadows.
 
+.. _sec-models:
+
+7.13 Animated models
+--------------------
+
+A character that walks, swings a sword or falls is a mesh whose
+vertices follow a skeleton of bones, and an animation is a set of
+keys that say where each bone is at a time. One function draws
+such a model, and the fields of its record say which animation
+plays and where it is:
+
+::
+
+   DrawModel(W, x, y, z, model, animation)   # record gl_model
+
+``model`` is the name of a DirectX ``.x`` text file. The file is
+read the first time it is named and kept for the life of the
+program, so drawing a model many times, in one window or in
+several, reads it once. ``animation`` is the name of
+one of the file's animation sets; null draws the model in the
+pose it was made in. The record has the fields ``x``, ``y``,
+``z``, ``model`` and ``animation`` from the call, and:
+
+==============  ===========  ======================================
+field           default      what it is
+==============  ===========  ======================================
+``frame``       (plays)      where the animation is, in keys
+``speed``       1            how fast it plays, as a multiple of
+                             the pace the file gives
+``loop``        (on)         0 plays the animation once and keeps
+                             its last pose
+``clock``       (real time)  the time in seconds
+``fade``        0            seconds a change of animation takes
+``animations``               a table of the names of the model's
+                             animations and their lengths in keys
+``bones``                    a table of the names of the model's
+                             bones; a value moves that bone
+==============  ===========  ======================================
+
+With a null ``frame`` the animation plays by itself as long as
+the window is redrawn: every redraw moves it on by the time since
+the last one, times ``speed``, times the keys per second that the
+file gives (``AnimTicksPerSecond``; 4800, the format's default,
+if it gives none). At its end it starts again, or stays there if
+``loop`` is 0. A record that is given another ``animation``
+starts that one at its beginning. Time is real time unless
+``clock`` is a number, as for particles
+(:ref:`section 7.9 <sec-particles>`); setting ``clock`` makes
+the result repeatable or pauses the animation. A program that
+keeps time itself sets ``frame`` instead, to a key from 0 to the
+length that ``animations`` gives; the pose is interpolated
+between the keys on either side.
+
+::
+
+   guard := DrawModel(W, x, 0, z, "guard.x", "Idle")
+   every write(key(guard.animations))  # Idle, Walk, Swing, ...
+   guard.animation := "Walk"           # from its first key
+   guard.speed := 1.5
+   guard.x +:= 0.1                     # and moves
+   guard.animation := "Swing"; guard.loop := 0
+   guard.frame := 300                  # or pose it at a key
+
+Given a ``fade``, a record that changes ``animation`` moves from
+the pose it has to the new animation over that many seconds,
+instead of jumping to it. Each bone goes its own way: its
+position and scaling along a line and its rotation along the
+shorter arc. The new animation plays from its beginning during
+the fade, and the pose the fade starts from stays as it was when
+the animation was changed. A change in the middle of a fade
+starts a new one from the pose shown at that moment. The time of
+a fade is that of ``clock``, and ``speed`` does not stretch it.
+A null or zero ``fade`` changes the pose at once.
+
+``bones`` holds a key for every named bone of the model's
+skeleton, with null values. Assigning a list to one of them
+moves that bone on top of the pose its animation gives it, and
+null leaves it alone again. A list of four numbers is an angle in
+degrees and an axis, the arguments of ``Rotate()``; a list of
+sixteen is a matrix as ``MultMatrix()`` takes, which can also
+move and scale. Either is applied in the bone's own coordinates
+and about its joint, as ``Rotate()`` or ``MultMatrix()`` called
+after the bone is placed would be, so the mesh the bone moves and
+all the bones below it follow. This is how a program makes a
+figure look at something, aim, or lean into a turn while its
+animation plays:
+
+::
+
+   guard.fade := 0.3                   # blend over 0.3 seconds
+   guard.animation := "Walk"
+   every write(key(guard.bones))       # Hips, Spine, Head, ...
+   guard.bones["Head"] := [40, 0, 1, 0]      # look aside
+   guard.bones["Spine"] := [-10, 1, 0, 0]    # and lean
+   guard.bones["Head"] := &null        # as the animation has it
+
+A model is placed like any other shape: at ``x``, ``y``, ``z``
+under the transformations in effect, so ``Rotate()`` turns it and
+``Scale()`` sizes it. It is drawn in the materials of its file,
+with their textures, which are looked for under the name the
+file gives, then beside the model, then in the current
+directory; a part without a material is drawn in the material
+and texture in effect. With ``texmode=replace`` or
+``texmode=blend`` a material's texture is applied that way;
+otherwise it is multiplied by the lit material. A file without
+normals gets smooth ones. Models are lit, fogged, picked, given
+looks and effects, and cast and receive shadows like everything
+else in the scene.
+
+``DrawModel()`` fails if the file cannot be read as a ``.x``
+text file or the model has no animation of that name. ``frame``,
+``speed``, ``clock`` and ``fade`` are not negative. A ``frame``
+past the end of an animation that loops counts from its beginning
+again. The keys of ``bones`` are names of the model's bones, and
+their values null or lists of 4 or 16 numbers.
+
+The program below draws one model three times, each record with
+its own animation, speed and looping. The walker turns its head
+to its side through ``bones``.
+
+.. literalinclude:: utr30/models.icn
+   :language: unicon
+
+.. figure:: utr30/models.png
+
+   The three figures after 0.4 seconds, left, and after 1.3, right.
+
+The loader keeps a model as one array of vertices, each with up
+to four bones and their weights, triangles grouped by material,
+the frames of the skeleton and the keys of each animation set.
+Posing gives one matrix for each bone: its keys, or the frame's
+own transformation where the animation has none, are interpolated
+at the time asked, multiplied down the skeleton, and combined
+with the bone's offset matrix. Keys may be matrices or separate
+rotations, scalings and translations; rotations are interpolated
+as quaternions. During a fade the matrix a bone has in its
+parent is taken apart into a position, a rotation and a scaling,
+each is blended with the part of the pose the fade started from,
+and the matrix is put together again. The matrices of ``bones``
+are then multiplied in before the skeleton is multiplied down,
+which is what makes the bones below follow. The shader-based
+renderer keeps the vertices and
+triangles of each model on the GPU for as long as the window
+lasts. At each draw it sends only the bone matrices, as the rows
+of a small floating-point texture, and the default vertex shader
+blends them by the weights of every vertex, so an animated model
+costs no more to draw than a still one and takes part in the
+shadow pass with the same shader. Picking, which is done on the
+CPU, applies the same matrices in C. The fixed-function renderer
+does too, and draws the resulting vertices as arrays, so both
+renderers draw the same poses. What a record plays, where it
+is, and the pose it had when it was last drawn, from which a fade
+starts, are kept with the model's data and not on the display
+list.
+
+The ``graphics3d`` package of ``uni/3d`` draws its skinned models
+this way in the rendering mode ``"native"``:
+``SkinnedModelObject3D(name, "native")`` loads and renders as in
+the other modes, and ``calc_animation()`` then sets the
+animation and frame of the record instead of moving every vertex
+in Unicon. The record is the object's ``native`` field once
+the object is rendered, and a program sets its ``fade`` and
+``bones`` there. Twelve characters of 54,000 vertices and 506 bones
+together take about 100 milliseconds a frame to pose in Unicon
+and 5 to 8 to pose and draw this way, with Mesa's software
+renderer on one core.
+
 .. _sec-contexts:
 
 8. Contexts per window system
@@ -1177,8 +1379,10 @@ programs.
 - **Textures.** Images that are not powers of two keep their
   full size, and minified textures are filtered through
   mipmaps instead of taking the nearest texel.
-- **Wide lines** are not wider than one pixel where the
-  context does not allow it (:ref:`section 7.5 <sec-lines>`).
+- **Wide lines** are rectangles with square ends, as wide as
+  ``linewidth`` says on every platform, where OpenGL's own were
+  limited to the widths its driver offered
+  (:ref:`section 7.5 <sec-lines>`).
 - **3D text** is drawn by FreeType, not FTGL, with its own
   glyph rasterization and triangulation. It is available
   whenever the build has FreeType, even without FTGL.
@@ -1226,7 +1430,7 @@ with a message.
 
 The tests open 3D windows, subwindows and 2D windows next to
 them, and must run cleanly on any 3D build. ``gl3d`` checks 3D
-drawing by the pixels it reads back. Nine tests are new:
+drawing by the pixels it reads back. Thirteen tests are new:
 
 - ``frames`` draws thirteen scenes, each in a new window:
   shapes, sphere detail, materials, lights, transforms,
@@ -1247,7 +1451,9 @@ drawing by the pixels it reads back. Nine tests are new:
   lit pixels in and around the letter. It checks that bitmap
   and pixmap text face the screen however the scene is turned,
   that UTF-8 and Latin-1 strings draw the same characters, and
-  that a character beyond Latin-1 draws. The pixels are checked
+  that a character beyond Latin-1 draws. It draws pixmap text
+  at more sizes than glyph images are kept for, and the first
+  size again. The pixels are checked
   with ``UNICON3D=core``; with FTGL the text is only drawn.
 - ``fov`` measures the height of a cube on the screen. It
   checks the default view, ``fovangle=53.130102`` against the
@@ -1296,6 +1502,43 @@ drawing by the pixels it reads back. Nine tests are new:
   none; with the fixed-function renderer, that the floor is
   never darkened. With both it checks the values that are
   refused.
+- ``model`` writes a small ``.x`` model, an arm of two bones
+  with two animations, and draws it with ``DrawModel()``. It
+  compares a grid of mean colors of several poses, set by
+  ``frame``, with ``model.ref``, which both renderers must
+  match. With ``clock`` set, it then checks against those poses
+  that an animation plays at the file's pace and at the
+  ``speed`` asked, stops at speed 0, starts again at its end or
+  stays there with ``loop`` 0, and starts at its beginning when
+  the record is given another animation. Bones are then turned
+  and moved through ``bones``: half of the animation's quarter
+  turn set on the upper bone gives the pose of its middle key,
+  and on top of that key the pose of its last; a matrix on the
+  lower bone moves the upper one with it, and one more pose is
+  compared with the reference. With ``fade`` set, a change of animation shows the
+  old pose at first, the pose half way between the two in the
+  middle and the new one at the end, a change in the middle of a
+  fade starts from the pose shown, and a zero or null ``fade``
+  changes at once. ``xmodel`` draws its
+  model once more in the ``"native"`` mode of the ``graphics3d``
+  package.
+- ``batch`` draws a floor of 800 triangles under a sphere that
+  casts a shadow on it, and reads a grid of pixels. It checks
+  that the floor is drawn the same after several redraws, when
+  the shader-based renderer draws it from the GPU, that
+  coordinates changed through ``WindowContents()`` show at the
+  next ``Refresh()`` and stay, and that changed normals do too.
+- ``lines`` draws lines with ``linewidth`` 1, 2, 5 and 11 and
+  counts the pixels across them. With ``UNICON3D=core`` it
+  checks that each is exactly as wide as asked, that a line is
+  as long as its ends are apart, that a line is as wide far away
+  as nearby, and that a strip, a line through the near plane and
+  a line of no length are drawn; with the fixed-function
+  renderer, that the lines are drawn and no wider than asked.
+- ``state`` checks what one draw must not leave for the next: a
+  textured polygon after a sphere that has no texture, the alpha
+  of an ``r,g,b,a`` color with ``rgbmode=24``, and colors given
+  to ``open()`` in two windows.
 
 12.2 What has been checked where
 --------------------------------
@@ -1417,19 +1660,11 @@ drawing on a 3D window and subwindows would then be drawn with
 OpenGL too, and ``Pixel()`` and ``WriteImage()`` would read the
 frame back only when they are called.
 
-**Meshes kept on the GPU.** Polygons are streamed on every
-redraw. If measurements on large static scenes show this to be
-too slow, vertex buffers can be kept per display-list entry and
-checked against the entry on each redraw.
-
 **Offscreen rendering.** Framebuffer objects give render-to-
 texture, saving a 3D window as an image, and running the tests
 without a display.
 
-**Wide lines and extruded text.** Lines wider than one pixel
-should be expanded into screen-space quads in the frontend, so
-that they work in every core context. Extruded text needs a
-depth.
+**Extruded text.** Extruded text needs a depth.
 
 **Image comparison.** ``frames`` compares coarse grids. Keeping
 a difference image for each scene that strays would make the
@@ -1451,6 +1686,14 @@ bookkeeping off the CPU. Shadows
 map; cascades of maps would keep them sharp from near to far,
 and positional lights, if Unicon gains them, would need maps of
 their own.
+
+**Models.** ``DrawModel()`` (:ref:`section 7.13 <sec-models>`)
+plays one animation at a time and blends only from one to the
+next. Playing two animations together, such as a wave of the arm
+over a walk, and attaching one model to a bone of another fit the
+same record as further fields. Other file formats, such as glTF,
+need only a loader
+that fills the same model data.
 
 **User shaders.** Shader code of a program's own should come
 only if built-in effects fall short. GLSL in Unicon strings
