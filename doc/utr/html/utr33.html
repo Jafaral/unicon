@@ -1,0 +1,1191 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="basic"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calling Unicon from C and Other Languages</title>
+<script>
+(function(){try{var t=localStorage.getItem('uscribe-theme');
+if(t==='basic'||t==='classic'||t==='dark')
+document.documentElement.setAttribute('data-theme',t);
+else t='basic';
+document.write('<link id="theme-css" rel="stylesheet" href="_static/theme-'+t+'.css">');
+}catch(e){document.write('<link id="theme-css" rel="stylesheet" href="_static/theme-basic.css">');}})();
+</script>
+<noscript><link id="theme-css" rel="stylesheet" href="_static/theme-basic.css"></noscript>
+<link rel="stylesheet" href="_static/highlight.css">
+<script defer src="_static/search.js"></script>
+<script defer src="_static/highlight-unicon.js"></script>
+<script defer src="_static/theme-switcher.js"></script>
+</head><body>
+<div class="layout">
+<nav class="sidebar" aria-label="Report contents">
+<div class="book-title"><a href="index.html">Unicon Technical Reports</a></div>
+<label class="search-hint" for="theme-select">Theme</label>
+<select class="search-box" id="theme-select" aria-label="Color theme">
+<option value="basic">basic</option>
+<option value="classic">classic</option>
+<option value="dark">dark</option>
+</select>
+<p class="search-hint">Filter sections; Enter for full search</p>
+<input class="search-box" id="nav-search" type="search" 
+placeholder="Search..." aria-label="Filter section list">
+<ol id="nav-toc">
+<li class="toc-l1"><a href="#sec-intro">1. Introduction
+</a></li>
+<li class="toc-l1"><a href="#sec-build">2. Building libunicon
+</a></li>
+<li class="toc-l1"><a href="#sec-export">3. Exporting Procedures with $export
+</a></li>
+<li class="toc-l2"><a href="#sec-export-example">3.1 An Example
+</a></li>
+<li class="toc-l2"><a href="#sec-export-syntax">3.2 Prototypes
+</a></li>
+<li class="toc-l2"><a href="#sec-export-types">3.3 Types
+</a></li>
+<li class="toc-l2"><a href="#sec-export-status">3.4 Outcomes
+</a></li>
+<li class="toc-l2"><a href="#sec-export-build">3.5 The Generated Library
+</a></li>
+<li class="toc-l2"><a href="#sec-export-unicon">3.6 Calling a Library from Unicon
+</a></li>
+<li class="toc-l1"><a href="#sec-api">4. The C Interface
+</a></li>
+<li class="toc-l2"><a href="#sec-api-life">4.1 Loading a Program
+</a></li>
+<li class="toc-l2"><a href="#sec-api-values">4.2 Values and Handles
+</a></li>
+<li class="toc-l2"><a href="#sec-api-call">4.3 Calling
+</a></li>
+<li class="toc-l2"><a href="#sec-api-status">4.4 Outcomes
+</a></li>
+<li class="toc-l1"><a href="#sec-threads">5. Threads
+</a></li>
+<li class="toc-l1"><a href="#sec-errors">6. Errors and Termination
+</a></li>
+<li class="toc-l1"><a href="#sec-limits">7. Limitations
+</a></li>
+<li class="toc-l1"><a href="#sec-license">License
+</a></li>
+<li class="toc-l1"><a href="#references">References
+</a></li>
+</ol>
+<p class="search-hint"><a href="search.html">Search page</a></p>
+</nav>
+<div class="main">
+<header class="report-masthead">
+<h1 class="report-title">Calling Unicon from C and Other Languages</h1>
+<p class="report-authors">Jafar Al-Gharaibeh</p>
+<p class="report-tr">Unicon Technical Report: 33</p>
+<p class="report-date">December 2026</p>
+<p class="report-pdf"><a href="utr33.pdf">pdf</a> | <a href="_sources/utr33.rst.txt">txt</a></p>
+<div class="report-abstract">
+<p class="report-abstract-label">Abstract</p>
+<p>This report describes libunicon, the Unicon run-time system built as a shared library, and the two ways other programs use it. A Unicon source file may declare C prototypes for its procedures with $export; unicon -shared then builds a shared library in which each declared procedure is an ordinary C function, together with a header, so that C, Python, Go and any language with a C foreign function interface call Unicon procedures as they call C. A C program may also use the library's C interface directly: it loads a Unicon program, builds and inspects Unicon values through handles, and calls procedures, built-in functions and operators. Run-time errors, failure and calls of exit() return to the caller with a status; the host process continues. Any host thread may call into the library, and Unicon threads run alongside. libunicon is built only when configured with --enable-libunicon; iconx and ordinary Unicon programs are unaffected.</p>
+<p class="report-keywords"><span class="report-keywords-label">Keywords:</span> Unicon, embedding, shared library, libunicon, $export, unicon -shared, C, Python, Go, technical report.</p>
+</div>
+<p class="report-organization">Unicon Project<br><a href="http://unicon.org">http://unicon.org</a></p>
+</header>
+<h2 id="sec-intro">
+1. Introduction
+</h2>
+<p>
+Unicon programs call C through the foreign function interface of UTR 31 
+[<a class="cite" href="#cite-utr31">1</a>]. This report covers the opposite direction: a program written in C, or in a language that can call C, calls Unicon procedures. The Unicon code runs in the caller's process, on the caller's threads, with the full run-time system: strings, structures, generators, string scanning, threads and garbage collection.
+</p>
+<p>
+Two interfaces are provided:
+</p>
+<ul>
+<li>
+<p>
+<strong>
+$export and unicon -shared
+</strong>
+ (
+<a href="utr33.html#sec-export">section 3</a>
+). A prototype placed in the Unicon source names a procedure and its C types. The translator builds a shared library with one C function per prototype and a header that declares them. The caller needs no knowledge of Unicon values.
+</p>
+</li>
+<li>
+<p>
+<strong>
+The C interface
+</strong>
+ (
+<a href="utr33.html#sec-api">section 4</a>
+). The header 
+<code>unicon.h</code>
+ declares functions that load a program, create and read Unicon values, and call any procedure, built-in function or operator. This interface handles values of every type, including lists, tables and records.
+</p>
+</li>
+</ul>
+<p>
+Both rest on the same library, 
+<code>libunicon.so</code>
+, and follow the same rules for threads (
+<a href="utr33.html#sec-threads">section 5</a>
+) and for errors and termination (
+<a href="utr33.html#sec-errors">section 6</a>
+). The report follows the format of the Unicon Technical Reports 
+[<a class="cite" href="#cite-jeffery-utr15">2</a>].
+</p>
+<h2 id="sec-build">
+2. Building libunicon
+</h2>
+<p>
+libunicon is enabled at configuration time:
+</p>
+<pre><code class="language-sh">./configure --enable-libunicon
+make
+</code></pre>
+<p>
+The option compiles a second, position-independent copy of the interpreter's run-time system and links it as 
+<code>rt/lib/libunicon.so</code>
+; the header is 
+<code>rt/include/unicon.h</code>
+. 
+<code>make install</code>
+ installs both with the rest of the run-time library. iconx is built from the same sources and is unaffected, so programs run with iconx, and programs compiled with iconc, behave exactly as in a build without the option.
+</p>
+<p>
+The library requires concurrency support, which is enabled by default, and is available on Linux and the BSDs. Configuring with 
+<code>--enable-libunicon</code>
+ on another platform is an error.
+</p>
+<p>
+A C program that uses the C interface includes 
+<code>unicon.h</code>
+ and links with the library:
+</p>
+<pre><code class="language-sh">cc -I$RT/include -o host host.c -L$RT/lib -lunicon -Wl,-rpath,$RT/lib
+</code></pre>
+<p>
+where 
+<code>$RT</code>
+ is the 
+<code>rt</code>
+ directory of the build or of the installation. In a build configured with a sanitizer, such as 
+<code>--enable-tsan</code>
+, a program that links libunicon is compiled with the same 
+<code>-fsanitize</code>
+ options; 
+<code>$RT/lib/libunicon.flags</code>
+ lists them, and 
+<code>unicon -shared</code>
+ adds them itself.
+</p>
+<h2 id="sec-export">
+3. Exporting Procedures with $export
+</h2>
+<h3 id="sec-export-example">
+3.1 An Example
+</h3>
+<p>
+The program below counts the words of a string, finds the longest, and computes the mean word length. Each 
+<code>$export</code>
+ line gives the C prototype under which a procedure is called from outside Unicon.
+</p>
+<pre><code class="language-unicon">#
+# A Unicon program that C, Python and Go call through libwords.so.
+#
+$export &quot;long count(const char *text)&quot;
+$export &quot;char *longest(const char *text)&quot;
+$export &quot;double mean_length(const char *text)&quot;
+
+procedure count(text)
+   local n := 0
+   text ? while tab(upto(&amp;letters)) do {
+      tab(many(&amp;letters))
+      n +:= 1
+      }
+   return n
+end
+
+procedure longest(text)
+   local w, best := &quot;&quot;
+   text ? while tab(upto(&amp;letters)) do {
+      w := tab(many(&amp;letters))
+      if *w &gt; *best then best := w
+      }
+   return best
+end
+
+procedure mean_length(text)
+   local n := 0, total := 0
+   text ? while tab(upto(&amp;letters)) do {
+      total +:= *tab(many(&amp;letters))
+      n +:= 1
+      }
+   return real(total) / (0 &lt; n)
+end
+</code></pre>
+<p>
+<code>unicon -shared</code>
+ builds the library and its header:
+</p>
+<pre><code class="language-sh">unicon -shared words.icn
+</code></pre>
+<p>
+The result is 
+<code>libwords.so</code>
+ and 
+<code>words.h</code>
+. The option 
+<code>-o</code>
+ names the library; the header takes the library's base name with 
+<code>lib</code>
+ and the extension removed. The header declares the three functions and includes 
+<code>unicon.h</code>
+:
+</p>
+<pre><code class="language-c">long count(const char *text);
+const char *longest(const char *text);
+double mean_length(const char *text);
+</code></pre>
+<p>
+A C program calls them as any other C functions:
+</p>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+#include &quot;words.h&quot;
+
+int main(void)
+{
+   const char *s = &quot;The quick brown fox jumps over the lazy dog&quot;;
+
+   printf(&quot;%ld words, longest \&quot;%s\&quot;, mean length %.2f\n&quot;,
+          count(s), longest(s), mean_length(s));
+   mean_length(&quot;&quot;);
+   printf(&quot;empty text: %s\n&quot;, unicon_status() == UNICON_FAIL ?
+          &quot;mean_length failed&quot; : &quot;?&quot;);
+   return 0;
+}
+</code></pre>
+<pre><code class="language-sh">cc -I$RT/include -o words_host words_host.c \
+   -L. -lwords -L$RT/lib -lunicon -Wl,-rpath,.:$RT/lib
+</code></pre>
+<p>
+The program prints:
+</p>
+<pre><code class="language-text">9 words, longest &quot;quick&quot;, mean length 3.89
+empty text: mean_length failed
+</code></pre>
+<p>
+<code>mean_length</code>
+ fails on empty text, because 
+<code>0 &lt; n</code>
+ fails; the C function returns 0, and 
+<code>unicon_status()</code>
+ reports the failure (
+<a href="utr33.html#sec-export-status">section 3.4</a>
+). A program that does not call the functions of 
+<code>unicon.h</code>
+ needs only 
+<code>-lwords</code>
+, since the library records where libunicon is.
+</p>
+<p>
+From Python, 
+<code>ctypes</code>
+ loads the library directly:
+</p>
+<pre><code class="language-python">import ctypes
+words = ctypes.CDLL(&quot;./libwords.so&quot;)
+words.count.restype = ctypes.c_long
+words.count.argtypes = [ctypes.c_char_p]
+words.longest.restype = ctypes.c_char_p
+words.longest.argtypes = [ctypes.c_char_p]
+s = b&quot;Unicon is called from Python here&quot;
+print(words.count(s), &quot;words, longest&quot;, words.longest(s).decode())
+</code></pre>
+<pre><code class="language-none">6 words, longest Unicon
+</code></pre>
+<p>
+From Go, 
+<code>cgo</code>
+ uses the header:
+</p>
+<pre><code class="language-go">package main
+
+// #cgo LDFLAGS: -L. -lwords -Wl,-rpath,.
+// #include &lt;stdlib.h&gt;
+// #include &quot;words.h&quot;
+import &quot;C&quot;
+
+import (
+	&quot;fmt&quot;
+	&quot;unsafe&quot;
+)
+
+func main() {
+	s := C.CString(&quot;Go calls a Unicon procedure through cgo&quot;)
+	defer C.free(unsafe.Pointer(s))
+	fmt.Println(C.count(s), &quot;words, longest&quot;, C.GoString(C.longest(s)))
+}
+</code></pre>
+<pre><code class="language-sh">CGO_CFLAGS=-I$RT/include go build -o words .
+</code></pre>
+<pre><code class="language-none">7 words, longest procedure
+</code></pre>
+<p>
+From Unicon, the foreign function interface of UTR 31 declares the same prototypes (
+<a href="utr33.html#sec-export-unicon">section 3.6</a>
+):
+</p>
+<pre><code class="language-unicon">$C
+   ./libwords.so { long count(const char *),
+                   char *longest(const char *),
+                   double mean_length(const char *) }
+$Cend
+
+procedure main()
+   local s := &quot;Unicon calls Unicon through C&quot;
+   write(count(s), &quot; words, longest &quot;, longest(s),
+         &quot;, mean length &quot;, mean_length(s))
+end
+</code></pre>
+<pre><code class="language-none">5 words, longest through, mean length 5.0
+</code></pre>
+<p>
+Any language that calls C functions in a shared library calls the exported procedures the same way.
+</p>
+<h3 id="sec-export-syntax">
+3.2 Prototypes
+</h3>
+<p>
+The form of the directive is
+</p>
+<pre><code class="language-none">$export &quot;result name(type [param], ...) [as cname]&quot;
+</code></pre>
+<p>
+<code>name</code>
+ is a procedure of the program. 
+<code>as cname</code>
+ gives the C function a different name; without it the C function has the procedure's name. For example,
+</p>
+<pre><code class="language-unicon">$export &quot;int byte_at(const char *s, int i) as wrap_byte&quot;
+</code></pre>
+<p>
+exports the procedure 
+<code>byte_at</code>
+ as the C function 
+<code>wrap_byte</code>
+. A prototype with no parameters may be written with 
+<code>()</code>
+ or 
+<code>(void)</code>
+. Parameter names are optional and are copied to the header.
+</p>
+<p>
+<code>$export</code>
+ makes the procedure invocable, so the linker keeps it even when no Unicon code calls it. A program built without 
+<code>-shared</code>
+ is otherwise unaffected: the directive has no other effect on the icode, and the same source runs with iconx.
+</p>
+<p>
+C names that begin with 
+<code>unicon_</code>
+ are reserved for the library and its generated code, and C keywords and 
+<code>main</code>
+ cannot name an exported function; 
+<code>as</code>
+ gives such a procedure another C name.
+</p>
+<p>
+<code>unicon -shared</code>
+ reads 
+<code>$export</code>
+ lines in the source files named on its command line. A 
+<code>.u</code>
+ file that is linked in, with 
+<code>link</code>
+ or on the command line, contributes procedures but not prototypes, so a procedure of a library module is exported by an 
+<code>$export</code>
+ line in one of the source files.
+</p>
+<h3 id="sec-export-types">
+3.3 Types
+</h3>
+<p>
+Each parameter is converted to a Unicon value before the call, and the procedure's result is converted to the C result type after it:
+</p>
+<ul>
+<li>
+<p>
+<strong>
+Integers.
+</strong>
+ 
+<code>char</code>
+, 
+<code>short</code>
+, 
+<code>int</code>
+, 
+<code>long</code>
+ and 
+<code>long long</code>
+, signed or unsigned, 
+<code>bool</code>
+ and 
+<code>_Bool</code>
+, 
+<code>size_t</code>
+, 
+<code>ssize_t</code>
+, 
+<code>intptr_t</code>
+, 
+<code>uintptr_t</code>
+, and 
+<code>int8_t</code>
+ through 
+<code>uint64_t</code>
+ are Unicon integers. A result is converted as Unicon converts to an integer, so a string such as 
+<code>&quot;12&quot;</code>
+ is accepted, and is then cast to the C type, as C converts a 
+<code>long long</code>
+. Unsigned types that may exceed 
+<code>long long</code>
+ (
+<code>unsigned long</code>
+, 
+<code>unsigned long long</code>
+, 
+<code>size_t</code>
+, 
+<code>uintptr_t</code>
+ and 
+<code>uint64_t</code>
+) pass values above 
+<code>LLONG_MAX</code>
+ as large integers, and accept large integers up to their maximum as results. A result of another integer type that does not fit in a 
+<code>long long</code>
+ does not convert (
+<a href="utr33.html#sec-export-status">section 3.4</a>
+).
+</p>
+</li>
+<li>
+<p>
+<strong>
+Reals.
+</strong>
+ 
+<code>float</code>
+ and 
+<code>double</code>
+ are Unicon reals.
+</p>
+</li>
+<li>
+<p>
+<strong>
+Strings.
+</strong>
+ 
+<code>char *</code>
+ and 
+<code>const char *</code>
+ are Unicon strings; a NULL argument is 
+<code>&amp;null</code>
+. A string result is declared 
+<code>const char *</code>
+ in the header. It remains valid until the same thread calls another exported function of the library that returns a string, so a caller that keeps it copies it. A C string ends at its first NUL byte, so a result that contains NUL bytes is seen up to the first; such data is better passed as a 
+<code>unicon_value</code>
+ and read with 
+<code>unicon_getstring()</code>
+.
+</p>
+</li>
+<li>
+<p>
+<strong>
+Unicon values.
+</strong>
+ 
+<code>unicon_value</code>
+ passes a handle of the C interface (
+<a href="utr33.html#sec-api-values">section 4.2</a>
+) in either direction. An argument is not consumed; a result is a new handle that the caller releases with 
+<code>unicon_release()</code>
+. This type lets exported functions accept and return lists, tables, records and other structures.
+</p>
+</li>
+<li>
+<p>
+<strong>
+void
+</strong>
+ is allowed as a result type; the procedure's result, if any, is discarded.
+</p>
+</li>
+</ul>
+<p>
+Other types, including pointers other than strings, are reported as errors by the preprocessor.
+</p>
+<h3 id="sec-export-status">
+3.4 Outcomes
+</h3>
+<p>
+A call of an exported function does not end the process when the procedure fails, raises a run-time error, or calls 
+<code>exit()</code>
+ or 
+<code>stop()</code>
+. The function returns 0, or NULL for a string or 
+<code>unicon_value</code>
+ result, and 
+<code>unicon_status()</code>
+ gives the outcome:
+</p>
+<ul>
+<li>
+<p>
+<code>UNICON_OK</code>
+: the procedure produced a result.
+</p>
+</li>
+<li>
+<p>
+<code>UNICON_FAIL</code>
+: the procedure failed, or its result did not convert to the C result type.
+</p>
+</li>
+<li>
+<p>
+<code>UNICON_ERROR</code>
+: a run-time error ended the call. 
+<code>unicon_errornumber()</code>
+, 
+<code>unicon_errortext()</code>
+ and 
+<code>unicon_errorvalue()</code>
+ describe it. A program that cannot be loaded, for example because the process already holds another program (
+<a href="utr33.html#sec-api-life">section 4.1</a>
+), gives 
+<code>UNICON_ERROR</code>
+ on every call, with the reason in 
+<code>unicon_errortext()</code>
+.
+</p>
+</li>
+<li>
+<p>
+<code>UNICON_EXIT</code>
+: the program called 
+<code>exit()</code>
+ or 
+<code>stop()</code>
+; 
+<code>unicon_exitstatus()</code>
+ gives the status.
+</p>
+</li>
+</ul>
+<p>
+The outcome belongs to the calling thread. A caller that cannot tell a legitimate 0 from a failed call reads 
+<code>unicon_status()</code>
+ after each call.
+</p>
+<h3 id="sec-export-build">
+3.5 The Generated Library
+</h3>
+<p>
+<code>unicon -shared</code>
+ translates and links the program to icode as usual, then writes C source that contains the icode as an array, one C function per prototype, and a header, and compiles that source into a shared library linked with libunicon. The program is loaded the first time any of its functions is called, from whichever thread calls first; the program's 
+<code>main</code>
+ procedure, if any, is not run. A load that fails is attempted again by the next call.
+</p>
+<p>
+Before it finishes, 
+<code>unicon -shared</code>
+ loads the new library and looks up every exported procedure. A prototype that names no procedure of the program is reported with its file and line, for example
+</p>
+<pre><code class="language-none">File prog.icn; Line 3: $export: no procedure named nope
+</code></pre>
+<p>
+and no library or header is left behind; the same holds when the C compiler or the check fails. 
+<code>-shared</code>
+ cannot be combined with 
+<code>-c</code>
+, 
+<code>-C</code>
+ or 
+<code>-x</code>
+, and requires a build configured with 
+<code>--enable-libunicon</code>
+.
+</p>
+<h3 id="sec-export-unicon">
+3.6 Calling a Library from Unicon
+</h3>
+<p>
+A Unicon program run by iconx, or compiled with iconc, calls an exported library through the foreign function interface of UTR 31 
+[<a class="cite" href="#cite-utr31">1</a>], with 
+<code>$C</code>
+ declarations or 
+<code>loadfunc()</code>
+ and the prototypes of the library's header. The calling program and the library's program run on separate run-time systems in one process, each with its own heap, globals, keywords and error handling. Values pass between them only as the C types of the prototypes; a function with a 
+<code>unicon_value</code>
+ parameter or result cannot be declared. The functions of 
+<code>unicon.h</code>
+, such as 
+<code>unicon_status()</code>
+, can be declared in the same way to read the outcome of the last call.
+</p>
+<p>
+libunicon exports only the functions of 
+<code>unicon.h</code>
+ and the run-time entry points that C functions in the loadfunc convention call, and its own references never leave the library, so the two run-time systems do not interfere. A C function in the loadfunc convention reaches the run-time system by name, however, and in such a process the names belong to the calling program. When the library's program loads such a function, 
+<code>loadfunc()</code>
+ reports error 205 instead. C functions that the library's program loads with a prototype are not affected.
+</p>
+<h2 id="sec-api">
+4. The C Interface
+</h2>
+<p>
+<code>unicon.h</code>
+ declares the interface. The example below loads a program, passes it a list of strings, and reads back a list of two-element lists.
+</p>
+<pre><code class="language-unicon">#
+# A Unicon program that a C host loads with unicon_load().
+#
+invocable &quot;tally&quot;
+
+# The words of L with their counts, most frequent first.
+procedure tally(L)
+   local T := table(0)
+   every T[!L] +:= 1
+   return reverse(sortf(sort(T), 2))
+end
+</code></pre>
+<pre><code class="language-c">#include &lt;stdio.h&gt;
+#include &quot;unicon.h&quot;
+
+int main(void)
+{
+   const char *words[] = { &quot;red&quot;, &quot;green&quot;, &quot;red&quot;, &quot;blue&quot;, &quot;red&quot;, &quot;green&quot; };
+   unicon_value items[6], list, result = NULL, pair, w, n, bad, e;
+   unicon_program prog;
+   long long i, count;
+   int k;
+
+   if ((prog = unicon_load(&quot;tally&quot;)) == NULL) {
+      fprintf(stderr, &quot;cannot load: %s\n&quot;, unicon_errortext());
+      return 1;
+      }
+   unicon_value tally = unicon_proc(prog, &quot;tally&quot;);
+
+   for (k = 0; k &lt; 6; k++)
+      items[k] = unicon_string(words[k]);
+   list = unicon_list(items, 6);
+   for (k = 0; k &lt; 6; k++)
+      unicon_release(items[k]);
+
+   if (unicon_call(tally, &amp;list, 1, &amp;result) == UNICON_OK) {
+      for (i = 1; i &lt;= unicon_size(result); i++) {
+         pair = unicon_index(result, i);
+         w = unicon_index(pair, 1);
+         n = unicon_index(pair, 2);
+         unicon_getint(n, &amp;count);
+         printf(&quot;%s %lld\n&quot;, unicon_getstring(w, NULL), count);
+         unicon_release(w);
+         unicon_release(n);
+         unicon_release(pair);
+         }
+      unicon_release(result);
+      }
+   unicon_release(list);
+
+   bad = unicon_null();
+   if (unicon_call(tally, &amp;bad, 1, NULL) == UNICON_ERROR) {
+      e = unicon_errorvalue();
+      printf(&quot;error %d: %s; offending value %s\n&quot;, unicon_errornumber(),
+             unicon_errortext(), e ? unicon_image(e) : &quot;none&quot;);
+      unicon_release(e);
+      }
+   unicon_release(bad);
+   unicon_release(tally);
+   return 0;
+}
+</code></pre>
+<pre><code class="language-sh">unicon -s -o tally tally.icn
+cc -I$RT/include -o tally_host tally_host.c \
+   -L$RT/lib -lunicon -Wl,-rpath,$RT/lib
+</code></pre>
+<p>
+The host prints:
+</p>
+<pre><code class="language-text">red 3
+green 2
+blue 1
+error 116: invalid type to element generator; offending value &amp;null
+</code></pre>
+<p>
+The second call passes 
+<code>&amp;null</code>
+, which 
+<code>tally</code>
+ cannot generate from; the run-time error, with its traceback, is also written to standard error (
+<a href="utr33.html#sec-errors">section 6</a>
+).
+</p>
+<h3 id="sec-api-life">
+4.1 Loading a Program
+</h3>
+<pre><code class="language-c">int unicon_init(const unicon_options *opts);
+unicon_program unicon_load(const char *path);
+unicon_program unicon_load_memory(const void *icode, size_t size);
+void unicon_close(void);
+</code></pre>
+<p>
+<code>unicon_init()</code>
+ starts the run-time system. It is optional: the first 
+<code>unicon_load()</code>
+ calls it with the defaults. Its options are:
+</p>
+<ul>
+<li>
+<p>
+<code>quiet</code>
+: run-time errors and tracebacks are not written to standard error. The error is still reported to the caller.
+</p>
+</li>
+<li>
+<p>
+<code>signals</code>
+: the run-time system installs its handlers for 
+<code>SIGSEGV</code>
+ and 
+<code>SIGFPE</code>
+. By default the host's handlers are left in place.
+</p>
+</li>
+<li>
+<p>
+<code>progname</code>
+: the value of 
+<code>&amp;progname</code>
+; the default is 
+<code>&quot;unicon&quot;</code>
+.
+</p>
+</li>
+</ul>
+<p>
+<code>unicon_load()</code>
+ loads an icode file, as produced by 
+<code>unicon</code>
+, and 
+<code>unicon_load_memory()</code>
+ loads icode held in memory. Each returns the program, or NULL with 
+<code>unicon_errortext()</code>
+ describing the problem. Loading does not run 
+<code>main</code>
+; the program's procedures run only when they are called.
+</p>
+<p>
+The library holds one program per process. A second load is an error. A load that fails before the icode file's header is read, because the file is missing or is not icode, leaves the library free to load another file; a load that fails after that point leaves it unable to load a program. 
+<code>unicon_close()</code>
+ does nothing: the run-time system remains until the process ends, and handles remain valid. A library built with 
+<code>unicon -shared</code>
+ holds its program in the same way, so a process uses one such library, or the C interface with one program, but not both.
+</p>
+<h3 id="sec-api-values">
+4.2 Values and Handles
+</h3>
+<p>
+A Unicon value reaches C as a 
+<code>unicon_value</code>
+, a handle. The garbage collector treats every handle as a root, so the value stays alive, and the handle valid, until the host releases it with 
+<code>unicon_release()</code>
+. Every function that returns a 
+<code>unicon_value</code>
+ returns a new handle. Releasing NULL is allowed.
+</p>
+<p>
+Values are made with:
+</p>
+<pre><code class="language-c">unicon_value unicon_null(void);
+unicon_value unicon_int(long long i);
+unicon_value unicon_real(double r);
+unicon_value unicon_string(const char *s);
+unicon_value unicon_stringn(const char *s, size_t len);
+unicon_value unicon_list(const unicon_value *items, int n);
+unicon_value unicon_copy(unicon_value v);
+</code></pre>
+<p>
+<code>unicon_string()</code>
+ and 
+<code>unicon_stringn()</code>
+ copy the bytes; 
+<code>unicon_stringn()</code>
+ accepts NUL bytes. 
+<code>unicon_list()</code>
+ makes a list of the given values; the host still owns, and releases, the item handles. 
+<code>unicon_copy()</code>
+ returns a second handle to the same value; it does not copy a structure.
+</p>
+<p>
+Values are read with:
+</p>
+<pre><code class="language-c">const char *unicon_type(unicon_value v);
+int unicon_isnull(unicon_value v);
+int unicon_getint(unicon_value v, long long *i);
+int unicon_getreal(unicon_value v, double *r);
+const char *unicon_getstring(unicon_value v, size_t *len);
+const char *unicon_image(unicon_value v);
+long long unicon_size(unicon_value v);
+unicon_value unicon_index(unicon_value v, long long i);
+unicon_value unicon_subscript(unicon_value v, unicon_value key);
+</code></pre>
+<p>
+<code>unicon_type()</code>
+ and 
+<code>unicon_image()</code>
+ give the results of 
+<code>type(v)</code>
+ and 
+<code>image(v)</code>
+. 
+<code>unicon_getint()</code>
+, 
+<code>unicon_getreal()</code>
+ and 
+<code>unicon_getstring()</code>
+ convert as Unicon does, so the string 
+<code>&quot;12&quot;</code>
+ reads as the integer 12; the first two return 0 when the value does not convert, and the third returns NULL. A string is terminated with a NUL byte, and its length, which may include NUL bytes, is stored through 
+<code>len</code>
+ when 
+<code>len</code>
+ is not NULL. Text returned by these functions belongs to the handle and remains valid until the handle is released.
+</p>
+<p>
+<code>unicon_size()</code>
+ is 
+<code>*v</code>
+, or -1 when the value has no size. 
+<code>unicon_index()</code>
+ is 
+<code>v[i]</code>
+ and 
+<code>unicon_subscript()</code>
+ is 
+<code>v[key]</code>
+, so they read lists, records, strings and tables; both return NULL when the subscript fails or is an error.
+</p>
+<p>
+<code>unicon_global()</code>
+ returns the value of a global variable of the program, or NULL if there is none.
+</p>
+<h3 id="sec-api-call">
+4.3 Calling
+</h3>
+<pre><code class="language-c">unicon_value unicon_proc(unicon_program prog, const char *name);
+int unicon_call(unicon_value proc, const unicon_value *args,
+                int nargs, unicon_value *result);
+</code></pre>
+<p>
+<code>unicon_proc()</code>
+ finds a procedure of the program, a built-in function or an operator by name. A procedure is found only if the linker kept it: one that the program never calls must be declared 
+<code>invocable</code>
+, which 
+<code>$export</code>
+ does. 
+<code>unicon_global()</code>
+ serves the same purpose for procedure values held in globals.
+</p>
+<p>
+<code>unicon_call()</code>
+ calls 
+<code>proc</code>
+ with 
+<code>nargs</code>
+ arguments. Its result is 
+<code>UNICON_OK</code>
+, 
+<code>UNICON_FAIL</code>
+, 
+<code>UNICON_ERROR</code>
+ or 
+<code>UNICON_EXIT</code>
+, as in 
+<a href="utr33.html#sec-export-status">section 3.4</a>
+. On 
+<code>UNICON_OK</code>
+ the result is stored in 
+<code>*result</code>
+ as a new handle; otherwise 
+<code>*result</code>
+ is NULL. 
+<code>result</code>
+ may be NULL when the caller has no use for the value.
+</p>
+<p>
+An operator takes as many operands as it is given arguments, so the handle from 
+<code>unicon_proc(prog, &quot;-&quot;)</code>
+ computes 
+<code>-x</code>
+ with one argument and 
+<code>x - y</code>
+ with two.
+</p>
+<p>
+A call produces at most one result. When the procedure is a generator, 
+<code>unicon_call()</code>
+ returns its first result and the generator is not resumed; to obtain a sequence, the Unicon side returns a list.
+</p>
+<h3 id="sec-api-status">
+4.4 Outcomes
+</h3>
+<pre><code class="language-c">int unicon_status(void);
+int unicon_errornumber(void);
+const char *unicon_errortext(void);
+unicon_value unicon_errorvalue(void);
+int unicon_exitstatus(void);
+</code></pre>
+<p>
+These functions describe the calling thread's most recent outcome. 
+<code>unicon_call()</code>
+, 
+<code>unicon_load()</code>
+ and 
+<code>unicon_load_memory()</code>
+ always set it. The other functions set it only when they do not succeed, so a host may examine the result of a call with 
+<code>unicon_getint()</code>
+, 
+<code>unicon_image()</code>
+ and the like, and still read the outcome of the call afterwards.
+</p>
+<p>
+After 
+<code>UNICON_ERROR</code>
+, 
+<code>unicon_errornumber()</code>
+ is the run-time error number, 
+<code>unicon_errortext()</code>
+ its message, and 
+<code>unicon_errorvalue()</code>
+ a new handle to the offending value, or NULL when the error has none. After 
+<code>UNICON_EXIT</code>
+, 
+<code>unicon_exitstatus()</code>
+ is the status given to 
+<code>exit()</code>
+ or 
+<code>stop()</code>
+. 
+<code>unicon_errortext()</code>
+ also describes a failed load.
+</p>
+<h2 id="sec-threads">
+5. Threads
+</h2>
+<p>
+Any host thread may call any function of the library. A host thread that the run-time system has not seen receives a thread state and an evaluation stack of its own on its first call, and Unicon code runs on the host thread itself. Calls from different host threads run in parallel, as Unicon threads do, and share the program's globals; Unicon's mutexes and critical regions apply to them.
+</p>
+<p>
+Between calls, a host thread is not counted as a running thread of the program, as a Unicon thread in a blocking system call is not. Garbage collections and the program's own threads therefore never wait for a host thread that is busy elsewhere. Handles held by such a thread remain valid across collections.
+</p>
+<p>
+Each host thread's evaluation stack has the size of the main thread's, so recursion reaches the same depth on every thread. When a host thread that has called the library exits, its thread state is released, and its memory regions return to the program for reuse.
+</p>
+<p>
+Some languages move their tasks between operating system threads. Each call is complete when it returns, so this does not affect calls; a Go program that calls the library from many goroutines creates a thread state for each thread that the Go scheduler uses, and 
+<code>runtime.LockOSThread()</code>
+ keeps a goroutine that makes many calls on one thread.
+</p>
+<p>
+A procedure called from the host may create Unicon threads with 
+<code>thread</code>
+ or 
+<code>spawn()</code>
+. They continue to run after the call returns, and later calls may communicate with them, for example through a global message queue.
+</p>
+<p>
+Python threads call exported functions through 
+<code>ctypes</code>
+ in the same way; 
+<code>ctypes</code>
+ releases the interpreter lock during a foreign call, so several Python threads can run Unicon code at once.
+</p>
+<h2 id="sec-errors">
+6. Errors and Termination
+</h2>
+<p>
+A run-time error that the program does not convert to failure ends the call that raised it, not the process. The error message and traceback are written to standard error, unless the library was initialized with 
+<code>quiet</code>
+, and the call returns 
+<code>UNICON_ERROR</code>
+ with the error's number, text and offending value. The program remains loaded and may be called again.
+</p>
+<p>
+A call of 
+<code>exit()</code>
+ or 
+<code>stop()</code>
+ likewise ends only the call. Standard output is flushed, and the call returns 
+<code>UNICON_EXIT</code>
+ with the status. The program remains loaded.
+</p>
+<p>
+Errors in the run-time system itself (
+<code>syserr</code>
+), and signals such as 
+<code>SIGSEGV</code>
+, still end the process.
+</p>
+<h2 id="sec-limits">
+7. Limitations
+</h2>
+<ul>
+<li>
+<p>
+<strong>
+One program per process.
+</strong>
+ A process loads one program into libunicon, through 
+<code>unicon_load()</code>
+, 
+<code>unicon_load_memory()</code>
+ or one library built with 
+<code>unicon -shared</code>
+. A calling program run by iconx or compiled with iconc is not counted (
+<a href="utr33.html#sec-export-unicon">section 3.6</a>
+).
+</p>
+</li>
+<li>
+<p>
+<strong>
+Platforms.
+</strong>
+ libunicon is built on Linux and the BSDs only.
+</p>
+</li>
+<li>
+<p>
+<strong>
+Generators.
+</strong>
+ A call yields the first result of a generator (
+<a href="utr33.html#sec-api-call">section 4.3</a>
+).
+</p>
+</li>
+<li>
+<p>
+<strong>
+Procedures must be kept.
+</strong>
+ 
+<code>unicon_proc()</code>
+ finds only procedures that the linker kept; declare others 
+<code>invocable</code>
+.
+</p>
+</li>
+<li>
+<p>
+<strong>
+Errors in Unicon threads.
+</strong>
+ A run-time error or a call of 
+<code>exit()</code>
+ in a Unicon thread that the program created ends the process, as it does in iconx, whether or not a host call is waiting for that thread.
+</p>
+</li>
+<li>
+<p>
+<strong>
+Errors inside critical regions.
+</strong>
+ An error that ends a call inside a 
+<code>critical</code>
+ region, or while the procedure holds a mutex it locked with 
+<code>lock()</code>
+, leaves the mutex locked.
+</p>
+</li>
+<li>
+<p>
+<strong>
+Co-expressions.
+</strong>
+ A co-expression interrupted by an error that ends a call is not resumed; the program should not activate it again.
+</p>
+</li>
+<li>
+<p>
+<strong>
+Calls back from C.
+</strong>
+ When a host call reaches C through the foreign function interface of UTR 31 and that C calls a Unicon procedure, an error that ends the host call leaks the memory that the callback holds.
+</p>
+</li>
+<li>
+<p>
+<strong>
+$export and C code.
+</strong>
+ A program built with 
+<code>-shared</code>
+ may not contain 
+<code>$C</code>
+ blocks.
+</p>
+</li>
+<li>
+<p>
+<strong>
+Result conversion.
+</strong>
+ An exported function whose procedure returns a value that does not convert to the C result type returns 0 or NULL with 
+<code>UNICON_FAIL</code>
+. String results end at their first NUL byte (
+<a href="utr33.html#sec-export-types">section 3.3</a>
+).
+</p>
+</li>
+<li>
+<p>
+<strong>
+Exported prototypes.
+</strong>
+ 
+<code>$export</code>
+ lines are read from the source files given to 
+<code>unicon -shared</code>
+, not from linked 
+<code>.u</code>
+ files (
+<a href="utr33.html#sec-export-syntax">section 3.2</a>
+).
+</p>
+</li>
+</ul>
+<h2 id="sec-license">
+License
+</h2>
+<p>
+Permission is granted to copy, distribute and/or modify this document under the terms of the GNU Free Documentation License, Version 1.2 or any later version published by the Free Software Foundation; with no Invariant Sections, no Front-Cover Texts, and no Back-Cover Texts. The license is available at 
+<a href="https://www.gnu.org/licenses/fdl-1.2.html" rel="noopener">https://www.gnu.org/licenses/fdl-1.2.html</a>
+.
+</p>
+<h2 id="references">
+References
+</h2>
+<div class="bibliography">
+<ol class="bibliography-list">
+<li id="cite-utr31" value="1">
+Jafar Al-Gharaibeh and Don Ward. &quot;A Foreign Function Interface for Unicon&quot;. doc/utr/utr31.rst. 2026.
+</li>
+<li id="cite-jeffery-utr15" value="2">
+Clinton Jeffery. &quot;How to Write a Unicon Technical Report&quot;. doc/utr/utr15.tex. 2013.
+</li>
+</ol></div>
+<footer class="footer" role="contentinfo">
+&copy; 2026, Jafar Al-Gharaibeh. | Powered by uscribe | <a href="utr33.pdf">pdf</a> | <a href="_sources/utr33.rst.txt" rel="nofollow">source</a>
+</footer>
+</div></div>
+</body></html>
