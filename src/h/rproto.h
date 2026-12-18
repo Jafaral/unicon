@@ -932,6 +932,7 @@ int checkOpenConsole( FILE *w, char *s );
          /* the shader-based renderer, r3dfront.ri */
          int u3d_wanted(void);
          void u3d_makecurrent(wbp w);
+         int u3d_drawing(wbp w);
          void u3d_nocurrent(void);
          void u3d_ensure(wbp w);
          void u3d_free(wbp w);
