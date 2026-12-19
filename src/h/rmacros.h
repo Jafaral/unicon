@@ -1693,11 +1693,21 @@
  * default (8MB on Linux).  A thousand of those do not fit in a 32-bit
  * address space, and on aarch64 64KB is below PTHREAD_STACK_MIN (128KB),
  * so spawn(..., 64K) was silently the 8MB default and pthread_create
- * returned EAGAIN.
+ * returned EAGAIN.  Windows has neither sysconf nor PTHREAD_STACK_MIN.
  */
+#ifdef PTHREAD_STACK_MIN
+#define THREAD_STACK_MIN ((size_t)PTHREAD_STACK_MIN)
+#else                                   /* PTHREAD_STACK_MIN */
+#define THREAD_STACK_MIN ((size_t)0)
+#endif                                  /* PTHREAD_STACK_MIN */
+#if defined(HAVE_SYSCONF) && defined(_SC_PAGESIZE)
+#define THREAD_PAGE_SIZE() sysconf(_SC_PAGESIZE)
+#else                                   /* HAVE_SYSCONF && _SC_PAGESIZE */
+#define THREAD_PAGE_SIZE() 4096
+#endif                                  /* HAVE_SYSCONF && _SC_PAGESIZE */
 #define THREAD_STACK_SIZE(req, out) do {                                \
-    long _pg = sysconf(_SC_PAGESIZE);                                   \
-    size_t _min = (size_t)PTHREAD_STACK_MIN;                            \
+    long _pg = THREAD_PAGE_SIZE();                                      \
+    size_t _min = THREAD_STACK_MIN;                                     \
     (out) = (size_t)(req);                                              \
     if (_pg > 0 && (size_t)_pg > _min)                                  \
        _min = (size_t)_pg;                                              \
