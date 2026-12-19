@@ -32,7 +32,9 @@ placeholder="Search..." aria-label="Filter section list">
 <ol id="nav-toc">
 <li class="toc-l1"><a href="#sec-intro">1. Introduction
 </a></li>
-<li class="toc-l2"><a href="#sec-terms">1.1 Terminology
+<li class="toc-l2"><a href="#sec-summary">1.1 Summary of Language Changes
+</a></li>
+<li class="toc-l2"><a href="#sec-terms">1.2 Terminology
 </a></li>
 <li class="toc-l1"><a href="#sec-builtin">2. The Built-in Generator
 </a></li>
@@ -265,7 +267,8 @@ Reading
  is unaffected by anything in this report.
 </p>
 <p>
-Sections 2 to 7 are for every user of 
+<a href="utr32.html#sec-summary">Section 1.1</a>
+ lists the changes to the language. Sections 2 to 7 are for every user of 
 <code>?x</code>
 : the built-in generator, the engines Unicon provides, and how 
 <code>&amp;random</code>
@@ -275,8 +278,369 @@ Sections 2 to 7 are for every user of
 <a href="utr32.html#sec-examples">section 11</a>
  gives further examples, and sections 12 and 13 state the limitations and the tests.
 </p>
+<h3 id="sec-summary">
+1.1 Summary of Language Changes
+</h3>
+<p>
+The tables below list each language-level addition and change, with the section that defines it. Everything else in the language is unchanged.
+</p>
+<table>
+<caption>Keywords and operators</caption>
+<thead>
+<tr>
+<th>
+Keyword or operator
+</th>
+<th>
+Change
+</th>
+<th>
+Section
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>&amp;random := r</code>
+</td>
+<td>
+New: assigning an engine installs it as the generator behind 
+<code>?x</code>
+ in the current thread
+</td>
+<td>
+<a href="utr32.html#sec-selecting">4</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>&amp;random := s</code>
+</td>
+<td>
+New: a string seeds the generator in use
+</td>
+<td>
+<a href="utr32.html#sec-seedforms">5.1</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>&amp;random := i</code>
+</td>
+<td>
+Changed: seeds the installed engine when there is one; otherwise the built-in generator, as before
+</td>
+<td>
+<a href="utr32.html#sec-seeding">5</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>&amp;random := &amp;null</code>
+</td>
+<td>
+New: returns to the built-in generator
+</td>
+<td>
+<a href="utr32.html#sec-selecting">4</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>&amp;random</code>
+</td>
+<td>
+Changed: with 
+<code>splitmix64</code>
+ or an engine that reports its state installed, the engine's state. Always an integer
+</td>
+<td>
+<a href="utr32.html#sec-value">6.1</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>&amp;random[s]</code>
+</td>
+<td>
+New: the read-only fields 
+<code>&quot;engine&quot;</code>
+, 
+<code>&quot;source&quot;</code>
+, 
+<code>&quot;provider&quot;</code>
+, 
+<code>&quot;state&quot;</code>
+, 
+<code>&quot;entropy&quot;</code>
+ and 
+<code>&quot;op&quot;</code>
+ of the installed engine
+</td>
+<td>
+<a href="utr32.html#sec-randomfields">4.1</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>?x</code>
+</td>
+<td>
+Changed: draws from the installed engine, when there is one
+</td>
+<td>
+<a href="utr32.html#sec-draws">7</a>
+</td>
+</tr>
+</tbody>
+</table>
+<table>
+<caption>Functions</caption>
+<thead>
+<tr>
+<th>
+Function
+</th>
+<th>
+Change
+</th>
+<th>
+Section
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>open(s, &quot;e?&quot;, ...)</code>
+</td>
+<td>
+New mode 
+<code>e?</code>
+, the short form of mode 
+<code>e</code>
+ with 
+<code>op=rand</code>
+: opens an engine on source 
+<code>s</code>
+. New attributes 
+<code>provider=</code>
+, 
+<code>seed=</code>
+, 
+<code>entropy=</code>
+ and 
+<code>reseed=</code>
+, and an engine argument with the role 
+<code>&quot;seed&quot;</code>
+ or 
+<code>&quot;reseed&quot;</code>
+</td>
+<td>
+<a href="utr32.html#sec-opening">3.1</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>open(s, &quot;e?&quot;, &quot;provider=custom&quot;)</code>
+</td>
+<td>
+New: opens an engine whose functions the program supplies in C
+</td>
+<td>
+<a href="utr32.html#sec-custom">8</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>read(r)</code>
+, 
+<code>reads(r, n)</code>
+</td>
+<td>
+New on engines: random bytes. 
+<code>n</code>
+ less than 1 is run-time error 205
+</td>
+<td>
+<a href="utr32.html#sec-handle">3.4</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>seek(r, n)</code>
+</td>
+<td>
+New on engines: moves the engine 
+<code>n</code>
+ bytes forward, or back for negative 
+<code>n</code>
+</td>
+<td>
+<a href="utr32.html#sec-seek">6.4</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>r[s]</code>
+</td>
+<td>
+New on engines: the fields 
+<code>&quot;engine&quot;</code>
+, 
+<code>&quot;source&quot;</code>
+, 
+<code>&quot;provider&quot;</code>
+, 
+<code>&quot;state&quot;</code>
+, 
+<code>&quot;entropy&quot;</code>
+ and 
+<code>&quot;op&quot;</code>
+</td>
+<td>
+<a href="utr32.html#sec-handle">3.4</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>Attrib(r, ...)</code>
+</td>
+<td>
+New on engines: 
+<code>seed=</code>
+, 
+<code>entropy=</code>
+ and 
+<code>reseed=</code>
+. Changed on every cryptographic handle: a setting produces the assigned value, and a refused setting fails and sets 
+<code>&amp;errortext</code>
+</td>
+<td>
+<a href="utr32.html#sec-handle">3.4</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>close(r)</code>
+</td>
+<td>
+New on engines: closes the engine. If it is installed, the next 
+<code>?x</code>
+ is run-time error 1316
+</td>
+<td>
+<a href="utr32.html#sec-selecting">4</a>
+</td>
+</tr>
+</tbody>
+</table>
+<table>
+<caption>Sources, providers and errors</caption>
+<thead>
+<tr>
+<th>
+Item
+</th>
+<th>
+Change
+</th>
+<th>
+Section
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+Sources
+</td>
+<td>
+New: 
+<code>default</code>
+, 
+<code>os</code>
+, 
+<code>cpu</code>
+, 
+<code>cpuseed</code>
+, 
+<code>rdrand</code>
+, 
+<code>rdseed</code>
+, 
+<code>rndr</code>
+, 
+<code>rndrrs</code>
+, 
+<code>splitmix64</code>
+, 
+<code>rabbit</code>
+, and OpenSSL's generators such as 
+<code>ctr-drbg</code>
+, 
+<code>hash-drbg</code>
+, 
+<code>hmac-drbg</code>
+ and 
+<code>seed-src</code>
+</td>
+<td>
+<a href="utr32.html#sec-sources">3.2</a>
+</td>
+</tr>
+<tr>
+<td>
+Providers
+</td>
+<td>
+New: 
+<code>unicon</code>
+, 
+<code>openssl</code>
+, the name of an OpenSSL provider, and 
+<code>custom</code>
+</td>
+<td>
+<a href="utr32.html#sec-providers">3.3</a>
+</td>
+</tr>
+<tr>
+<td>
+Threads
+</td>
+<td>
+New: each thread has its own installed engine, and a new thread starts on its creator's engine
+</td>
+<td>
+<a href="utr32.html#sec-threads">9</a>
+</td>
+</tr>
+<tr>
+<td>
+Run-time errors
+</td>
+<td>
+New: 1318 (random bytes unavailable), 1319 (random source cannot be seeded) and 1328 (random source cannot move back)
+</td>
+<td>
+<a href="utr32.html#sec-errors">10</a>
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+Procedures that bind C functions with 
+<code>$C</code>
+ are now declared invocable, so 
+<code>proc()</code>
+ finds them by name; an engine written in C relies on this (
+<a href="utr32.html#sec-custom">section 8</a>
+).
+</p>
 <h3 id="sec-terms">
-1.1 Terminology
+1.2 Terminology
 </h3>
 <table>
 <thead>
@@ -564,8 +928,19 @@ A seed for a seedable engine, read the same way as a string seed (
 <code>alg=</code>
 </td>
 <td>
-The cipher or digest of an OpenSSL generator 
-[<a class="cite" href="#cite-algharaibeh-utr27">2</a>]. Every other source refuses them
+The cipher or digest of an OpenSSL generator that takes one, such as 
+<code>ctr-drbg</code>
+ (cipher) or 
+<code>hash-drbg</code>
+ and 
+<code>hmac-drbg</code>
+ (digest) 
+[<a class="cite" href="#cite-algharaibeh-utr27">2</a>]. Every other source refuses them, and no engine takes 
+<code>iv=</code>
+, 
+<code>sig=</code>
+ or 
+<code>key=</code>
 </td>
 </tr>
 <tr>
@@ -3670,7 +4045,13 @@ invalid cryptographic operation state
 <code>cipher=</code>
  or 
 <code>alg=</code>
- is given for a source that is not an OpenSSL generator; 
+ is given for a source that does not take it; 
+<code>iv=</code>
+, 
+<code>sig=</code>
+ or 
+<code>key=</code>
+ is given; 
 <code>Attrib()</code>
  is given an attribute other than 
 <code>seed=</code>

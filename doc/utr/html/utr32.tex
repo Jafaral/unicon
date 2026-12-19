@@ -132,11 +132,87 @@ Assignment & Effect & Section \\
 Reading \texttt{\&random} always produces an integer. A program that never assigns an engine to \texttt{\&random} is unaffected by anything in this report.
 
 
-Sections 2 to 7 are for every user of \texttt{?x}: the built-in generator, the engines Unicon provides, and how \texttt{\&random} selects, seeds and reports them. \hyperref[utr32-sec-custom]{Section 8} is for programs that supply an engine of their own, written in C. Sections 9 and 10 cover threads and errors, \hyperref[utr32-sec-examples]{section 11} gives further examples, and sections 12 and 13 state the limitations and the tests.
+\hyperref[utr32-sec-summary]{Section 1.1} lists the changes to the language. Sections 2 to 7 are for every user of \texttt{?x}: the built-in generator, the engines Unicon provides, and how \texttt{\&random} selects, seeds and reports them. \hyperref[utr32-sec-custom]{Section 8} is for programs that supply an engine of their own, written in C. Sections 9 and 10 cover threads and errors, \hyperref[utr32-sec-examples]{section 11} gives further examples, and sections 12 and 13 state the limitations and the tests.
 
-\subsection*{1.1 Terminology}
+\subsection*{1.1 Summary of Language Changes}
 \phantomsection
-\addcontentsline{toc}{subsection}{1.1 Terminology}
+\addcontentsline{toc}{subsection}{1.1 Summary of Language Changes}
+\label{utr32-sec-summary}
+
+The tables below list each language-level addition and change, with the section that defines it. Everything else in the language is unchanged.
+
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}}
+\caption{Keywords and operators} \\
+\hline
+Keyword or operator & Change & Section \\
+\hline
+\endfirsthead
+\hline
+Keyword or operator & Change & Section \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+\texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}r} & New: assigning an engine installs it as the generator behind \texttt{?x} in the current thread & \hyperref[utr32-sec-selecting]{4} \\
+\texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}s} & New: a string seeds the generator in use & \hyperref[utr32-sec-seedforms]{5.1} \\
+\texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}i} & Changed: seeds the installed engine when there is one; otherwise the built-in generator, as before & \hyperref[utr32-sec-seeding]{5} \\
+\texttt{\&random\uscribettsp{}:=\allowbreak{}\uscribettsp{}\&null} & New: returns to the built-in generator & \hyperref[utr32-sec-selecting]{4} \\
+\texttt{\&random} & Changed: with \texttt{splitmix64} or an engine that reports its state installed, the engine's state. Always an integer & \hyperref[utr32-sec-value]{6.1} \\
+\texttt{\&random[\allowbreak{}s]\allowbreak{}} & New: the read-only fields \texttt{"engine"}, \texttt{"source"}, \texttt{"provider"}, \texttt{"state"}, \texttt{"entropy"} and \texttt{"op"} of the installed engine & \hyperref[utr32-sec-randomfields]{4.1} \\
+\texttt{?x} & Changed: draws from the installed engine, when there is one & \hyperref[utr32-sec-draws]{7} \\
+\end{longtable}
+
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}}
+\caption{Functions} \\
+\hline
+Function & Change & Section \\
+\hline
+\endfirsthead
+\hline
+Function & Change & Section \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+\texttt{open(\allowbreak{}s,\allowbreak{}\uscribettsp{}"e?",\allowbreak{}\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{})} & New mode \texttt{e?}, the short form of mode \texttt{e} with \texttt{op=\allowbreak{}rand}: opens an engine on source \texttt{s}. New attributes \texttt{provider=\allowbreak{}}, \texttt{seed=\allowbreak{}}, \texttt{entropy=\allowbreak{}} and \texttt{reseed=\allowbreak{}}, and an engine argument with the role \texttt{"seed"} or \texttt{"reseed"} & \hyperref[utr32-sec-opening]{3.1} \\
+\texttt{open(\allowbreak{}s,\allowbreak{}\uscribettsp{}"e?",\allowbreak{}\uscribettsp{}"provider=\allowbreak{}custom")} & New: opens an engine whose functions the program supplies in C & \hyperref[utr32-sec-custom]{8} \\
+\texttt{read(\allowbreak{}r)}, \texttt{reads(\allowbreak{}r,\allowbreak{}\uscribettsp{}n)} & New on engines: random bytes. \texttt{n} less than 1 is run-time error 205 & \hyperref[utr32-sec-handle]{3.4} \\
+\texttt{seek(\allowbreak{}r,\allowbreak{}\uscribettsp{}n)} & New on engines: moves the engine \texttt{n} bytes forward, or back for negative \texttt{n} & \hyperref[utr32-sec-seek]{6.4} \\
+\texttt{r[\allowbreak{}s]\allowbreak{}} & New on engines: the fields \texttt{"engine"}, \texttt{"source"}, \texttt{"provider"}, \texttt{"state"}, \texttt{"entropy"} and \texttt{"op"} & \hyperref[utr32-sec-handle]{3.4} \\
+\texttt{Attrib(\allowbreak{}r,\allowbreak{}\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{})} & New on engines: \texttt{seed=\allowbreak{}}, \texttt{entropy=\allowbreak{}} and \texttt{reseed=\allowbreak{}}. Changed on every cryptographic handle: a setting produces the assigned value, and a refused setting fails and sets \texttt{\&errortext} & \hyperref[utr32-sec-handle]{3.4} \\
+\texttt{close(\allowbreak{}r)} & New on engines: closes the engine. If it is installed, the next \texttt{?x} is run-time error 1316 & \hyperref[utr32-sec-selecting]{4} \\
+\end{longtable}
+
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}}
+\caption{Sources, providers and errors} \\
+\hline
+Item & Change & Section \\
+\hline
+\endfirsthead
+\hline
+Item & Change & Section \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+Sources & New: \texttt{default}, \texttt{os}, \texttt{cpu}, \texttt{cpuseed}, \texttt{rdrand}, \texttt{rdseed}, \texttt{rndr}, \texttt{rndrrs}, \texttt{splitmix64}, \texttt{rabbit}, and OpenSSL's generators such as \texttt{ctr-\allowbreak{}drbg}, \texttt{hash-\allowbreak{}drbg}, \texttt{hmac-\allowbreak{}drbg} and \texttt{seed-\allowbreak{}src} & \hyperref[utr32-sec-sources]{3.2} \\
+Providers & New: \texttt{unicon}, \texttt{openssl}, the name of an OpenSSL provider, and \texttt{custom} & \hyperref[utr32-sec-providers]{3.3} \\
+Threads & New: each thread has its own installed engine, and a new thread starts on its creator's engine & \hyperref[utr32-sec-threads]{9} \\
+Run-time errors & New: 1318 (random bytes unavailable), 1319 (random source cannot be seeded) and 1328 (random source cannot move back) & \hyperref[utr32-sec-errors]{10} \\
+\end{longtable}
+
+
+Procedures that bind C functions with \texttt{\$C} are now declared invocable, so \texttt{proc(\allowbreak{})} finds them by name; an engine written in C relies on this (\hyperref[utr32-sec-custom]{section 8}).
+
+\subsection*{1.2 Terminology}
+\phantomsection
+\addcontentsline{toc}{subsection}{1.2 Terminology}
 \label{utr32-sec-terms}
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
 \hline
@@ -240,7 +316,7 @@ Attribute & Meaning \\
 \endlastfoot
 \texttt{provider=\allowbreak{}} & Where the source name is looked up (\hyperref[utr32-sec-providers]{section 3.3}) \\
 \texttt{seed=\allowbreak{}} & A seed for a seedable engine, read the same way as a string seed (\hyperref[utr32-sec-seedforms]{section 5.1}) \\
-\texttt{cipher=\allowbreak{}}, \texttt{alg=\allowbreak{}} & The cipher or digest of an OpenSSL generator [2]. Every other source refuses them \\
+\texttt{cipher=\allowbreak{}}, \texttt{alg=\allowbreak{}} & The cipher or digest of an OpenSSL generator that takes one, such as \texttt{ctr-\allowbreak{}drbg} (cipher) or \texttt{hash-\allowbreak{}drbg} and \texttt{hmac-\allowbreak{}drbg} (digest) [2]. Every other source refuses them, and no engine takes \texttt{iv=\allowbreak{}}, \texttt{sig=\allowbreak{}} or \texttt{key=\allowbreak{}} \\
 An engine \texttt{r}, then \texttt{"seed"} or \texttt{"reseed"} & The entropy source of a DRBG and its role (\hyperref[utr32-sec-entropy]{section 5.4}) \\
 \texttt{entropy=\allowbreak{}}, \texttt{reseed=\allowbreak{}} & Entropy per byte from the source, and entropy bytes, for a DRBG or \texttt{default} (\hyperref[utr32-sec-entropy]{section 5.4}) \\
 \end{longtable}
@@ -1711,7 +1787,7 @@ Number & \texttt{\&errortext} & Set when \\
 \endlastfoot
 1302 & bad ssl attribute & \texttt{open(\allowbreak{})} is given an attribute it does not know \\
 1311 & unknown cryptographic algorithm or cipher & \texttt{open(\allowbreak{})} is given an unknown source or provider, a source this machine or build lacks, a rejected \texttt{cipher=\allowbreak{}} or \texttt{alg=\allowbreak{}}, or an engine written in C with a missing or mismatched function \\
-1316 & invalid cryptographic operation state & \texttt{open(\allowbreak{})} is given \texttt{op=\allowbreak{}} other than \texttt{rand}, a handle argument that is not an engine, a handle argument or \texttt{"seed"} for a source other than a DRBG, two handle arguments, \texttt{"seed"} or \texttt{"reseed"} without one, or both; \texttt{entropy=\allowbreak{}} is given for a source other than a DRBG or \texttt{default}; \texttt{cipher=\allowbreak{}} or \texttt{alg=\allowbreak{}} is given for a source that is not an OpenSSL generator; \texttt{Attrib(\allowbreak{})} is given an attribute other than \texttt{seed=\allowbreak{}}, \texttt{entropy=\allowbreak{}} or \texttt{reseed=\allowbreak{}}; \texttt{write(\allowbreak{})} is applied to an engine \\
+1316 & invalid cryptographic operation state & \texttt{open(\allowbreak{})} is given \texttt{op=\allowbreak{}} other than \texttt{rand}, a handle argument that is not an engine, a handle argument or \texttt{"seed"} for a source other than a DRBG, two handle arguments, \texttt{"seed"} or \texttt{"reseed"} without one, or both; \texttt{entropy=\allowbreak{}} is given for a source other than a DRBG or \texttt{default}; \texttt{cipher=\allowbreak{}} or \texttt{alg=\allowbreak{}} is given for a source that does not take it; \texttt{iv=\allowbreak{}}, \texttt{sig=\allowbreak{}} or \texttt{key=\allowbreak{}} is given; \texttt{Attrib(\allowbreak{})} is given an attribute other than \texttt{seed=\allowbreak{}}, \texttt{entropy=\allowbreak{}} or \texttt{reseed=\allowbreak{}}; \texttt{write(\allowbreak{})} is applied to an engine \\
 1318 & random bytes unavailable & \texttt{read(\allowbreak{})} or \texttt{reads(\allowbreak{})} cannot get bytes from the source, or from a DRBG's source engine when it reseeds, or an engine written in C refuses a read or a move forward \\
 1319 & random source cannot be seeded & \texttt{open(\allowbreak{})} or \texttt{Attrib(\allowbreak{})} is given \texttt{seed=\allowbreak{}} for an engine that cannot be seeded or refuses the seed, \texttt{entropy=\allowbreak{}} outside \texttt{(\allowbreak{}0,\allowbreak{}1]\allowbreak{}}, or \texttt{reseed=\allowbreak{}} with too few bytes for a DRBG's strength or for a source that takes none; a DRBG cannot reseed from its source engine; \texttt{read(\allowbreak{})}, \texttt{reads(\allowbreak{})} or \texttt{seek(\allowbreak{})} reaches an engine written in C that refuses the seed the operating system supplies \\
 1328 & random source cannot move back & \texttt{seek(\allowbreak{}r,\allowbreak{}\uscribettsp{}n)} is given \texttt{n\uscribettsp{}<\uscribettsp{}0} for an engine that cannot move back or refuses the move \\

@@ -32,8 +32,6 @@ placeholder="Search..." aria-label="Filter section list">
 <ol id="nav-toc">
 <li class="toc-l1"><a href="#sec-intro">1. Introduction
 </a></li>
-<li class="toc-l2"><a href="#sec-summary">1.1 Summary of language changes
-</a></li>
 <li class="toc-l1"><a href="#sec-motivation">2. Motivation and background
 </a></li>
 <li class="toc-l2"><a href="#sec-oldnew">2.1 Comparison with earlier mechanisms
@@ -50,7 +48,7 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#sec-pointers">4.4 Pointers
 </a></li>
-<li class="toc-l2"><a href="#sec-errors">4.5 Errors
+<li class="toc-l2"><a href="#4-5-errors">4.5 Errors
 </a></li>
 <li class="toc-l2"><a href="#sec-libs">4.6 Library search
 </a></li>
@@ -82,7 +80,7 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#sec-declare">7.1 Declaring library functions
 </a></li>
-<li class="toc-l2"><a href="#sec-csource">7.2 C functions in the source
+<li class="toc-l2"><a href="#7-2-c-functions-in-the-source">7.2 C functions in the source
 </a></li>
 <li class="toc-l2"><a href="#sec-convention">7.3 The loadfunc convention
 </a></li>
@@ -113,6 +111,8 @@ placeholder="Search..." aria-label="Filter section list">
 <li class="toc-l2"><a href="#8-6-mandel-a-c-function-on-several-threads">8.6 mandel: a C function on several threads
 </a></li>
 <li class="toc-l2"><a href="#8-7-gpioblink-gpio-with-libgpiod-v2">8.7 gpioblink: GPIO with libgpiod v2
+</a></li>
+<li class="toc-l2"><a href="#8-8-mtengine-and-rabbitengine-random-engines-in-c">8.8 mtengine and rabbitengine: random engines in C
 </a></li>
 <li class="toc-l1"><a href="#sec-impl">9. Implementation notes
 </a></li>
@@ -189,8 +189,6 @@ Programming with Unicon
 , 
 <code>$include</code>
  and run-time error 220. This report adds the rationale, the full semantics and worked examples. 
-<a href="utr31.html#sec-summary">Section 1.1</a>
- lists the changes to the language. 
 <a href="utr31.html#sec-oldnew">Section 2.1</a>
  compares the interface with the earlier mechanisms and states when a C compiler is required. The test suite is in 
 <code>tests/ffi</code>
@@ -201,326 +199,6 @@ Programming with Unicon
 <p>
 All examples were run on Ubuntu 24.04 (x86_64, gcc 13.3). Their output is reproduced verbatim unless the text notes that it is abridged.
 </p>
-<h3 id="sec-summary">
-1.1 Summary of language changes
-</h3>
-<p>
-The interface adds the following to the Unicon language. Each entry refers to the section that specifies it.
-</p>
-<table>
-<caption>New and changed functions</caption>
-<thead>
-<tr>
-<th>
-Function
-</th>
-<th>
-Description
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>
-<code>loadfunc(lib, name, prototype)</code>
-</td>
-<td>
-New optional third argument: the C prototype of function 
-<code>name</code>
- in shared library 
-<code>lib</code>
-. Returns a procedure that calls the function through libffi and converts its arguments and result (
-<a href="utr31.html#sec-use">section 4</a>
-). 
-<code>lib</code>
- may be a path or a bare library name such as 
-<code>&quot;m&quot;</code>
- or 
-<code>&quot;c&quot;</code>
- (
-<a href="utr31.html#sec-libs">section 4.6</a>
-). The two-argument form is unchanged.
-</td>
-</tr>
-<tr>
-<td>
-<code>array(n, x, ctype)</code>
-</td>
-<td>
-New optional third argument: a C numeric type, such as 
-<code>&quot;uint8_t&quot;</code>
- or 
-<code>&quot;float&quot;</code>
-, for every element (
-<a href="utr31.html#sec-typed">section 5.2</a>
-). Every array created by 
-<code>array()</code>
-, with or without a type, is allocated outside the block region and keeps its address for its whole lifetime (
-<a href="utr31.html#sec-arrays">section 5.1</a>
-).
-</td>
-</tr>
-</tbody>
-</table>
-<table>
-<caption>New and changed keywords, symbols and features</caption>
-<thead>
-<tr>
-<th>
-Name
-</th>
-<th>
-Description
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>
-<code>&amp;errno</code>
-</td>
-<td>
-Also set after every call through a prototype, to the value of C's 
-<code>errno</code>
-; a nonzero value also sets 
-<code>&amp;errortext</code>
- (
-<a href="utr31.html#sec-errno">section 4.8</a>
-).
-</td>
-</tr>
-<tr>
-<td>
-<code>&amp;features</code>
-</td>
-<td>
-Generates 
-<code>&quot;foreign function interface&quot;</code>
- in a build that includes libffi.
-</td>
-</tr>
-<tr>
-<td>
-<code>_FFI</code>
-</td>
-<td>
-Predefined preprocessor symbol in a build that includes libffi (
-<a href="utr31.html#sec-ffibuild">section 4.7</a>
-).
-</td>
-</tr>
-</tbody>
-</table>
-<table>
-<caption>New and changed syntax</caption>
-<thead>
-<tr>
-<th>
-Form
-</th>
-<th>
-Description
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>
-<code>$C</code>
- ... 
-<code>$Cend</code>
-</td>
-<td>
-A block at the level of declarations, accepted by the standard translator for the interpreter and 
-<code>iconc</code>
- (
-<a href="utr31.html#sec-cblocks">section 7</a>
-). It may contain the three forms that follow.
-</td>
-</tr>
-<tr>
-<td>
-<code>library { prototype, prototype as name }</code>
-</td>
-<td>
-Declares functions in a shared library; each becomes a procedure named after the function or after 
-<code>as</code>
- (
-<a href="utr31.html#sec-declare">section 7.1</a>
-).
-</td>
-</tr>
-<tr>
-<td>
-C function definitions
-</td>
-<td>
-Compiled by the translator into 
-<code>prog-c.so</code>
- and bound through their prototypes, or through the loadfunc convention when written as 
-<code>int f(int argc, descriptor argv[])</code>
- (
-<a href="utr31.html#sec-csource">sections 7.2 and 7.3</a>
-).
-</td>
-</tr>
-<tr>
-<td>
-<code>struct tag (field, ...) as name</code>
-</td>
-<td>
-Declares a record for a C struct, with the layout taken from the C headers (
-<a href="utr31.html#sec-structlines">section 7.5</a>
-).
-</td>
-</tr>
-<tr>
-<td>
-<code>$include &quot;file.c&quot;</code>
-, 
-<code>$include &quot;file.h&quot;</code>
-</td>
-<td>
-Binds the functions of a C file or the prototypes of a header; a header's 
-<code>#define</code>
- and 
-<code>enum</code>
- constants become 
-<code>$define</code>
- symbols (
-<a href="utr31.html#sec-cfiles">section 7.4</a>
-).
-</td>
-</tr>
-</tbody>
-</table>
-<table>
-<caption>Prototype notation</caption>
-<thead>
-<tr>
-<th>
-Form
-</th>
-<th>
-Description
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>
-C parameter and result types
-</td>
-<td>
-Integers of every width, 
-<code>_Bool</code>
-, 
-<code>float</code>
-, 
-<code>double</code>
-, strings, typed pointers and numeric arrays, each converted and range-checked (
-<a href="utr31.html#sec-protos">sections 4.2 to 4.4</a>
-).
-</td>
-</tr>
-<tr>
-<td>
-<code>...</code>
-</td>
-<td>
-Variable arguments, each typed by its value (
-<a href="utr31.html#sec-varargs">section 4.10</a>
-).
-</td>
-</tr>
-<tr>
-<td>
-<code>[ctype, value]</code>
-</td>
-<td>
-After 
-<code>...</code>
-, passes 
-<code>value</code>
- as the named C type (
-<a href="utr31.html#sec-varargs">section 4.10</a>
-).
-</td>
-</tr>
-<tr>
-<td>
-<code>struct name</code>
- parameters and results
-</td>
-<td>
-Passed as records (
-<a href="utr31.html#sec-structs">section 4.11</a>
-).
-</td>
-</tr>
-<tr>
-<td>
-pointer-to-function parameters
-</td>
-<td>
-Accept a Unicon procedure, which C may call during the call (
-<a href="utr31.html#sec-callbacks">section 4.12</a>
-).
-</td>
-</tr>
-</tbody>
-</table>
-<table>
-<caption>New run-time errors and C macros</caption>
-<thead>
-<tr>
-<th>
-Name
-</th>
-<th>
-Description
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>
-error 220
-</td>
-<td>
-An array in use by a C call, or an array with a C element type, cannot become a list (
-<a href="utr31.html#sec-typed">section 5.2</a>
-).
-</td>
-</tr>
-<tr>
-<td>
-error 205
-</td>
-<td>
-Raised for a prototype that cannot be used, with 
-<code>&amp;errortext</code>
- naming the problem (
-<a href="utr31.html#sec-errors">section 4.5</a>
-).
-</td>
-</tr>
-<tr>
-<td>
-<code>LeaveRuntime()</code>
-, 
-<code>EnterRuntime()</code>
-</td>
-<td>
-Macros in 
-<code>icall.h</code>
- with which a loadfunc-convention function lets other threads collect during a long wait (
-<a href="utr31.html#sec-threads">section 6</a>
-).
-</td>
-</tr>
-</tbody>
-</table>
 <h2 id="sec-motivation">
 2. Motivation and background
 </h2>
@@ -764,7 +442,7 @@ continue to run, but cannot collect garbage while a thread is in C
 </td>
 <td>
 continue to run and collect garbage while a thread is in C (
-<a href="utr31.html#sec-threads">section 6</a>
+<a href="utr32.html#sec-threads">section 6</a>
 )
 </td>
 </tr>
@@ -999,7 +677,7 @@ The interpreter and the compiler behave identically.
 Thread safety.
 </strong>
  A bound procedure holds no state between calls, so several threads may call it concurrently. The table of open libraries and the registry of arrays outside the block region are protected by their own mutexes. A thread executing C does not delay a collection in other threads (
-<a href="utr31.html#sec-threads">section 6</a>
+<a href="utr32.html#sec-threads">section 6</a>
 ).
 </p>
 <h2 id="sec-use">
@@ -1512,7 +1190,7 @@ The pointed-to memory is managed by C. Unicon does not release it when the exter
 <code>fclose()</code>
 .
 </p>
-<h3 id="sec-errors">
+<h3 id="4-5-errors">
 4.5 Errors
 </h3>
 <p>
@@ -2244,7 +1922,7 @@ The pointer is valid only until the call returns, and only on the calling thread
 </p>
 <p>
 The thread, which is outside the run-time system for the duration of the call (
-<a href="utr31.html#sec-threads">section 6</a>
+<a href="utr32.html#sec-threads">section 6</a>
 ), re-enters it while the procedure runs and leaves it again when the procedure returns to C.
 </p>
 <h2 id="sec-arrays">
@@ -2565,7 +2243,7 @@ The collector treats a registered block as it treats a block in a region not bei
 </p>
 <p>
 Only references from Unicon keep an array alive. A pointer that C retains does not: the collector frees an unreachable array even if C still holds a pointer to its elements, and the memory may then be reused. A program must therefore keep such an array reachable for as long as C may use it (
-<a href="utr31.html#sec-examples">section 8.5</a>
+<a href="utr32.html#sec-examples">section 8.5</a>
 ).
 </p>
 <p>
@@ -2844,11 +2522,13 @@ The preprocessor does not interpret the prototypes. It extracts the function nam
 <code>dist</code>
  in the example expands to the following procedure, shown here on several lines:
 </p>
-<pre><code class="language-unicon">procedure dist(__a[]); static __f; local __t;
+<pre><code class="language-unicon">invocable &quot;dist&quot;
+procedure dist(__a[]); static __f; local __t;
    initial { __t := 1
       __f := loadfunc(&quot;m&quot;, &quot;hypot&quot;, &quot;double hypot(double x, double y)&quot;) }
    if /__t then
       /__f := loadfunc(&quot;m&quot;, &quot;hypot&quot;, &quot;double hypot(double x, double y)&quot;)
+   if *__a = 1 &amp; __a[1] === dist then return \__f
    return (\__f | fail) ! __a; end
 </code></pre>
 <p>
@@ -2856,7 +2536,12 @@ The library is therefore opened at the first call, not at program start. A progr
 <code>initial</code>
  clause ensures that threads calling the function concurrently for the first time wait for a single load. Under error conversion the call fails, and each subsequent call retries the load and reports the error again.
 </p>
-<h3 id="sec-csource">
+<p>
+The procedure is invocable, so 
+<code>proc()</code>
+ finds it by name and the linker keeps it even when no call in the program names it. Called with itself as its only argument, it produces the bound C function instead of calling it; the runtime uses this to call C functions directly, as for random engines written in C (UTR 32).
+</p>
+<h3 id="7-2-c-functions-in-the-source">
 7.2 C functions in the source
 </h3>
 <p>
@@ -2962,7 +2647,7 @@ This convention covers what the prototype layer cannot express: a function that 
  and 
 <code>EnterRuntime()</code>
  macros allow other threads to collect during a long wait (
-<a href="utr31.html#sec-threads">section 6</a>
+<a href="utr32.html#sec-threads">section 6</a>
 ).
 </p>
 <h3 id="sec-cfiles">
@@ -3619,13 +3304,13 @@ the C compiler or linker reported an error
 8. Worked examples
 </h2>
 <p>
-The distribution includes seven example programs in 
+The distribution includes nine example programs in 
 <code>uni/cint</code>
-, one for each mode of use and one for the Raspberry Pi. 
+: one for each mode of use, one for the Raspberry Pi and two random engines. 
 <code>make</code>
  builds them and 
 <code>make run</code>
- runs all but the last. The excerpts below show the relevant parts of each; some long lines are wrapped.
+ runs all but the Raspberry Pi example. The excerpts below show the relevant parts of each; some long lines are wrapped.
 </p>
 <h3 id="8-1-sysinfo-c-library-calls-nothing-compiled">
 8.1 sysinfo: C library calls, nothing compiled
@@ -3937,6 +3622,50 @@ The prototypes and enumeration values match
  of libgpiod 2 (C API 2.2.1). On a system without a GPIO chip the program reports the library version and then the failure to open the chip, with its 
 <code>&amp;errno</code>
  text.
+</p>
+<h3 id="8-8-mtengine-and-rabbitengine-random-engines-in-c">
+8.8 mtengine and rabbitengine: random engines in C
+</h3>
+<p>
+A random engine written in C is a set of functions named after the engine. 
+<code>open(name, &quot;e?&quot;, &quot;provider=custom&quot;)</code>
+ finds them, and the handle it returns serves 
+<code>?x</code>
+, 
+<code>reads()</code>
+ and 
+<code>&amp;random</code>
+ like a built-in engine (UTR 32, section 8). 
+<code>mtengine</code>
+ implements the 64-bit Mersenne Twister, MT19937-64:
+</p>
+<pre><code class="language-unicon">mt := open(&quot;mt&quot;, &quot;e?&quot;, &quot;provider=custom&quot;, &quot;seed=5489&quot;)
+&amp;random := mt
+&amp;random := 2026
+every 1 to 10 do writes(&quot; &quot;, ?6)
+...
+$C
+size_t mt_size(void) { return (NN + 1) * sizeof(uint64_t); }
+void mt_seed(uint64_t *s, uint64_t v) { ... }
+uint64_t mt_next(uint64_t *s) { ... }
+$Cend
+</code></pre>
+<p>
+Its first output for seed 5489 is 14514284786278117030, the reference value. 
+<code>rabbitengine</code>
+ implements the Rabbit stream cipher (RFC 4503). A string of 48 hexadecimal digits sets its key and IV, 16 digits set a new IV, 
+<code>rbt_real</code>
+ supplies the reals for 
+<code>?x</code>
+, and 
+<code>rbt_bytes</code>
+ and 
+<code>rbt_skip</code>
+ serve 
+<code>reads()</code>
+ and 
+<code>seek()</code>
+ from whole keystream blocks. Its draws match those of the rngRbt plugin for the same seed. Both examples need a build with OpenSSL.
 </p>
 <h2 id="sec-impl">
 9. Implementation notes
@@ -4375,7 +4104,7 @@ For a handle, a one-element
  call of 
 <code>sqlmini</code>
  (
-<a href="utr31.html#sec-examples">section 8.3</a>
+<a href="utr32.html#sec-examples">section 8.3</a>
 ).
 </p>
 <p>
@@ -4807,11 +4536,11 @@ Arrays are also tested in builds without libffi:
 The 25 tests pass on Ubuntu 24.04 (x86_64, gcc 13.3, libffi from the distribution) under the interpreter and under the compiler (
 <code>unicon -C -fa</code>
 ). Six of the seven example programs were built and run on the same system; their output appears in 
-<a href="utr31.html#sec-examples">section 8</a>
+<a href="utr32.html#sec-examples">section 8</a>
 . 
 <code>gpioblink</code>
  was run against libgpiod on a system with no GPIO chip (
-<a href="utr31.html#sec-examples">section 8.7</a>
+<a href="utr32.html#sec-examples">section 8.7</a>
 ).
 </p>
 <p>

@@ -89,6 +89,7 @@ Reading ``&random`` always produces an integer. A program that never
 assigns an engine to ``&random`` is unaffected by anything in this
 report.
 
+:ref:`Section 1.1 <sec-summary>` lists the changes to the language.
 Sections 2 to 7 are for every user of ``?x``: the built-in generator,
 the engines Unicon provides, and how ``&random`` selects, seeds and
 reports them. :ref:`Section 8 <sec-custom>` is for programs that
@@ -96,9 +97,119 @@ supply an engine of their own, written in C. Sections 9 and 10 cover
 threads and errors, :ref:`section 11 <sec-examples>` gives further
 examples, and sections 12 and 13 state the limitations and the tests.
 
+.. _sec-summary:
+
+1.1 Summary of Language Changes
+-------------------------------
+
+The tables below list each language-level addition and change, with
+the section that defines it. Everything else in the language is
+unchanged.
+
+.. list-table:: Keywords and operators
+   :header-rows: 1
+
+   * - Keyword or operator
+     - Change
+     - Section
+   * - ``&random := r``
+     - New: assigning an engine installs it as the generator behind
+       ``?x`` in the current thread
+     - :ref:`4 <sec-selecting>`
+   * - ``&random := s``
+     - New: a string seeds the generator in use
+     - :ref:`5.1 <sec-seedforms>`
+   * - ``&random := i``
+     - Changed: seeds the installed engine when there is one;
+       otherwise the built-in generator, as before
+     - :ref:`5 <sec-seeding>`
+   * - ``&random := &null``
+     - New: returns to the built-in generator
+     - :ref:`4 <sec-selecting>`
+   * - ``&random``
+     - Changed: with ``splitmix64`` or an engine that reports its
+       state installed, the engine's state. Always an integer
+     - :ref:`6.1 <sec-value>`
+   * - ``&random[s]``
+     - New: the read-only fields ``"engine"``, ``"source"``,
+       ``"provider"``, ``"state"``, ``"entropy"`` and ``"op"`` of the
+       installed engine
+     - :ref:`4.1 <sec-randomfields>`
+   * - ``?x``
+     - Changed: draws from the installed engine, when there is one
+     - :ref:`7 <sec-draws>`
+
+.. list-table:: Functions
+   :header-rows: 1
+
+   * - Function
+     - Change
+     - Section
+   * - ``open(s, "e?", ...)``
+     - New mode ``e?``, the short form of mode ``e`` with
+       ``op=rand``: opens an engine on source ``s``. New attributes
+       ``provider=``, ``seed=``, ``entropy=`` and ``reseed=``, and an
+       engine argument with the role ``"seed"`` or ``"reseed"``
+     - :ref:`3.1 <sec-opening>`
+   * - ``open(s, "e?", "provider=custom")``
+     - New: opens an engine whose functions the program supplies in
+       C
+     - :ref:`8 <sec-custom>`
+   * - ``read(r)``, ``reads(r, n)``
+     - New on engines: random bytes. ``n`` less than 1 is run-time
+       error 205
+     - :ref:`3.4 <sec-handle>`
+   * - ``seek(r, n)``
+     - New on engines: moves the engine ``n`` bytes forward, or back
+       for negative ``n``
+     - :ref:`6.4 <sec-seek>`
+   * - ``r[s]``
+     - New on engines: the fields ``"engine"``, ``"source"``,
+       ``"provider"``, ``"state"``, ``"entropy"`` and ``"op"``
+     - :ref:`3.4 <sec-handle>`
+   * - ``Attrib(r, ...)``
+     - New on engines: ``seed=``, ``entropy=`` and ``reseed=``.
+       Changed on every cryptographic handle: a setting produces the
+       assigned value, and a refused setting fails and sets
+       ``&errortext``
+     - :ref:`3.4 <sec-handle>`
+   * - ``close(r)``
+     - New on engines: closes the engine. If it is installed, the next
+       ``?x`` is run-time error 1316
+     - :ref:`4 <sec-selecting>`
+
+.. list-table:: Sources, providers and errors
+   :header-rows: 1
+
+   * - Item
+     - Change
+     - Section
+   * - Sources
+     - New: ``default``, ``os``, ``cpu``, ``cpuseed``, ``rdrand``,
+       ``rdseed``, ``rndr``, ``rndrrs``, ``splitmix64``, ``rabbit``,
+       and OpenSSL's generators such as ``ctr-drbg``, ``hash-drbg``,
+       ``hmac-drbg`` and ``seed-src``
+     - :ref:`3.2 <sec-sources>`
+   * - Providers
+     - New: ``unicon``, ``openssl``, the name of an OpenSSL provider,
+       and ``custom``
+     - :ref:`3.3 <sec-providers>`
+   * - Threads
+     - New: each thread has its own installed engine, and a new
+       thread starts on its creator's engine
+     - :ref:`9 <sec-threads>`
+   * - Run-time errors
+     - New: 1318 (random bytes unavailable), 1319 (random source
+       cannot be seeded) and 1328 (random source cannot move back)
+     - :ref:`10 <sec-errors>`
+
+Procedures that bind C functions with ``$C`` are now declared
+invocable, so ``proc()`` finds them by name; an engine written in C
+relies on this (:ref:`section 8 <sec-custom>`).
+
 .. _sec-terms:
 
-1.1 Terminology
+1.2 Terminology
 ---------------
 
 .. list-table::
@@ -239,8 +350,11 @@ arguments are ``name=value`` attributes:
      - A seed for a seedable engine, read the same way as a string
        seed (:ref:`section 5.1 <sec-seedforms>`)
    * - ``cipher=``, ``alg=``
-     - The cipher or digest of an OpenSSL generator
-       :cite:`AlGharaibeh:UTR27`. Every other source refuses them
+     - The cipher or digest of an OpenSSL generator that takes one,
+       such as ``ctr-drbg`` (cipher) or ``hash-drbg`` and
+       ``hmac-drbg`` (digest) :cite:`AlGharaibeh:UTR27`. Every other
+       source refuses them, and no engine takes ``iv=``, ``sig=`` or
+       ``key=``
    * - An engine ``r``, then ``"seed"`` or ``"reseed"``
      - The entropy source of a DRBG and its role
        (:ref:`section 5.4 <sec-entropy>`)
@@ -1859,9 +1973,10 @@ Functions fail and set ``&errornumber`` and ``&errortext``.
        arguments, ``"seed"`` or ``"reseed"`` without one, or both;
        ``entropy=`` is given for a source other than a DRBG or
        ``default``; ``cipher=`` or ``alg=`` is given for a source
-       that is not an OpenSSL generator; ``Attrib()`` is given an attribute other than
-       ``seed=``, ``entropy=`` or ``reseed=``; ``write()`` is applied
-       to an engine
+       that does not take it; ``iv=``, ``sig=`` or ``key=`` is given;
+       ``Attrib()`` is given an attribute other than ``seed=``,
+       ``entropy=`` or ``reseed=``; ``write()`` is applied to an
+       engine
    * - 1318
      - random bytes unavailable
      - ``read()`` or ``reads()`` cannot get bytes from the source, or
