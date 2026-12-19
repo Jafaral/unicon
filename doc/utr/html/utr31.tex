@@ -77,10 +77,115 @@ This report specifies the foreign function interface of Unicon: its purpose, its
 The interface has two layers. The first is an optional third argument of \texttt{loadfunc(\allowbreak{})}: the C prototype of a function in a shared library. The second is C source embedded in a Unicon program, either in a \texttt{\$C} block or in a \texttt{.\allowbreak{}c} or \texttt{.\allowbreak{}h} file named by \texttt{\$include}; the translator compiles it and binds each function through the first layer. Two extensions to arrays support both layers: \texttt{array(\allowbreak{}n,\allowbreak{}\uscribettsp{}x,\allowbreak{}\uscribettsp{}ctype)} creates an array whose elements have a C type, and arrays created by \texttt{array(\allowbreak{})} have a fixed address for their whole lifetime.
 
 
-The language reference in \emph{Programming with Unicon} [2] documents \texttt{loadfunc(\allowbreak{})}, \texttt{array(\allowbreak{})}, \texttt{\$C}, \texttt{\$include} and run-time error 220. This report adds the rationale, the full semantics and worked examples. \hyperref[utr31-sec-oldnew]{Section 2.1} compares the interface with the earlier mechanisms and states when a C compiler is required. The test suite is in \texttt{tests/\allowbreak{}ffi} and the example programs are in \texttt{uni/\allowbreak{}cint}.
+The language reference in \emph{Programming with Unicon} [2] documents \texttt{loadfunc(\allowbreak{})}, \texttt{array(\allowbreak{})}, \texttt{\$C}, \texttt{\$include} and run-time error 220. This report adds the rationale, the full semantics and worked examples. \hyperref[utr31-sec-summary]{Section 1.1} lists the changes to the language. \hyperref[utr31-sec-oldnew]{Section 2.1} compares the interface with the earlier mechanisms and states when a C compiler is required. The test suite is in \texttt{tests/\allowbreak{}ffi} and the example programs are in \texttt{uni/\allowbreak{}cint}.
 
 
 All examples were run on Ubuntu 24.04 (x86\_64, gcc 13.3). Their output is reproduced verbatim unless the text notes that it is abridged.
+
+\subsection*{1.1 Summary of language changes}
+\phantomsection
+\addcontentsline{toc}{subsection}{1.1 Summary of language changes}
+\label{utr31-sec-summary}
+
+The interface adds the following to the Unicon language. Each entry refers to the section that specifies it.
+
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
+\caption{New and changed functions} \\
+\hline
+Function & Description \\
+\hline
+\endfirsthead
+\hline
+Function & Description \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+\texttt{loadfunc(\allowbreak{}lib,\allowbreak{}\uscribettsp{}name,\allowbreak{}\uscribettsp{}prototype)} & New optional third argument: the C prototype of function \texttt{name} in shared library \texttt{lib}. Returns a procedure that calls the function through libffi and converts its arguments and result (\hyperref[utr31-sec-use]{section 4}). \texttt{lib} may be a path or a bare library name such as \texttt{"m"} or \texttt{"c"} (\hyperref[utr31-sec-libs]{section 4.6}). The two-argument form is unchanged. \\
+\texttt{array(\allowbreak{}n,\allowbreak{}\uscribettsp{}x,\allowbreak{}\uscribettsp{}ctype)} & New optional third argument: a C numeric type, such as \texttt{"uint8\_\allowbreak{}t"} or \texttt{"float"}, for every element (\hyperref[utr31-sec-typed]{section 5.2}). Every array created by \texttt{array(\allowbreak{})}, with or without a type, is allocated outside the block region and keeps its address for its whole lifetime (\hyperref[utr31-sec-arrays]{section 5.1}). \\
+\end{longtable}
+
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
+\caption{New and changed keywords, symbols and features} \\
+\hline
+Name & Description \\
+\hline
+\endfirsthead
+\hline
+Name & Description \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+\texttt{\&errno} & Also set after every call through a prototype, to the value of C's \texttt{errno}; a nonzero value also sets \texttt{\&errortext} (\hyperref[utr31-sec-errno]{section 4.8}). \\
+\texttt{\&features} & Generates \texttt{"foreign\uscribettsp{}function\uscribettsp{}interface"} in a build that includes libffi. \\
+\texttt{\_\allowbreak{}FFI} & Predefined preprocessor symbol in a build that includes libffi (\hyperref[utr31-sec-ffibuild]{section 4.7}). \\
+\end{longtable}
+
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
+\caption{New and changed syntax} \\
+\hline
+Form & Description \\
+\hline
+\endfirsthead
+\hline
+Form & Description \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+\texttt{\$C} ... \texttt{\$Cend} & A block at the level of declarations, accepted by the standard translator for the interpreter and \texttt{iconc} (\hyperref[utr31-sec-cblocks]{section 7}). It may contain the three forms that follow. \\
+\texttt{library\uscribettsp{}\{\uscribettsp{}prototype,\allowbreak{}\uscribettsp{}prototype\uscribettsp{}as\uscribettsp{}name\uscribettsp{}\}} & Declares functions in a shared library; each becomes a procedure named after the function or after \texttt{as} (\hyperref[utr31-sec-declare]{section 7.1}). \\
+C function definitions & Compiled by the translator into \texttt{prog-\allowbreak{}c.\allowbreak{}so} and bound through their prototypes, or through the loadfunc convention when written as \texttt{int\uscribettsp{}f(\allowbreak{}int\uscribettsp{}argc,\allowbreak{}\uscribettsp{}descriptor\uscribettsp{}argv[\allowbreak{}]\allowbreak{})} (\hyperref[utr31-sec-csource]{sections 7.2 and 7.3}). \\
+\texttt{struct\uscribettsp{}tag\uscribettsp{}(\allowbreak{}field,\allowbreak{}\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{})\uscribettsp{}as\uscribettsp{}name} & Declares a record for a C struct, with the layout taken from the C headers (\hyperref[utr31-sec-structlines]{section 7.5}). \\
+\texttt{\$include\uscribettsp{}"file.\allowbreak{}c"}, \texttt{\$include\uscribettsp{}"file.\allowbreak{}h"} & Binds the functions of a C file or the prototypes of a header; a header's \texttt{\#define} and \texttt{enum} constants become \texttt{\$define} symbols (\hyperref[utr31-sec-cfiles]{section 7.4}). \\
+\end{longtable}
+
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
+\caption{Prototype notation} \\
+\hline
+Form & Description \\
+\hline
+\endfirsthead
+\hline
+Form & Description \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+C parameter and result types & Integers of every width, \texttt{\_\allowbreak{}Bool}, \texttt{float}, \texttt{double}, strings, typed pointers and numeric arrays, each converted and range-checked (\hyperref[utr31-sec-protos]{sections 4.2 to 4.4}). \\
+\texttt{.\allowbreak{}.\allowbreak{}.\allowbreak{}} & Variable arguments, each typed by its value (\hyperref[utr31-sec-varargs]{section 4.10}). \\
+\texttt{[\allowbreak{}ctype,\allowbreak{}\uscribettsp{}value]\allowbreak{}} & After \texttt{.\allowbreak{}.\allowbreak{}.\allowbreak{}}, passes \texttt{value} as the named C type (\hyperref[utr31-sec-varargs]{section 4.10}). \\
+\texttt{struct\uscribettsp{}name} parameters and results & Passed as records (\hyperref[utr31-sec-structs]{section 4.11}). \\
+pointer-to-function parameters & Accept a Unicon procedure, which C may call during the call (\hyperref[utr31-sec-callbacks]{section 4.12}). \\
+\end{longtable}
+
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
+\caption{New run-time errors and C macros} \\
+\hline
+Name & Description \\
+\hline
+\endfirsthead
+\hline
+Name & Description \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+error 220 & An array in use by a C call, or an array with a C element type, cannot become a list (\hyperref[utr31-sec-typed]{section 5.2}). \\
+error 205 & Raised for a prototype that cannot be used, with \texttt{\&errortext} naming the problem (\hyperref[utr31-sec-errors]{section 4.5}). \\
+\texttt{LeaveRuntime(\allowbreak{})}, \texttt{EnterRuntime(\allowbreak{})} & Macros in \texttt{icall.\allowbreak{}h} with which a loadfunc-convention function lets other threads collect during a long wait (\hyperref[utr31-sec-threads]{section 6}). \\
+\end{longtable}
 
 \section*{2. Motivation and background}
 \phantomsection
@@ -452,7 +557,7 @@ The pointed-to memory is managed by C. Unicon does not release it when the exter
 \subsection*{4.5 Errors}
 \phantomsection
 \addcontentsline{toc}{subsection}{4.5 Errors}
-\label{utr31-4-5-errors}
+\label{utr31-sec-errors}
 
 An unusable prototype raises run-time error 205. \texttt{\&errortext} and the offending value both describe the defect. An argument of the wrong type, or out of range, raises the same error that a built-in function raises.
 
@@ -1347,7 +1452,7 @@ The library is therefore opened at the first call, not at program start. A progr
 \subsection*{7.2 C functions in the source}
 \phantomsection
 \addcontentsline{toc}{subsection}{7.2 C functions in the source}
-\label{utr31-7-2-c-functions-in-the-source}
+\label{utr31-sec-csource}
 
 Everything in a block that is not a library declaration is C. Each function defined there that is not \texttt{static} becomes a procedure, bound through its own declaration. \texttt{static} functions, variables, types, and \texttt{\#include} and \texttt{\#define} lines are visible only to C. A function defined in more than one branch of \texttt{\#if} is bound once when its parameters are the same in each branch; otherwise the translator reports it.
 
