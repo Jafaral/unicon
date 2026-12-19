@@ -55,6 +55,113 @@ To see what the preprocessor produces for a file, run
 ``unicon -E file.icn``; the preprocessed source is written to
 standard output.
 
+.. _sec-pp-summary:
+
+1.1 Summary of language changes
+-------------------------------
+
+The built-in ``assert`` and the extensions to macros add the
+following to the language. No built-in function or keyword is
+added; the existing error keywords take on a use in testing
+mode.
+
+**Built-in macro**
+
+.. list-table::
+   :header-rows: 1
+
+   * - Name
+     - Description
+   * - ``__assert(condition[, label])``
+     - Checks that ``condition`` succeeds. A program calls it as
+       ``assert`` after ``$define assert``, ``$define assert
+       __assert`` or ``-Dassert``
+       (:ref:`section 5.1 <sec-pp-assert-on>`). The optional
+       ``label`` is added to the message of a failed check, and a
+       failed single comparison also shows the values of its two
+       operands (:ref:`section 5.3 <sec-pp-assert-check>`).
+
+**Predefined and mode symbols**
+
+.. list-table::
+   :header-rows: 1
+
+   * - Symbol
+     - Description
+   * - ``__test__``
+     - Selects testing mode: a failed check is reported, recorded
+       with its traceback and fails out of the enclosing procedure;
+       the recorded failures are listed when the program ends
+       (:ref:`section 5.4 <sec-pp-assert-test>`).
+   * - ``__debug__``
+     - Selects debugging mode, unless ``__test__`` is also
+       defined: a failed check is run-time error 219
+       (:ref:`section 5.5 <sec-pp-assert-debug>`).
+   * - neither
+     - Release mode: each call is ``()`` and its arguments are not
+       evaluated (:ref:`section 5.6 <sec-pp-assert-release>`).
+   * - ``__assert``
+     - Defined while the built-in is present, so ``$ifdef
+       __assert`` tells whether it is available; ``$undef
+       __assert`` removes it
+       (:ref:`section 5.7 <sec-pp-assert-names>`).
+
+**Run-time behavior**
+
+.. list-table::
+   :header-rows: 1
+
+   * - Item
+     - Description
+   * - Run-time error 219
+     - New error, ``assertion failed``, with the condition, the
+       values and the label in its message
+       (:ref:`section 6 <sec-pp-error219>`).
+   * - ``&errornumber``, ``&errortext``, ``&errorvalue``
+     - Set to 219 and a description of the check by a failed
+       testing-mode check, whatever the value of ``&error``.
+   * - Exit status
+     - A program that recorded testing-mode failures lists them
+       on standard error when it ends and exits with a failure
+       status.
+   * - ``()`` statement
+     - For the interpreter, the translator generates no code for
+       a ``()`` statement, so a release-mode ``assert`` costs
+       nothing at run time.
+
+**Macro syntax**
+
+.. list-table::
+   :header-rows: 1
+
+   * - Form
+     - Description
+   * - Multiline call
+     - A function-like macro call may span lines without a
+       continuation character
+       (:ref:`section 3.3 <sec-pp-args>`).
+   * - Argument substitution
+     - Changed: an argument replaces its parameter in
+       parentheses, unless it is a single token, a sequence of
+       expressions, a subscript range, a case clause or a
+       declaration (:ref:`section 3.3 <sec-pp-args>`).
+   * - ``$define ... \``
+     - A ``$define`` line that ends with a backslash continues on
+       the next line (:ref:`section 3.4 <sec-pp-continuation>`).
+   * - Macro that names a macro
+     - An object-like macro whose value is the name of a
+       function-like macro takes the call that follows it
+       (:ref:`section 3.6 <sec-pp-alias>`).
+   * - Reserved names
+     - Inside a checked ``assert``, the names ``runerr`` and
+       ``__assert_v`` refer to the built-in function and to a
+       local variable of the expansion
+       (:ref:`section 5.3 <sec-pp-assert-check>`).
+   * - New error messages
+     - ``directive inside a macro invocation`` and ``unterminated
+       $define (line continuation)``
+       (:ref:`section 3.8 <sec-pp-macro-errors>`).
+
 .. _sec-pp-directives:
 
 2. Directives and symbols
@@ -273,8 +380,9 @@ The rules for a call are:
 Arguments are separated by commas at the top level of the call.
 A comma inside ``( )``, ``[ ]`` or ``{ }``, or inside a string or
 cset literal, does not separate arguments, so ``M(L[1,2])`` and
-``M(f(x,y))`` each pass one argument. White space around an
-argument is removed.
+``M(f(x,y))`` each pass one argument. White space after an
+argument is removed; white space and line breaks before it are
+kept.
 
 Each argument replaces its parameter in parentheses, so it keeps
 its meaning whatever operators stand next to the parameter in the
@@ -282,18 +390,17 @@ body. With ``$define DOUBLE(x) x * 2``, ``DOUBLE(1 + 2)`` is
 ``(1 + 2) * 2``, which is 6. An argument is left as written when
 it is empty or a single token: an identifier, a keyword, a
 literal, an operator, or text that is already in parentheses as
-a whole. A sequence of expressions, separated by semicolons or by
-line breaks, is also left as written, so that
-``$define BLOCK(body) { body }`` takes ``BLOCK(f(); g())``. The
+a whole. Text that is not one expression is also left as
+written: a sequence of expressions, separated by semicolons or by
+line breaks; a subscript range such as ``2:4`` or ``2+:2``; a
+case clause such as ``1: "one"``; and text that begins with a
+declaration word such as ``local``. So
+``$define BLOCK(body) { body }`` takes ``BLOCK(f(); g())``, and
+``$define SUB(s,r) s[r]`` takes ``SUB(s, 2:4)``. The
 parentheses change nothing else, because a
 parenthesized expression has the value, and the variable, of the
 expression inside it: ``SET1(L[2])`` with
 ``$define SET1(v) v := 1`` assigns to ``L[2]``.
-
-Any other argument must be an expression by itself. A
-subscript range such as ``1:3`` is not, so it cannot be passed as
-one argument for ``s[r]``; pass its two ends instead, as in
-``$define SLICE(s,i,j) s[i:j]``.
 
 A call may span lines; no continuation character is needed. The
 preprocessor reads lines until it finds the closing ``)``.
@@ -368,7 +475,9 @@ Output::
 
 The backslash must be the very last character of the line; a
 backslash followed by anything, including a space, does not
-continue the line. A ``#`` comment ends the definition: when the
+continue the line, so a value that ends with the ``\`` operator,
+as in ``$define NONNULL \``, needs a space or a comment after
+it. A ``#`` comment ends the definition: when the
 line has a comment, a backslash at the end of the comment does
 not continue it.
 
@@ -453,7 +562,8 @@ follows a chain of such names: after ``$define ADD PLUS``,
 Macro expansion does not disturb line numbers. ``&line`` in the
 text of a macro is the line of the call, not a line of the
 definition. A call that spans lines counts as its first line, and
-the statement after it has its own line number:
+text after it has its own line number, whether it follows on the
+call's last line or on a later line:
 
 .. code-block:: unicon
 
@@ -464,7 +574,7 @@ the statement after it has its own line number:
       LOG("first")
 
       LOG("second" ||
-          " call")
+          " call"); write(&line)
       write(&line)
    end
 
@@ -472,7 +582,13 @@ Output, for a file named ``log.icn``::
 
    log.icn:5 first
    log.icn:7 second call
+   8
    9
+
+The exception is text on the call's last line that continues the
+expression of the call, as in ``F(a,`` newline ``b)[1]`` or
+``F(a,`` newline ``b) + 1``: the rest of that line counts as
+the call's first line too.
 
 .. _sec-pp-macro-errors:
 
@@ -762,7 +878,8 @@ first value.
 
 **The condition text.** The message shows the condition as it is
 written in the source, without surrounding white space and
-without parentheses around the whole of it. In the body of
+without parentheses around the whole of it. A triple-quoted
+string is shown as an ordinary string literal. In the body of
 another macro the condition is shown with that macro's
 parameters replaced: with ``$define CHECK(v) assert(v > N)``,
 ``CHECK(2)`` shows ``2 > N``. A call
@@ -804,8 +921,9 @@ would without the values.
 The values are left out when they read the same as the condition
 (``2 = 3``) and when an operand fails, so that there is no pair
 to show. With a generator in an operand, they are the last pair
-compared. An image longer than 80 characters is shortened to its
-first 77 characters and ``...``. The ``assert`` line of a
+compared. An image longer than 80 bytes is shortened to its
+first 77 bytes and ``...``, which can cut an escape sequence
+such as ``\x1b`` short. The ``assert`` line of a
 traceback shows the call as written, without the values.
 
 The check of a comparison keeps its two values in a local
@@ -961,7 +1079,9 @@ conversion to failure with ``&error``.
 With neither mode symbol defined, each call expands to ``()``,
 the empty expression. Nothing is checked and the arguments are
 not evaluated, so a program must not depend on a side effect of
-a condition or a label:
+a condition or a label. The arguments are not translated either,
+so a condition that does not compile in the checked modes goes
+unnoticed until a checked mode is used:
 
 .. code-block:: unicon
 
@@ -1043,7 +1163,9 @@ written, so a record or class field or a variable named
 ``__assert`` itself can be replaced. A function-like
 ``$define __assert(...)`` or an object-like
 ``$define __assert value`` takes the place of the built-in, and
-``$undef __assert`` removes it.
+``$undef __assert`` removes it. The built-in counts as defined,
+so ``$ifdef __assert`` tells whether a program is preprocessed
+with it.
 
 .. _sec-pp-assert-iconc:
 
@@ -1178,8 +1300,8 @@ followed in testing mode by ``fail`` after the ``runerr`` call.
 The payload is a string constant. In debugging mode it is
 ``char(28)`` and the condition text. In testing mode it is
 ``char(29)``, the file name and line of the call, ``char(31)`` and
-the condition text; the position is written in as text so that
-no line information is needed at run time. Each argument after
+the condition text. Since the position is part of the text, the
+report needs no line information at run time. Each argument after
 the payload produces at most one value, so a ``runerr`` that
 fails is not called again.
 
@@ -1197,9 +1319,9 @@ written and ``__assert_v``.
 ``runerr(219, ...)`` with a payload and further arguments builds
 the report text: ``char(31)`` and the images of the two operands,
 unless they read the same as the comparison, then ``char(30)`` and
-the label, if it converts to a non-empty string. Making these
-conversions in the run-time system keeps a local variable such as
-``image`` or ``string`` from changing the check. The error
+the label, if it converts to a non-empty string. These
+conversions are made in the run-time system, so a local variable
+named ``image`` or ``string`` does not affect them. The error
 handler recognizes the payload and writes the message described
 in Section 6 in place of the usual report; a 219 without the
 payload is reported as an ordinary run-time error. In testing mode

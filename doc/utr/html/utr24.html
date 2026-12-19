@@ -32,6 +32,8 @@ placeholder="Search..." aria-label="Filter section list">
 <ol id="nav-toc">
 <li class="toc-l1"><a href="#sec-pp-intro">1. Introduction
 </a></li>
+<li class="toc-l2"><a href="#sec-pp-summary">1.1 Summary of language changes
+</a></li>
 <li class="toc-l1"><a href="#sec-pp-directives">2. Directives and symbols
 </a></li>
 <li class="toc-l2"><a href="#sec-pp-symbols">2.1 Predefined symbols and 
@@ -180,6 +182,280 @@ To see what the preprocessor produces for a file, run
 <code>unicon -E file.icn</code>
 ; the preprocessed source is written to standard output.
 </p>
+<h3 id="sec-pp-summary">
+1.1 Summary of language changes
+</h3>
+<p>
+The built-in 
+<code>assert</code>
+ and the extensions to macros add the following to the language. No built-in function or keyword is added; the existing error keywords take on a use in testing mode.
+</p>
+<p>
+<strong>
+Built-in macro
+</strong>
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Name
+</th>
+<th>
+Description
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>__assert(condition[, label])</code>
+</td>
+<td>
+Checks that 
+<code>condition</code>
+ succeeds. A program calls it as 
+<code>assert</code>
+ after 
+<code>$define assert</code>
+, 
+<code>$define assert __assert</code>
+ or 
+<code>-Dassert</code>
+ (
+<a href="utr24.html#sec-pp-assert-on">section 5.1</a>
+). The optional 
+<code>label</code>
+ is added to the message of a failed check, and a failed single comparison also shows the values of its two operands (
+<a href="utr24.html#sec-pp-assert-check">section 5.3</a>
+).
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+<strong>
+Predefined and mode symbols
+</strong>
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Symbol
+</th>
+<th>
+Description
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>__test__</code>
+</td>
+<td>
+Selects testing mode: a failed check is reported, recorded with its traceback and fails out of the enclosing procedure; the recorded failures are listed when the program ends (
+<a href="utr24.html#sec-pp-assert-test">section 5.4</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+<code>__debug__</code>
+</td>
+<td>
+Selects debugging mode, unless 
+<code>__test__</code>
+ is also defined: a failed check is run-time error 219 (
+<a href="utr24.html#sec-pp-assert-debug">section 5.5</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+neither
+</td>
+<td>
+Release mode: each call is 
+<code>()</code>
+ and its arguments are not evaluated (
+<a href="utr24.html#sec-pp-assert-release">section 5.6</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+<code>__assert</code>
+</td>
+<td>
+Defined while the built-in is present, so 
+<code>$ifdef __assert</code>
+ tells whether it is available; 
+<code>$undef __assert</code>
+ removes it (
+<a href="utr24.html#sec-pp-assert-names">section 5.7</a>
+).
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+<strong>
+Run-time behavior
+</strong>
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Item
+</th>
+<th>
+Description
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+Run-time error 219
+</td>
+<td>
+New error, 
+<code>assertion failed</code>
+, with the condition, the values and the label in its message (
+<a href="utr24.html#sec-pp-error219">section 6</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+<code>&amp;errornumber</code>
+, 
+<code>&amp;errortext</code>
+, 
+<code>&amp;errorvalue</code>
+</td>
+<td>
+Set to 219 and a description of the check by a failed testing-mode check, whatever the value of 
+<code>&amp;error</code>
+.
+</td>
+</tr>
+<tr>
+<td>
+Exit status
+</td>
+<td>
+A program that recorded testing-mode failures lists them on standard error when it ends and exits with a failure status.
+</td>
+</tr>
+<tr>
+<td>
+<code>()</code>
+ statement
+</td>
+<td>
+For the interpreter, the translator generates no code for a 
+<code>()</code>
+ statement, so a release-mode 
+<code>assert</code>
+ costs nothing at run time.
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+<strong>
+Macro syntax
+</strong>
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Form
+</th>
+<th>
+Description
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+Multiline call
+</td>
+<td>
+A function-like macro call may span lines without a continuation character (
+<a href="utr24.html#sec-pp-args">section 3.3</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+Argument substitution
+</td>
+<td>
+Changed: an argument replaces its parameter in parentheses, unless it is a single token, a sequence of expressions, a subscript range, a case clause or a declaration (
+<a href="utr24.html#sec-pp-args">section 3.3</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+<code>$define ... \</code>
+</td>
+<td>
+A 
+<code>$define</code>
+ line that ends with a backslash continues on the next line (
+<a href="utr24.html#sec-pp-continuation">section 3.4</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+Macro that names a macro
+</td>
+<td>
+An object-like macro whose value is the name of a function-like macro takes the call that follows it (
+<a href="utr24.html#sec-pp-alias">section 3.6</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+Reserved names
+</td>
+<td>
+Inside a checked 
+<code>assert</code>
+, the names 
+<code>runerr</code>
+ and 
+<code>__assert_v</code>
+ refer to the built-in function and to a local variable of the expansion (
+<a href="utr24.html#sec-pp-assert-check">section 5.3</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+New error messages
+</td>
+<td>
+<code>directive inside a macro invocation</code>
+ and 
+<code>unterminated $define (line continuation)</code>
+ (
+<a href="utr24.html#sec-pp-macro-errors">section 3.8</a>
+).
+</td>
+</tr>
+</tbody>
+</table>
 <h2 id="sec-pp-directives">
 2. Directives and symbols
 </h2>
@@ -568,7 +844,7 @@ Arguments are separated by commas at the top level of the call. A comma inside
 <code>M(L[1,2])</code>
  and 
 <code>M(f(x,y))</code>
- each pass one argument. White space around an argument is removed.
+ each pass one argument. White space after an argument is removed; white space and line breaks before it are kept.
 </p>
 <p>
 Each argument replaces its parameter in parentheses, so it keeps its meaning whatever operators stand next to the parameter in the body. With 
@@ -577,25 +853,28 @@ Each argument replaces its parameter in parentheses, so it keeps its meaning wha
 <code>DOUBLE(1 + 2)</code>
  is 
 <code>(1 + 2) * 2</code>
-, which is 6. An argument is left as written when it is empty or a single token: an identifier, a keyword, a literal, an operator, or text that is already in parentheses as a whole. A sequence of expressions, separated by semicolons or by line breaks, is also left as written, so that 
+, which is 6. An argument is left as written when it is empty or a single token: an identifier, a keyword, a literal, an operator, or text that is already in parentheses as a whole. Text that is not one expression is also left as written: a sequence of expressions, separated by semicolons or by line breaks; a subscript range such as 
+<code>2:4</code>
+ or 
+<code>2+:2</code>
+; a case clause such as 
+<code>1: &quot;one&quot;</code>
+; and text that begins with a declaration word such as 
+<code>local</code>
+. So 
 <code>$define BLOCK(body) { body }</code>
  takes 
 <code>BLOCK(f(); g())</code>
+, and 
+<code>$define SUB(s,r) s[r]</code>
+ takes 
+<code>SUB(s, 2:4)</code>
 . The parentheses change nothing else, because a parenthesized expression has the value, and the variable, of the expression inside it: 
 <code>SET1(L[2])</code>
  with 
 <code>$define SET1(v) v := 1</code>
  assigns to 
 <code>L[2]</code>
-.
-</p>
-<p>
-Any other argument must be an expression by itself. A subscript range such as 
-<code>1:3</code>
- is not, so it cannot be passed as one argument for 
-<code>s[r]</code>
-; pass its two ends instead, as in 
-<code>$define SLICE(s,i,j) s[i:j]</code>
 .
 </p>
 <p>
@@ -702,7 +981,11 @@ hello
 5
 </code></pre>
 <p>
-The backslash must be the very last character of the line; a backslash followed by anything, including a space, does not continue the line. A 
+The backslash must be the very last character of the line; a backslash followed by anything, including a space, does not continue the line, so a value that ends with the 
+<code>\</code>
+ operator, as in 
+<code>$define NONNULL \</code>
+, needs a space or a comment after it. A 
 <code>#</code>
  comment ends the definition: when the line has a comment, a backslash at the end of the comment does not continue it.
 </p>
@@ -794,7 +1077,7 @@ This is how
 <p>
 Macro expansion does not disturb line numbers. 
 <code>&amp;line</code>
- in the text of a macro is the line of the call, not a line of the definition. A call that spans lines counts as its first line, and the statement after it has its own line number:
+ in the text of a macro is the line of the call, not a line of the definition. A call that spans lines counts as its first line, and text after it has its own line number, whether it follows on the call's last line or on a later line:
 </p>
 <pre><code class="language-unicon">$define WHERE &amp;file || &quot;:&quot; || &amp;line
 $define LOG(msg) write(WHERE, &quot; &quot;, \
@@ -803,7 +1086,7 @@ procedure main()
    LOG(&quot;first&quot;)
 
    LOG(&quot;second&quot; ||
-       &quot; call&quot;)
+       &quot; call&quot;); write(&amp;line)
    write(&amp;line)
 end
 </code></pre>
@@ -814,8 +1097,20 @@ Output, for a file named
 </p>
 <pre><code class="language-text">log.icn:5 first
 log.icn:7 second call
+8
 9
 </code></pre>
+<p>
+The exception is text on the call's last line that continues the expression of the call, as in 
+<code>F(a,</code>
+ newline 
+<code>b)[1]</code>
+ or 
+<code>F(a,</code>
+ newline 
+<code>b) + 1</code>
+: the rest of that line counts as the call's first line too.
+</p>
 <h3 id="sec-pp-macro-errors">
 3.8 Error messages
 </h3>
@@ -1304,7 +1599,7 @@ The label is evaluated at most once: a generator gives only its first value.
 <strong>
 The condition text.
 </strong>
- The message shows the condition as it is written in the source, without surrounding white space and without parentheses around the whole of it. In the body of another macro the condition is shown with that macro's parameters replaced: with 
+ The message shows the condition as it is written in the source, without surrounding white space and without parentheses around the whole of it. A triple-quoted string is shown as an ordinary string literal. In the body of another macro the condition is shown with that macro's parameters replaced: with 
 <code>$define CHECK(v) assert(v &gt; N)</code>
 , 
 <code>CHECK(2)</code>
@@ -1382,9 +1677,11 @@ A single comparison is one of the operators
 <p>
 The values are left out when they read the same as the condition (
 <code>2 = 3</code>
-) and when an operand fails, so that there is no pair to show. With a generator in an operand, they are the last pair compared. An image longer than 80 characters is shortened to its first 77 characters and 
+) and when an operand fails, so that there is no pair to show. With a generator in an operand, they are the last pair compared. An image longer than 80 bytes is shortened to its first 77 bytes and 
 <code>...</code>
-. The 
+, which can cut an escape sequence such as 
+<code>\x1b</code>
+ short. The 
 <code>assert</code>
  line of a traceback shows the call as written, without the values.
 </p>
@@ -1559,7 +1856,7 @@ Traceback:
 <p>
 With neither mode symbol defined, each call expands to 
 <code>()</code>
-, the empty expression. Nothing is checked and the arguments are not evaluated, so a program must not depend on a side effect of a condition or a label:
+, the empty expression. Nothing is checked and the arguments are not evaluated, so a program must not depend on a side effect of a condition or a label. The arguments are not translated either, so a condition that does not compile in the checked modes goes unnoticed until a checked mode is used:
 </p>
 <pre><code class="language-unicon">$define assert
 procedure main()
@@ -1682,7 +1979,9 @@ The name
 <code>$define __assert value</code>
  takes the place of the built-in, and 
 <code>$undef __assert</code>
- removes it.
+ removes it. The built-in counts as defined, so 
+<code>$ifdef __assert</code>
+ tells whether a program is preprocessed with it.
 </p>
 <h3 id="sec-pp-assert-iconc">
 5.8 With the Unicon compiler
@@ -1887,7 +2186,7 @@ followed in testing mode by
 <code>char(29)</code>
 , the file name and line of the call, 
 <code>char(31)</code>
- and the condition text; the position is written in as text so that no line information is needed at run time. Each argument after the payload produces at most one value, so a 
+ and the condition text. Since the position is part of the text, the report needs no line information at run time. Each argument after the payload produces at most one value, so a 
 <code>runerr</code>
  that fails is not called again.
 </p>
@@ -1910,11 +2209,11 @@ which evaluates and dereferences both operands as the comparison does, and
 <code>char(31)</code>
  and the images of the two operands, unless they read the same as the comparison, then 
 <code>char(30)</code>
- and the label, if it converts to a non-empty string. Making these conversions in the run-time system keeps a local variable such as 
+ and the label, if it converts to a non-empty string. These conversions are made in the run-time system, so a local variable named 
 <code>image</code>
  or 
 <code>string</code>
- from changing the check. The error handler recognizes the payload and writes the message described in Section 6 in place of the usual report; a 219 without the payload is reported as an ordinary run-time error. In testing mode the handler records the message and the traceback, sets the error keywords and makes 
+ does not affect them. The error handler recognizes the payload and writes the message described in Section 6 in place of the usual report; a 219 without the payload is reported as an ordinary run-time error. In testing mode the handler records the message and the traceback, sets the error keywords and makes 
 <code>runerr</code>
  fail; the recorded failures are written when the program ends. The traceback shows the 
 <code>runerr</code>

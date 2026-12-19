@@ -156,7 +156,7 @@ Calling a function in an existing library & a C wrapper per function, written wi
 Types & \texttt{int}, \texttt{double}, \texttt{char}, and arrays followed by their size & integers of every width the C compiler provides, \texttt{\_\allowbreak{}Bool}, \texttt{float}, \texttt{double}, strings, typed pointers, numeric arrays, structs as records, pointers to functions, and \texttt{.\allowbreak{}.\allowbreak{}.\allowbreak{}} (\hyperref[utr31-sec-protos]{section 4.2}) \\
 Arrays & lists copied into a C array and back & arrays created by \texttt{array(\allowbreak{})} passed in place, optionally with a C element type; lists copied (\hyperref[utr31-sec-arrays]{section 5}) \\
 \texttt{errno} & available only if a wrapper returned it & \texttt{\&errno} after each call (\hyperref[utr31-sec-errno]{section 4.8}) \\
-Other threads & continue to run, but cannot collect garbage while a thread is in C & continue to run and collect garbage while a thread is in C (\hyperref[utr32-sec-threads]{section 6}) \\
+Other threads & continue to run, but cannot collect garbage while a thread is in C & continue to run and collect garbage while a thread is in C (\hyperref[utr31-sec-threads]{section 6}) \\
 C files and headers & object files listed in a \texttt{\$C} block & also \texttt{\$include} of a \texttt{.\allowbreak{}c} or \texttt{.\allowbreak{}h} file, with header constants available as \texttt{\$define} symbols (\hyperref[utr31-sec-cfiles]{section 7.4}) \\
 Location of a program's own C library & the directory in which it was built & the program's directory; system libraries by bare names such as \texttt{"m"} (\hyperref[utr31-sec-libs]{section 4.6}) \\
 \end{longtable}
@@ -235,7 +235,7 @@ Any C compiler that builds shared libraries is suitable. The code generated for 
 \textbf{The interpreter and the compiler behave identically.} A single routine, \texttt{ffi\_\allowbreak{}dispatch(\allowbreak{})}, serves the glue of both \texttt{iconx} and programs compiled by \texttt{iconc}. \texttt{\$C} directives are processed by the preprocessor, before the two paths diverge.
 
 
-\textbf{Thread safety.} A bound procedure holds no state between calls, so several threads may call it concurrently. The table of open libraries and the registry of arrays outside the block region are protected by their own mutexes. A thread executing C does not delay a collection in other threads (\hyperref[utr32-sec-threads]{section 6}).
+\textbf{Thread safety.} A bound procedure holds no state between calls, so several threads may call it concurrently. The table of open libraries and the registry of arrays outside the block region are protected by their own mutexes. A thread executing C does not delay a collection in other threads (\hyperref[utr31-sec-threads]{section 6}).
 
 \section*{4. Calling C functions with loadfunc()}
 \phantomsection
@@ -866,7 +866,7 @@ The procedure's result is converted for C as an argument of the function's resul
 The pointer is valid only until the call returns, and only on the calling thread; C must not retain it. A call through the pointer from another thread returns zero, and the outer call ends with error 205, \texttt{C\uscribettsp{}called\uscribettsp{}a\uscribettsp{}procedure\uscribettsp{}from\uscribettsp{}another\uscribettsp{}thread:} followed by the procedure's name. A build without concurrent threads does not make this check, and there C must not call through the pointer from another thread. A procedure called from C may itself call C with a procedure, to any depth, and \texttt{errno} is preserved across the callback.
 
 
-The thread, which is outside the run-time system for the duration of the call (\hyperref[utr32-sec-threads]{section 6}), re-enters it while the procedure runs and leaves it again when the procedure returns to C.
+The thread, which is outside the run-time system for the duration of the call (\hyperref[utr31-sec-threads]{section 6}), re-enters it while the procedure runs and leaves it again when the procedure returns to C.
 
 \section*{5. Arrays}
 \phantomsection
@@ -1092,7 +1092,7 @@ A registry records every array block outside the region. It is an open-addressin
 The collector treats a registered block as it treats a block in a region not being collected: it marks the block in place and traces the pointers it contains. After marking, the sweep of the registry frees every unmarked block and clears the marks of the remainder.
 
 
-Only references from Unicon keep an array alive. A pointer that C retains does not: the collector frees an unreachable array even if C still holds a pointer to its elements, and the memory may then be reused. A program must therefore keep such an array reachable for as long as C may use it (\hyperref[utr32-sec-examples]{section 8.5}).
+Only references from Unicon keep an array alive. A pointer that C retains does not: the collector frees an unreachable array even if C still holds a pointer to its elements, and the memory may then be reused. A program must therefore keep such an array reachable for as long as C may use it (\hyperref[utr31-sec-examples]{section 8.5}).
 
 
 Allocating outside the block region does not fill the region, so it would never cause a collection by itself. The run-time system therefore counts the bytes allocated outside the region since the last collection, and treats them as if they had been allocated in it: when a new array would raise that count above the size of the current block region, a collection runs first. A program that repeatedly creates and discards arrays with \texttt{array(\allowbreak{})} thus collects at approximately the same rate as one that allocates the same arrays in the region.
@@ -1332,22 +1332,17 @@ The preprocessor does not interpret the prototypes. It extracts the function nam
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-invocable "dist"
 procedure dist(__a[]); static __f; local __t;
    initial \{ __t := 1
       __f := loadfunc("m", "hypot", "double hypot(double x, double y)") \}
    if /__t then
       /__f := loadfunc("m", "hypot", "double hypot(double x, double y)")
-   if *__a = 1 & __a[1] === dist then return \textbackslash{}__f
    return (\textbackslash{}__f | fail) ! __a; end
 \end{Verbatim}
 \end{uscribeshaded}
 
 
 The library is therefore opened at the first call, not at program start. A program that never calls the function never requires the library, and an invalid prototype is reported as a run-time error at the first call. The \texttt{initial} clause ensures that threads calling the function concurrently for the first time wait for a single load. Under error conversion the call fails, and each subsequent call retries the load and reports the error again.
-
-
-The procedure is invocable, so \texttt{proc(\allowbreak{})} finds it by name and the linker keeps it even when no call in the program names it. Called with itself as its only argument, it produces the bound C function instead of calling it; the runtime uses this to call C functions directly, as for random engines written in C (UTR 32).
 
 \subsection*{7.2 C functions in the source}
 \phantomsection
@@ -1417,7 +1412,7 @@ int f(int argc, descriptor argv[])
 (or with \texttt{descriptor\uscribettsp{}*argv} or \texttt{dptr\uscribettsp{}argv}) is bound with the two-argument \texttt{loadfunc(\allowbreak{})}. It receives Unicon descriptors and uses the macros of \texttt{icall.\allowbreak{}h}, which the translator includes ahead of the file's C when any function requires it. \texttt{count(\allowbreak{})} in the example above is such a function.
 
 
-This convention covers what the prototype layer cannot express: a function that takes a variable number of arguments, takes or returns a list, fails, or raises a Unicon run-time error. \texttt{icall.\allowbreak{}h} is installed with Unicon, and its \texttt{IListVal} and \texttt{RListVal} macros accept typed arrays as well as lists and plain arrays. Its \texttt{LeaveRuntime(\allowbreak{})} and \texttt{EnterRuntime(\allowbreak{})} macros allow other threads to collect during a long wait (\hyperref[utr32-sec-threads]{section 6}).
+This convention covers what the prototype layer cannot express: a function that takes a variable number of arguments, takes or returns a list, fails, or raises a Unicon run-time error. \texttt{icall.\allowbreak{}h} is installed with Unicon, and its \texttt{IListVal} and \texttt{RListVal} macros accept typed arrays as well as lists and plain arrays. Its \texttt{LeaveRuntime(\allowbreak{})} and \texttt{EnterRuntime(\allowbreak{})} macros allow other threads to collect during a long wait (\hyperref[utr31-sec-threads]{section 6}).
 
 \subsection*{7.4 C files in \$include}
 \phantomsection
@@ -1807,7 +1802,7 @@ Message & Cause \\
 \addcontentsline{toc}{section}{8. Worked examples}
 \label{utr31-sec-examples}
 
-The distribution includes nine example programs in \texttt{uni/\allowbreak{}cint}: one for each mode of use, one for the Raspberry Pi and two random engines. \texttt{make} builds them and \texttt{make\uscribettsp{}run} runs all but the Raspberry Pi example. The excerpts below show the relevant parts of each; some long lines are wrapped.
+The distribution includes seven example programs in \texttt{uni/\allowbreak{}cint}, one for each mode of use and one for the Raspberry Pi. \texttt{make} builds them and \texttt{make\uscribettsp{}run} runs all but the last. The excerpts below show the relevant parts of each; some long lines are wrapped.
 
 \subsection*{8.1 sysinfo: C library calls, nothing compiled}
 \phantomsection
@@ -2107,31 +2102,6 @@ The LED on line 17 blinks at 2 Hz, and the wait for button edges provides the de
 
 
 The prototypes and enumeration values match \texttt{gpiod.\allowbreak{}h} of libgpiod 2 (C API 2.2.1). On a system without a GPIO chip the program reports the library version and then the failure to open the chip, with its \texttt{\&errno} text.
-
-\subsection*{8.8 mtengine and rabbitengine: random engines in C}
-\phantomsection
-\addcontentsline{toc}{subsection}{8.8 mtengine and rabbitengine: random engines in C}
-\label{utr31-8-8-mtengine-and-rabbitengine-random-engines-in-c}
-
-A random engine written in C is a set of functions named after the engine. \texttt{open(\allowbreak{}name,\allowbreak{}\uscribettsp{}"e?",\allowbreak{}\uscribettsp{}"provider=\allowbreak{}custom")} finds them, and the handle it returns serves \texttt{?x}, \texttt{reads(\allowbreak{})} and \texttt{\&random} like a built-in engine (UTR 32, section 8). \texttt{mtengine} implements the 64-bit Mersenne Twister, MT19937-64:
-
-\begin{uscribeshaded}
-\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-mt := open("mt", "e?", "provider=custom", "seed=5489")
-&random := mt
-&random := 2026
-every 1 to 10 do writes(" ", ?6)
-...
-$C
-size_t mt_size(void) \{ return (NN + 1) * sizeof(uint64_t); \}
-void mt_seed(uint64_t *s, uint64_t v) \{ ... \}
-uint64_t mt_next(uint64_t *s) \{ ... \}
-$Cend
-\end{Verbatim}
-\end{uscribeshaded}
-
-
-Its first output for seed 5489 is 14514284786278117030, the reference value. \texttt{rabbitengine} implements the Rabbit stream cipher (RFC 4503). A string of 48 hexadecimal digits sets its key and IV, 16 digits set a new IV, \texttt{rbt\_\allowbreak{}real} supplies the reals for \texttt{?x}, and \texttt{rbt\_\allowbreak{}bytes} and \texttt{rbt\_\allowbreak{}skip} serve \texttt{reads(\allowbreak{})} and \texttt{seek(\allowbreak{})} from whole keystream blocks. Its draws match those of the rngRbt plugin for the same seed. Both examples need a build with OpenSSL.
 
 \section*{9. Implementation notes}
 \phantomsection
@@ -2434,7 +2404,7 @@ $Cend
 \end{uscribeshaded}
 
 
-For a handle, a one-element \texttt{intptr\_\allowbreak{}t} array receives the address as an integer, as in the \texttt{sqlite3\_\allowbreak{}open(\allowbreak{})} call of \texttt{sqlmini} (\hyperref[utr32-sec-examples]{section 8.3}).
+For a handle, a one-element \texttt{intptr\_\allowbreak{}t} array receives the address as an integer, as in the \texttt{sqlite3\_\allowbreak{}open(\allowbreak{})} call of \texttt{sqlmini} (\hyperref[utr31-sec-examples]{section 8.3}).
 
 
 \textbf{Strings end at NUL.} C sees a \texttt{char\uscribettsp{}*} argument only up to its first NUL byte, and a \texttt{char\uscribettsp{}*} result is copied up to its first NUL. C receives a copy of a string argument and cannot modify the original. Binary data is passed in arrays of \texttt{unsigned\uscribettsp{}char}:
@@ -2571,7 +2541,7 @@ Arrays are also tested in builds without libffi: \texttt{bigarray} covers arrays
 \addcontentsline{toc}{subsection}{12.2 Platforms}
 \label{utr31-12-2-platforms}
 
-The 25 tests pass on Ubuntu 24.04 (x86\_64, gcc 13.3, libffi from the distribution) under the interpreter and under the compiler (\texttt{unicon\uscribettsp{}-\allowbreak{}C\uscribettsp{}-\allowbreak{}fa}). Six of the seven example programs were built and run on the same system; their output appears in \hyperref[utr32-sec-examples]{section 8}. \texttt{gpioblink} was run against libgpiod on a system with no GPIO chip (\hyperref[utr32-sec-examples]{section 8.7}).
+The 25 tests pass on Ubuntu 24.04 (x86\_64, gcc 13.3, libffi from the distribution) under the interpreter and under the compiler (\texttt{unicon\uscribettsp{}-\allowbreak{}C\uscribettsp{}-\allowbreak{}fa}). Six of the seven example programs were built and run on the same system; their output appears in \hyperref[utr31-sec-examples]{section 8}. \texttt{gpioblink} was run against libgpiod on a system with no GPIO chip (\hyperref[utr31-sec-examples]{section 8.7}).
 
 
 The CI jobs run the tests on the other Linux distributions, Alpine on x86 and emulated riscv64, macOS on Intel and ARM, FreeBSD, Haiku, Windows (UCRT64), arm64 under the thread stress job, and a thread sanitizer build. The macOS, BSD and Haiku jobs skip \texttt{ffilibc}, which names glibc's libraries. The Windows jobs also skip \texttt{cinline}, which requires the run-time entries described in \hyperref[utr31-sec-portability]{section 10}, \texttt{cerrors}, which runs the translator through \texttt{sh}, and \texttt{fficbthread}, which starts a POSIX thread. Builds without threads skip \texttt{ffithreads}, \texttt{ffithreadgc}, \texttt{cthreadgc}, \texttt{fficbthread} and \texttt{fficbconcur}.
