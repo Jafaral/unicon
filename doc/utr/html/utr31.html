@@ -112,6 +112,8 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#8-7-gpioblink-gpio-with-libgpiod-v2">8.7 gpioblink: GPIO with libgpiod v2
 </a></li>
+<li class="toc-l2"><a href="#8-8-mtengine-and-rabbitengine-random-engines-in-c">8.8 mtengine and rabbitengine: random engines in C
+</a></li>
 <li class="toc-l1"><a href="#sec-impl">9. Implementation notes
 </a></li>
 <li class="toc-l1"><a href="#sec-portability">10. Portability
@@ -440,7 +442,7 @@ continue to run, but cannot collect garbage while a thread is in C
 </td>
 <td>
 continue to run and collect garbage while a thread is in C (
-<a href="utr31.html#sec-threads">section 6</a>
+<a href="utr32.html#sec-threads">section 6</a>
 )
 </td>
 </tr>
@@ -675,7 +677,7 @@ The interpreter and the compiler behave identically.
 Thread safety.
 </strong>
  A bound procedure holds no state between calls, so several threads may call it concurrently. The table of open libraries and the registry of arrays outside the block region are protected by their own mutexes. A thread executing C does not delay a collection in other threads (
-<a href="utr31.html#sec-threads">section 6</a>
+<a href="utr32.html#sec-threads">section 6</a>
 ).
 </p>
 <h2 id="sec-use">
@@ -1920,7 +1922,7 @@ The pointer is valid only until the call returns, and only on the calling thread
 </p>
 <p>
 The thread, which is outside the run-time system for the duration of the call (
-<a href="utr31.html#sec-threads">section 6</a>
+<a href="utr32.html#sec-threads">section 6</a>
 ), re-enters it while the procedure runs and leaves it again when the procedure returns to C.
 </p>
 <h2 id="sec-arrays">
@@ -2241,7 +2243,7 @@ The collector treats a registered block as it treats a block in a region not bei
 </p>
 <p>
 Only references from Unicon keep an array alive. A pointer that C retains does not: the collector frees an unreachable array even if C still holds a pointer to its elements, and the memory may then be reused. A program must therefore keep such an array reachable for as long as C may use it (
-<a href="utr31.html#sec-examples">section 8.5</a>
+<a href="utr32.html#sec-examples">section 8.5</a>
 ).
 </p>
 <p>
@@ -2520,17 +2522,24 @@ The preprocessor does not interpret the prototypes. It extracts the function nam
 <code>dist</code>
  in the example expands to the following procedure, shown here on several lines:
 </p>
-<pre><code class="language-unicon">procedure dist(__a[]); static __f; local __t;
+<pre><code class="language-unicon">invocable &quot;dist&quot;
+procedure dist(__a[]); static __f; local __t;
    initial { __t := 1
       __f := loadfunc(&quot;m&quot;, &quot;hypot&quot;, &quot;double hypot(double x, double y)&quot;) }
    if /__t then
       /__f := loadfunc(&quot;m&quot;, &quot;hypot&quot;, &quot;double hypot(double x, double y)&quot;)
+   if *__a = 1 &amp; __a[1] === dist then return \__f
    return (\__f | fail) ! __a; end
 </code></pre>
 <p>
 The library is therefore opened at the first call, not at program start. A program that never calls the function never requires the library, and an invalid prototype is reported as a run-time error at the first call. The 
 <code>initial</code>
  clause ensures that threads calling the function concurrently for the first time wait for a single load. Under error conversion the call fails, and each subsequent call retries the load and reports the error again.
+</p>
+<p>
+The procedure is invocable, so 
+<code>proc()</code>
+ finds it by name and the linker keeps it even when no call in the program names it. Called with itself as its only argument, it produces the bound C function instead of calling it; the runtime uses this to call C functions directly, as for random engines written in C (UTR 32).
 </p>
 <h3 id="7-2-c-functions-in-the-source">
 7.2 C functions in the source
@@ -2638,7 +2647,7 @@ This convention covers what the prototype layer cannot express: a function that 
  and 
 <code>EnterRuntime()</code>
  macros allow other threads to collect during a long wait (
-<a href="utr31.html#sec-threads">section 6</a>
+<a href="utr32.html#sec-threads">section 6</a>
 ).
 </p>
 <h3 id="sec-cfiles">
@@ -3295,13 +3304,13 @@ the C compiler or linker reported an error
 8. Worked examples
 </h2>
 <p>
-The distribution includes seven example programs in 
+The distribution includes nine example programs in 
 <code>uni/cint</code>
-, one for each mode of use and one for the Raspberry Pi. 
+: one for each mode of use, one for the Raspberry Pi and two random engines. 
 <code>make</code>
  builds them and 
 <code>make run</code>
- runs all but the last. The excerpts below show the relevant parts of each; some long lines are wrapped.
+ runs all but the Raspberry Pi example. The excerpts below show the relevant parts of each; some long lines are wrapped.
 </p>
 <h3 id="8-1-sysinfo-c-library-calls-nothing-compiled">
 8.1 sysinfo: C library calls, nothing compiled
@@ -3613,6 +3622,50 @@ The prototypes and enumeration values match
  of libgpiod 2 (C API 2.2.1). On a system without a GPIO chip the program reports the library version and then the failure to open the chip, with its 
 <code>&amp;errno</code>
  text.
+</p>
+<h3 id="8-8-mtengine-and-rabbitengine-random-engines-in-c">
+8.8 mtengine and rabbitengine: random engines in C
+</h3>
+<p>
+A random engine written in C is a set of functions named after the engine. 
+<code>open(name, &quot;e?&quot;, &quot;provider=custom&quot;)</code>
+ finds them, and the handle it returns serves 
+<code>?x</code>
+, 
+<code>reads()</code>
+ and 
+<code>&amp;random</code>
+ like a built-in engine (UTR 32, section 8). 
+<code>mtengine</code>
+ implements the 64-bit Mersenne Twister, MT19937-64:
+</p>
+<pre><code class="language-unicon">mt := open(&quot;mt&quot;, &quot;e?&quot;, &quot;provider=custom&quot;, &quot;seed=5489&quot;)
+&amp;random := mt
+&amp;random := 2026
+every 1 to 10 do writes(&quot; &quot;, ?6)
+...
+$C
+size_t mt_size(void) { return (NN + 1) * sizeof(uint64_t); }
+void mt_seed(uint64_t *s, uint64_t v) { ... }
+uint64_t mt_next(uint64_t *s) { ... }
+$Cend
+</code></pre>
+<p>
+Its first output for seed 5489 is 14514284786278117030, the reference value. 
+<code>rabbitengine</code>
+ implements the Rabbit stream cipher (RFC 4503). A string of 48 hexadecimal digits sets its key and IV, 16 digits set a new IV, 
+<code>rbt_real</code>
+ supplies the reals for 
+<code>?x</code>
+, and 
+<code>rbt_bytes</code>
+ and 
+<code>rbt_skip</code>
+ serve 
+<code>reads()</code>
+ and 
+<code>seek()</code>
+ from whole keystream blocks. Its draws match those of the rngRbt plugin for the same seed. Both examples need a build with OpenSSL.
 </p>
 <h2 id="sec-impl">
 9. Implementation notes
@@ -4051,7 +4104,7 @@ For a handle, a one-element
  call of 
 <code>sqlmini</code>
  (
-<a href="utr31.html#sec-examples">section 8.3</a>
+<a href="utr32.html#sec-examples">section 8.3</a>
 ).
 </p>
 <p>
@@ -4483,11 +4536,11 @@ Arrays are also tested in builds without libffi:
 The 25 tests pass on Ubuntu 24.04 (x86_64, gcc 13.3, libffi from the distribution) under the interpreter and under the compiler (
 <code>unicon -C -fa</code>
 ). Six of the seven example programs were built and run on the same system; their output appears in 
-<a href="utr31.html#sec-examples">section 8</a>
+<a href="utr32.html#sec-examples">section 8</a>
 . 
 <code>gpioblink</code>
  was run against libgpiod on a system with no GPIO chip (
-<a href="utr31.html#sec-examples">section 8.7</a>
+<a href="utr32.html#sec-examples">section 8.7</a>
 ).
 </p>
 <p>
