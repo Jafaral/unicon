@@ -650,19 +650,6 @@ assigned a different sequence for each execution but may be explicitly
 set for reproducible results. Each thread has its own instance of
 \texttt{\&random}; \ConcurrencyIssue setting it in one thread does
 not affect the random sequence produced by another thread.
-
-Assigning a random-number handle \texttt{r},
-as in \texttt{r := open("splitmix64", "e?"); \&random := r},
-makes \texttt{?x} draw from that \emph{engine} in the current thread
-(a new thread starts on its creator's engine);
-assigning an integer or string then seeds it, and assigning
-\texttt{\&null} returns to the built-in generator, which resumes
-where it left off. \texttt{\&random} is always an integer;
-\texttt{\&random["engine"]} produces the installed engine and fails
-when none is installed. A program
-can supply an engine in C: \texttt{open("NAME", "e?", "provider=custom")}
-uses the functions \texttt{NAME\_next}, \texttt{NAME\_size} and
-\texttt{NAME\_seed} from its \$C blocks. See UTR 32.
 \bigskip\hrule\vspace{0.1cm}
 \noindent
 {\bf \&regions : integer* } \hfill {\bf region sizes}
@@ -1995,9 +1982,7 @@ session fields such as \texttt{fingerprint}) is peeked with
 \texttt{c["\textit{name}"]}; \texttt{Attrib()} has no SSH setters.
 For a cryptographic handle, assignments such as \texttt{op=}, \texttt{alg=},
 \texttt{cipher=}, \texttt{iv=}, and \texttt{sig=} are allowed only in
-the idle window between operations. As for sockets, \texttt{Attrib()} produces
-each value it assigned, and fails with \texttt{\&errortext} set if one
-is refused. Status including \texttt{type}
+the idle window between operations. Status including \texttt{type}
 (material role), \texttt{op} (operation), certificate identity, and a
 non-destructive hash \texttt{hash} peek uses \texttt{h["\textit{name}"]}.
 For a co-expression or list, integer attribute codes from
@@ -3457,7 +3442,7 @@ what arrived; \texttt{ready()} returns at once with whatever input is
 available. If
 \texttt{i} is -1, \texttt{reads()} reads and produces the entire file
 as a string. Care should be exercised when using this feature to read
-very large files. On a random engine, \texttt{i} must be positive.
+very large files.
 
 \bigskip\hrule\vspace{0.1cm}
 \index{ready}
@@ -3611,10 +3596,7 @@ equivalent of \texttt{r} radians, expressed in degrees.
 seeks a position within the current set of selected rows. The position
 is selected numerically if \texttt{i} is convertible to an integer;
 otherwise \texttt{i} must be convertible to a string and the position
-is selected associatively by the primary key. If \texttt{f} is a
-random engine (\texttt{open()} mode \texttt{"e?"}), \texttt{seek(f,i)}
-moves it \texttt{i} bytes forward, or \texttt{-i} bytes back where the
-engine can step back, and produces \texttt{f}.
+is selected associatively by the primary key.
 
 \bigskip\hrule\vspace{0.1cm}
 \index{select}
@@ -5200,8 +5182,8 @@ file if no filename is given.
 \noindent
 \index{C functions}The lines up to \$Cend declare C functions to call
 from Unicon, through the three-argument form of \texttt{loadfunc()}.
-Each one becomes an invocable procedure that loads its function on its
-first call, so \texttt{proc()} finds it by name. A line such as
+Each one becomes a procedure that loads its function on its first
+call. A line such as
 
 \iconcode{
 ./mylib.so \{ int add(int, int), double scale(double *v, int n) as sc \}
@@ -5241,6 +5223,45 @@ pointer to it, takes and returns such records (see
 \texttt{loadfunc()}). The structure must be defined in the block or a
 header it includes. The examples in \texttt{uni/cint} show
 each of these forms.
+
+\bigskip\hrule\vspace{0.1cm}
+\noindent
+{\bf \$export "prototype" } \hfill {\bf C function for a procedure}
+
+\noindent
+\index{export}Declares a C function that calls the procedure named in
+the C prototype, and makes that procedure invocable. A program built
+with \texttt{unicon -shared} becomes a shared library with one such
+function for each \$export, together with a C header that declares
+them; C, or any language that calls C, calls the functions directly,
+and the library loads the program on the first call. Built any other
+way, the program is unaffected beyond the procedure being invocable.
+In
+
+\iconcode{
+\$export "double mean(const char *text, int n)" \\
+\$export "unsigned char wrap(int n) as wrap\_byte"
+}%iconcode
+
+\noindent
+the first line declares \texttt{mean()}, which calls the procedure
+\texttt{mean}; \texttt{as} gives the C function another name. A
+parameter of an integer type (\texttt{char}, \texttt{short},
+\texttt{int}, \texttt{long}, \texttt{long long}, signed or unsigned,
+\texttt{bool}, \texttt{size\_t}, \texttt{ssize\_t},
+\texttt{intptr\_t}, \texttt{uintptr\_t} and the exact-width types
+\texttt{int8\_t} to \texttt{uint64\_t}) becomes an integer,
+\texttt{float} and \texttt{double} a real, \texttt{char *} and
+\texttt{const char *} a string (a null pointer becomes \&null), and
+\texttt{unicon\_value}, a handle of the C interface in
+\texttt{unicon.h}, the value it holds. The result may have any of
+these types, or \texttt{void}. A string result stays valid until the
+same thread's next call of a function of the library that returns a
+string; a \texttt{unicon\_value} result is a new handle for the caller
+to release. When the procedure fails, ends in a run-time error, or
+calls \texttt{exit()} or \texttt{stop()}, the function returns 0 or a
+null pointer, and \texttt{unicon\_status()} tells which; the process
+continues. C names that begin with \texttt{unicon\_} are reserved.
 
 \bigskip\hrule\vspace{0.1cm}
 \noindent
