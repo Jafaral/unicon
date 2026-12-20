@@ -1110,11 +1110,9 @@ On an engine written in C the state is restored by seeding the
 engine with it. Draws taken from any other engine are not returned
 to it, and a seed given to it stays in effect.
 
-A swap, ``:=:`` or ``<->``, that would raise error 1319 raises it
-before either operand changes. A swap that meets a closed engine or a
-value of the wrong type raises the error of the corresponding
-assignment; if ``&random`` is the right operand, the left operand has
-been assigned by then.
+A swap, ``:=:`` or ``<->``, makes its assignment to ``&random``
+first. An error in that assignment, such as error 1319 or a closed
+engine, leaves both operands unchanged.
 
 .. _sec-seek:
 
