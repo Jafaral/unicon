@@ -32,6 +32,8 @@ placeholder="Search..." aria-label="Filter section list">
 <ol id="nav-toc">
 <li class="toc-l1"><a href="#sec-intro">1. Introduction
 </a></li>
+<li class="toc-l2"><a href="#sec-summary">1.1 Summary of language changes
+</a></li>
 <li class="toc-l1"><a href="#sec-motivation">2. Motivation and background
 </a></li>
 <li class="toc-l2"><a href="#sec-oldnew">2.1 Comparison with earlier mechanisms
@@ -48,7 +50,7 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#sec-pointers">4.4 Pointers
 </a></li>
-<li class="toc-l2"><a href="#4-5-errors">4.5 Errors
+<li class="toc-l2"><a href="#sec-errors">4.5 Errors
 </a></li>
 <li class="toc-l2"><a href="#sec-libs">4.6 Library search
 </a></li>
@@ -80,7 +82,7 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#sec-declare">7.1 Declaring library functions
 </a></li>
-<li class="toc-l2"><a href="#7-2-c-functions-in-the-source">7.2 C functions in the source
+<li class="toc-l2"><a href="#sec-csource">7.2 C functions in the source
 </a></li>
 <li class="toc-l2"><a href="#sec-convention">7.3 The loadfunc convention
 </a></li>
@@ -187,6 +189,8 @@ Programming with Unicon
 , 
 <code>$include</code>
  and run-time error 220. This report adds the rationale, the full semantics and worked examples. 
+<a href="utr31.html#sec-summary">Section 1.1</a>
+ lists the changes to the language. 
 <a href="utr31.html#sec-oldnew">Section 2.1</a>
  compares the interface with the earlier mechanisms and states when a C compiler is required. The test suite is in 
 <code>tests/ffi</code>
@@ -197,6 +201,326 @@ Programming with Unicon
 <p>
 All examples were run on Ubuntu 24.04 (x86_64, gcc 13.3). Their output is reproduced verbatim unless the text notes that it is abridged.
 </p>
+<h3 id="sec-summary">
+1.1 Summary of language changes
+</h3>
+<p>
+The interface adds the following to the Unicon language. Each entry refers to the section that specifies it.
+</p>
+<table>
+<caption>New and changed functions</caption>
+<thead>
+<tr>
+<th>
+Function
+</th>
+<th>
+Description
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>loadfunc(lib, name, prototype)</code>
+</td>
+<td>
+New optional third argument: the C prototype of function 
+<code>name</code>
+ in shared library 
+<code>lib</code>
+. Returns a procedure that calls the function through libffi and converts its arguments and result (
+<a href="utr31.html#sec-use">section 4</a>
+). 
+<code>lib</code>
+ may be a path or a bare library name such as 
+<code>&quot;m&quot;</code>
+ or 
+<code>&quot;c&quot;</code>
+ (
+<a href="utr31.html#sec-libs">section 4.6</a>
+). The two-argument form is unchanged.
+</td>
+</tr>
+<tr>
+<td>
+<code>array(n, x, ctype)</code>
+</td>
+<td>
+New optional third argument: a C numeric type, such as 
+<code>&quot;uint8_t&quot;</code>
+ or 
+<code>&quot;float&quot;</code>
+, for every element (
+<a href="utr31.html#sec-typed">section 5.2</a>
+). Every array created by 
+<code>array()</code>
+, with or without a type, is allocated outside the block region and keeps its address for its whole lifetime (
+<a href="utr31.html#sec-arrays">section 5.1</a>
+).
+</td>
+</tr>
+</tbody>
+</table>
+<table>
+<caption>New and changed keywords, symbols and features</caption>
+<thead>
+<tr>
+<th>
+Name
+</th>
+<th>
+Description
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>&amp;errno</code>
+</td>
+<td>
+Also set after every call through a prototype, to the value of C's 
+<code>errno</code>
+; a nonzero value also sets 
+<code>&amp;errortext</code>
+ (
+<a href="utr31.html#sec-errno">section 4.8</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+<code>&amp;features</code>
+</td>
+<td>
+Generates 
+<code>&quot;foreign function interface&quot;</code>
+ in a build that includes libffi.
+</td>
+</tr>
+<tr>
+<td>
+<code>_FFI</code>
+</td>
+<td>
+Predefined preprocessor symbol in a build that includes libffi (
+<a href="utr31.html#sec-ffibuild">section 4.7</a>
+).
+</td>
+</tr>
+</tbody>
+</table>
+<table>
+<caption>New and changed syntax</caption>
+<thead>
+<tr>
+<th>
+Form
+</th>
+<th>
+Description
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>$C</code>
+ ... 
+<code>$Cend</code>
+</td>
+<td>
+A block at the level of declarations, accepted by the standard translator for the interpreter and 
+<code>iconc</code>
+ (
+<a href="utr31.html#sec-cblocks">section 7</a>
+). It may contain the three forms that follow.
+</td>
+</tr>
+<tr>
+<td>
+<code>library { prototype, prototype as name }</code>
+</td>
+<td>
+Declares functions in a shared library; each becomes a procedure named after the function or after 
+<code>as</code>
+ (
+<a href="utr31.html#sec-declare">section 7.1</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+C function definitions
+</td>
+<td>
+Compiled by the translator into 
+<code>prog-c.so</code>
+ and bound through their prototypes, or through the loadfunc convention when written as 
+<code>int f(int argc, descriptor argv[])</code>
+ (
+<a href="utr31.html#sec-csource">sections 7.2 and 7.3</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+<code>struct tag (field, ...) as name</code>
+</td>
+<td>
+Declares a record for a C struct, with the layout taken from the C headers (
+<a href="utr31.html#sec-structlines">section 7.5</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+<code>$include &quot;file.c&quot;</code>
+, 
+<code>$include &quot;file.h&quot;</code>
+</td>
+<td>
+Binds the functions of a C file or the prototypes of a header; a header's 
+<code>#define</code>
+ and 
+<code>enum</code>
+ constants become 
+<code>$define</code>
+ symbols (
+<a href="utr31.html#sec-cfiles">section 7.4</a>
+).
+</td>
+</tr>
+</tbody>
+</table>
+<table>
+<caption>Prototype notation</caption>
+<thead>
+<tr>
+<th>
+Form
+</th>
+<th>
+Description
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+C parameter and result types
+</td>
+<td>
+Integers of every width, 
+<code>_Bool</code>
+, 
+<code>float</code>
+, 
+<code>double</code>
+, strings, typed pointers and numeric arrays, each converted and range-checked (
+<a href="utr31.html#sec-protos">sections 4.2 to 4.4</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+<code>...</code>
+</td>
+<td>
+Variable arguments, each typed by its value (
+<a href="utr31.html#sec-varargs">section 4.10</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+<code>[ctype, value]</code>
+</td>
+<td>
+After 
+<code>...</code>
+, passes 
+<code>value</code>
+ as the named C type (
+<a href="utr31.html#sec-varargs">section 4.10</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+<code>struct name</code>
+ parameters and results
+</td>
+<td>
+Passed as records (
+<a href="utr31.html#sec-structs">section 4.11</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+pointer-to-function parameters
+</td>
+<td>
+Accept a Unicon procedure, which C may call during the call (
+<a href="utr31.html#sec-callbacks">section 4.12</a>
+).
+</td>
+</tr>
+</tbody>
+</table>
+<table>
+<caption>New run-time errors and C macros</caption>
+<thead>
+<tr>
+<th>
+Name
+</th>
+<th>
+Description
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+error 220
+</td>
+<td>
+An array in use by a C call, or an array with a C element type, cannot become a list (
+<a href="utr31.html#sec-typed">section 5.2</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+error 205
+</td>
+<td>
+Raised for a prototype that cannot be used, with 
+<code>&amp;errortext</code>
+ naming the problem (
+<a href="utr31.html#sec-errors">section 4.5</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+<code>LeaveRuntime()</code>
+, 
+<code>EnterRuntime()</code>
+</td>
+<td>
+Macros in 
+<code>icall.h</code>
+ with which a loadfunc-convention function lets other threads collect during a long wait (
+<a href="utr31.html#sec-threads">section 6</a>
+).
+</td>
+</tr>
+</tbody>
+</table>
 <h2 id="sec-motivation">
 2. Motivation and background
 </h2>
@@ -1188,7 +1512,7 @@ The pointed-to memory is managed by C. Unicon does not release it when the exter
 <code>fclose()</code>
 .
 </p>
-<h3 id="4-5-errors">
+<h3 id="sec-errors">
 4.5 Errors
 </h3>
 <p>
@@ -2532,7 +2856,7 @@ The library is therefore opened at the first call, not at program start. A progr
 <code>initial</code>
  clause ensures that threads calling the function concurrently for the first time wait for a single load. Under error conversion the call fails, and each subsequent call retries the load and reports the error again.
 </p>
-<h3 id="7-2-c-functions-in-the-source">
+<h3 id="sec-csource">
 7.2 C functions in the source
 </h3>
 <p>
