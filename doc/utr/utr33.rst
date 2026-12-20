@@ -58,6 +58,60 @@ errors and termination (:ref:`section 6 <sec-errors>`). The report
 follows the format of the Unicon Technical Reports
 :cite:`Jeffery:UTR15`.
 
+.. _sec-summary:
+
+1.1 Summary
+-----------
+
+The additions to the language, the translator, the build and the
+C interface, each described in the section given.
+
+**Directive**
+
+- ``$export "prototype [as cname]"`` declares the C prototype
+  under which a procedure is exported by ``unicon -shared``, and
+  makes the procedure invocable; in a program built without
+  ``-shared`` it has no other effect
+  (:ref:`section 3.2 <sec-export-syntax>`).
+
+**Translator and build options**
+
+- ``unicon -shared`` translates and links the program and builds
+  a shared library, one C function per ``$export``, with a header
+  that declares them; ``-o`` names the library
+  (:ref:`section 3.5 <sec-export-build>`).
+- ``configure --enable-libunicon`` builds libunicon,
+  ``rt/lib/libunicon.so``, and its header ``rt/include/unicon.h``
+  (:ref:`section 2 <sec-build>`).
+
+**C interface** (``unicon.h``, :ref:`section 4 <sec-api>`)
+
+- Types: ``unicon_program``, a loaded program; ``unicon_value``,
+  a handle to a Unicon value; ``unicon_options``, the options of
+  ``unicon_init()`` (``quiet``, ``signals``, ``progname``).
+- Outcomes: ``UNICON_OK``, ``UNICON_FAIL``, ``UNICON_ERROR`` and
+  ``UNICON_EXIT``.
+- ``unicon_init()``, ``unicon_close()``: start and end the
+  run-time system.
+- ``unicon_load()``, ``unicon_load_memory()``: load a program from
+  an icode file or from icode in memory.
+- ``unicon_proc()``, ``unicon_global()``: find a procedure,
+  built-in function or operator, or the value of a global
+  variable.
+- ``unicon_call()``: call a procedure, function or operator.
+- ``unicon_null()``, ``unicon_int()``, ``unicon_real()``,
+  ``unicon_string()``, ``unicon_stringn()``, ``unicon_list()``,
+  ``unicon_copy()``: make values.
+- ``unicon_type()``, ``unicon_isnull()``, ``unicon_getint()``,
+  ``unicon_getreal()``, ``unicon_getstring()``, ``unicon_image()``,
+  ``unicon_size()``, ``unicon_index()``, ``unicon_subscript()``:
+  read values.
+- ``unicon_release()``: release a handle.
+- ``unicon_status()``, ``unicon_errornumber()``,
+  ``unicon_errortext()``, ``unicon_errorvalue()``,
+  ``unicon_exitstatus()``: the outcome of the calling thread's last
+  call.
+
 .. _sec-build:
 
 2. Building libunicon
@@ -208,7 +262,8 @@ procedure's name. For example,
 exports the procedure ``byte_at`` as the C function
 ``wrap_byte``. A prototype with no parameters may be written with
 ``()`` or ``(void)``. Parameter names are optional and are copied
-to the header.
+to the header; each must differ from the others and from the C
+keywords.
 
 ``$export`` makes the procedure invocable, so the linker keeps it
 even when no Unicon code calls it. A program built without
@@ -219,6 +274,10 @@ C names that begin with ``unicon_`` are reserved for the library
 and its generated code, and C keywords and ``main`` cannot name
 an exported function; ``as`` gives such a procedure another C
 name.
+
+In a file that declares a ``package``, ``name`` is a procedure of
+that package, written without the package's prefix; the C name is
+the same unless ``as`` gives another.
 
 ``unicon -shared`` reads ``$export`` lines in the source files
 named on its command line. A ``.u`` file that is linked in, with
@@ -255,7 +314,8 @@ after it:
   strings; a NULL argument is ``&null``. A string result is
   declared ``const char *`` in the header. It remains valid until
   the same thread calls another exported function of the library
-  that returns a string, so a caller that keeps it copies it. A
+  that returns a string, or ends, so a caller that keeps it copies
+  it. A
   C string ends at its first NUL byte, so a result that contains
   NUL bytes is seen up to the first; such data is better passed
   as a ``unicon_value`` and read with ``unicon_getstring()``.
@@ -323,8 +383,11 @@ for example
 
    File prog.icn; Line 3: $export: no procedure named nope
 
-and no library or header is left behind; the same holds when the
-C compiler or the check fails. ``-shared`` cannot be
+and no library is left behind; the same holds when the header or
+the library does not compile, or the check fails. The header is
+written only when the library is complete, and a header of the
+same name that ``unicon -shared`` did not write is left as it is
+and stops the build. ``-shared`` cannot be
 combined with ``-c``, ``-C`` or ``-x``, and requires a build
 configured with ``--enable-libunicon``.
 
@@ -484,7 +547,10 @@ to the handle and remains valid until the handle is released.
 ``unicon_size()`` is ``*v``, or -1 when the value has no size.
 ``unicon_index()`` is ``v[i]`` and ``unicon_subscript()`` is
 ``v[key]``, so they read lists, records, strings and tables; both
-return NULL when the subscript fails or is an error.
+return NULL when the subscript fails or is an error. These
+functions report no error message: an error, such as the size of
+``&null``, is their answer, and ``unicon_status()`` gives its
+number and text.
 
 ``unicon_global()`` returns the value of a global variable of the
 program, or NULL if there is none.
@@ -570,9 +636,12 @@ by such a thread remain valid across collections.
 
 Each host thread's evaluation stack has the size of the main
 thread's, so recursion reaches the same depth on every thread.
-When a host thread that has called the library exits, its thread
-state is released, and its memory regions return to the program
-for reuse.
+When a host thread that has called the library exits, its memory
+regions return to the program for reuse. Its evaluation stack and
+thread state are freed by the next garbage collection; once 32
+host threads have exited since the last one, the next call starts
+a collection, so a host that starts and ends many threads does not
+accumulate their stacks.
 
 Some languages move their tasks between operating system threads.
 Each call is complete when it returns, so this does not affect
@@ -597,7 +666,10 @@ once.
 =========================
 
 A run-time error that the program does not convert to failure
-ends the call that raised it, not the process. The error message
+ends the call that raised it, not the process. ``&error`` converts
+errors as it does in the program, including errors in a built-in
+function or operator that the host calls directly with
+``unicon_call()``. The error message
 and traceback are written to standard error, unless the library
 was initialized with ``quiet``, and the call returns
 ``UNICON_ERROR`` with the error's number, text and offending

@@ -32,6 +32,8 @@ placeholder="Search..." aria-label="Filter section list">
 <ol id="nav-toc">
 <li class="toc-l1"><a href="#sec-intro">1. Introduction
 </a></li>
+<li class="toc-l2"><a href="#sec-summary">1.1 Summary
+</a></li>
 <li class="toc-l1"><a href="#sec-build">2. Building libunicon
 </a></li>
 <li class="toc-l1"><a href="#sec-export">3. Exporting Procedures with $export
@@ -129,6 +131,196 @@ Both rest on the same library,
 ). The report follows the format of the Unicon Technical Reports 
 [<a class="cite" href="#cite-jeffery-utr15">2</a>].
 </p>
+<h3 id="sec-summary">
+1.1 Summary
+</h3>
+<p>
+The additions to the language, the translator, the build and the C interface, each described in the section given.
+</p>
+<p>
+<strong>
+Directive
+</strong>
+</p>
+<ul>
+<li>
+<p>
+<code>$export &quot;prototype [as cname]&quot;</code>
+ declares the C prototype under which a procedure is exported by 
+<code>unicon -shared</code>
+, and makes the procedure invocable; in a program built without 
+<code>-shared</code>
+ it has no other effect (
+<a href="utr33.html#sec-export-syntax">section 3.2</a>
+).
+</p>
+</li>
+</ul>
+<p>
+<strong>
+Translator and build options
+</strong>
+</p>
+<ul>
+<li>
+<p>
+<code>unicon -shared</code>
+ translates and links the program and builds a shared library, one C function per 
+<code>$export</code>
+, with a header that declares them; 
+<code>-o</code>
+ names the library (
+<a href="utr33.html#sec-export-build">section 3.5</a>
+).
+</p>
+</li>
+<li>
+<p>
+<code>configure --enable-libunicon</code>
+ builds libunicon, 
+<code>rt/lib/libunicon.so</code>
+, and its header 
+<code>rt/include/unicon.h</code>
+ (
+<a href="utr33.html#sec-build">section 2</a>
+).
+</p>
+</li>
+</ul>
+<p>
+<strong>
+C interface
+</strong>
+ (
+<code>unicon.h</code>
+, 
+<a href="utr33.html#sec-api">section 4</a>
+)
+</p>
+<ul>
+<li>
+<p>
+Types: 
+<code>unicon_program</code>
+, a loaded program; 
+<code>unicon_value</code>
+, a handle to a Unicon value; 
+<code>unicon_options</code>
+, the options of 
+<code>unicon_init()</code>
+ (
+<code>quiet</code>
+, 
+<code>signals</code>
+, 
+<code>progname</code>
+).
+</p>
+</li>
+<li>
+<p>
+Outcomes: 
+<code>UNICON_OK</code>
+, 
+<code>UNICON_FAIL</code>
+, 
+<code>UNICON_ERROR</code>
+ and 
+<code>UNICON_EXIT</code>
+.
+</p>
+</li>
+<li>
+<p>
+<code>unicon_init()</code>
+, 
+<code>unicon_close()</code>
+: start and end the run-time system.
+</p>
+</li>
+<li>
+<p>
+<code>unicon_load()</code>
+, 
+<code>unicon_load_memory()</code>
+: load a program from an icode file or from icode in memory.
+</p>
+</li>
+<li>
+<p>
+<code>unicon_proc()</code>
+, 
+<code>unicon_global()</code>
+: find a procedure, built-in function or operator, or the value of a global variable.
+</p>
+</li>
+<li>
+<p>
+<code>unicon_call()</code>
+: call a procedure, function or operator.
+</p>
+</li>
+<li>
+<p>
+<code>unicon_null()</code>
+, 
+<code>unicon_int()</code>
+, 
+<code>unicon_real()</code>
+, 
+<code>unicon_string()</code>
+, 
+<code>unicon_stringn()</code>
+, 
+<code>unicon_list()</code>
+, 
+<code>unicon_copy()</code>
+: make values.
+</p>
+</li>
+<li>
+<p>
+<code>unicon_type()</code>
+, 
+<code>unicon_isnull()</code>
+, 
+<code>unicon_getint()</code>
+, 
+<code>unicon_getreal()</code>
+, 
+<code>unicon_getstring()</code>
+, 
+<code>unicon_image()</code>
+, 
+<code>unicon_size()</code>
+, 
+<code>unicon_index()</code>
+, 
+<code>unicon_subscript()</code>
+: read values.
+</p>
+</li>
+<li>
+<p>
+<code>unicon_release()</code>
+: release a handle.
+</p>
+</li>
+<li>
+<p>
+<code>unicon_status()</code>
+, 
+<code>unicon_errornumber()</code>
+, 
+<code>unicon_errortext()</code>
+, 
+<code>unicon_errorvalue()</code>
+, 
+<code>unicon_exitstatus()</code>
+: the outcome of the calling thread's last call.
+</p>
+</li>
+</ul>
 <h2 id="sec-build">
 2. Building libunicon
 </h2>
@@ -373,7 +565,7 @@ exports the procedure
 <code>()</code>
  or 
 <code>(void)</code>
-. Parameter names are optional and are copied to the header.
+. Parameter names are optional and are copied to the header; each must differ from the others and from the C keywords.
 </p>
 <p>
 <code>$export</code>
@@ -389,6 +581,15 @@ C names that begin with
  cannot name an exported function; 
 <code>as</code>
  gives such a procedure another C name.
+</p>
+<p>
+In a file that declares a 
+<code>package</code>
+, 
+<code>name</code>
+ is a procedure of that package, written without the package's prefix; the C name is the same unless 
+<code>as</code>
+ gives another.
 </p>
 <p>
 <code>unicon -shared</code>
@@ -490,7 +691,7 @@ Strings.
 <code>&amp;null</code>
 . A string result is declared 
 <code>const char *</code>
- in the header. It remains valid until the same thread calls another exported function of the library that returns a string, so a caller that keeps it copies it. A C string ends at its first NUL byte, so a result that contains NUL bytes is seen up to the first; such data is better passed as a 
+ in the header. It remains valid until the same thread calls another exported function of the library that returns a string, or ends, so a caller that keeps it copies it. A C string ends at its first NUL byte, so a result that contains NUL bytes is seen up to the first; such data is better passed as a 
 <code>unicon_value</code>
  and read with 
 <code>unicon_getstring()</code>
@@ -603,7 +804,9 @@ Before it finishes,
 <pre><code class="language-none">File prog.icn; Line 3: $export: no procedure named nope
 </code></pre>
 <p>
-and no library or header is left behind; the same holds when the C compiler or the check fails. 
+and no library is left behind; the same holds when the header or the library does not compile, or the check fails. The header is written only when the library is complete, and a header of the same name that 
+<code>unicon -shared</code>
+ did not write is left as it is and stops the build. 
 <code>-shared</code>
  cannot be combined with 
 <code>-c</code>
@@ -872,7 +1075,11 @@ unicon_value unicon_subscript(unicon_value v, unicon_value key);
 <code>unicon_subscript()</code>
  is 
 <code>v[key]</code>
-, so they read lists, records, strings and tables; both return NULL when the subscript fails or is an error.
+, so they read lists, records, strings and tables; both return NULL when the subscript fails or is an error. These functions report no error message: an error, such as the size of 
+<code>&amp;null</code>
+, is their answer, and 
+<code>unicon_status()</code>
+ gives its number and text.
 </p>
 <p>
 <code>unicon_global()</code>
@@ -988,7 +1195,7 @@ Any host thread may call any function of the library. A host thread that the run
 Between calls, a host thread is not counted as a running thread of the program, as a Unicon thread in a blocking system call is not. Garbage collections and the program's own threads therefore never wait for a host thread that is busy elsewhere. Handles held by such a thread remain valid across collections.
 </p>
 <p>
-Each host thread's evaluation stack has the size of the main thread's, so recursion reaches the same depth on every thread. When a host thread that has called the library exits, its thread state is released, and its memory regions return to the program for reuse.
+Each host thread's evaluation stack has the size of the main thread's, so recursion reaches the same depth on every thread. When a host thread that has called the library exits, its memory regions return to the program for reuse. Its evaluation stack and thread state are freed by the next garbage collection; once 32 host threads have exited since the last one, the next call starts a collection, so a host that starts and ends many threads does not accumulate their stacks.
 </p>
 <p>
 Some languages move their tasks between operating system threads. Each call is complete when it returns, so this does not affect calls; a Go program that calls the library from many goroutines creates a thread state for each thread that the Go scheduler uses, and 
@@ -1013,7 +1220,11 @@ Python threads call exported functions through
 6. Errors and Termination
 </h2>
 <p>
-A run-time error that the program does not convert to failure ends the call that raised it, not the process. The error message and traceback are written to standard error, unless the library was initialized with 
+A run-time error that the program does not convert to failure ends the call that raised it, not the process. 
+<code>&amp;error</code>
+ converts errors as it does in the program, including errors in a built-in function or operator that the host calls directly with 
+<code>unicon_call()</code>
+. The error message and traceback are written to standard error, unless the library was initialized with 
 <code>quiet</code>
 , and the call returns 
 <code>UNICON_ERROR</code>

@@ -96,6 +96,93 @@ Two interfaces are provided:
 
 Both rest on the same library, \texttt{libunicon.\allowbreak{}so}, and follow the same rules for threads (\hyperref[utr33-sec-threads]{section 5}) and for errors and termination (\hyperref[utr33-sec-errors]{section 6}). The report follows the format of the Unicon Technical Reports [2].
 
+\subsection*{1.1 Summary}
+\phantomsection
+\addcontentsline{toc}{subsection}{1.1 Summary}
+\label{utr33-sec-summary}
+
+The additions to the language, the translator, the build and the C interface, each described in the section given.
+
+
+\textbf{Directive}
+
+\begin{itemize}
+\item 
+
+\texttt{\$export\uscribettsp{}"prototype\uscribettsp{}[\allowbreak{}as\uscribettsp{}cname]\allowbreak{}"} declares the C prototype under which a procedure is exported by \texttt{unicon\uscribettsp{}-\allowbreak{}shared}, and makes the procedure invocable; in a program built without \texttt{-\allowbreak{}shared} it has no other effect (\hyperref[utr33-sec-export-syntax]{section 3.2}).
+
+
+\end{itemize}
+
+\textbf{Translator and build options}
+
+\begin{itemize}
+\item 
+
+\texttt{unicon\uscribettsp{}-\allowbreak{}shared} translates and links the program and builds a shared library, one C function per \texttt{\$export}, with a header that declares them; \texttt{-\allowbreak{}o} names the library (\hyperref[utr33-sec-export-build]{section 3.5}).
+
+
+\item 
+
+\texttt{configure\uscribettsp{}-\allowbreak{}-\allowbreak{}enable-\allowbreak{}libunicon} builds libunicon, \texttt{rt/\allowbreak{}lib/\allowbreak{}libunicon.\allowbreak{}so}, and its header \texttt{rt/\allowbreak{}include/\allowbreak{}unicon.\allowbreak{}h} (\hyperref[utr33-sec-build]{section 2}).
+
+
+\end{itemize}
+
+\textbf{C interface} (\texttt{unicon.\allowbreak{}h}, \hyperref[utr33-sec-api]{section 4})
+
+\begin{itemize}
+\item 
+
+Types: \texttt{unicon\_\allowbreak{}program}, a loaded program; \texttt{unicon\_\allowbreak{}value}, a handle to a Unicon value; \texttt{unicon\_\allowbreak{}options}, the options of \texttt{unicon\_\allowbreak{}init(\allowbreak{})} (\texttt{quiet}, \texttt{signals}, \texttt{progname}).
+
+
+\item 
+
+Outcomes: \texttt{UNICON\_\allowbreak{}OK}, \texttt{UNICON\_\allowbreak{}FAIL}, \texttt{UNICON\_\allowbreak{}ERROR} and \texttt{UNICON\_\allowbreak{}EXIT}.
+
+
+\item 
+
+\texttt{unicon\_\allowbreak{}init(\allowbreak{})}, \texttt{unicon\_\allowbreak{}close(\allowbreak{})}: start and end the run-time system.
+
+
+\item 
+
+\texttt{unicon\_\allowbreak{}load(\allowbreak{})}, \texttt{unicon\_\allowbreak{}load\_\allowbreak{}memory(\allowbreak{})}: load a program from an icode file or from icode in memory.
+
+
+\item 
+
+\texttt{unicon\_\allowbreak{}proc(\allowbreak{})}, \texttt{unicon\_\allowbreak{}global(\allowbreak{})}: find a procedure, built-in function or operator, or the value of a global variable.
+
+
+\item 
+
+\texttt{unicon\_\allowbreak{}call(\allowbreak{})}: call a procedure, function or operator.
+
+
+\item 
+
+\texttt{unicon\_\allowbreak{}null(\allowbreak{})}, \texttt{unicon\_\allowbreak{}int(\allowbreak{})}, \texttt{unicon\_\allowbreak{}real(\allowbreak{})}, \texttt{unicon\_\allowbreak{}string(\allowbreak{})}, \texttt{unicon\_\allowbreak{}stringn(\allowbreak{})}, \texttt{unicon\_\allowbreak{}list(\allowbreak{})}, \texttt{unicon\_\allowbreak{}copy(\allowbreak{})}: make values.
+
+
+\item 
+
+\texttt{unicon\_\allowbreak{}type(\allowbreak{})}, \texttt{unicon\_\allowbreak{}isnull(\allowbreak{})}, \texttt{unicon\_\allowbreak{}getint(\allowbreak{})}, \texttt{unicon\_\allowbreak{}getreal(\allowbreak{})}, \texttt{unicon\_\allowbreak{}getstring(\allowbreak{})}, \texttt{unicon\_\allowbreak{}image(\allowbreak{})}, \texttt{unicon\_\allowbreak{}size(\allowbreak{})}, \texttt{unicon\_\allowbreak{}index(\allowbreak{})}, \texttt{unicon\_\allowbreak{}subscript(\allowbreak{})}: read values.
+
+
+\item 
+
+\texttt{unicon\_\allowbreak{}release(\allowbreak{})}: release a handle.
+
+
+\item 
+
+\texttt{unicon\_\allowbreak{}status(\allowbreak{})}, \texttt{unicon\_\allowbreak{}errornumber(\allowbreak{})}, \texttt{unicon\_\allowbreak{}errortext(\allowbreak{})}, \texttt{unicon\_\allowbreak{}errorvalue(\allowbreak{})}, \texttt{unicon\_\allowbreak{}exitstatus(\allowbreak{})}: the outcome of the calling thread's last call.
+
+
+\end{itemize}
 \section*{2. Building libunicon}
 \phantomsection
 \addcontentsline{toc}{section}{2. Building libunicon}
@@ -349,13 +436,16 @@ $export "int byte_at(const char *s, int i) as wrap_byte"
 \end{uscribeshaded}
 
 
-exports the procedure \texttt{byte\_\allowbreak{}at} as the C function \texttt{wrap\_\allowbreak{}byte}. A prototype with no parameters may be written with \texttt{(\allowbreak{})} or \texttt{(\allowbreak{}void)}. Parameter names are optional and are copied to the header.
+exports the procedure \texttt{byte\_\allowbreak{}at} as the C function \texttt{wrap\_\allowbreak{}byte}. A prototype with no parameters may be written with \texttt{(\allowbreak{})} or \texttt{(\allowbreak{}void)}. Parameter names are optional and are copied to the header; each must differ from the others and from the C keywords.
 
 
 \texttt{\$export} makes the procedure invocable, so the linker keeps it even when no Unicon code calls it. A program built without \texttt{-\allowbreak{}shared} is otherwise unaffected: the directive has no other effect on the icode, and the same source runs with iconx.
 
 
 C names that begin with \texttt{unicon\_\allowbreak{}} are reserved for the library and its generated code, and C keywords and \texttt{main} cannot name an exported function; \texttt{as} gives such a procedure another C name.
+
+
+In a file that declares a \texttt{package}, \texttt{name} is a procedure of that package, written without the package's prefix; the C name is the same unless \texttt{as} gives another.
 
 
 \texttt{unicon\uscribettsp{}-\allowbreak{}shared} reads \texttt{\$export} lines in the source files named on its command line. A \texttt{.\allowbreak{}u} file that is linked in, with \texttt{link} or on the command line, contributes procedures but not prototypes, so a procedure of a library module is exported by an \texttt{\$export} line in one of the source files.
@@ -380,7 +470,7 @@ Each parameter is converted to a Unicon value before the call, and the procedure
 
 \item 
 
-\textbf{Strings.} \texttt{char\uscribettsp{}*} and \texttt{const\uscribettsp{}char\uscribettsp{}*} are Unicon strings; a NULL argument is \texttt{\&null}. A string result is declared \texttt{const\uscribettsp{}char\uscribettsp{}*} in the header. It remains valid until the same thread calls another exported function of the library that returns a string, so a caller that keeps it copies it. A C string ends at its first NUL byte, so a result that contains NUL bytes is seen up to the first; such data is better passed as a \texttt{unicon\_\allowbreak{}value} and read with \texttt{unicon\_\allowbreak{}getstring(\allowbreak{})}.
+\textbf{Strings.} \texttt{char\uscribettsp{}*} and \texttt{const\uscribettsp{}char\uscribettsp{}*} are Unicon strings; a NULL argument is \texttt{\&null}. A string result is declared \texttt{const\uscribettsp{}char\uscribettsp{}*} in the header. It remains valid until the same thread calls another exported function of the library that returns a string, or ends, so a caller that keeps it copies it. A C string ends at its first NUL byte, so a result that contains NUL bytes is seen up to the first; such data is better passed as a \texttt{unicon\_\allowbreak{}value} and read with \texttt{unicon\_\allowbreak{}getstring(\allowbreak{})}.
 
 
 \item 
@@ -446,7 +536,7 @@ File prog.icn; Line 3: $export: no procedure named nope
 \end{uscribeshaded}
 
 
-and no library or header is left behind; the same holds when the C compiler or the check fails. \texttt{-\allowbreak{}shared} cannot be combined with \texttt{-\allowbreak{}c}, \texttt{-\allowbreak{}C} or \texttt{-\allowbreak{}x}, and requires a build configured with \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}libunicon}.
+and no library is left behind; the same holds when the header or the library does not compile, or the check fails. The header is written only when the library is complete, and a header of the same name that \texttt{unicon\uscribettsp{}-\allowbreak{}shared} did not write is left as it is and stops the build. \texttt{-\allowbreak{}shared} cannot be combined with \texttt{-\allowbreak{}c}, \texttt{-\allowbreak{}C} or \texttt{-\allowbreak{}x}, and requires a build configured with \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}libunicon}.
 
 \subsection*{3.6 Calling a Library from Unicon}
 \phantomsection
@@ -643,7 +733,7 @@ unicon_value unicon_subscript(unicon_value v, unicon_value key);
 \texttt{unicon\_\allowbreak{}type(\allowbreak{})} and \texttt{unicon\_\allowbreak{}image(\allowbreak{})} give the results of \texttt{type(\allowbreak{}v)} and \texttt{image(\allowbreak{}v)}. \texttt{unicon\_\allowbreak{}getint(\allowbreak{})}, \texttt{unicon\_\allowbreak{}getreal(\allowbreak{})} and \texttt{unicon\_\allowbreak{}getstring(\allowbreak{})} convert as Unicon does, so the string \texttt{"12"} reads as the integer 12; the first two return 0 when the value does not convert, and the third returns NULL. A string is terminated with a NUL byte, and its length, which may include NUL bytes, is stored through \texttt{len} when \texttt{len} is not NULL. Text returned by these functions belongs to the handle and remains valid until the handle is released.
 
 
-\texttt{unicon\_\allowbreak{}size(\allowbreak{})} is \texttt{*v}, or -1 when the value has no size. \texttt{unicon\_\allowbreak{}index(\allowbreak{})} is \texttt{v[\allowbreak{}i]\allowbreak{}} and \texttt{unicon\_\allowbreak{}subscript(\allowbreak{})} is \texttt{v[\allowbreak{}key]\allowbreak{}}, so they read lists, records, strings and tables; both return NULL when the subscript fails or is an error.
+\texttt{unicon\_\allowbreak{}size(\allowbreak{})} is \texttt{*v}, or -1 when the value has no size. \texttt{unicon\_\allowbreak{}index(\allowbreak{})} is \texttt{v[\allowbreak{}i]\allowbreak{}} and \texttt{unicon\_\allowbreak{}subscript(\allowbreak{})} is \texttt{v[\allowbreak{}key]\allowbreak{}}, so they read lists, records, strings and tables; both return NULL when the subscript fails or is an error. These functions report no error message: an error, such as the size of \texttt{\&null}, is their answer, and \texttt{unicon\_\allowbreak{}status(\allowbreak{})} gives its number and text.
 
 
 \texttt{unicon\_\allowbreak{}global(\allowbreak{})} returns the value of a global variable of the program, or NULL if there is none.
@@ -703,7 +793,7 @@ Any host thread may call any function of the library. A host thread that the run
 Between calls, a host thread is not counted as a running thread of the program, as a Unicon thread in a blocking system call is not. Garbage collections and the program's own threads therefore never wait for a host thread that is busy elsewhere. Handles held by such a thread remain valid across collections.
 
 
-Each host thread's evaluation stack has the size of the main thread's, so recursion reaches the same depth on every thread. When a host thread that has called the library exits, its thread state is released, and its memory regions return to the program for reuse.
+Each host thread's evaluation stack has the size of the main thread's, so recursion reaches the same depth on every thread. When a host thread that has called the library exits, its memory regions return to the program for reuse. Its evaluation stack and thread state are freed by the next garbage collection; once 32 host threads have exited since the last one, the next call starts a collection, so a host that starts and ends many threads does not accumulate their stacks.
 
 
 Some languages move their tasks between operating system threads. Each call is complete when it returns, so this does not affect calls; a Go program that calls the library from many goroutines creates a thread state for each thread that the Go scheduler uses, and \texttt{runtime.\allowbreak{}LockOSThread(\allowbreak{})} keeps a goroutine that makes many calls on one thread.
@@ -719,7 +809,7 @@ Python threads call exported functions through \texttt{ctypes} in the same way; 
 \addcontentsline{toc}{section}{6. Errors and Termination}
 \label{utr33-sec-errors}
 
-A run-time error that the program does not convert to failure ends the call that raised it, not the process. The error message and traceback are written to standard error, unless the library was initialized with \texttt{quiet}, and the call returns \texttt{UNICON\_\allowbreak{}ERROR} with the error's number, text and offending value. The program remains loaded and may be called again.
+A run-time error that the program does not convert to failure ends the call that raised it, not the process. \texttt{\&error} converts errors as it does in the program, including errors in a built-in function or operator that the host calls directly with \texttt{unicon\_\allowbreak{}call(\allowbreak{})}. The error message and traceback are written to standard error, unless the library was initialized with \texttt{quiet}, and the call returns \texttt{UNICON\_\allowbreak{}ERROR} with the error's number, text and offending value. The program remains loaded and may be called again.
 
 
 A call of \texttt{exit(\allowbreak{})} or \texttt{stop(\allowbreak{})} likewise ends only the call. Standard output is flushed, and the call returns \texttt{UNICON\_\allowbreak{}EXIT} with the status. The program remains loaded.
