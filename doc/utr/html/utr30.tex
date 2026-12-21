@@ -57,7 +57,7 @@
 \vskip 3em
 {\bfseries Abstract}\par
 \begin{quote}
-Unicon 3D graphics were drawn with the fixed-function pipeline of OpenGL 1.x, which modern OpenGL no longer has. This report describes a new renderer that moves them to the OpenGL 3.3 core profile, where everything is drawn by shaders, as the first step toward shader effects and other graphics backends. A frontend keeps the matrix stacks, materials and lights, tessellates the built-in shapes, lays out 3D text with FreeType, and does picking on the CPU. A small backend turns that into vertex buffers, textures and a few shader programs. OpenGL 3.3 is the floor; macOS gets 4.1. The language-level API does not change. The environment variable UNICON3D=core selects the new renderer while it is proven; the fixed-function renderer is then to be removed. The report also covers the fovangle attribute, which now sets the view angle, the new fullscreen attribute, and new functions for what only shaders draw: Shader(), which picks one of a few built-in looks, Fog(), DrawParticles(), Effect(), Skybox() and Shadows(), and DrawModel(), which draws animated models with both renderers.
+Unicon 3D graphics are drawn with the OpenGL 3.3 core profile, where everything is drawn by shaders. This report describes that renderer, which is built to take other graphics backends as well. A frontend keeps the matrix stacks, materials and lights, tessellates the built-in shapes, lays out 3D text with FreeType, and does picking on the CPU. A small backend turns that into vertex buffers, textures and a few shader programs. OpenGL 3.3 is the floor; macOS gets 4.1. Existing programs run unchanged. The report also covers the fovangle attribute, which now sets the view angle, the new fullscreen attribute, and new functions for what only shaders draw: Shading(), which picks one of a few built-in looks, Fog(), DrawParticles(), Effect(), Skybox() and Shadows(), and DrawModel(), which draws animated models.
 \end{quote}
 \begin{quote}
 {\bfseries Keywords:} Unicon, 3D graphics, OpenGL, core profile, shaders, GLSL, FreeType, picking, SDL, macOS, technical report.
@@ -71,10 +71,72 @@ Unicon 3D graphics were drawn with the fixed-function pipeline of OpenGL 1.x, wh
 \addcontentsline{toc}{section}{1. Introduction}
 \label{utr30-sec-intro}
 
-This report describes the shader-based renderer for Unicon 3D graphics: why it exists, how to use it, how it is built, and how its pictures differ from those of the fixed-function renderer. It is formatted as a Unicon Technical Report [1]. The 3D graphics facilities themselves (\texttt{DrawSphere(\allowbreak{})}, \texttt{Eye(\allowbreak{})}, \texttt{WSection(\allowbreak{})}, \texttt{Texture(\allowbreak{})} and the rest) are described in UTR 9 [2] and in \emph{Programming with Unicon} [3]. Nothing in those documents changes here: the same programs run on both renderers.
+This report describes the shader-based renderer for Unicon 3D graphics: why it exists, how to use it, how it is built, and how its pictures differ from those of earlier Unicon releases, which drew with the fixed-function pipeline of OpenGL 1.x. It is formatted as a Unicon Technical Report [1]. The 3D graphics facilities themselves (\texttt{DrawSphere(\allowbreak{})}, \texttt{Eye(\allowbreak{})}, \texttt{WSection(\allowbreak{})}, \texttt{Texture(\allowbreak{})} and the rest) are described in UTR 9 [2] and in \emph{Programming with Unicon} [3]. Nothing in those documents changes here: the programs they describe run unchanged.
 
 
-The frontend is \texttt{src/\allowbreak{}runtime/\allowbreak{}r3dfront.\allowbreak{}ri} and the OpenGL backend is \texttt{src/\allowbreak{}runtime/\allowbreak{}rglcore.\allowbreak{}ri}. The fixed-function renderer stays in \texttt{src/\allowbreak{}runtime/\allowbreak{}ropengl.\allowbreak{}ri}. The tests are in \texttt{tests/\allowbreak{}opengl}.
+The frontend is \texttt{src/\allowbreak{}runtime/\allowbreak{}r3dfront.\allowbreak{}ri}, the OpenGL backend is \texttt{src/\allowbreak{}runtime/\allowbreak{}rglcore.\allowbreak{}ri}, and \texttt{src/\allowbreak{}runtime/\allowbreak{}ropengl.\allowbreak{}ri} connects them to the 3D functions. The tests are in \texttt{tests/\allowbreak{}opengl}.
+
+\subsection*{1.1 Language-level changes}
+\phantomsection
+\addcontentsline{toc}{subsection}{1.1 Language-level changes}
+\label{utr30-sec-summary}
+
+Programs written for earlier releases run unchanged. The language gains seven functions, each of which puts a record on the display list and returns it, as the other 3D drawing functions do; changing a field of the record changes the next redraw.
+
+\begin{itemize}
+\item 
+
+\texttt{Shading(\allowbreak{}W,\allowbreak{}\uscribettsp{}look,\allowbreak{}\uscribettsp{}amount,\allowbreak{}\uscribettsp{}color)}, record \texttt{gl\_\allowbreak{}shading}: draws what follows in a built-in look, \texttt{default}, \texttt{flat}, \texttt{toon} or \texttt{rim} (\hyperref[utr30-sec-looks]{section 7.8}).
+
+
+\item 
+
+\texttt{Fog(\allowbreak{}W,\allowbreak{}\uscribettsp{}color,\allowbreak{}\uscribettsp{}near,\allowbreak{}\uscribettsp{}far)}, record \texttt{gl\_\allowbreak{}fog}: fades what follows into \texttt{color} with distance; \texttt{Fog(\allowbreak{}W)} turns fog off (\hyperref[utr30-sec-looks]{section 7.8}).
+
+
+\item 
+
+\texttt{DrawParticles(\allowbreak{}W,\allowbreak{}\uscribettsp{}x,\allowbreak{}\uscribettsp{}y,\allowbreak{}\uscribettsp{}z,\allowbreak{}\uscribettsp{}kind)}, record \texttt{gl\_\allowbreak{}particles}: an emitter of smoke, flame, spark, dust, steam, rain or snow particles (\hyperref[utr30-sec-particles]{section 7.9}).
+
+
+\item 
+
+\texttt{Effect(\allowbreak{}W,\allowbreak{}\uscribettsp{}kind,\allowbreak{}\uscribettsp{}amount,\allowbreak{}\uscribettsp{}color)}, record \texttt{gl\_\allowbreak{}effect}: a pass over the finished frame, \texttt{bloom}, \texttt{outline}, \texttt{blur}, \texttt{grade} or \texttt{vignette} (\hyperref[utr30-sec-effects]{section 7.10}).
+
+
+\item 
+
+\texttt{Skybox(\allowbreak{}W,\allowbreak{}\uscribettsp{}top,\allowbreak{}\uscribettsp{}horizon,\allowbreak{}\uscribettsp{}bottom)} or \texttt{Skybox(\allowbreak{}W,\allowbreak{}\uscribettsp{}s)}, record \texttt{gl\_\allowbreak{}skybox}: a gradient sky, or a panorama from an image file or texture, behind the scene (\hyperref[utr30-sec-skybox]{section 7.11}).
+
+
+\item 
+
+\texttt{Shadows(\allowbreak{}W,\allowbreak{}\uscribettsp{}amount,\allowbreak{}\uscribettsp{}size,\allowbreak{}\uscribettsp{}light)}, record \texttt{gl\_\allowbreak{}shadows}: shadows cast by one light (\hyperref[utr30-sec-shadows]{section 7.12}).
+
+
+\item 
+
+\texttt{DrawModel(\allowbreak{}W,\allowbreak{}\uscribettsp{}x,\allowbreak{}\uscribettsp{}y,\allowbreak{}\uscribettsp{}z,\allowbreak{}\uscribettsp{}model,\allowbreak{}\uscribettsp{}animation)}, record \texttt{gl\_\allowbreak{}model}: an animated model from a DirectX \texttt{.\allowbreak{}x} file, whose fields select the animation and its frame, speed, looping and fades, and move single bones (\hyperref[utr30-sec-models]{section 7.13}).
+
+
+\end{itemize}
+
+Two window attributes change:
+
+\begin{itemize}
+\item 
+
+\texttt{fovangle} sets the vertical angle of view in degrees; 0 restores the default view (\hyperref[utr30-sec-view]{section 9}).
+
+
+\item 
+
+\texttt{fullscreen}, new, is \texttt{on} or \texttt{off} and makes a 2D or 3D window fill the screen (\hyperref[utr30-sec-fullscreen]{section 10}).
+
+
+\end{itemize}
+
+A 3D window needs an OpenGL 3.3 core profile; where there is none, \texttt{open(\allowbreak{})} fails (\hyperref[utr31-sec-use]{section 4}). In the \texttt{graphics3d} package of \texttt{uni/\allowbreak{}3d}, \texttt{SkinnedModelObject3D(\allowbreak{}name,\allowbreak{}\uscribettsp{}"native")} draws a skinned model with \texttt{DrawModel(\allowbreak{})} (\hyperref[utr30-sec-models]{section 7.13}). There are no new keywords and no new syntax.
 
 \section*{2. Motivation}
 \phantomsection
@@ -90,23 +152,20 @@ The goal of this work is to move Unicon 3D graphics to modern OpenGL, where ever
 \textbf{A newer OpenGL.} The renderer is written against the core profile of OpenGL 3.3. It is the oldest version that has everything the renderer needs, and the newest that nearly every current driver offers, so 3.3 is the floor. Newer versions are used for what they add, on top of the same code, when a driver has them. On macOS the core profile is the only way past OpenGL 2.1: Apple offers a legacy 2.1 context or a core context up to 4.1 [7], so the same renderer also gives macOS modern OpenGL.
 
 
-\textbf{Shaders.} Once every primitive is drawn by a shader, the shader can do more than the fixed-function pipeline could. The first step is a few built-in looks and fog, set from Unicon with \texttt{Shader(\allowbreak{})} and \texttt{Fog(\allowbreak{})} (\hyperref[utr30-sec-looks]{section 7.8}), with no shader code in the program, particles for smoke, fire and sparks (\hyperref[utr30-sec-particles]{section 7.9}), and effects over the whole frame, such as bloom and outlines (\hyperref[utr30-sec-effects]{section 7.10}), a sky behind the scene (\hyperref[utr30-sec-skybox]{section 7.11}), and shadows (\hyperref[utr30-sec-shadows]{section 7.12}). Animated models are skinned by the vertex shader (\hyperref[utr30-sec-models]{section 7.13}). Shader code of the program's own comes only if built-in effects fall short (\hyperref[utr31-sec-future]{section 13}).
+\textbf{Shaders.} Once every primitive is drawn by a shader, the shader can do more than the fixed-function pipeline could. The first step is a few built-in looks and fog, set from Unicon with \texttt{Shading(\allowbreak{})} and \texttt{Fog(\allowbreak{})} (\hyperref[utr30-sec-looks]{section 7.8}), with no shader code in the program, particles for smoke, fire and sparks (\hyperref[utr30-sec-particles]{section 7.9}), and effects over the whole frame, such as bloom and outlines (\hyperref[utr30-sec-effects]{section 7.10}), a sky behind the scene (\hyperref[utr30-sec-skybox]{section 7.11}), and shadows (\hyperref[utr30-sec-shadows]{section 7.12}). Animated models are skinned by the vertex shader (\hyperref[utr30-sec-models]{section 7.13}). Shader code of the program's own comes only if built-in effects fall short (\hyperref[utr31-sec-future]{section 13}).
 
 
 \textbf{A frontend separate from its backend.} The renderer keeps its own matrices, lights and meshes, and hands the graphics API only vertices and a small description of state. The language-level facilities sit in a frontend; the graphics API sits in a backend, the same split that 2D graphics already has between its X11, SDL and Windows code. A second backend, such as one built on the SDL GPU API (Metal on macOS, Direct3D 12 on Windows, Vulkan elsewhere), can then be added without touching the frontend.
 
 
-Once the new renderer has proven itself, the fixed-function renderer is to be removed; there is no reason to maintain two.
-
-
-One rule held through the whole change: \textbf{no breaking changes at the language level.} Programs keep using the same functions, attributes and display-list records. Images do not have to be pixel-identical to those of the old renderer. What programs can observe or rely on must stay: matrix and light semantics, attribute values, picking results, the display list itself.
+One rule holds throughout: \textbf{no breaking changes at the language level.} Programs keep using the same functions, attributes and display-list records. Images do not have to be pixel-identical to those of earlier releases. What programs can observe or rely on must stay: matrix and light semantics, attribute values, picking results, the display list itself.
 
 \section*{3. Design principles}
 \phantomsection
 \addcontentsline{toc}{section}{3. Design principles}
 \label{utr30-sec-principles}
 
-\textbf{The display list is still walked on every redraw.} A 3D window keeps a Unicon list of records and lists, returned by \texttt{WindowContents(\allowbreak{})}. Programs hold those entries and change their fields, then call \texttt{Refresh(\allowbreak{})}. The renderer cannot see such changes, because Unicon records and lists have no write barrier. So it reads every entry on every redraw, as the fixed-function renderer does, and uses nothing kept from an earlier redraw that a program could have changed since.
+\textbf{The display list is still walked on every redraw.} A 3D window keeps a Unicon list of records and lists, returned by \texttt{WindowContents(\allowbreak{})}. Programs hold those entries and change their fields, then call \texttt{Refresh(\allowbreak{})}. The renderer cannot see such changes, because Unicon records and lists have no write barrier. So it reads every entry on every redraw, and uses nothing kept from an earlier redraw that a program could have changed since.
 
 
 \textbf{Cache only what depends on parameters alone.} A mesh is kept only if it is fully determined by the numbers it was built from, and it is looked up by those numbers each time. A sphere of a given number of slices and rings is the same mesh whatever its center or radius. A large batch of polygons is kept the same way, looked up by its coordinates.
@@ -114,51 +173,34 @@ One rule held through the whole change: \textbf{no breaking changes at the langu
 
 \textbf{The frontend makes no graphics calls.} Matrix arithmetic, lighting state, tessellation, polygon triangulation, glyph outlines and picking are plain C code. The backend has twenty-four entry points: make and free contexts, meshes, models and textures, set the viewport, clear, draw, and draw particles, the sky, effects, shadows and models.
 
-
-\textbf{One program, one renderer.} The renderer is chosen when the first 3D window opens and stays for the life of the program. SDL builds share one kind of context among all 3D windows.
-
-
-\textbf{The old renderer stays for now.} The fixed-function renderer is the default and the fallback while the new one is being proven. Apart from the hooks that hand work to the frontend and the new view angle (\hyperref[utr30-sec-view]{section 9}), its code is unchanged. It is to be removed once the new renderer covers every platform (\hyperref[utr31-sec-future]{section 13}).
-
-\section*{4. Using the shader-based renderer}
+\section*{4. Requirements}
 \phantomsection
-\addcontentsline{toc}{section}{4. Using the shader-based renderer}
+\addcontentsline{toc}{section}{4. Requirements}
 \label{utr30-sec-use}
 
-Set the environment variable \texttt{UNICON3D} to \texttt{core} before the program opens its first 3D window:
+Every build with 3D graphics draws with this renderer: X11, SDL and native Windows builds alike. A 3D window needs an OpenGL 3.3 core profile from the driver. \texttt{WAttrib(\allowbreak{}w,\allowbreak{}\uscribettsp{}"glversion")} reports the OpenGL context the window actually got, and \texttt{glvendor} and \texttt{glrenderer} report the driver. With Mesa on Linux, for example, the version string contains \texttt{(\allowbreak{}Core\uscribettsp{}Profile)}.
+
+
+Where the driver has no OpenGL 3.3 core profile, or the OpenGL functions the backend needs cannot be found, \texttt{open(\allowbreak{})} of a 3D window fails and sets \texttt{\&errortext}:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-UNICON3D=core ./myprogram
+window system error: no OpenGL 3.3 core profile
 \end{Verbatim}
 \end{uscribeshaded}
 
 
-Any other value, or no value, selects the fixed-function renderer. \texttt{WAttrib(\allowbreak{}w,\allowbreak{}\uscribettsp{}"glversion")} reports the OpenGL context the window actually got, and \texttt{glvendor} and \texttt{glrenderer} report the driver. With Mesa on Linux, for example, a core context reports a version string that contains \texttt{(\allowbreak{}Core\uscribettsp{}Profile)}, and a fixed-function window reports \texttt{(\allowbreak{}Compatibility\uscribettsp{}Profile)}.
+Mesa's software renderer has a core profile, so a machine with no graphics hardware can still open 3D windows. Indirect rendering to a remote X display, as with \texttt{ssh\uscribettsp{}-\allowbreak{}X}, usually offers no core profile.
 
 
-\textbf{Fallback.} If the shader-based renderer was asked for and cannot be had, the program says so on standard error and goes on with the fixed-function renderer. There are three messages:
-
-\begin{uscribeshaded}
-\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-UNICON3D=core: this build has only the fixed-function renderer
-UNICON3D=core: no OpenGL 3.3 core profile is available; using the fixed-function renderer
-UNICON3D=core: cannot create an OpenGL 3.3 core profile context; using the fixed-function renderer
-\end{Verbatim}
-\end{uscribeshaded}
-
-
-The first comes from a build without the shader-based renderer. Such builds used to ignore the variable silently. The second comes when the OpenGL functions the backend needs cannot be found, or (on SDL) when no core profile context can be made. The third comes when X11 refuses to create a core profile context. Each message is printed once.
-
-
-\textbf{Which builds have it.} \texttt{src/\allowbreak{}h/\allowbreak{}config.\allowbreak{}h} defines \texttt{U3DCore} when the build has 3D graphics, links with OpenGL, and uses either X11 or SDL for graphics. Native Microsoft Windows builds do not have it yet. 3D text in the shader-based renderer needs FreeType [8], which the Xft and SDL text paths already use. It does not need FTGL.
+3D text needs FreeType [8], which the Xft and SDL text paths already use.
 
 \section*{5. An example}
 \phantomsection
 \addcontentsline{toc}{section}{5. An example}
 \label{utr30-sec-example}
 
-The program below opens a 3D window, draws five shapes, and sets a 60 degree view. The \texttt{+} and \texttt{-\allowbreak{}} keys narrow and widen the view, \texttt{f} toggles fullscreen, and \texttt{q} or Escape quits. It runs unchanged on both renderers.
+The program below opens a 3D window, draws five shapes, and sets a 60 degree view. The \texttt{+} and \texttt{-\allowbreak{}} keys narrow and widen the view, \texttt{f} toggles fullscreen, and \texttt{q} or Escape quits.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -191,40 +233,30 @@ end
 \end{uscribeshaded}
 
 
-Run it as \texttt{.\allowbreak{}/\allowbreak{}shapes} for the fixed-function renderer and as \texttt{UNICON3D=\allowbreak{}core\uscribettsp{}.\allowbreak{}/\allowbreak{}shapes} for the shader-based one. The first line of output tells which context the window got. Setting \texttt{fovangle} redraws the window, so the keys need no \texttt{Refresh(\allowbreak{})}.
+Run it as \texttt{.\allowbreak{}/\allowbreak{}shapes}. The first line of output tells which context the window got. Setting \texttt{fovangle} redraws the window, so the keys need no \texttt{Refresh(\allowbreak{})}.
 
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=0.9\linewidth]{utr30/shapes.png}
-\caption{The example on the fixed-function renderer, left, and on the shader-based one, right.}
+\caption{The example, drawn by Mesa's software renderer.}
 \end{figure}
 
 
-For the newer features, \texttt{uni/\allowbreak{}gprogs/\allowbreak{}gltour.\allowbreak{}icn} flies a camera through a small scene and adds a look, fog, a sky, shadows, particles and effects one at a time, each with a caption naming the call that adds it. Build it in \texttt{uni/\allowbreak{}gprogs} and run it there as \texttt{UNICON3D=\allowbreak{}core\uscribettsp{}.\allowbreak{}/\allowbreak{}gltour}; the window's title shows the frame rate, and at the end it writes the averages that \hyperref[utr30-sec-fps]{section 12.3} lists.
+For the newer features, \texttt{uni/\allowbreak{}gprogs/\allowbreak{}gltour.\allowbreak{}icn} flies a camera through a small scene and adds a look, fog, a sky, shadows, particles and effects one at a time, each with a caption naming the call that adds it. Build it in \texttt{uni/\allowbreak{}gprogs} and run it there as \texttt{.\allowbreak{}/\allowbreak{}gltour}; the window's title shows the frame rate, and at the end it writes the averages that \hyperref[utr30-sec-fps]{section 12.3} lists.
 
 \section*{6. Architecture}
 \phantomsection
 \addcontentsline{toc}{section}{6. Architecture}
 \label{utr30-sec-arch}
-\subsection*{6.1 Where the new code hooks in}
+\subsection*{6.1 Where the renderer is called}
 \phantomsection
-\addcontentsline{toc}{subsection}{6.1 Where the new code hooks in}
-\label{utr30-6-1-where-the-new-code-hooks-in}
+\addcontentsline{toc}{subsection}{6.1 Where the renderer is called}
+\label{utr30-6-1-where-the-renderer-is-called}
 
-The fixed-function renderer was never split into layers. Its entry points (\texttt{drawpoly(\allowbreak{})}, \texttt{sphere(\allowbreak{})}, \texttt{pushmatrix(\allowbreak{})}, \texttt{setlight(\allowbreak{})}, \texttt{texture(\allowbreak{})}, \texttt{redraw3D(\allowbreak{})} and the others in \texttt{ropengl.\allowbreak{}ri}) are called both by the functions in \texttt{fwindow.\allowbreak{}r} and \texttt{fwindow3d.\allowbreak{}r} and by the display-list walker \texttt{traversefunctionlist(\allowbreak{})}. The shader-based renderer keeps all of those callers. Each entry point that touches OpenGL state asks the frontend instead when \texttt{u3d\_\allowbreak{}core} is set. Two macros in \texttt{config.\allowbreak{}h} keep that short:
-
-\begin{uscribeshaded}
-\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-#define CORE3D(stmt) if (u3d_core) \{ stmt; \} else
-#define LEGACY3D if (!u3d_core)
-\end{Verbatim}
-\end{uscribeshaded}
+The 3D functions in \texttt{fwindow.\allowbreak{}r} and \texttt{fwindow3d.\allowbreak{}r} and the display-list walker \texttt{traversefunctionlist(\allowbreak{})} call the entry points in \texttt{ropengl.\allowbreak{}ri} (\texttt{drawpoly(\allowbreak{})}, \texttt{setlight(\allowbreak{})}, \texttt{texture(\allowbreak{})}, \texttt{redraw3D(\allowbreak{})} and the others), which parse their arguments and call the frontend: \texttt{u3d\_\allowbreak{}sphere(\allowbreak{})}, \texttt{u3d\_\allowbreak{}translate(\allowbreak{})}, \texttt{u3d\_\allowbreak{}light(\allowbreak{})} and the rest.
 
 
-\texttt{CORE3D(\allowbreak{}u3d\_\allowbreak{}translate(\allowbreak{}x,\allowbreak{}\uscribettsp{}y,\allowbreak{}\uscribettsp{}z))\uscribettsp{}glTranslated(\allowbreak{}x,\allowbreak{}\uscribettsp{}y,\allowbreak{}\uscribettsp{}z);} runs the frontend call with the new renderer and the OpenGL call with the old one. \texttt{LEGACY3D} guards a statement that only the fixed-function renderer needs. In a build without \texttt{U3DCore} both macros expand to nothing, and the old code is compiled as it was.
-
-
-So there is still one walker and one set of display-list semantics. \texttt{WSection(\allowbreak{})} skipping, \texttt{Fg(\allowbreak{})} and the material entries, \texttt{Texture(\allowbreak{})}, \texttt{Texcoord(\allowbreak{})}, \texttt{Normals(\allowbreak{})}, \texttt{MultMatrix(\allowbreak{})} and the attribute entries are interpreted by the same code for both renderers.
+There is one walker and one set of display-list semantics. \texttt{WSection(\allowbreak{})} skipping, \texttt{Fg(\allowbreak{})} and the material entries, \texttt{Texture(\allowbreak{})}, \texttt{Texcoord(\allowbreak{})}, \texttt{Normals(\allowbreak{})}, \texttt{MultMatrix(\allowbreak{})} and the attribute entries are interpreted by that walker, and drawing happens in the frontend.
 
 \subsection*{6.2 The frontend}
 \phantomsection
@@ -236,7 +268,7 @@ So there is still one walker and one set of display-list semantics. \texttt{WSec
 \begin{itemize}
 \item 
 
-a modelview stack of 32 matrices and a projection stack of 2, the depths of the OpenGL stacks the old renderer used, with the current matrix mode;
+a modelview stack of 32 matrices and a projection stack of 2, the depths earlier releases allowed, with the current matrix mode;
 
 
 \item 
@@ -279,7 +311,7 @@ picking state (\hyperref[utr30-sec-picking]{section 7.7}).
 A vertex is a position, a normal and a pair of texture coordinates, all in single precision. Matrices are kept in double precision, by column as OpenGL keeps them, and converted to single precision for each draw.
 
 
-The matrix functions change the \emph{live} matrices, the ones that \texttt{Translate(\allowbreak{})} and its relatives change when a program calls them. \texttt{Refresh(\allowbreak{})} saves the live modelview matrix, loads the eye transform, walks the list, and puts the live matrix back. This is what the old renderer did with \texttt{glPushMatrix(\allowbreak{})} and \texttt{glPopMatrix(\allowbreak{})}. \texttt{PushMatrix(\allowbreak{})} past the depth limit and \texttt{PopMatrix(\allowbreak{})} of the last matrix still fail with run-time error 151.
+The matrix functions change the \emph{live} matrices, the ones that \texttt{Translate(\allowbreak{})} and its relatives change when a program calls them. \texttt{Refresh(\allowbreak{})} saves the live modelview matrix, loads the eye transform, walks the list, and puts the live matrix back. \texttt{PushMatrix(\allowbreak{})} past the depth limit and \texttt{PopMatrix(\allowbreak{})} of the last matrix still fail with run-time error 151.
 
 \subsection*{6.3 The backend}
 \phantomsection
@@ -323,7 +355,7 @@ When the cache is full, the mesh that has gone unused longest is replaced. A pro
 Points, lines and polygons (\texttt{DrawPoint(\allowbreak{})}, \texttt{DrawLine(\allowbreak{})}, \texttt{DrawPolygon(\allowbreak{})}, \texttt{FillPolygon(\allowbreak{})} and the rest) are read from the program's arrays on every redraw. Points, lines and small batches of polygons are converted to floats and appended to the stream buffer each time.
 
 
-A batch of polygons of 64 vertices or more, such as the triangles of a terrain or of a model, is kept on the GPU once it has been drawn unchanged in two redraws. Its key is three word-sized hashes of its coordinates, of the normals and texture coordinates it is drawn with, and of how they are read (the \texttt{meshmode}, the \texttt{dim} and the \texttt{normode}). A kept batch also keeps a copy of those numbers. When a redraw reads a batch from arrays it was drawn from before, the arrays are compared with the copy, once per redraw however many passes draw them; other arrays are hashed. A batch whose numbers match is drawn from its vertex buffer, with no vertex converted, triangulated or sent. One that does not match is streamed, so a program that rewrites the vertices of a mesh in place each frame, or swaps in another array, sees the change at the next \texttt{Refresh(\allowbreak{})}, and pays for nothing but the comparison and the hashing. Several arrays with the same numbers, such as copies of one model, share a batch. Up to 256 batches are kept. The one unused longest is replaced first, and a batch that 600 redraws have not drawn is freed. Picking reads the arrays themselves.
+A batch of polygons of 64 vertices or more, such as the triangles of a terrain or of a model, is kept on the GPU once it has been drawn unchanged in two redraws. Its key is three word-sized hashes of its coordinates, of the normals and texture coordinates it is drawn with, and of how they are read (the \texttt{meshmode}, the \texttt{dim} and the \texttt{normode}). A kept batch also keeps a copy of those numbers. When a redraw reads a batch from arrays it was drawn from before, the arrays are compared with the copy, once per redraw however many passes draw them, and again if a garbage collection has moved them since; other arrays are hashed. A batch whose numbers match is drawn from its vertex buffer, with no vertex converted, triangulated or sent. One that does not match is streamed, so a program that rewrites the vertices of a mesh in place each frame, or swaps in another array, sees the change at the next \texttt{Refresh(\allowbreak{})}, and pays for nothing but the comparison and the hashing. Several arrays with the same numbers, such as copies of one model, share a batch. Up to 256 batches are kept. The one unused longest is replaced first, and a batch that 600 redraws have not drawn is freed. Picking reads the arrays themselves.
 
 
 Nothing on the GPU refers to Unicon heap memory. The walker copies what it needs as it goes.
@@ -344,7 +376,7 @@ Nothing on the GPU refers to Unicon heap memory. The walker copies what it needs
 \addcontentsline{toc}{subsection}{7.2 Lighting and materials}
 \label{utr30-sec-lighting}
 
-The default shader computes the OpenGL 1.x lighting equation for directional lights, with the defaults the old renderer never changed: an infinite viewer, one-sided lighting, front material only, and a global ambient light of 0.2. For a unit normal \texttt{n}, a material with ambient, diffuse, specular and emission colors \texttt{Am}, \texttt{Dm}, \texttt{Sm}, \texttt{Em} and shininess \texttt{s}, and each enabled light \texttt{i} with direction \texttt{Li} and colors \texttt{Ai}, \texttt{Di}, \texttt{Si}, the color is:
+The default shader computes the OpenGL 1.x lighting equation for directional lights, with the defaults Unicon has always used: an infinite viewer, one-sided lighting, front material only, and a global ambient light of 0.2. For a unit normal \texttt{n}, a material with ambient, diffuse, specular and emission colors \texttt{Am}, \texttt{Dm}, \texttt{Sm}, \texttt{Em} and shininess \texttt{s}, and each enabled light \texttt{i} with direction \texttt{Li} and colors \texttt{Ai}, \texttt{Di}, \texttt{Si}, the color is:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -362,7 +394,7 @@ where \texttt{Hi} is the unit vector halfway between \texttt{Li} and the view di
 The equation is evaluated for every fragment, not for every vertex. The vertex shader passes on the transformed normal and the fragment shader normalizes it and lights it. Compared with the per-vertex (Gouraud) shading of the fixed-function pipeline, this gives smoother highlights on shapes with few slices and rings.
 
 
-Lights keep the semantics programs rely on. All lights are directional, as before. A light's direction is transformed by the live modelview matrix at the time \texttt{WAttrib(\allowbreak{})} sets it, which does not include the \texttt{Eye(\allowbreak{})} transform, and it stays there. Light 0 is white and on by default; the other seven are black and off. \texttt{WAttrib(\allowbreak{}w,\allowbreak{}\uscribettsp{}"light0")} and the material attributes read their values back from the frontend, where the old renderer queried OpenGL.
+Lights keep the semantics programs rely on. All lights are directional, as before. A light's direction is transformed by the live modelview matrix at the time \texttt{WAttrib(\allowbreak{})} sets it, which does not include the \texttt{Eye(\allowbreak{})} transform, and it stays there. Light 0 is white and on by default; the other seven are black and off. \texttt{WAttrib(\allowbreak{}w,\allowbreak{}\uscribettsp{}"light0")} and the material attributes read their values back from the frontend.
 
 
 Colors given by \texttt{Fg(\allowbreak{})} and the material attributes go through the window's gamma correction exactly as before.
@@ -372,7 +404,7 @@ Colors given by \texttt{Fg(\allowbreak{})} and the material attributes go throug
 \addcontentsline{toc}{subsection}{7.3 Textures}
 \label{utr30-7-3-textures}
 
-\texttt{Texture(\allowbreak{})} uploads the image as an RGB texture at its own size. The old renderer scaled any image whose sides were not powers of two down to the next smaller power of two with \texttt{gluScaleImage(\allowbreak{})}. A core profile has no such restriction, so the image keeps its full resolution. Textures repeat, are magnified with the nearest texel as before, and are minified through mipmaps that are built when the image is uploaded.
+\texttt{Texture(\allowbreak{})} uploads the image as an RGB texture at its own size, also when its sides are not powers of two, which earlier releases scaled down to the next smaller power of two. Textures repeat, are magnified with the nearest texel as before, and are minified through mipmaps that are built when the image is uploaded.
 
 
 The \texttt{texmode} attribute chooses how the texture combines with the lit color \texttt{c} from \hyperref[utr30-sec-lighting]{section 7.2}:
@@ -397,7 +429,7 @@ The \texttt{texmode} attribute chooses how the texture combines with the lit col
 \end{longtable}
 
 
-\texttt{blend} matches \texttt{GL\_\allowbreak{}BLEND} with the texture environment color left at black, which the old renderer never changed.
+\texttt{blend} matches \texttt{GL\_\allowbreak{}BLEND} of OpenGL 1.x with the texture environment color left at black, as earlier releases left it.
 
 
 Texture coordinates come from the same places as before. A polygon with no \texttt{Texcoord(\allowbreak{})} list gets the coordinates of \texttt{GL\_\allowbreak{}OBJECT\_\allowbreak{}LINEAR} generation with the default planes: \texttt{s} is the vertex's \texttt{x} and \texttt{t} is its \texttt{y}. With a \texttt{Texcoord(\allowbreak{})} list each vertex takes its own pair. Spheres, cylinders, disks and cubes get coordinates from their tessellators. A torus gets sphere-map coordinates, computed in the vertex shader from the reflected view vector, as \texttt{GL\_\allowbreak{}SPHERE\_\allowbreak{}MAP} did.
@@ -433,7 +465,7 @@ A core profile need not draw lines wider than one pixel, and a forward compatibl
 \addcontentsline{toc}{subsection}{7.6 3D text}
 \label{utr30-7-6-3d-text}
 
-The old renderer drew 3D text with FTGL, a C++ library that renders through the fixed-function pipeline. The shader-based renderer draws it with FreeType directly. A 3D font names one of six styles, as before:
+3D text is drawn with FreeType. A 3D font names one of six styles, as before:
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
 \hline
@@ -450,17 +482,17 @@ Style & How it is drawn \\
 \endlastfoot
 \texttt{polygon} & Triangles from the glyph outline, lit, in the scene. \\
 \texttt{outline} & The lines of the glyph outline, in the scene. \\
-\texttt{extrude} & The polygon with a back face and sides. The depth is 0 for now, as FTGL's was by default, so it draws as the polygon style. \\
+\texttt{extrude} & The polygon with a back face and sides. The depth is 0 for now, so it draws as the polygon style. \\
 \texttt{texture} & One rectangle per character in the scene, textured with the glyph's coverage and lit. \\
 \texttt{pixmap} & Anti-aliased glyphs at the font's size in pixels, facing the screen at the projected position of the string's origin, unlit, in the material's diffuse color. \\
 \texttt{bitmap} & As \texttt{pixmap}, but rendered by FreeType in one bit per pixel. \\
 \end{longtable}
 
 
-Outlines are read in font units. Curves are flattened into 3 to 12 line segments depending on their length. Each filled contour is joined with the holes inside it into a single ring, which is then cut into triangles by ear clipping [9]. No GLU tessellator is involved. Glyph images for the texture style are rendered at 48 pixels per em into 1024 by 1024 single-channel textures, and the pixmap and bitmap styles get their own pages at the font's size. Outlines and glyph images are made the first time a glyph is drawn and kept with the font, which holds the glyph images of the eight sizes and styles drawn most recently.
+Outlines are read in font units. Curves are flattened into 3 to 12 line segments depending on their length. Each filled contour is joined with the holes inside it into a single ring, which is then cut into triangles by ear clipping [9]. Glyph images for the texture style are rendered at 48 pixels per em into 1024 by 1024 single-channel textures, and the pixmap and bitmap styles get their own pages at the font's size. Outlines and glyph images are made the first time a glyph is drawn and kept with the font, which holds the glyph images of the eight sizes and styles drawn most recently.
 
 
-Strings are UTF-8. A byte that does not start a well-formed UTF-8 sequence is taken as a Latin-1 character, so existing Latin-1 strings still draw. Text is not shaped: there is one glyph per character, from left to right, with the font's kerning applied. The string's position is multiplied by 64 before layout, as the old renderer did for FTGL, so a program places text with the same numbers in both renderers.
+Strings are UTF-8. A byte that does not start a well-formed UTF-8 sequence is taken as a Latin-1 character, so existing Latin-1 strings still draw. Text is not shaped: there is one glyph per character, from left to right, with the font's kerning applied. The string's position is multiplied by 64 before layout, as in earlier releases, so programs place text with the same numbers as before.
 
 
 \texttt{DrawString(\allowbreak{})} on a 3D window now returns its display-list record, as the other 3D drawing functions do.
@@ -470,13 +502,10 @@ Strings are UTF-8. A byte that does not start a well-formed UTF-8 sequence is ta
 \addcontentsline{toc}{subsection}{7.7 Picking}
 \label{utr30-sec-picking}
 
-The old renderer picked by redrawing the scene in \texttt{GL\_\allowbreak{}SELECT} mode with a viewing volume three pixels wide around the pointer, pushing a name for each enabled \texttt{WSection(\allowbreak{})}. Selection mode is not in the core profile, and a color-ID buffer would only report the front-most object, where selection mode reports every section under the pointer.
+Picking reports every enabled \texttt{WSection(\allowbreak{})} under the pointer, as OpenGL's \texttt{GL\_\allowbreak{}SELECT} mode did in earlier releases, with a viewing volume three pixels wide around the pointer. Selection mode is not in the core profile, and a color-ID buffer would only report the front-most object, so the renderer does the same computation on the CPU. On a mouse event in a window that uses selection, it walks the display list with the projection narrowed to the 3 by 3 pixels around the pointer. Nothing is drawn. Each point, line and triangle is transformed into clip coordinates and clipped against the six planes of that volume. If any part of it is left, that is a hit on the sections that are open, with the nearest and farthest depths of what is left. When a section opens or closes, the hit on the current name stack is recorded as OpenGL recorded it: the number of names, the two depths, and the names.
 
 
-The shader-based renderer does the same computation on the CPU. On a mouse event in a window that uses selection, it walks the display list with the projection narrowed to the 3 by 3 pixels around the pointer. Nothing is drawn. Each point, line and triangle is transformed into clip coordinates and clipped against the six planes of that volume. If any part of it is left, that is a hit on the sections that are open, with the nearest and farthest depths of what is left. When a section opens or closes, the hit on the current name stack is recorded as OpenGL recorded it: the number of names, the two depths, and the names.
-
-
-The hit records go to \texttt{pickresult(\allowbreak{})}, the code that turns selection records into the list of section names for \texttt{\&pick}, nearest first. Both renderers now share it. Shapes are tessellated for picking without using the mesh cache. 3D text is picked too: the outline, polygon, extrude and texture styles by their triangles, and the pixmap and bitmap styles by the rectangles they cover on the screen.
+The hit records go to \texttt{pickresult(\allowbreak{})}, the code that turns selection records into the list of section names for \texttt{\&pick}, nearest first. Shapes are tessellated for picking without using the mesh cache. 3D text is picked too: the outline, polygon, extrude and texture styles by their triangles, and the pixmap and bitmap styles by the rectangles they cover on the screen.
 
 \subsection*{7.8 Looks and fog}
 \phantomsection
@@ -487,13 +516,13 @@ Two new functions give programs some of what shaders can do without writing any 
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-Shader(W, look, amount, color)    # record gl_shader
+Shading(W, look, amount, color)    # record gl_shading
 Fog(W, color, near, far)          # record gl_fog
 \end{Verbatim}
 \end{uscribeshaded}
 
 
-\texttt{Shader(\allowbreak{})} picks how lit surfaces look. Its record has the fields \texttt{look}, \texttt{amount} and \texttt{color}; a null field takes its default.
+\texttt{Shading(\allowbreak{})} picks how lit surfaces look. Its record has the fields \texttt{look}, \texttt{amount} and \texttt{color}; a null field takes its default.
 
 \begin{itemize}
 \item 
@@ -528,7 +557,7 @@ Changing a field of the returned record changes the next redraw, as it does for 
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-s := Shader(W, "rim", 0, "orange")
+s := Shading(W, "rim", 0, "orange")
 DrawSphere(W, 0, 0, -3, 1)
 Fog(W, "gray", 2, 20)
 every DrawCube(W, 0, -1, -4 to -20 by -4, 1)
@@ -538,7 +567,7 @@ s.amount := 2; Refresh(W)        # the sphere glows
 \end{uscribeshaded}
 
 
-The program below draws a sphere in each look, and behind them a row of cubes that fade into fog. Like the other examples in section 7, it writes what it draws to the image file that its first argument names, if it has one, and otherwise waits for a key; run it with \texttt{UNICON3D=\allowbreak{}core}.
+The program below draws a sphere in each look, and behind them a row of cubes that fade into fog. Like the other examples in section 7, it writes what it draws to the image file that its first argument names, if it has one, and otherwise waits for a key.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -551,11 +580,11 @@ procedure main(args)
    Fg(w, "diffuse red; specular white; shininess 40")
    x := -2.4
    every look := "default" | "flat" | "toon" | "rim" do \{
-      Shader(w, look, , "yellow")
+      Shading(w, look, , "yellow")
       DrawSphere(w, x, 0.9, 0, 0.7)
       x +:= 1.6
       \}
-   Shader(w)                            # back to the default look
+   Shading(w)                            # back to the default look
    Fog(w, "light gray", 4, 16)
    Fg(w, "diffuse steel blue; specular black")
    every DrawCube(w, -3 to 3 by 2, -0.6, 0 to -12 by -3, 0.8)
@@ -573,7 +602,7 @@ end
 \end{figure}
 
 
-The shader-based renderer draws all of this in its one shader program; the look and fog are a few more uniforms. The fixed-function renderer draws fog with \texttt{glFog(\allowbreak{})} and draws every look as the default one, since its pipeline has no way to draw them.
+The renderer draws all of this in its one shader program; the look and fog are a few more uniforms.
 
 \subsection*{7.9 Particles}
 \phantomsection
@@ -725,7 +754,7 @@ end
 \end{figure}
 
 
-The frontend keeps only when and where each particle started and a number to vary it by, and forgets particles that have lived 1.25 lives. An emitter that a redraw passes by is forgotten after the next. During a redraw, particles are drawn after everything else, so that what is drawn later in the list shows through them; they are depth tested but do not write depth. The backend draws each emitter with one instanced draw of a second, small shader program, which works out every particle's motion, size, color and fading from its age. The fixed-function renderer draws no particles.
+The frontend keeps only when and where each particle started and a number to vary it by, and forgets particles that have lived 1.25 lives. An emitter that a redraw passes by is forgotten after the next. During a redraw, particles are drawn after everything else, so that what is drawn later in the list shows through them; they are depth tested but do not write depth. The backend draws each emitter with one instanced draw of a second, small shader program, which works out every particle's motion, size, color and fading from its age.
 
 \subsection*{7.10 Effects}
 \phantomsection
@@ -772,7 +801,7 @@ Effects apply when a redraw has drawn everything else on the list, in the order 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
 Effect(W, "bloom")                # glowing engines and lasers
-Effect(W, "outline", 2)           # a cartoon look, with Shader()
+Effect(W, "outline", 2)           # a cartoon look, with Shading()
 v := Effect(W, "vignette")
 v.color := "dark red"; v.amount := 1     # taking damage
 \end{Verbatim}
@@ -817,7 +846,41 @@ end
 \end{figure}
 
 
-The backend copies the frame into a texture when the redraw is done, and its depth too if an outline needs it. Each pass is one triangle that covers the window, drawn by a third small shader program into another texture, and the last pass into the frame itself. The frame keeps its depth, so what is drawn later is still hidden behind what is in front of it. Bloom keeps the pixels brighter than about 0.6, blurs them across and then up and down, and adds them back; blur is the same two passes. Outlines turn depths into distances with the projection of the redraw and mark a pixel whose neighbors are more than about a tenth nearer or farther; if the depth cannot be copied, they mark jumps in brightness instead. The textures are kept per graphics context and made again when the window changes size. The fixed-function renderer keeps the records but draws no effects.
+\textbf{Shading() or Effect().} Both change how a scene looks, at different stages of drawing it, and each can do what the other cannot:
+
+\begin{itemize}
+\item 
+
+\texttt{Shading(\allowbreak{})} works while each surface is lit. At every pixel it has the surface's normal and the directions to the lights and to the eye, so it can band the light (\texttt{toon}), brighten the edges that turn away (\texttt{rim}) or drop the lighting (\texttt{flat}). It applies to what follows it in the display list, until the next \texttt{Shading(\allowbreak{})}, so each object can have a look of its own. \texttt{Fog(\allowbreak{})} works at the same stage and in the same way: it fades each surface by its distance from the eye.
+
+
+\item 
+
+\texttt{Effect(\allowbreak{})} works on the finished frame, which holds only colors and depths. It knows nothing of surfaces, lights or objects, and it applies to the whole frame wherever its record is in the list. What it can do needs only colors and depths: spread bright light (\texttt{bloom}), mark depth edges (\texttt{outline}), soften (\texttt{blur}), or change the color of every pixel (\texttt{grade}, \texttt{vignette}).
+
+
+\end{itemize}
+
+Use \texttt{Shading(\allowbreak{})} when a look depends on the shape of a surface or on its lighting, or belongs to some objects and not others: a cartoon style, a unit that is selected or under attack picked out by a rim, markers and labels that should not be shaded. Use \texttt{Effect(\allowbreak{})} when a look belongs to the picture as a whole: a glow around lamps, engines and lasers, a menu shown over a blurred game, the color of the time of day, a red vignette when the player is hurt. A look can take both: a cartoon is \texttt{Shading(\allowbreak{})} with \texttt{toon} for its banded light and \texttt{Effect(\allowbreak{})} with \texttt{outline} for its ink lines.
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+Shading(W, "rim", 1, "orange")    # enemies glow at their edges
+every e := !enemies do DrawSphere(W, e.x, 0.5, e.z, 0.5)
+Shading(W)                        # the rest is lit as usual
+DrawPolygon(W, ground)
+Effect(W, "bloom", 0.5)           # anything bright glows
+hurt := Effect(W, "vignette", 0)  # amount 0: no change yet
+...
+hurt.amount := 1; hurt.color := "dark red"   # the player is hit
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+The two also cost differently. A look of \texttt{Shading(\allowbreak{})} adds a few operations to each pixel of the surfaces it covers and nothing elsewhere. An effect is drawn in passes over every pixel of the window, one for most kinds, two for \texttt{blur} and four for \texttt{bloom}, so its cost grows with the size of the window and not with the scene.
+
+
+The backend copies the frame into a texture when the redraw is done, and its depth too if an outline needs it. Each pass is one triangle that covers the window, drawn by a third small shader program into another texture, and the last pass into the frame itself. The frame keeps its depth, so what is drawn later is still hidden behind what is in front of it. Bloom keeps the pixels brighter than about 0.6, blurs them across and then up and down, and adds them back; blur is the same two passes. Outlines turn depths into distances with the projection of the redraw and mark a pixel whose neighbors are more than about a tenth nearer or farther; if the depth cannot be copied, they mark jumps in brightness instead. The textures are kept per graphics context and made again when the window changes size.
 
 \subsection*{7.11 Skybox}
 \phantomsection
@@ -883,7 +946,7 @@ end
 \end{figure}
 
 
-The backend draws one triangle that covers the window, with a fourth small shader program, at the far end of the depth range and with the depth test passing only where the depth is still the cleared one. Each pixel turns its place on the screen into a direction through the projection and the rotation of the view, and picks its color from that direction: by height for the colors, or by longitude and latitude in the panorama. The fixed-function renderer keeps the records but draws no sky.
+The backend draws one triangle that covers the window, with a fourth small shader program, at the far end of the depth range and with the depth test passing only where the depth is still the cleared one. Each pixel turns its place on the screen into a direction through the projection and the rotation of the view, and picks its color from that direction: by height for the colors, or by longitude and latitude in the panorama.
 
 \subsection*{7.12 Shadows}
 \phantomsection
@@ -974,7 +1037,7 @@ end
 \end{figure}
 
 
-Lights in Unicon are directional, so the shadows are those of the sun: the backend makes a shadow map, a 2048 by 2048 depth texture, from an orthographic view along the light. Before the frame is drawn, the display list is walked once more, as seen from the light, drawing only depths into the map; the frame then looks up, at every pixel, whether the map holds something nearer the light, over the 3 by 3 texels around it for softer edges. The light's view is a box around everything the last redraw drew, with a little room for what moves, or around the point the eye looks at if \texttt{size} is given. A large scene, such as a wide ground, spreads the map thin, so a \texttt{size} near the action gives sharper shadows. The first redraw that finds a \texttt{Shadows(\allowbreak{})}, or one whose fields changed, is drawn twice, the second time with a map made for what the first found. The fixed-function renderer keeps the records but draws no shadows.
+Lights in Unicon are directional, so the shadows are those of the sun: the backend makes a shadow map, a 2048 by 2048 depth texture, from an orthographic view along the light. Before the frame is drawn, the display list is walked once more, as seen from the light, drawing only depths into the map; the frame then looks up, at every pixel, whether the map holds something nearer the light, over the 3 by 3 texels around it for softer edges. The light's view is a box around everything the last redraw drew, with a little room for what moves, or around the point the eye looks at if \texttt{size} is given. A large scene, such as a wide ground, spreads the map thin, so a \texttt{size} near the action gives sharper shadows. The first redraw that finds a \texttt{Shadows(\allowbreak{})}, or one whose fields changed, is drawn twice, the second time with a map made for what the first found.
 
 \subsection*{7.13 Animated models}
 \phantomsection
@@ -1057,50 +1120,62 @@ A model is placed like any other shape: at \texttt{x}, \texttt{y}, \texttt{z} un
 \texttt{DrawModel(\allowbreak{})} fails if the file cannot be read as a \texttt{.\allowbreak{}x} text file or the model has no animation of that name. \texttt{frame}, \texttt{speed}, \texttt{clock} and \texttt{fade} are not negative. A \texttt{frame} past the end of an animation that loops counts from its beginning again. The keys of \texttt{bones} are names of the model's bones, and their values null or lists of 4 or 16 numbers.
 
 
-The program below draws one model three times, each record with its own animation, speed and looping. The walker turns its head to its side through \texttt{bones}.
+The program below draws one model seven times, each record with its own animation. One plays at half speed, one falls once and stays down, and one turns its head aside through \texttt{bones}. While the figures move, the second changes between two animations every three seconds and blends into each over half a second. For its picture the program sets \texttt{frame} to pose each figure at a chosen point of its animation. The model is the robot of \texttt{uni/\allowbreak{}3d/\allowbreak{}models}, which has fourteen animations.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-# An animated model, drawn three times: walking, swinging its sword and
-# falling.  The walker looks to its side.  The first argument is the
-# model, the warrior of uni/3d/models by default.  With a second argument, an image of the window is written
-# there after 1.3 seconds, or as many as the third argument says;
-# otherwise the figures move until a key is pressed.
+# One model drawn seven times, each record playing its own animation.
+# The first argument is the model, the robot of uni/3d/models by
+# default.  With a second argument, an image of the window is written
+# there, with each figure posed at a chosen point of its animation;
+# otherwise the figures move until a key is pressed, and the second
+# one changes between two animations every three seconds.
 procedure main(args)
-   local w, file, walker, fighter, faller, k, secs
-   file := \textbackslash{}args[1] | "../../../uni/3d/models/warrior.x"
-   w := open("models", "gl", "size=480,270", "bg=black") |
+   local w, file, figs, f, i, k, poses, change
+   file := \textbackslash{}args[1] | "../../../uni/3d/models/robot.x"
+   w := open("models", "gl", "size=960,240", "bg=black") |
       stop("no 3D window: ", &errortext)
-   WAttrib(w, "light0=on, diffuse white; ambient gray; position -1,1.5,1.5")
-   Eye(w, 0, 50, 210, 0, 28, 0)
+   WAttrib(w, "light0=on, diffuse #c8c8c8; ambient #484848; position -1,2,2")
+   Eye(w, 0, 6, 46, 0, 3.2, 0)
    Skybox(w, "deep sky blue")
-   Shadows(w).size := 150
+   Shadows(w).size := 30
    Fg(w, "diffuse light gray")
-   DrawPolygon(w, -300, 0, 300, 300, 0, 300, 300, 0, -300, -300, 0, -300)
+   DrawPolygon(w, -40, 0, 30, 40, 0, 30, 40, 0, -30, -40, 0, -30)
 
-   walker := DrawModel(w, -60, 0, 0, file, "Walk") | stop("no model ", file)
-   fighter := DrawModel(w, 0, 0, 0, file, "Swing")
-   faller := DrawModel(w, 60, 0, 0, file, "Die")
-   every k := key(walker.animations) do
-      write(k, ": ", walker.animations[k], " keys")
-
-   # the file's keys are frames of a 24 frames a second animation
-   every (walker | fighter | faller).speed := 24 / 4800.0
-   fighter.speed /:= 2                  # a slow swing
-   faller.loop := 0                     # falls once and stays down
-   walker.bones["Bip01_Head"] := [50, 1, 0, 0]     # looks to its side
+   # each animation, and where in it (0 to 1) the picture shows it
+   poses := [["Wave", 0.4], ["ThumbsUp", 0.35], ["Dance", 0.25],
+             ["Punch", 0.4], ["Jump", 0.55], ["Idle", 0.5],
+             ["Death", 1.0]]
+   figs := []
+   every i := 1 to *poses do \{
+      put(figs, f := DrawModel(w, -18 + (i - 1) * 6, 0, 0, file,
+                               poses[i][1])) |
+         stop("no model ", file)
+      if i = 1 then
+         every write(k := key(f.animations), ": ", f.animations[k], " keys")
+      \}
+   figs[2].fade := 0.5                  # blends into a new animation
+   figs[4].speed := 0.5                 # a slow punch
+   figs[7].loop := 0                    # falls once and stays down
+   figs[6].bones["Head"] := [35, 0, 0, 1]       # the idler looks aside
 
    if \textbackslash{}args[2] then \{
-      secs := real(args[3]) | 1.3
-      every (walker | fighter | faller).clock := 0
-      Refresh(w)
-      every (walker | fighter | faller).clock := secs
+      every i := 1 to *figs do
+         figs[i].frame := poses[i][2] * figs[i].animations[poses[i][1]]
       Refresh(w)
       WriteImage(w, args[2])
       \}
-   else until *Pending(w) > 0 do \{
-      Refresh(w)
-      delay(20)
+   else \{
+      change := &now + 3
+      until *Pending(w) > 0 do \{
+         if &now >= change then \{
+            figs[2].animation := if figs[2].animation == "ThumbsUp"
+                                 then "Yes" else "ThumbsUp"
+            change +:= 3
+            \}
+         Refresh(w)
+         delay(20)
+         \}
       \}
 end
 \end{Verbatim}
@@ -1109,11 +1184,11 @@ end
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=0.9\linewidth]{utr30/models.png}
-\caption{The three figures after 0.4 seconds, left, and after 1.3, right.}
+\caption{Wave, ThumbsUp, Dance, Punch, Jump, Idle with the head turned, and Death.}
 \end{figure}
 
 
-The loader keeps a model as one array of vertices, each with up to four bones and their weights, triangles grouped by material, the frames of the skeleton and the keys of each animation set. Posing gives one matrix for each bone: its keys, or the frame's own transformation where the animation has none, are interpolated at the time asked, multiplied down the skeleton, and combined with the bone's offset matrix. Keys may be matrices or separate rotations, scalings and translations; rotations are interpolated as quaternions. During a fade the matrix a bone has in its parent is taken apart into a position, a rotation and a scaling, each is blended with the part of the pose the fade started from, and the matrix is put together again. The matrices of \texttt{bones} are then multiplied in before the skeleton is multiplied down, which is what makes the bones below follow. The shader-based renderer keeps the vertices and triangles of each model on the GPU for as long as the window lasts. At each draw it sends only the bone matrices, as the rows of a small floating-point texture, and the default vertex shader blends them by the weights of every vertex, so an animated model costs no more to draw than a still one and takes part in the shadow pass with the same shader. Picking, which is done on the CPU, applies the same matrices in C. The fixed-function renderer does too, and draws the resulting vertices as arrays, so both renderers draw the same poses. What a record plays, where it is, and the pose it had when it was last drawn, from which a fade starts, are kept with the model's data and not on the display list.
+The loader keeps a model as one array of vertices, each with up to four bones and their weights, triangles grouped by material, the frames of the skeleton and the keys of each animation set. Posing gives one matrix for each bone: its keys, or the frame's own transformation where the animation has none, are interpolated at the time asked, multiplied down the skeleton, and combined with the bone's offset matrix. Keys may be matrices or separate rotations, scalings and translations; rotations are interpolated as quaternions. During a fade the matrix a bone has in its parent is taken apart into a position, a rotation and a scaling, each is blended with the part of the pose the fade started from, and the matrix is put together again. The matrices of \texttt{bones} are then multiplied in before the skeleton is multiplied down, which is what makes the bones below follow. The shader-based renderer keeps the vertices and triangles of each model on the GPU for as long as the window lasts. At each draw it sends only the bone matrices, as the rows of a small floating-point texture, and the default vertex shader blends them by the weights of every vertex, so an animated model costs no more to draw than a still one and takes part in the shadow pass with the same shader. Picking, which is done on the CPU, applies the same matrices in C. What a record plays, where it is, and the pose it had when it was last drawn, from which a fade starts, are kept with the model's data and not on the display list.
 
 
 The \texttt{graphics3d} package of \texttt{uni/\allowbreak{}3d} draws its skinned models this way in the rendering mode \texttt{"native"}: \texttt{SkinnedModelObject3D(\allowbreak{}name,\allowbreak{}\uscribettsp{}"native")} loads and renders as in the other modes, and \texttt{calc\_\allowbreak{}animation(\allowbreak{})} then sets the animation and frame of the record instead of moving every vertex in Unicon. The record is the object's \texttt{native} field once the object is rendered, and a program sets its \texttt{fade} and \texttt{bones} there. Twelve characters of 54,000 vertices and 506 bones together take about 100 milliseconds a frame to pose in Unicon and 5 to 8 to pose and draw this way, with Mesa's software renderer on one core.
@@ -1127,7 +1202,7 @@ The \texttt{graphics3d} package of \texttt{uni/\allowbreak{}3d} draws its skinne
 \addcontentsline{toc}{subsection}{8.1 X11}
 \label{utr30-8-1-x11}
 
-On X11 the visual is still chosen as before. When the shader-based renderer is wanted, the GLX framebuffer configuration of that visual is looked up, and contexts are made with \texttt{glXCreateContextAttribsARB} [10]. It asks for the newest core profile there is, from 4.6 down to 3.3, since some drivers, NVIDIA's among them, give exactly the version asked for. A failure is reported as an X error, which is caught. If no core context has been made yet, the program then prints the third message of \hyperref[utr31-sec-use]{section 4} and uses the fixed-function renderer. Once one has, the renderer cannot change, and a window that cannot have a core context fails to open.
+On X11 the visual is still chosen as before. The GLX framebuffer configuration of that visual is looked up, and contexts are made with \texttt{glXCreateContextAttribsARB} [10]. It asks for the newest core profile there is, from 4.6 down to 3.3, since some drivers, NVIDIA's among them, give exactly the version asked for. A failure is reported as an X error, which is caught, and a window that cannot have a core context fails to open.
 
 
 Texture names come from the display's table and are made with \texttt{glGenTextures(\allowbreak{})} in whatever context was current. A core profile binds only names made in its own share group. So the core contexts of a display all share with one extra context of that display, and with its version. That context is never made current and lives as long as the display. Window contexts are destroyed when their windows close, and the share group survives them, so a closing window first deletes its own buffers, meshes and glyph textures, with its context current. The mesh caches stay per graphics context.
@@ -1137,10 +1212,10 @@ Texture names come from the display's table and are made with \texttt{glGenTextu
 \addcontentsline{toc}{subsection}{8.2 SDL}
 \label{utr30-sec-sdl}
 
-SDL builds [11] already drew 3D windows differently. There is one hidden window with a root context that is never deleted. Each 3D window has its own context, which shares objects with the root context and renders into a framebuffer object the size of the window. A finished frame is read back into the window's canvas, so \texttt{Pixel(\allowbreak{})}, \texttt{WriteImage(\allowbreak{})} and \texttt{CopyArea(\allowbreak{})} see what was drawn.
+SDL builds [11] already drew 3D windows differently. There is one hidden window with a root context that is never deleted. Each 3D window has its own context, which shares objects with the root context and renders into a framebuffer object the size of the window. An on-screen 3D window is an OpenGL window, and a finished frame is copied straight to it. It is read back into the window's canvas only when something needs the canvas, so \texttt{Pixel(\allowbreak{})}, \texttt{WriteImage(\allowbreak{})} and \texttt{CopyArea(\allowbreak{})} see what was drawn. Subwindows, and every window with \texttt{UNICON\_\allowbreak{}GLDIRECT=\allowbreak{}0}, read each frame back.
 
 
-The shader-based renderer keeps that design. When it is wanted, the root context is made with the newest core profile there is, from 4.6 down to 3.3, forward compatible on macOS, and every window context with the same version. The context attributes are set again before every context is made, because SDL's own 2D renderers change them. If no core profile root context can be made, a compatibility one is made instead, and the second message of \hyperref[utr31-sec-use]{section 4} is printed. A root context that no window has used yet is replaced if it is of the wrong kind.
+The renderer keeps that design. The root context is made with the newest core profile there is, from 4.6 down to 3.3, forward compatible on macOS, and every window context with the same version. The context attributes are set again before every context is made, because SDL's own 2D renderers change them. If no core profile root context can be made, no 3D window opens.
 
 
 Because SDL contexts share buffers, textures and programs, these outlive the context that made them. The backend deletes them one by one when a graphics context is freed. Vertex array objects are not shared, hence one per OpenGL context (\hyperref[utr30-sec-backend]{section 6.3}).
@@ -1153,7 +1228,14 @@ As before, SDL builds open 3D windows only on the main thread.
 \addcontentsline{toc}{subsection}{8.3 macOS}
 \label{utr30-8-3-macos}
 
-macOS has no core profile older than 3.2 and no compatibility profile. The SDL build asks for a core profile, forward compatible, and gets 4.1. The shader source declares \texttt{\#version\uscribettsp{}330\uscribettsp{}core} [12], which 4.1 accepts, so one source serves every platform. On Apple silicon \texttt{WAttrib(\allowbreak{}w,\allowbreak{}\uscribettsp{}"glversion")} then reports a version that begins \texttt{4.\allowbreak{}1\uscribettsp{}Metal}.
+macOS has no core profile older than 3.2. The SDL build asks for a core profile, forward compatible, and gets 4.1. The shader source declares \texttt{\#version\uscribettsp{}330\uscribettsp{}core} [12], which 4.1 accepts, so one source serves every platform. On Apple silicon \texttt{WAttrib(\allowbreak{}w,\allowbreak{}\uscribettsp{}"glversion")} then reports a version that begins \texttt{4.\allowbreak{}1\uscribettsp{}Metal}.
+
+\subsection*{8.4 Windows}
+\phantomsection
+\addcontentsline{toc}{subsection}{8.4 Windows}
+\label{utr30-sec-windows}
+
+Native Windows builds look up \texttt{wglCreateContextAttribsARB} and the OpenGL functions newer than 1.1 before the first 3D window opens. WGL finds them only while a context is current, so a hidden window is given a context of the old kind for as long as they are looked up, and is then destroyed. The context of each 3D window is made with \texttt{wglCreateContextAttribsARB}, for the newest core profile there is, from 4.6 down to 3.3, and shares its objects with one context that is never current, as on X11. A window that cannot have a core context fails to open. On 32-bit Windows, OpenGL functions use the \texttt{stdcall} calling convention, and the backend's pointers to them are declared so.
 
 \section*{9. The view: default frustum and \texttt{fovangle}}
 \phantomsection
@@ -1163,7 +1245,7 @@ macOS has no core profile older than 3.2 and no compatibility profile. The SDL b
 The default viewing volume has not changed. The near plane is at distance 0.25 and the far plane at 50000. At the near plane the view spans \texttt{x} from -0.125 to 0.125, whatever the shape of the window, and its height follows the window's aspect ratio. That is a horizontal angle of about 53.13 degrees.
 
 
-The \texttt{fovangle} attribute was stored but never used, and setting it on a 3D window was a run-time error. It now works in both renderers. \texttt{WAttrib(\allowbreak{}w,\allowbreak{}\uscribettsp{}"fovangle=\allowbreak{}60")} sets the \emph{vertical} angle of view in degrees, as \texttt{gluPerspective(\allowbreak{})} does: the half height at the near plane becomes \texttt{0.\allowbreak{}25\uscribettsp{}tan(\allowbreak{}fovangle/\allowbreak{}2)} and the width follows the aspect ratio. The near and far planes stay where they are. Setting the attribute redraws the window. It may also be given in \texttt{open(\allowbreak{})}, and the window then opens with that view. A value of 0 goes back to the default view, and so does never setting it. A value below 0, of 180 or more, or that is not a number makes the assignment fail. \texttt{WAttrib(\allowbreak{}w,\allowbreak{}\uscribettsp{}"fovangle")} reports the angle, or 0.
+The \texttt{fovangle} attribute was stored but never used, and setting it on a 3D window was a run-time error. It now works. \texttt{WAttrib(\allowbreak{}w,\allowbreak{}\uscribettsp{}"fovangle=\allowbreak{}60")} sets the \emph{vertical} angle of view in degrees, as \texttt{gluPerspective(\allowbreak{})} does: the half height at the near plane becomes \texttt{0.\allowbreak{}25\uscribettsp{}tan(\allowbreak{}fovangle/\allowbreak{}2)} and the width follows the aspect ratio. The near and far planes stay where they are. Setting the attribute redraws the window. It may also be given in \texttt{open(\allowbreak{})}, and the window then opens with that view. A value of 0 goes back to the default view, and so does never setting it. A value below 0, of 180 or more, or that is not a number makes the assignment fail. \texttt{WAttrib(\allowbreak{}w,\allowbreak{}\uscribettsp{}"fovangle")} reports the angle, or 0.
 
 
 The two kinds of view behave differently when a window is resized. With the default, the width always spans the same view, so a taller window shows more above and below. With an angle, the height always spans the same view, so a wider window shows more at the sides. In a square window, \texttt{fovangle=\allowbreak{}53.\allowbreak{}130102} gives the default view, since \texttt{tan(\allowbreak{}53.\allowbreak{}13/\allowbreak{}2)} is 0.5.
@@ -1200,7 +1282,7 @@ A window manager may take a moment to resize the window, and on a system with se
 \addcontentsline{toc}{section}{11. Differences programs may notice}
 \label{utr30-sec-diffs}
 
-Images are not pixel-identical between the two renderers. The differences below are deliberate: rendering details of the old renderer were not reproduced where they do not matter to programs.
+Images are not pixel-identical to those of earlier releases. The differences below are deliberate: rendering details of the fixed-function pipeline were not reproduced where they do not matter to programs.
 
 \begin{itemize}
 \item 
@@ -1215,12 +1297,12 @@ Images are not pixel-identical between the two renderers. The differences below 
 
 \item 
 
-\textbf{Full disks.} The old renderer drew a full disk (\texttt{angle2} of 360 or more) with 15 slices and 5 rings whatever was asked, and honored \texttt{slices} and \texttt{rings} only for partial disks. The new renderer honors them for both.
+\textbf{Full disks.} Earlier releases drew a full disk (\texttt{angle2} of 360 or more) with 15 slices and 5 rings whatever was asked, and honored \texttt{slices} and \texttt{rings} only for partial disks. Both are now honored for both.
 
 
 \item 
 
-\textbf{Automatic normals.} The old renderer computed one normal, from the first three vertices, for a whole 3D polygon, and only when it had more than nine coordinates; otherwise the normal was (0, 0, 1). The new renderer gives every triangle the normal of its own plane.
+\textbf{Automatic normals.} Earlier releases computed one normal, from the first three vertices, for a whole 3D polygon, and only when it had more than nine coordinates; otherwise the normal was (0, 0, 1). Every triangle now gets the normal of its own plane.
 
 
 \item 
@@ -1235,32 +1317,12 @@ Images are not pixel-identical between the two renderers. The differences below 
 
 \item 
 
-\textbf{3D text} is drawn by FreeType, not FTGL, with its own glyph rasterization and triangulation. It is available whenever the build has FreeType, even without FTGL.
+\textbf{3D text} is drawn by FreeType, with its own glyph rasterization and triangulation, where earlier releases used FTGL [4]. It is available whenever the build has FreeType.
 
 
 \item 
 
-\textbf{Looks.} Only the shader-based renderer draws the looks of \texttt{Shader(\allowbreak{})}; the fixed-function one draws them all as the default (\hyperref[utr30-sec-looks]{section 7.8}).
-
-
-\item 
-
-\textbf{Particles.} Only the shader-based renderer draws \texttt{DrawParticles(\allowbreak{})}; the fixed-function one draws none (\hyperref[utr30-sec-particles]{section 7.9}).
-
-
-\item 
-
-\textbf{Effects.} Only the shader-based renderer draws \texttt{Effect(\allowbreak{})}; the fixed-function one draws the frame without them (\hyperref[utr30-sec-effects]{section 7.10}).
-
-
-\item 
-
-\textbf{Skybox.} Only the shader-based renderer draws \texttt{Skybox(\allowbreak{})}; the fixed-function one draws no sky (\hyperref[utr30-sec-skybox]{section 7.11}).
-
-
-\item 
-
-\textbf{Shadows.} Only the shader-based renderer draws \texttt{Shadows(\allowbreak{})}; the fixed-function one draws none (\hyperref[utr30-sec-shadows]{section 7.12}).
+\textbf{OpenGL 3.3.} A 3D window needs an OpenGL 3.3 core profile (\hyperref[utr31-sec-use]{section 4}).
 
 
 \end{itemize}
@@ -1276,7 +1338,7 @@ What programs can observe stays the same: the display list, matrix and light sem
 \addcontentsline{toc}{subsection}{12.1 The test suite}
 \label{utr30-12-1-the-test-suite}
 
-\texttt{tests/\allowbreak{}opengl} runs under X11, on \texttt{\$DISPLAY} or on a private Xvfb server through \texttt{xvfb-\allowbreak{}run}. Mesa's software renderer is enough. SDL builds on Linux run them the same way, through SDL's X11 video driver, all but \texttt{fullscreen}, which needs a window manager, and then once more with \texttt{UNICON\_\allowbreak{}GLDIRECT=\allowbreak{}0}; with no display they run only \texttt{gl3d}, on SDL's offscreen driver. SDL builds on macOS run them on the Mac's display, all but \texttt{fullscreen}. These passes use the fixed-function renderer whatever \texttt{UNICON3D} says. Every way, the tests then run once more with \texttt{UNICON3D=\allowbreak{}core}. If a first run of \texttt{gl3d} with \texttt{UNICON3D=\allowbreak{}core} says that it fell back to the fixed-function renderer, the second pass is skipped with a message.
+\texttt{tests/\allowbreak{}opengl} runs under X11, on \texttt{\$DISPLAY} or on a private Xvfb server through \texttt{xvfb-\allowbreak{}run}. Mesa's software renderer is enough. SDL builds on Linux run them the same way, through SDL's X11 video driver, all but \texttt{fullscreen}, which needs a window manager, and then once more with \texttt{UNICON\_\allowbreak{}GLDIRECT=\allowbreak{}0}; with no display they run only \texttt{gl3d}, on SDL's offscreen driver. SDL builds on macOS run them on the Mac's display, all but \texttt{fullscreen}.
 
 
 The tests open 3D windows, subwindows and 2D windows next to them, and must run cleanly on any 3D build. \texttt{gl3d} checks 3D drawing by the pixels it reads back. Thirteen tests are new:
@@ -1284,12 +1346,12 @@ The tests open 3D windows, subwindows and 2D windows next to them, and must run 
 \begin{itemize}
 \item 
 
-\texttt{frames} draws thirteen scenes, each in a new window: shapes, sphere detail, materials, lights, transforms, \texttt{Eye(\allowbreak{})}, \texttt{fovangle}, lines, \texttt{meshmode}, textures, automatic texture coordinates, fog and 3D text. It reduces each frame to an 8 by 6 grid of mean colors and compares it with \texttt{frames.\allowbreak{}ref}. The reference names the renderer it was recorded with, today the fixed-function one; that renderer must stay within 16 of 255 in every cell, the other within 48, and 3D text is compared only with the renderer that recorded it. It is the first commit of this work, so the shader-based renderer is held to what the old one drew; the largest difference today, 35, is a sphere with six slices, which the shader-based renderer lights per pixel. \texttt{FRAMES\_\allowbreak{}RECORD=\allowbreak{}1} records the reference again, for instance from the shader-based renderer once the old one is gone.
+\texttt{frames} draws thirteen scenes, each in a new window: shapes, sphere detail, materials, lights, transforms, \texttt{Eye(\allowbreak{})}, \texttt{fovangle}, lines, \texttt{meshmode}, textures, automatic texture coordinates, fog and 3D text. It reduces each frame to an 8 by 6 grid of mean colors and compares it with \texttt{frames.\allowbreak{}ref}. Every cell must stay within 48 of 255 of the reference, and one cell, where a shape's edge falls, within 112. \texttt{FRAMES\_\allowbreak{}RECORD=\allowbreak{}1} records the reference again after an intended change.
 
 
 \item 
 
-\texttt{font3d} draws an \texttt{H} in each 3D text style and counts lit pixels in and around the letter. It checks that bitmap and pixmap text face the screen however the scene is turned, that UTF-8 and Latin-1 strings draw the same characters, and that a character beyond Latin-1 draws. It draws pixmap text at more sizes than glyph images are kept for, and the first size again. The pixels are checked with \texttt{UNICON3D=\allowbreak{}core}; with FTGL the text is only drawn.
+\texttt{font3d} draws an \texttt{H} in each 3D text style and counts lit pixels in and around the letter. It checks that bitmap and pixmap text face the screen however the scene is turned, that UTF-8 and Latin-1 strings draw the same characters, and that a character beyond Latin-1 draws. It draws pixmap text at more sizes than glyph images are kept for, and the first size again.
 
 
 \item 
@@ -1304,42 +1366,42 @@ The tests open 3D windows, subwindows and 2D windows next to them, and must run 
 
 \item 
 
-\texttt{looks} reads the row of pixels across a lit sphere. With \texttt{UNICON3D=\allowbreak{}core} it checks that \texttt{flat} draws one color, that \texttt{toon} draws a few, and that \texttt{rim} lights the edge; with the fixed-function renderer, that every look draws the default. With both it checks fog, changes to the fields of the two records, turning fog off, and the values that are refused.
+\texttt{looks} reads the row of pixels across a lit sphere. It checks that \texttt{flat} draws one color, that \texttt{toon} draws a few, and that \texttt{rim} lights the edge, and then fog, changes to the fields of the two records, turning fog off, and the values that are refused.
 
 
 \item 
 
-\texttt{particles} sets the \texttt{clock} field of its records and reads the pixels around an emitter. With \texttt{UNICON3D=\allowbreak{}core} it checks that smoke is gray and goes away once its particles have lived, that a flame is yellow to red and points where told, that a burst is fired once, that snow and rain fall, and that a sphere in front hides particles behind it; with the fixed-function renderer, that none are drawn.
+\texttt{particles} sets the \texttt{clock} field of its records and reads the pixels around an emitter. It checks that smoke is gray and goes away once its particles have lived, that a flame is yellow to red and points where told, that a burst is fired once, that snow and rain fall, and that a sphere in front hides particles behind it.
 
 
 \item 
 
-\texttt{effects} reads the pixels across a red sphere. With \texttt{UNICON3D=\allowbreak{}core} it checks that blur softens the edge, that an outline darkens it, that \texttt{grade} 0 turns red gray and a later \texttt{Effect(\allowbreak{}W)} takes that away, that a vignette darkens the corners, that bloom spreads light around a white sphere on black, and the values that are refused; with the fixed-function renderer, that the frame is drawn as it is.
+\texttt{effects} reads the pixels across a red sphere. It checks that blur softens the edge, that an outline darkens it, that \texttt{grade} 0 turns red gray and a later \texttt{Effect(\allowbreak{}W)} takes that away, that a vignette darkens the corners, that bloom spreads light around a white sphere on black, and the values that are refused.
 
 
 \item 
 
-\texttt{skybox} reads a column of pixels down the window. With \texttt{UNICON3D=\allowbreak{}core} it checks that a gradient goes from its top color to a paler horizon, that \texttt{bottom} colors the lower half, that a sphere in front hides the sky, that a sky put after the sphere in the list still stays behind it, and that a panorama read from an image file is red above and blue below; with the fixed-function renderer, that no sky is drawn. With both it checks the values that are refused.
+\texttt{skybox} reads a column of pixels down the window. It checks that a gradient goes from its top color to a paler horizon, that \texttt{bottom} colors the lower half, that a sphere in front hides the sky, that a sky put after the sphere in the list still stays behind it, that a panorama read from an image file is red above and blue below, and the values that are refused.
 
 
 \item 
 
-\texttt{shadows} looks down on a red sphere above a white floor and finds the darkest gray in the window. With \texttt{UNICON3D=\allowbreak{}core} it checks that the sphere's shadow darkens the floor, that a smaller \texttt{amount} darkens it less, that \texttt{size} and \texttt{light} 0 still cast it, and that light1, which is off, \texttt{amount} 0 and taking the record away cast none; with the fixed-function renderer, that the floor is never darkened. With both it checks the values that are refused.
+\texttt{shadows} looks down on a red sphere above a white floor and finds the darkest gray in the window. It checks that the sphere's shadow darkens the floor, that a smaller \texttt{amount} darkens it less, that \texttt{size} and \texttt{light} 0 still cast it, that light1, which is off, \texttt{amount} 0 and taking the record away cast none, and the values that are refused.
 
 
 \item 
 
-\texttt{model} writes a small \texttt{.\allowbreak{}x} model, an arm of two bones with two animations, and draws it with \texttt{DrawModel(\allowbreak{})}. It compares a grid of mean colors of several poses, set by \texttt{frame}, with \texttt{model.\allowbreak{}ref}, which both renderers must match. With \texttt{clock} set, it then checks against those poses that an animation plays at the file's pace and at the \texttt{speed} asked, stops at speed 0, starts again at its end or stays there with \texttt{loop} 0, and starts at its beginning when the record is given another animation. Bones are then turned and moved through \texttt{bones}: half of the animation's quarter turn set on the upper bone gives the pose of its middle key, and on top of that key the pose of its last; a matrix on the lower bone moves the upper one with it, and one more pose is compared with the reference. With \texttt{fade} set, a change of animation shows the old pose at first, the pose half way between the two in the middle and the new one at the end, a change in the middle of a fade starts from the pose shown, and a zero or null \texttt{fade} changes at once. \texttt{xmodel} draws its model once more in the \texttt{"native"} mode of the \texttt{graphics3d} package.
+\texttt{model} writes a small \texttt{.\allowbreak{}x} model, an arm of two bones with two animations, and draws it with \texttt{DrawModel(\allowbreak{})}. It compares a grid of mean colors of several poses, set by \texttt{frame}, with \texttt{model.\allowbreak{}ref}. With \texttt{clock} set, it then checks against those poses that an animation plays at the file's pace and at the \texttt{speed} asked, stops at speed 0, starts again at its end or stays there with \texttt{loop} 0, and starts at its beginning when the record is given another animation. Bones are then turned and moved through \texttt{bones}: half of the animation's quarter turn set on the upper bone gives the pose of its middle key, and on top of that key the pose of its last; a matrix on the lower bone moves the upper one with it, and one more pose is compared with the reference. With \texttt{fade} set, a change of animation shows the old pose at first, the pose half way between the two in the middle and the new one at the end, a change in the middle of a fade starts from the pose shown, and a zero or null \texttt{fade} changes at once. \texttt{xmodel} draws its model once more in the \texttt{"native"} mode of the \texttt{graphics3d} package.
 
 
 \item 
 
-\texttt{batch} draws a floor of 800 triangles under a sphere that casts a shadow on it, and reads a grid of pixels. It checks that the floor is drawn the same after several redraws, when the shader-based renderer draws it from the GPU, that coordinates changed through \texttt{WindowContents(\allowbreak{})} show at the next \texttt{Refresh(\allowbreak{})} and stay, and that changed normals do too.
+\texttt{batch} draws a floor of 800 triangles under a sphere that casts a shadow on it, and reads a grid of pixels. It checks that the floor is drawn the same after several redraws, when the renderer draws it from the GPU, that coordinates changed through \texttt{WindowContents(\allowbreak{})} show at the next \texttt{Refresh(\allowbreak{})} and stay, and that changed normals do too.
 
 
 \item 
 
-\texttt{lines} draws lines with \texttt{linewidth} 1, 2, 5 and 11 and counts the pixels across them. With \texttt{UNICON3D=\allowbreak{}core} it checks that each is exactly as wide as asked, that a line is as long as its ends are apart, that a line is as wide far away as nearby, and that a strip, a line through the near plane and a line of no length are drawn; with the fixed-function renderer, that the lines are drawn and no wider than asked.
+\texttt{lines} draws lines with \texttt{linewidth} 1, 2, 5 and 11 and counts the pixels across them. It checks that each is exactly as wide as asked, that a line is as long as its ends are apart, that a line is as wide far away as nearby, and that a strip, a line through the near plane and a line of no length are drawn.
 
 
 \item 
@@ -1355,22 +1417,22 @@ The tests open 3D windows, subwindows and 2D windows next to them, and must run 
 \begin{itemize}
 \item 
 
-\textbf{Linux, Mesa, X11 and SDL.} The suite runs with both renderers.
+\textbf{Linux, Mesa, X11 and SDL.} The suite runs.
 
 
 \item 
 
-\textbf{macOS on Apple silicon, SDL build.} With \texttt{UNICON3D=\allowbreak{}core} the 3D windows get a context that reports \texttt{4.\allowbreak{}1\uscribettsp{}Metal}, and an existing 3D game runs on the shader-based renderer. This check was by hand; the OpenGL suite runs on a Mac's display too, but has not been run there for this work.
+\textbf{macOS on Apple silicon, SDL build.} The 3D windows get a context that reports \texttt{4.\allowbreak{}1\uscribettsp{}Metal}, and an existing 3D game runs. This check was by hand; the OpenGL suite runs on a Mac's display too, but has not been run there for this work.
 
 
 \item 
 
-\textbf{Linux, NVIDIA, X11 and SDL.} \texttt{gltour} runs on both renderers in both builds; \hyperref[utr30-sec-fps]{section 12.3} has its frame rates.
+\textbf{Linux, NVIDIA, X11 and SDL.} \texttt{gltour} runs in both builds; \hyperref[utr30-sec-fps]{section 12.3} has its frame rates.
 
 
 \item 
 
-\textbf{Windows.} Untested. Native Windows builds do not have the shader-based renderer; the \texttt{fullscreen} code for Windows has not been run.
+\textbf{Windows.} Not yet run. Native Windows builds make core contexts through WGL (\hyperref[utr30-sec-windows]{section 8.4}), but neither they nor the \texttt{fullscreen} code for Windows have been run on Windows for this work.
 
 
 \end{itemize}
@@ -1381,34 +1443,32 @@ The tests open 3D windows, subwindows and 2D windows next to them, and must run 
 
 \texttt{gltour} (\hyperref[utr30-sec-example]{section 5}) writes the frame rate it averaged over its 58 seconds, and in each of its stages. These are from one Linux machine: an AMD Ryzen 9 9950X with an NVIDIA GeForce RTX 4060 (driver 595.84), Ubuntu 24.04 in an X11 session, and a 75 Hz screen. The window is 960 by 540.
 
-\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}}
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}}
 \caption{Average frames per second over the tour} \\
 \hline
-Build & Renderer & Vsync on & Vsync off \\
+Build & Vsync on & Vsync off \\
 \hline
 \endfirsthead
 \hline
-Build & Renderer & Vsync on & Vsync off \\
+Build & Vsync on & Vsync off \\
 \hline
 \endhead
 \hline
 \endfoot
 \hline
 \endlastfoot
-X11 & fixed-function & 74 & 819 \\
-X11 & shader-based & 74 & 4518 \\
-SDL & fixed-function & 427 & 426 \\
-SDL & shader-based & 768 & 764 \\
+X11 & 74 & 4518 \\
+SDL & 768 & 764 \\
 \end{longtable}
 
 
-Vsync off means \texttt{\_\allowbreak{}\_\allowbreak{}GL\_\allowbreak{}SYNC\_\allowbreak{}TO\_\allowbreak{}VBLANK=\allowbreak{}0}. With vsync on, an X11 build waits for the screen at every buffer swap, so it runs at the screen's rate. There the shader-based renderer used 1.5 seconds of CPU time over the tour, and the fixed-function one 5.1.
+Vsync off means \texttt{\_\allowbreak{}\_\allowbreak{}GL\_\allowbreak{}SYNC\_\allowbreak{}TO\_\allowbreak{}VBLANK=\allowbreak{}0}. With vsync on, an X11 build waits for the screen at every buffer swap, so it runs at the screen's rate, using 1.5 seconds of CPU time over the tour.
 
 
-The shader-based renderer is the faster of the two in every case, even though from the shadows on it draws what the fixed-function one leaves out. On X11 it draws about 6600 frames per second until the shadows come on, about 3300 with shadows, particles and the outline effect, and about 2400 with bloom, a vignette and snow.
+With vsync off, an X11 build draws about 6600 frames per second until the shadows come on, about 3300 with shadows, particles and the outline effect, and about 2400 with bloom, a vignette and snow.
 
 
-An SDL build draws into a framebuffer object, reads each frame back, waiting for the GPU to finish it, and shows it through SDL's renderer. That renderer does not wait for the screen, so vsync makes no difference. The read back costs about a millisecond a frame whatever the scene, so the shader-based renderer on SDL draws only about 845 frames per second in the first stages and 665 in the last. Drawing straight into the SDL window (\hyperref[utr31-sec-future]{section 13}) would remove that cost.
+The SDL row is for frames read back into the window's canvas, as subwindows and windows with \texttt{UNICON\_\allowbreak{}GLDIRECT=\allowbreak{}0} are drawn (\hyperref[utr30-sec-sdl]{section 8.2}). The read back waits for the GPU to finish each frame and costs about a millisecond whatever the scene, and SDL's renderer, which shows the canvas, does not wait for the screen, so vsync makes no difference there. It draws about 845 frames per second in the first stages and 665 in the last. An on-screen 3D window copies its frames straight to the screen instead, and \texttt{UNICON\_\allowbreak{}VSYNC} sets whether it waits for it; that path is not in the table.
 
 \section*{13. Future work}
 \phantomsection
@@ -1418,19 +1478,10 @@ An SDL build draws into a framebuffer object, reads each frame back, waiting for
 The work ahead, in roughly the order it is planned.
 
 
-\textbf{Windows.} Each window system keeps its native API as the default: GLX on X11 and WGL on Windows, with SDL where there is no native one, as on macOS. Native Windows builds therefore need a core context created through \texttt{wglCreateContextAttribsARB} from a temporary legacy context. Until then they have only the fixed-function renderer.
-
-
-\textbf{Retiring the fixed-function renderer.} Once every platform has a core context, the new renderer becomes the only one, and \texttt{ropengl.\allowbreak{}ri} shrinks to the code that the window systems share. The build then no longer needs GLU, FTGL, or the C++ file that calls FTGL. The Direct3D placeholder \texttt{rd3d.\allowbreak{}ri}, a set of empty functions that was never compiled, goes too. OpenGL 3.3 becomes the minimum for 3D graphics. One setup loses 3D: indirect GLX, as used when a 3D program runs over \texttt{ssh\uscribettsp{}-\allowbreak{}X}, offers only OpenGL 2.1.
-
-
-\textbf{A backend interface.} The backend already has a small set of entry points (\hyperref[utr30-sec-backend]{section 6.3}). With the old renderer gone, the frontend no longer has to follow the shape of the old OpenGL calls it was hooked into, and the backend can become a table of operations chosen when the first 3D window opens: buffers, textures, a pipeline, draw, and reading pixels back. Creating a context stays with each window system (GLX, WGL, SDL), so the renderer never asks which one it is on.
+\textbf{A backend interface.} The backend already has a small set of entry points (\hyperref[utr30-sec-backend]{section 6.3}). The entry points of \texttt{ropengl.\allowbreak{}ri} still follow the shape of OpenGL 1.x calls, such as light numbers counted from \texttt{GL\_\allowbreak{}LIGHT0}; with those gone, the backend can become a table of operations chosen when the first 3D window opens: buffers, textures, a pipeline, draw, and reading pixels back. Creating a context stays with each window system (GLX, WGL, SDL), so the renderer never asks which one it is on.
 
 
 \textbf{Newer OpenGL on the same backend.} 3.3 stays the floor. The contexts are already the newest version the driver has, so the OpenGL backend can turn on what that version offers, such as tessellation (4.0), compute shaders and debug output (4.3), rather than being duplicated per version.
-
-
-\textbf{Drawing straight into SDL windows.} An SDL build reads every 3D frame back into the window's canvas (\hyperref[utr30-sec-sdl]{section 8.2}), which caps it far below an X11 build (\hyperref[utr30-sec-fps]{section 12.3}). Each 3D window could instead have its own OpenGL window and swap its buffers itself. 2D drawing on a 3D window and subwindows would then be drawn with OpenGL too, and \texttt{Pixel(\allowbreak{})} and \texttt{WriteImage(\allowbreak{})} would read the frame back only when they are called.
 
 
 \textbf{Offscreen rendering.} Framebuffer objects give render-to- texture, saving a 3D window as an image, and running the tests without a display.
