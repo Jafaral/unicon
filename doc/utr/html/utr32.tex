@@ -132,7 +132,7 @@ Assignment & Effect & Section \\
 Reading \texttt{\&random} always produces an integer. A program that never assigns an engine to \texttt{\&random} is unaffected by anything in this report.
 
 
-\hyperref[utr32-sec-summary]{Section 1.1} lists the changes to the language. Sections 2 to 7 are for every user of \texttt{?x}: the built-in generator, the engines Unicon provides, and how \texttt{\&random} selects, seeds and reports them. \hyperref[utr32-sec-custom]{Section 8} is for programs that supply an engine of their own, written in C. Sections 9 and 10 cover threads and errors, \hyperref[utr32-sec-examples]{section 11} gives further examples, and sections 12 and 13 state the limitations and the tests.
+\hyperref[utr33-sec-summary]{Section 1.1} lists the changes to the language. Sections 2 to 7 are for every user of \texttt{?x}: the built-in generator, the engines Unicon provides, and how \texttt{\&random} selects, seeds and reports them. \hyperref[utr32-sec-custom]{Section 8} is for programs that supply an engine of their own, written in C. Sections 9 and 10 cover threads and errors, \hyperref[utr32-sec-examples]{section 11} gives further examples, and sections 12 and 13 state the limitations and the tests.
 
 \subsection*{1.1 Summary of Language Changes}
 \phantomsection
@@ -203,8 +203,8 @@ Item & Change & Section \\
 \endlastfoot
 Sources & New: \texttt{default}, \texttt{os}, \texttt{cpu}, \texttt{cpuseed}, \texttt{rdrand}, \texttt{rdseed}, \texttt{rndr}, \texttt{rndrrs}, \texttt{splitmix64}, \texttt{rabbit}, and OpenSSL's generators such as \texttt{ctr-\allowbreak{}drbg}, \texttt{hash-\allowbreak{}drbg}, \texttt{hmac-\allowbreak{}drbg} and \texttt{seed-\allowbreak{}src} & \hyperref[utr32-sec-sources]{3.2} \\
 Providers & New: \texttt{unicon}, \texttt{openssl}, the name of an OpenSSL provider, and \texttt{custom} & \hyperref[utr32-sec-providers]{3.3} \\
-Threads & New: each thread has its own installed engine, and a new thread starts on its creator's engine & \hyperref[utr32-sec-threads]{9} \\
-Run-time errors & New: 1318 (random bytes unavailable), 1319 (random source cannot be seeded) and 1328 (random source cannot move back) & \hyperref[utr32-sec-errors]{10} \\
+Threads & New: each thread has its own installed engine, and a new thread starts on its creator's engine & \hyperref[utr33-sec-threads]{9} \\
+Run-time errors & New: 1318 (random bytes unavailable), 1319 (random source cannot be seeded) and 1328 (random source cannot move back) & \hyperref[utr33-sec-errors]{10} \\
 \end{longtable}
 
 
@@ -524,7 +524,7 @@ os: random source cannot be seeded
 \end{uscribeshaded}
 
 
-\texttt{read(\allowbreak{})}, \texttt{reads(\allowbreak{})}, \texttt{seek(\allowbreak{})} and \texttt{seed=\allowbreak{}} act on the same state that \texttt{?x} uses when the engine is installed. A failed operation sets \texttt{\&errornumber} and \texttt{\&errortext}; \hyperref[utr32-sec-errors]{section 10} lists the codes.
+\texttt{read(\allowbreak{})}, \texttt{reads(\allowbreak{})}, \texttt{seek(\allowbreak{})} and \texttt{seed=\allowbreak{}} act on the same state that \texttt{?x} uses when the engine is installed. A failed operation sets \texttt{\&errornumber} and \texttt{\&errortext}; \hyperref[utr33-sec-errors]{section 10} lists the codes.
 
 \section*{4. Selecting an Engine}
 \phantomsection
@@ -585,7 +585,7 @@ Garbage collection never closes an engine. An engine that is replaced or removed
 
 \item 
 
-Installing an engine affects the current thread and the threads it creates afterwards (\hyperref[utr32-sec-threads]{section 9}).
+Installing an engine affects the current thread and the threads it creates afterwards (\hyperref[utr33-sec-threads]{section 9}).
 
 
 \item 
@@ -948,7 +948,7 @@ Any other engine & The state of the built-in generator that was set aside. It do
 \end{longtable}
 
 
-With \texttt{splitmix64} or an engine that reports its state installed, \texttt{\&random} also follows \texttt{reads(\allowbreak{})}, \texttt{read(\allowbreak{})}, \texttt{seek(\allowbreak{})} and \texttt{seed=\allowbreak{}} on the handle, and equals \texttt{r[\allowbreak{}"state"]\allowbreak{}}. The exception is a handle shared between threads (\hyperref[utr32-sec-threads]{section 9}).
+With \texttt{splitmix64} or an engine that reports its state installed, \texttt{\&random} also follows \texttt{reads(\allowbreak{})}, \texttt{read(\allowbreak{})}, \texttt{seek(\allowbreak{})} and \texttt{seed=\allowbreak{}} on the handle, and equals \texttt{r[\allowbreak{}"state"]\allowbreak{}}. The exception is a handle shared between threads (\hyperref[utr33-sec-threads]{section 9}).
 
 \subsection*{6.2 Saving and restoring}
 \phantomsection
@@ -1574,7 +1574,7 @@ unknown cryptographic algorithm or cipher: mt_next is not uint64_t mt_next(void 
 \end{uscribeshaded}
 
 
-Every call into an engine written in C is made while holding one lock, shared by all such engines. A handle that several threads use therefore takes each step of the engine once, and an engine's functions need no locking of their own (\hyperref[utr32-sec-threads]{section 9}).
+Every call into an engine written in C is made while holding one lock, shared by all such engines. A handle that several threads use therefore takes each step of the engine once, and an engine's functions need no locking of their own (\hyperref[utr33-sec-threads]{section 9}).
 
 \subsection*{8.7 Relation to PR \#200}
 \phantomsection
@@ -1826,7 +1826,7 @@ end
 \end{uscribeshaded}
 
 
-prints the ten rolls of the first example in \hyperref[utr32-sec-intro]{section 1}:
+prints the ten rolls of the first example in \hyperref[utr33-sec-intro]{section 1}:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -1909,7 +1909,7 @@ Engines written in C & A build with OpenSSL and the foreign function interface \
 \addcontentsline{toc}{subsection}{12.3 Compiled programs}
 \label{utr32-12-3-compiled-programs}
 
-Engines behave the same in programs compiled with \texttt{iconc} as in the interpreter, apart from the timing of signal handlers (\hyperref[utr32-sec-threads]{section 9}). For type inference, \texttt{\&random} is an integer and assignment to it has no effect on types. The procedures that bind the C functions of an engine are reached only by name, at run time; \texttt{iconc} keeps them, as it keeps every invocable procedure. A program whose integers grow past a word, such as \texttt{rngbits(\allowbreak{})} in \hyperref[utr32-sec-pr200]{section 8.7}, is compiled with \texttt{-\allowbreak{}fl}, which enables large integers.
+Engines behave the same in programs compiled with \texttt{iconc} as in the interpreter, apart from the timing of signal handlers (\hyperref[utr33-sec-threads]{section 9}). For type inference, \texttt{\&random} is an integer and assignment to it has no effect on types. The procedures that bind the C functions of an engine are reached only by name, at run time; \texttt{iconc} keeps them, as it keeps every invocable procedure. A program whose integers grow past a word, such as \texttt{rngbits(\allowbreak{})} in \hyperref[utr32-sec-pr200]{section 8.7}, is compiled with \texttt{-\allowbreak{}fl}, which enables large integers.
 
 \section*{13. Tests}
 \phantomsection

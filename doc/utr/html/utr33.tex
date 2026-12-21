@@ -809,7 +809,7 @@ Python threads call exported functions through \texttt{ctypes} in the same way; 
 \addcontentsline{toc}{section}{6. Errors and Termination}
 \label{utr33-sec-errors}
 
-A run-time error that the program does not convert to failure ends the call that raised it, not the process. \texttt{\&error} converts errors as it does in the program, including errors in a built-in function or operator that the host calls directly with \texttt{unicon\_\allowbreak{}call(\allowbreak{})}. The error message and traceback are written to standard error, unless the library was initialized with \texttt{quiet}, and the call returns \texttt{UNICON\_\allowbreak{}ERROR} with the error's number, text and offending value. The program remains loaded and may be called again.
+A run-time error that the program does not convert to failure ends the call that raised it, not the process. \texttt{\&error} converts errors as it does in the program, including errors in a built-in function or operator that the host calls directly with \texttt{unicon\_\allowbreak{}call(\allowbreak{})}. The error message and traceback are written to standard error, unless the library was initialized with \texttt{quiet}, and the call returns \texttt{UNICON\_\allowbreak{}ERROR} with the error's number, text and offending value. The program remains loaded and may be called again. An error that is never converted, such as an evaluation stack overflow, ends the call whatever the value of \texttt{\&error}, and leaves \texttt{\&error} as it was.
 
 
 A call of \texttt{exit(\allowbreak{})} or \texttt{stop(\allowbreak{})} likewise ends only the call. Standard output is flushed, and the call returns \texttt{UNICON\_\allowbreak{}EXIT} with the status. The program remains loaded.
@@ -854,7 +854,7 @@ Errors in the run-time system itself (\texttt{syserr}), and signals such as \tex
 
 \item 
 
-\textbf{Co-expressions.} A co-expression interrupted by an error that ends a call is not resumed; the program should not activate it again.
+\textbf{Co-expressions.} A co-expression interrupted by an error that ends a call is not resumed; the program should not activate it again. A co-expression is activated only on the host thread that created it, as in a Unicon thread.
 
 
 \item 

@@ -674,6 +674,9 @@ and traceback are written to standard error, unless the library
 was initialized with ``quiet``, and the call returns
 ``UNICON_ERROR`` with the error's number, text and offending
 value. The program remains loaded and may be called again.
+An error that is never converted, such as an evaluation stack
+overflow, ends the call whatever the value of ``&error``, and
+leaves ``&error`` as it was.
 
 A call of ``exit()`` or ``stop()`` likewise ends only the call.
 Standard output is flushed, and the call returns
@@ -712,7 +715,8 @@ such as ``SIGSEGV``, still end the process.
 
 - **Co-expressions.** A co-expression interrupted by an error
   that ends a call is not resumed; the program should not
-  activate it again.
+  activate it again. A co-expression is activated only on the
+  host thread that created it, as in a Unicon thread.
 
 - **Calls back from C.** When a host call reaches C through the
   foreign function interface of UTR 31 and that C calls a Unicon
