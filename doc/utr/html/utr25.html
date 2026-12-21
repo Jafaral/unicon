@@ -36,6 +36,8 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#sec-scope">1.2 Scope: codepoints, not graphemes or glyphs
 </a></li>
+<li class="toc-l2"><a href="#sec-summary">1.3 Summary of language changes
+</a></li>
 <li class="toc-l1"><a href="#sec-design">2. Design principle and representation
 </a></li>
 <li class="toc-l2"><a href="#sec-bits">2.1 Bit layout
@@ -75,6 +77,8 @@ placeholder="Search..." aria-label="Filter section list">
  mode letter 
 <code>i</code>
 </a></li>
+<li class="toc-l2"><a href="#sec-io-attrib">6.3 Changing the mode of an open file
+</a></li>
 <li class="toc-l1"><a href="#sec-api">7. Language API: views, conversion, and tests
 </a></li>
 <li class="toc-l2"><a href="#sec-string">7.1 
@@ -86,6 +90,10 @@ placeholder="Search..." aria-label="Filter section list">
 <li class="toc-l2"><a href="#sec-csets">7.3 Character sets
 </a></li>
 <li class="toc-l2"><a href="#sec-malformed">7.4 Malformed UTF-8
+</a></li>
+<li class="toc-l2"><a href="#sec-package">7.5 The 
+<code>unicode</code>
+ package
 </a></li>
 <li class="toc-l1"><a href="#sec-examples">8. Examples
 </a></li>
@@ -105,6 +113,8 @@ placeholder="Search..." aria-label="Filter section list">
 <li class="toc-l2"><a href="#sec-ex-cset">8.7 Character sets
 </a></li>
 <li class="toc-l2"><a href="#sec-ex-grapheme">8.8 Grapheme clusters
+</a></li>
+<li class="toc-l2"><a href="#sec-ex-scripts">8.9 Scanning in several scripts
 </a></li>
 <li class="toc-l1"><a href="#sec-status">9. Operations on tagged strings
 </a></li>
@@ -156,7 +166,7 @@ placeholder="Search..." aria-label="Filter section list">
 <p>
 This report describes native Unicode support in the Unicon runtime: how a string is tagged as Unicode text, how literals and input become tagged, which operations then count codepoints, and what stays byte-oriented. It is formatted as a Unicon Technical Report 
 [<a class="cite" href="#cite-jeffery-utr15">1</a>]. 
-<a href="utr27.html#sec-examples">Section 8</a>
+<a href="utr32.html#sec-examples">Section 8</a>
  collects short programs by operation, 
 <a href="utr29.html#sec-status">section 9</a>
  lists what each operation does on a tagged string, and 
@@ -180,13 +190,19 @@ The feature is optional and off by default. A build configured with
 <code>uchar()</code>
  and 
 <code>uord()</code>
-, and the 
+, the 
 <code>open()</code>
  mode letter 
 <code>i</code>
+, and the 
+<code>Attrib()</code>
+ attribute 
+<code>unicode=</code>
 . A build without the switch has none of these: the functions do not exist, 
 <code>i</code>
- is not a mode letter (run-time error 209), and strings and csets are bytes. 
+ is not a mode letter (run-time error 209), 
+<code>unicode=</code>
+ is not an attribute (error 1309), and strings and csets are bytes. 
 <code>bytes()</code>
  exists in every build; without the switch it returns its argument converted as 
 <code>string()</code>
@@ -229,7 +245,9 @@ A string literal that holds a non-ASCII byte is tagged by the translator (
 <p>
 A file, pipe or socket opened with mode 
 <code>i</code>
- tags what is read from it (
+, or switched with 
+<code>Attrib(f, &quot;unicode=yes&quot;)</code>
+, tags what is read from it (
 <a href="utr29.html#sec-io">section 6</a>
 ).
 </p>
@@ -316,7 +334,13 @@ Graphemes.
 <code>&quot;e&quot; || uchar(16r301)</code>
  is two characters and is not equal to the one-character 
 <code>&quot;é&quot;</code>
-; there is no normalization. A program that needs user-perceived characters groups codepoints itself, and codepoint csets make that a short scanning expression (
+; there is no normalization. A program that needs user-perceived characters scans for them with 
+<code>grapheme()</code>
+ from the 
+<code>unicode</code>
+ package (
+<a href="utr25.html#sec-package">section 7.5</a>
+), or with its own scanning expression over codepoint csets (
 <a href="utr25.html#sec-ex-grapheme">section 8.8</a>
 ).
 </p>
@@ -328,7 +352,15 @@ Case and collation.
 </strong>
  
 <code>map(s)</code>
- with its default arguments maps the ASCII letters only. Comparison and 
+ with its default arguments maps the ASCII letters only; the 
+<code>unicode</code>
+ package's 
+<code>upper()</code>
+ and 
+<code>lower()</code>
+ map the letters of a language (
+<a href="utr25.html#sec-package">section 7.5</a>
+). Comparison and 
 <code>sort</code>
  order strings by codepoint, which is also their UTF-8 byte order; there is no locale-sensitive collation.
 </p>
@@ -352,6 +384,336 @@ Display.
 </p>
 </li>
 </ul>
+<h3 id="sec-summary">
+1.3 Summary of language changes
+</h3>
+<p>
+The changes below apply to a build configured with 
+<code>--enable-unicode</code>
+, except where an entry says otherwise. A program whose strings are all ASCII sees no difference.
+</p>
+<p>
+New functions:
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Function
+</th>
+<th>
+Description
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>unicode(s)</code>
+</td>
+<td>
+The text view of 
+<code>s</code>
+: the same bytes, tagged when they hold a multi-byte character, so 
+<code>*</code>
+ and 
+<code>[]</code>
+ count codepoints. On a cset, the same members as codepoints (
+<a href="utr25.html#sec-api">section 7</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+<code>bytes(s)</code>
+</td>
+<td>
+The byte view of 
+<code>s</code>
+: the same bytes untagged, so 
+<code>*</code>
+ and 
+<code>[]</code>
+ count bytes. On a cset, the same members as bytes. Exists in every build.
+</td>
+</tr>
+<tr>
+<td>
+<code>uchar(i)</code>
+</td>
+<td>
+The one-character string of codepoint 
+<code>i</code>
+, encoded as UTF-8 (
+<a href="utr25.html#sec-uchar">section 4</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+<code>uord(s)</code>
+</td>
+<td>
+The codepoint of the one character in 
+<code>s</code>
+.
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+<code>unicode()</code>
+ and 
+<code>bytes()</code>
+ return a new descriptor; neither changes its argument. 
+<code>char()</code>
+ and 
+<code>ord()</code>
+ are unchanged and stay byte-oriented.
+</p>
+<p>
+Other additions:
+</p>
+<ul>
+<li>
+<p>
+<strong>
+Library package
+</strong>
+ 
+<code>unicode</code>
+: character sets for each supported language, for the Unicode general categories and for each emoji group, 
+<code>number()</code>
+ for decimal digits of any script, case mapping per language, and grapheme scanning with 
+<code>grapheme()</code>
+, 
+<code>graphemes()</code>
+ and 
+<code>glen()</code>
+ (
+<a href="utr25.html#sec-package">section 7.5</a>
+).
+</p>
+</li>
+<li>
+<p>
+<strong>
+Mode letter
+</strong>
+ 
+<code>i</code>
+ in 
+<code>open()</code>
+: reads from the file, pipe, socket or messaging connection are tagged, and so are the results of 
+<code>ready()</code>
+ and the 
+<code>msg</code>
+ field from 
+<code>receive()</code>
+ (
+<a href="utr25.html#sec-io-mode">section 6.2</a>
+).
+</p>
+</li>
+<li>
+<p>
+<strong>
+Attribute
+</strong>
+ 
+<code>unicode=</code>
+ in 
+<code>Attrib()</code>
+: 
+<code>Attrib(f, &quot;unicode=yes&quot;)</code>
+ and 
+<code>&quot;unicode=no&quot;</code>
+ turn tagged reads on or off for a file that is already open, 
+<code>&amp;input</code>
+ included (
+<a href="utr25.html#sec-io-attrib">section 6.3</a>
+).
+</p>
+</li>
+<li>
+<p>
+<strong>
+Translator option
+</strong>
+ 
+<code>-b</code>
+ for 
+<code>unicon</code>
+, 
+<code>icont</code>
+ and 
+<code>iconc</code>
+: literals stay bytes (
+<a href="utr25.html#sec-bytelits">section 3.2</a>
+). Accepted in every build.
+</p>
+</li>
+<li>
+<p>
+<strong>
+Feature and predefined symbol
+</strong>
+: 
+<code>&amp;features</code>
+ generates 
+<code>&quot;Unicode&quot;</code>
+, and the preprocessor predefines 
+<code>_UNICODE</code>
+.
+</p>
+</li>
+</ul>
+<p>
+There are no new keywords, operators or syntax. A string or cset literal that holds a non-ASCII byte is tagged, and a cset literal can hold codepoints above 255 (
+<a href="utr25.html#sec-promo">section 3</a>
+).
+</p>
+<p>
+Operations that count characters on a tagged string, with positions in codepoints (
+<a href="utr29.html#sec-status">section 9</a>
+):
+</p>
+<ul>
+<li>
+<p>
+<code>*s</code>
+, 
+<code>s[i]</code>
+, 
+<code>s[i:j]</code>
+, 
+<code>s[i+:n]</code>
+, 
+<code>!s</code>
+, 
+<code>?s</code>
+, and assignment to a subscript or section;
+</p>
+</li>
+<li>
+<p>
+<code>||</code>
+, 
+<code>reverse</code>
+, 
+<code>repl</code>
+, 
+<code>left</code>
+, 
+<code>right</code>
+, 
+<code>center</code>
+, 
+<code>trim</code>
+, 
+<code>map</code>
+, 
+<code>detab</code>
+ and 
+<code>entab</code>
+;
+</p>
+</li>
+<li>
+<p>
+scanning: 
+<code>&amp;pos</code>
+, 
+<code>move</code>
+, 
+<code>tab</code>
+, 
+<code>pos</code>
+, 
+<code>many</code>
+, 
+<code>any</code>
+, 
+<code>upto</code>
+, 
+<code>bal</code>
+, 
+<code>find</code>
+, 
+<code>match</code>
+ and 
+<code>=s</code>
+;
+</p>
+</li>
+<li>
+<p>
+csets: 
+<code>cset(s)</code>
+, 
+<code>++</code>
+, 
+<code>--</code>
+, 
+<code>**</code>
+, 
+<code>~</code>
+ and 
+<code>*c</code>
+, with members above 255 (
+<a href="utr25.html#sec-csets">section 7.3</a>
+);
+</p>
+</li>
+<li>
+<p>
+patterns: 
+<code>Len</code>
+, 
+<code>Pos</code>
+, 
+<code>Rpos</code>
+, 
+<code>Tab</code>
+, 
+<code>Rtab</code>
+, 
+<code>Any</code>
+, 
+<code>NotAny</code>
+, 
+<code>Span</code>
+, 
+<code>Nspan</code>
+, 
+<code>Break</code>
+, 
+<code>Breakx</code>
+, 
+<code>Arb</code>
+, 
+<code>Bal</code>
+, the cursor assignment 
+<code>.&gt;</code>
+, and the results of 
+<code>=p</code>
+, 
+<code>??</code>
+, 
+<code>-&gt;</code>
+ and 
+<code>=&gt;</code>
+.
+</p>
+</li>
+</ul>
+<p>
+Comparison and sorting order strings by codepoint, which is their UTF-8 byte order, as before. 
+<code>type()</code>
+ is 
+<code>&quot;string&quot;</code>
+ for both views.
+</p>
 <h2 id="sec-design">
 2. Design principle and representation
 </h2>
@@ -412,7 +774,9 @@ The byte length field sets the maximum string length (
 <code>right</code>
 , 
 <code>center</code>
-) raise error 306 past it.
+, 
+<code>string(a, b, ...)</code>
+) raise error 306 past it. Any other operation whose result would be longer stops the program with error 306; no length is truncated.
 </p>
 <p>
 The split between the two fields is one compile-time number, 
@@ -508,7 +872,7 @@ Every codepoint walk takes its step from
 <code>UqMaybeTagRead(s, status)</code>
 , which tags a just-read string when the file was opened with mode 
 <code>i</code>
- (
+ or switched to it (
 <a href="utr29.html#sec-io">section 6</a>
 ).
 </p>
@@ -635,7 +999,7 @@ A string literal is tagged when it holds any byte above 127. A typed
 , 
 <code>&quot;\xc3\xa9&quot;</code>
  and 
-<code>&quot;é&quot;</code>
+<code>&quot;\303\251&quot;</code>
  are the same two bytes and the same tagged string. The test is for a non-ASCII byte, not for well-formed UTF-8, so 
 <code>&quot;\xff&quot;</code>
  and 
@@ -718,7 +1082,11 @@ Icode from a Unicode build carries tagged length words and a different cset bloc
 <code>.u</code>
  file, so a file translated with 
 <code>-b</code>
- keeps byte literals when it is linked with files that were not. Strings read in 
+ keeps byte literals when it is linked with files that were not. 
+<code>iconc</code>
+ translates the whole program at once, so its 
+<code>-b</code>
+ applies to every file. Strings read in 
 <code>i</code>
  mode and the results of 
 <code>unicode()</code>
@@ -845,7 +1213,9 @@ Data arriving through
 <p>
 An untagged string is a byte string whatever its bytes are. A program that reads UTF-8 and applies 
 <code>*</code>
-, subscripting or scanning without tagging it sees byte-oriented results, as it always has: no data is lost or changed, and the view becomes Unicode when one of the two mechanisms below tags the value.
+, subscripting or scanning without tagging it sees byte-oriented results, as it always has: no data is lost or changed, and the view becomes Unicode when one of the two mechanisms below tags the value: 
+<code>unicode()</code>
+ on a value, or the mode of the file it is read from.
 </p>
 <h3 id="sec-io-unicode">
 6.1 
@@ -859,9 +1229,7 @@ An untagged string is a byte string whatever its bytes are. A program that reads
 <code>s</code>
  is returned unchanged. A tagged 
 <code>s</code>
- with no cached count gets one. It is the way to tag data from a source that is not opened with 
-<code>i</code>
-, such as standard input: 
+ with no cached count gets one. It is the way to tag data from a source that does not tag its reads: 
 <code>unicode(read())</code>
 .
 </p>
@@ -955,6 +1323,17 @@ It is refused with error 209, like any letter that does not apply to the kind of
 .
 </p>
 <p>
+On a file opened with 
+<code>i</code>
+, 
+<code>ready()</code>
+ tags what it returns the way a read does, and so does 
+<code>receive()</code>
+ for the 
+<code>msg</code>
+ field of the message it returns.
+</p>
+<p>
 Each read is tagged on its own bytes. 
 <code>read()</code>
  returns whole lines, so a line of UTF-8 is whole characters. 
@@ -972,7 +1351,49 @@ Each read is tagged on its own bytes.
 <p>
 There is no global default: a file opened without 
 <code>i</code>
- reads bytes.
+ reads bytes until a program turns tagging on with 
+<code>Attrib()</code>
+ (
+<a href="utr25.html#sec-io-attrib">section 6.3</a>
+).
+</p>
+<p>
+Strings passed to C through 
+<code>loadfunc()</code>
+ prototypes and 
+<code>$C</code>
+ 
+[<a class="cite" href="#cite-algharaibeh-utr31">4</a>] are passed as their bytes, tagged or not. Strings that come back from C, as a result or in a field of a structure that C filled, are byte strings; 
+<code>unicode()</code>
+ tags them. A string field of a record passed to C by pointer keeps its descriptor, and its tag, when C left its bytes unchanged.
+</p>
+<h3 id="sec-io-attrib">
+6.3 Changing the mode of an open file
+</h3>
+<p>
+<code>Attrib(f, &quot;unicode=yes&quot;)</code>
+ sets the same flag as 
+<code>i</code>
+ on a file that is already open, and 
+<code>Attrib(f, &quot;unicode=no&quot;)</code>
+ clears it. Each produces the value it assigned. The change applies to reads made after it; strings read before it keep the view they were returned with. It is how a program tags the standard files, which the runtime opens:
+</p>
+<pre><code class="language-unicon">Attrib(&amp;input, &quot;unicode=yes&quot;)
+s := read()           # a tagged line when it holds a multi-byte character
+</code></pre>
+<p>
+<code>unicode=</code>
+ is accepted for the kinds of file that accept 
+<code>i</code>
+, and error 174 for the others and for a closed file. A value other than 
+<code>yes</code>
+ or 
+<code>no</code>
+ is error 205. It combines with 
+<code>binary=</code>
+ in one call, and on a socket with the socket attributes. Like 
+<code>binary=</code>
+, it has no query form. In a build without Unicode the attribute does not exist and is error 1309.
 </p>
 <h2 id="sec-api">
 7. Language API: views, conversion, and tests
@@ -1010,6 +1431,22 @@ There is no global default: a file opened without
  exists only in a Unicode build; 
 <code>bytes()</code>
  exists in every build, so code that needs the byte view calls it without testing for the feature.
+</p>
+<p>
+Neither function changes its argument. Strings are immutable, and the tag belongs to the descriptor, not to the bytes: 
+<code>unicode(s)</code>
+ and 
+<code>bytes(s)</code>
+ each return a new descriptor for the same bytes, and the variable 
+<code>s</code>
+ keeps the view it had.
+</p>
+<pre><code class="language-unicon">s := bytes(&quot;مرحبا&quot;)    # untagged: *s = 10
+x := unicode(s)        # tagged: *x = 5, *s is still 10
+y := bytes(x)          # untagged: *y = 10, *x is still 5
+</code></pre>
+<p>
+All three refer to the same ten bytes.
 </p>
 <p>
 <code>unicode()</code>
@@ -1430,6 +1867,446 @@ Strict conversion.
 <code>&amp;error</code>
 ), is one such check.
 </p>
+<h3 id="sec-package">
+7.5 The 
+<code>unicode</code>
+ package
+</h3>
+<p>
+The 
+<code>unicode</code>
+ package in the class library names the characters of the common scripts and adds the operations that text in them needs, so that a program does not spell out codepoint ranges. It needs a Unicode build.
+</p>
+<p>
+<strong>
+Languages.
+</strong>
+ 
+<code>language(code)</code>
+ returns the object for an ISO 639-1 code, and fails for any other code; 
+<code>languages()</code>
+ generates the codes:
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Script
+</th>
+<th>
+Languages
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+Latin
+</td>
+<td>
+<code>en</code>
+ English, 
+<code>es</code>
+ Spanish, 
+<code>fr</code>
+ French, 
+<code>de</code>
+ German, 
+<code>tr</code>
+ Turkish
+</td>
+</tr>
+<tr>
+<td>
+Arabic
+</td>
+<td>
+<code>ar</code>
+ Arabic, 
+<code>fa</code>
+ Farsi, 
+<code>ur</code>
+ Urdu
+</td>
+</tr>
+<tr>
+<td>
+Hebrew
+</td>
+<td>
+<code>he</code>
+ Hebrew
+</td>
+</tr>
+<tr>
+<td>
+Indic
+</td>
+<td>
+<code>hi</code>
+ Hindi (Devanagari), 
+<code>bn</code>
+ Bengali, 
+<code>ta</code>
+ Tamil
+</td>
+</tr>
+<tr>
+<td>
+Greek, Cyrillic
+</td>
+<td>
+<code>el</code>
+ Greek, 
+<code>ru</code>
+ Russian, 
+<code>uk</code>
+ Ukrainian
+</td>
+</tr>
+<tr>
+<td>
+CJK
+</td>
+<td>
+<code>zh</code>
+ Chinese, 
+<code>ja</code>
+ Japanese, 
+<code>ko</code>
+ Korean
+</td>
+</tr>
+<tr>
+<td>
+Thai
+</td>
+<td>
+<code>th</code>
+ Thai
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+ Each language is created once, on first use. Every language has the same fields, so code written for one works for any other.
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Field or method
+</th>
+<th>
+Meaning
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>code</code>
+, 
+<code>name</code>
+</td>
+<td>
+The ISO 639-1 code and the English name.
+</td>
+</tr>
+<tr>
+<td>
+<code>letters</code>
+</td>
+<td>
+The letters of the language's alphabet or script.
+</td>
+</tr>
+<tr>
+<td>
+<code>digits</code>
+</td>
+<td>
+The decimal digits the language writes: 
+<code>٠</code>
+ to 
+<code>٩</code>
+ in Arabic, 
+<code>۰</code>
+ to 
+<code>۹</code>
+ in Farsi and Urdu, the script's own digits in Hindi, Bengali, Tamil and Thai, ASCII and full-width digits in Chinese, Japanese and Korean, ASCII elsewhere.
+</td>
+</tr>
+<tr>
+<td>
+<code>marks</code>
+</td>
+<td>
+The combining marks the script uses.
+</td>
+</tr>
+<tr>
+<td>
+<code>punct</code>
+</td>
+<td>
+ASCII punctuation and the script's own.
+</td>
+</tr>
+<tr>
+<td>
+<code>number(s)</code>
+</td>
+<td>
+<code>s</code>
+, written only in the language's digits, as an integer.
+</td>
+</tr>
+<tr>
+<td>
+<code>strip(s, c)</code>
+</td>
+<td>
+<code>s</code>
+ without the characters of 
+<code>c</code>
+; 
+<code>c</code>
+ defaults to 
+<code>marks</code>
+.
+</td>
+</tr>
+<tr>
+<td>
+<code>upper(s)</code>
+, 
+<code>lower(s)</code>
+</td>
+<td>
+<code>s</code>
+ with the language's letters in the other case, one character for one: Turkish maps 
+<code>i</code>
+ to 
+<code>İ</code>
+ and 
+<code>ı</code>
+ to 
+<code>I</code>
+. A script without case leaves 
+<code>s</code>
+ as it is, and so does a letter whose other case is not one character, such as German 
+<code>ß</code>
+. Greek 
+<code>lower()</code>
+ gives 
+<code>σ</code>
+ for every 
+<code>Σ</code>
+; final sigma depends on the next character.
+</td>
+</tr>
+<tr>
+<td>
+<code>words(s)</code>
+</td>
+<td>
+Generates the runs of letters, with their marks, in 
+<code>s</code>
+.
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+Languages also have the fields their readers expect: 
+<code>harakat</code>
+ in Arabic, Farsi and Urdu; 
+<code>niqqud</code>
+ and 
+<code>finals</code>
+ in Hebrew; 
+<code>matras</code>
+ in Hindi, Bengali and Tamil; 
+<code>tonos</code>
+ in Greek; 
+<code>vowels</code>
+ in Russian and Ukrainian; 
+<code>han</code>
+ in Chinese, Japanese and Korean; 
+<code>hiragana</code>
+, 
+<code>katakana</code>
+ and 
+<code>kanji</code>
+ in Japanese; 
+<code>syllables</code>
+ and 
+<code>jamo</code>
+ in Korean. The classes follow the scripts: 
+<code>Farsi</code>
+ is a subclass of 
+<code>Arabic</code>
+ with its added letters and its own digits, 
+<code>Urdu</code>
+ a subclass of 
+<code>Farsi</code>
+, Spanish, French, German and Turkish subclasses of 
+<code>English</code>
+, and Chinese, Japanese and Korean share the 
+<code>CJK</code>
+ class. Thai writes no spaces between words, so 
+<code>words()</code>
+ gives the runs of Thai text between spaces and punctuation.
+</p>
+<pre><code class="language-unicon">import unicode
+
+procedure main()
+   local ar
+   ar := language(&quot;ar&quot;)
+   write(ar.strip(&quot;مَرْحَبًا&quot;, ar.harakat))
+   write(ar.number(&quot;١٤٠٣&quot;) + language(&quot;fa&quot;).number(&quot;۱۴۰۳&quot;))
+   every write(language(&quot;he&quot;).words(&quot;בית־הספר שלום&quot;))
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">مرحبا
+2806
+בית
+הספר
+שלום
+</code></pre>
+<p>
+<strong>
+Across scripts.
+</strong>
+ 
+<code>letters()</code>
+, 
+<code>digits()</code>
+, 
+<code>marks()</code>
+, 
+<code>punct()</code>
+, 
+<code>spaces()</code>
+, 
+<code>symbols()</code>
+, 
+<code>math()</code>
+ and 
+<code>currency()</code>
+ are the characters of the Unicode general categories L, Nd, M, P, Zs, S, Sm and Sc, in every script.
+</p>
+<p>
+<strong>
+Emoji.
+</strong>
+ 
+<code>emoji(group)</code>
+ is the emoji of one group of Unicode Technical Standard #51 
+[<a class="cite" href="#cite-unicode-uts51">5</a>] that are one character, alone or followed by the emoji presentation selector U+FE0F: 
+<code>smileys</code>
+, 
+<code>people</code>
+, 
+<code>animals</code>
+, 
+<code>food</code>
+, 
+<code>travel</code>
+, 
+<code>activities</code>
+, 
+<code>objects</code>
+, 
+<code>symbols</code>
+, 
+<code>flags</code>
+, or 
+<code>component</code>
+, the skin tones and hair styles that modify other emoji. 
+<code>emoji()</code>
+ is every group but 
+<code>component</code>
+, and 
+<code>emoji_groups()</code>
+ generates the group names. An emoji written as a sequence, such as a keycap, a flag of two regional indicators or a family joined by zero width joiners, is several characters and is not in these sets; 
+<code>grapheme()</code>
+ takes it whole.
+</p>
+<pre><code class="language-unicon">import unicode
+
+procedure main()
+   &quot;🍕 and 🐱 and 😂&quot; ? while tab(upto(emoji())) do
+      writes(move(1), &quot; &quot;)
+   write()
+   write(*emoji(&quot;smileys&quot;), &quot; &quot;, any(emoji(&quot;food&quot;), &quot;🍕&quot;))
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">🍕 🐱 😂
+171 2 ``number(s)`` reads
+</code></pre>
+<p>
+the decimal digits of any one script, and fails on an empty string, on anything that is not a digit, and on digits of two scripts. 
+<code>strip(s, c)</code>
+ is the procedure behind the method, and 
+<code>ucset(lo, hi, ...)</code>
+ is the cset of the codepoints 
+<code>lo</code>
+ to 
+<code>hi</code>
+ for each pair of arguments. The categories come from the Unicode Character Database 
+[<a class="cite" href="#cite-unicode-standard">2</a>]; the package records them as codepoint ranges, generated from 
+<code>UnicodeData.txt</code>
+ (Unicode 13.0) and 
+<code>emoji-test.txt</code>
+ (Emoji 18.0), so a program reads no data file.
+</p>
+<p>
+<strong>
+Graphemes.
+</strong>
+ 
+<code>grapheme()</code>
+ is a scanning function like 
+<code>move(1)</code>
+ that takes one user-perceived character: a base character and the combining marks after it, an emoji sequence joined by zero width joiners, a Hangul syllable written as jamo, a pair of regional indicators (a flag), a Devanagari or Bengali conjunct, or CR LF. These are the rules of Unicode Standard Annex #29 for extended grapheme clusters 
+[<a class="cite" href="#cite-unicode-uax29">6</a>], without its prepend and emoji-property rules. 
+<code>grapheme()</code>
+ restores 
+<code>&amp;pos</code>
+ when it is resumed. 
+<code>graphemes(s)</code>
+ generates the clusters of 
+<code>s</code>
+, and 
+<code>glen(s)</code>
+ counts them. 
+<code>*s</code>
+ still counts codepoints:
+</p>
+<pre><code class="language-unicon">import unicode
+
+procedure main()
+   local s
+   s := &quot;مَرْحَبًا&quot;
+   s ? while writes(grapheme(), &quot; &quot;)
+   write()
+   write(*s, &quot; &quot;, glen(s), &quot; &quot;, glen(&quot;नमस्ते&quot;))
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">مَ رْ حَ بً ا
+9 5 3
+</code></pre>
 <h2 id="sec-examples">
 8. Examples
 </h2>
@@ -1448,7 +2325,11 @@ These examples assume a Unicon build with
 <code>tests/unicode/</code>
  are the executable form of this section; 
 <code>languages.icn</code>
- is a longer script sample.
+ is a longer script sample. Where an example builds a character set by hand, it is shown a second time with the 
+<code>unicode</code>
+ package (
+<a href="utr25.html#sec-package">section 7.5</a>
+).
 </p>
 <h3 id="sec-ex-size">
 8.1 Length and subscript
@@ -1658,7 +2539,7 @@ Untagged UTF-8 from a file, or built from
  is the text view and 
 <code>bytes()</code>
  the byte view. The two disagree exactly when the payload is multi-byte (
-<a href="utr25.html#sec-tests">section 7.2</a>
+<a href="utr32.html#sec-tests">section 7.2</a>
 ), whichever view 
 <code>s</code>
  is in:
@@ -1730,6 +2611,31 @@ Output:
 <code>~unicode(' ')</code>
  is the one to use on text.
 </p>
+<p>
+With the 
+<code>unicode</code>
+ package, 
+<code>words()</code>
+ and the 
+<code>harakat</code>
+ field replace the hand-built sets:
+</p>
+<pre><code class="language-unicon">import unicode
+
+procedure main()
+   local ar
+   ar := language(&quot;ar&quot;)
+   every write(ar.words(&quot;السلام عليكم&quot;))
+   write(ar.strip(&quot;مَرْحَبًا&quot;, ar.harakat))
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">السلام
+عليكم
+مرحبا
+</code></pre>
 <h3 id="sec-ex-grapheme">
 8.8 Grapheme clusters
 </h3>
@@ -1764,6 +2670,383 @@ Output:
 </code></pre>
 <p>
 The nine codepoints form five clusters. The last line shows that a decomposed letter is two characters and is not equal to its precomposed form.
+</p>
+<p>
+With the 
+<code>unicode</code>
+ package, 
+<code>graphemes()</code>
+ does the scanning, and 
+<code>glen()</code>
+ counts the decomposed letter as one character:
+</p>
+<pre><code class="language-unicon">import unicode
+
+procedure main()
+   local s, g, n
+   s := &quot;مَرْحَبًا&quot;
+   write(*s)
+   n := 0
+   every g := graphemes(s) do
+      write(n +:= 1, &quot;: &quot;, g, &quot; (&quot;, *g, &quot;)&quot;)
+   s := &quot;e&quot; || uchar(16r301)
+   write(*s, &quot; &quot;, glen(s))
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">9
+1: مَ (2)
+2: رْ (2)
+3: حَ (2)
+4: بً (2)
+5: ا (1)
+2 1
+</code></pre>
+<h3 id="sec-ex-scripts">
+8.9 Scanning in several scripts
+</h3>
+<p>
+The cset functions work the same way in every script: a cset literal or a range built with 
+<code>uchar()</code>
+ names the characters, and 
+<code>upto</code>
+, 
+<code>many</code>
+, 
+<code>tab</code>
+ and 
+<code>move</code>
+ count codepoints. The examples below cover Semitic (Arabic, Hebrew), Iranian (Farsi), Indo-Aryan (Hindi), Hellenic (Greek), Slavic (Russian), Sinitic (Chinese), Japanese and Korean text. Text in a right-to-left script is stored first character first, so scanning moves in reading order; how the output lines are laid out is up to the terminal or editor that shows them.
+</p>
+<p>
+<strong>
+Arabic and Farsi.
+</strong>
+ Farsi writes with the Arabic alphabet plus پ چ ژ گ, and uses its own forms of kaf and yeh. The first part finds the letters of a Farsi sentence that are not in the Arabic alphabet; the second rewrites Arabic kaf and yeh in their Farsi forms with 
+<code>map()</code>
+, which maps codepoints:
+</p>
+<pre><code class="language-unicon">procedure main()
+   local persian, found
+   persian := 'پچژگکی'
+   found := &quot;&quot;
+   &quot;پدر و پسر چای خوردند&quot; ? while tab(upto(persian)) do
+      found ||:= move(1)
+   write(found)
+   write(map(&quot;كتب علي رسالة&quot;, &quot;يك&quot;, &quot;یک&quot;))
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">پپچی
+کتب علی رسالة
+</code></pre>
+<p>
+With the 
+<code>unicode</code>
+ package:
+</p>
+<pre><code class="language-unicon">import unicode
+
+procedure main()
+   local persian, found
+   persian := language(&quot;fa&quot;).letters -- language(&quot;ar&quot;).letters
+   found := &quot;&quot;
+   &quot;پدر و پسر چای خوردند&quot; ? while tab(upto(persian)) do
+      found ||:= move(1)
+   write(found)
+   write(map(&quot;كتب علي رسالة&quot;, &quot;يك&quot;, &quot;یک&quot;))
+end
+</code></pre>
+<p>
+The output is the same.
+</p>
+<p>
+<strong>
+Hebrew.
+</strong>
+ Words are runs of Hebrew letters, so the maqaf in בית־הספר separates two words as a space does. The second count is the number of final letter forms:
+</p>
+<pre><code class="language-unicon">procedure main()
+   local letters, finals, s, n
+   letters := 'אבגדהוזחטיכךלמםנןסעפףצץקרשת'
+   finals := 'ךםןףץ'
+   s := &quot;בית־הספר שלום&quot;
+   s ? while tab(upto(letters)) do
+      write(tab(many(letters)))
+   n := 0
+   s ? every upto(finals) do n +:= 1
+   write(n)
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">בית
+הספר
+שלום
+1
+</code></pre>
+<p>
+With the 
+<code>unicode</code>
+ package:
+</p>
+<pre><code class="language-unicon">import unicode
+
+procedure main()
+   local he, s, n
+   he := language(&quot;he&quot;)
+   s := &quot;בית־הספר שלום&quot;
+   every write(he.words(s))
+   n := 0
+   s ? every upto(he.finals) do n +:= 1
+   write(n)
+end
+</code></pre>
+<p>
+The output is the same.
+</p>
+<p>
+<strong>
+Greek.
+</strong>
+ The letters are the range U+0386 to U+03CE, which includes the vowels with tonos; the count is the number of accented vowels:
+</p>
+<pre><code class="language-unicon">procedure main()
+   local letters, tonos, s, n
+   letters := ''
+   every letters ++:= uchar(16r386 to 16r3CE)
+   tonos := 'άέήίόύώ'
+   s := &quot;Καλημέρα κόσμε&quot;
+   s ? while tab(upto(letters)) do
+      write(tab(many(letters)))
+   n := 0
+   s ? every upto(tonos) do n +:= 1
+   write(n)
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">Καλημέρα
+κόσμε
+2
+</code></pre>
+<p>
+With the 
+<code>unicode</code>
+ package:
+</p>
+<pre><code class="language-unicon">import unicode
+
+procedure main()
+   local el, s, n
+   el := language(&quot;el&quot;)
+   s := &quot;Καλημέρα κόσμε&quot;
+   every write(el.words(s))
+   n := 0
+   s ? every upto(el.tonos) do n +:= 1
+   write(n)
+end
+</code></pre>
+<p>
+The output is the same.
+</p>
+<p>
+<strong>
+Russian.
+</strong>
+ 
+<code>upto()</code>
+ generates the position of each vowel:
+</p>
+<pre><code class="language-unicon">procedure main()
+   local vowels, n
+   vowels := 'аеёиоуыэюяАЕЁИОУЫЭЮЯ'
+   n := 0
+   &quot;Привет, мир&quot; ? every upto(vowels) do n +:= 1
+   write(n)
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">3
+</code></pre>
+<p>
+With the 
+<code>unicode</code>
+ package:
+</p>
+<pre><code class="language-unicon">import unicode
+
+procedure main()
+   local n
+   n := 0
+   &quot;Привет, мир&quot; ? every upto(language(&quot;ru&quot;).vowels) do n +:= 1
+   write(n)
+end
+</code></pre>
+<p>
+The output is the same.
+</p>
+<p>
+<strong>
+Hindi.
+</strong>
+ A sentence ends at the danda 
+<code>।</code>
+ or a question mark. The vowel signs are combining codepoints, and they stay with the words around them:
+</p>
+<pre><code class="language-unicon">procedure main()
+   &quot;नमस्ते। आप कैसे हैं?&quot; ? while write(tab(upto('।?'))) do {
+      move(1)
+      tab(many(' '))
+      }
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">नमस्ते
+आप कैसे हैं
+</code></pre>
+<p>
+With the 
+<code>unicode</code>
+ package:
+</p>
+<pre><code class="language-unicon">import unicode
+
+procedure main()
+   local hi
+   hi := language(&quot;hi&quot;)
+   &quot;नमस्ते। आप कैसे हैं?&quot; ? while write(tab(upto(hi.punct))) do {
+      move(1)
+      tab(many(' '))
+      }
+end
+</code></pre>
+<p>
+The output is the same.
+</p>
+<p>
+<strong>
+Chinese.
+</strong>
+ Clauses end at full-width punctuation:
+</p>
+<pre><code class="language-unicon">procedure main()
+   &quot;你好，世界！今天很好。&quot; ? while write(tab(upto('，！。'))) do
+      move(1)
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">你好
+世界
+今天很好
+</code></pre>
+<p>
+With the 
+<code>unicode</code>
+ package:
+</p>
+<pre><code class="language-unicon">import unicode
+
+procedure main()
+   &quot;你好，世界！今天很好。&quot; ? while write(tab(upto(language(&quot;zh&quot;).punct))) do
+      move(1)
+end
+</code></pre>
+<p>
+The output is the same.
+</p>
+<p>
+<strong>
+Japanese.
+</strong>
+ Ranges for hiragana (U+3041 to U+309F) and the common kanji (U+4E00 to U+9FFF) split a sentence into its runs:
+</p>
+<pre><code class="language-unicon">procedure main()
+   local hiragana, kanji
+   hiragana := ''
+   every hiragana ++:= uchar(16r3041 to 16r309F)
+   kanji := ''
+   every kanji ++:= uchar(16r4E00 to 16r9FFF)
+   &quot;日本語を勉強します&quot; ? while not pos(0) do
+      write(tab(many(kanji)), &quot; kanji&quot;) |
+         write(tab(many(hiragana)), &quot; hiragana&quot;)
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">日本語 kanji
+を hiragana
+勉強 kanji
+します hiragana
+</code></pre>
+<p>
+With the 
+<code>unicode</code>
+ package:
+</p>
+<pre><code class="language-unicon">import unicode
+
+procedure main()
+   local ja
+   ja := language(&quot;ja&quot;)
+   &quot;日本語を勉強します&quot; ? while not pos(0) do
+      write(tab(many(ja.kanji)), &quot; kanji&quot;) |
+         write(tab(many(ja.hiragana)), &quot; hiragana&quot;)
+end
+</code></pre>
+<p>
+The output is the same.
+</p>
+<p>
+<strong>
+Korean.
+</strong>
+ Each Hangul syllable block is one codepoint in the range U+AC00 to U+D7A3, so the size of a word is its number of syllables:
+</p>
+<pre><code class="language-unicon">procedure main()
+   local hangul, w
+   hangul := ''
+   every hangul ++:= uchar(16rAC00 to 16rD7A3)
+   &quot;안녕하세요 세계&quot; ? while tab(upto(hangul)) do {
+      w := tab(many(hangul))
+      write(w, &quot; &quot;, *w)
+      }
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">안녕하세요 5
+세계 2
+</code></pre>
+<p>
+With the 
+<code>unicode</code>
+ package:
+</p>
+<pre><code class="language-unicon">import unicode
+
+procedure main()
+   local w
+   every w := language(&quot;ko&quot;).words(&quot;안녕하세요 세계&quot;) do
+      write(w, &quot; &quot;, *w)
+end
+</code></pre>
+<p>
+The output is the same.
 </p>
 <h2 id="sec-status">
 9. Operations on tagged strings
@@ -1902,9 +3185,7 @@ Pattern matching (
 <code>.&gt;</code>
  stores a character position. A string in a pattern is compared byte for byte, as with 
 <code>=s</code>
-, and 
-<code>=p</code>
- fails when its match would end inside a character. The substrings that 
+, and fails when it would end inside a character of the subject, so the cursor is always on a character boundary. The substrings that 
 <code>=p</code>
  and 
 <code>??</code>
@@ -2017,22 +3298,30 @@ Input.
 <strong>
 Text beyond codepoints.
 </strong>
- Grapheme clusters, normalization, case mapping outside ASCII, and display width are not handled (
+ Normalization, case mapping that is not one character for one, and display width are not handled (
 <a href="utr25.html#sec-scope">section 1.2</a>
+); the 
+<code>unicode</code>
+ package maps case one character for one, per language. Grapheme clusters are scanned by the 
+<code>unicode</code>
+ package, which leaves out the prepend and emoji-property rules of UAX #29 (
+<a href="utr25.html#sec-package">section 7.5</a>
 ).
 </p>
 <p>
 <strong>
 Byte-oriented library code.
 </strong>
- 
-<code>uni/lib/utf8.icn</code>
- 
-[<a class="cite" href="#cite-unicon-utf8lib">4</a>] and similar code walk UTF-8 a byte at a time under the assumption that indexing is byte-oriented, which does not hold for a tagged string. Such code stays correct by taking the byte view of what it is given, as the JSON and YAML writers do with 
+ Library procedures that are defined on bytes take the byte view of what they are given with 
 <code>bytes()</code>
  (
 <a href="utr25.html#sec-api">section 7</a>
-), and by keeping its own UTF-8 constants untagged: built from 
+): the JSON and YAML writers, URL, MD5, base64, quoted-printable and hex encoding, 
+<code>PacketSpec</code>
+, and the EBCDIC tables. Other code that walks UTF-8 a byte at a time, such as 
+<code>uni/lib/utf8.icn</code>
+ 
+[<a class="cite" href="#cite-unicon-utf8lib">7</a>], assumes that indexing is byte-oriented, which does not hold for a tagged string. Such code takes the byte view the same way and keeps its own UTF-8 constants untagged: built from 
 <code>char()</code>
  bytes, as in uscribe's LaTeX writer, or translated with 
 <code>-b</code>
@@ -2113,9 +3402,7 @@ Such an index is not implemented. The open question is when to build one: a leng
  measures what tagged text costs against the same bytes left untagged.
 </p>
 <p>
-All three ran on one 64-bit Linux host (Intel Xeon, 4 cores, 2.7 GHz, gcc 13.3.0), on master at 
-<code>a3004362</code>
- and this branch rebased onto it. Instruction counts are from 
+All three ran on one 64-bit Linux host (Intel Xeon, 4 cores, 2.7 GHz, gcc 13.3.0). Instruction counts are from 
 <code>valgrind --tool=callgrind</code>
 .
 </p>
@@ -3113,7 +4400,7 @@ Automated tests specific to this feature live under
  tests of the 
 <code>UTF8</code>
  library (
-<a href="utr25.html#sec-limits">section 9.6</a>
+<a href="utr31.html#sec-limits">section 9.6</a>
 ) when the feature is enabled.
 </p>
 <h2 id="references">
@@ -3130,7 +4417,16 @@ Unicode Consortium. &quot;The Unicode Standard&quot;. https://www.unicode.org/ve
 <li id="cite-algharaibeh-utr26" value="3">
 Jafar Al-Gharaibeh. &quot;Native SSH and SFTP Support in Unicon&quot;. doc/utr/utr26.rst. 2026.
 </li>
-<li id="cite-unicon-utf8lib" value="4">
+<li id="cite-algharaibeh-utr31" value="4">
+Jafar Al-Gharaibeh and Don Ward. &quot;A Foreign Function Interface for Unicon&quot;. doc/utr/utr31.rst. 2026.
+</li>
+<li id="cite-unicode-uts51" value="5">
+Unicode Consortium. &quot;Unicode Technical Standard \#51: Unicode Emoji&quot;. https://www.unicode.org/reports/tr51/.
+</li>
+<li id="cite-unicode-uax29" value="6">
+Unicode Consortium. &quot;Unicode Standard Annex \#29: Unicode Text Segmentation&quot;. https://www.unicode.org/reports/tr29/.
+</li>
+<li id="cite-unicon-utf8lib" value="7">
 Unicon Project. &quot;UTF-8 class library&quot;. uni/lib/utf8.icn.
 </li>
 </ol></div>
