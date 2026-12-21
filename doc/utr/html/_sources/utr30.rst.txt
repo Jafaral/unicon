@@ -16,10 +16,11 @@
    the view angle, the new fullscreen attribute, and new
    functions for what only shaders draw: Shading(), which picks
    one of a few built-in looks, Fog(), DrawParticles(), Effect(),
-   Skybox() and Shadows(), and DrawModel(), which draws animated
-   models.
+   Skybox() and Shadows(), DrawModel(), which draws animated
+   models from DirectX .x and glTF 2.0 files, and Colors(), which
+   colors vertices.
 :keywords: Unicon, 3D graphics, OpenGL, core profile, shaders, GLSL,
-   FreeType, picking, SDL, macOS, technical report.
+   FreeType, picking, glTF, SDL, macOS, technical report.
 :docclass: report
 
 .. _sec-intro:
@@ -49,10 +50,10 @@ connects them to the 3D functions. The tests are in
 --------------------------
 
 Programs written for earlier releases run unchanged. The
-language gains seven functions,
-each of which puts a record on the display list and returns it,
-as the other 3D drawing functions do; changing a field of the
-record changes the next redraw.
+language gains eight functions. Seven of them put a record on
+the display list and return it, as the other 3D drawing
+functions do; changing a field of the record changes the next
+redraw. ``Colors()`` puts a list there, as ``Normals()`` does.
 
 - ``Shading(W, look, amount, color)``, record ``gl_shading``:
   draws what follows in a built-in look, ``default``, ``flat``,
@@ -72,25 +73,47 @@ record changes the next redraw.
   image file or texture, behind the scene
   (:ref:`section 7.11 <sec-skybox>`).
 - ``Shadows(W, amount, size, light)``, record ``gl_shadows``:
-  shadows cast by one light (:ref:`section 7.12 <sec-shadows>`).
+  shadows cast by a light, or by up to four when ``light`` is a
+  list of light numbers (:ref:`section 7.12 <sec-shadows>`).
 - ``DrawModel(W, x, y, z, model, animation)``, record
-  ``gl_model``: an animated model from a DirectX ``.x`` file,
-  whose fields select the animation and its frame, speed,
-  looping and fades, and move single bones
+  ``gl_model``: an animated model from a DirectX ``.x`` text
+  file or a glTF 2.0 file (``.gltf`` or ``.glb``), whose fields
+  select the animation and its frame, speed, looping and fades,
+  and move single bones
   (:ref:`section 7.13 <sec-models>`).
+- ``Colors(W, c1, c2, ...)`` or ``Colors(W, L)``: colors of
+  their own for the vertices of the polygons, lines and points
+  drawn from then on, in place of the diffuse color;
+  ``Colors(W)`` turns them off
+  (:ref:`section 7.15 <sec-colors>`).
 
-Two window attributes change:
+Three window attributes change:
+
+- ``light0`` to ``light7`` take four more words: ``point x,y,z``
+  makes a light a point light at that position, ``spot
+  dx,dy,dz`` makes a point light a spot aimed that way,
+  ``cutoff`` gives a spot's half angle in degrees, and
+  ``attenuation c,l,q`` says how a point light weakens with
+  distance. Reading a light back gives them when they are set
+  (:ref:`section 7.2 <sec-lighting>`).
 
 - ``fovangle`` sets the vertical angle of view in degrees; 0
   restores the default view (:ref:`section 9 <sec-view>`).
 - ``fullscreen``, new, is ``on`` or ``off`` and makes a 2D or 3D
   window fill the screen (:ref:`section 10 <sec-fullscreen>`).
 
+Textures keep the alpha of PNG files and the transparent pixels
+of image strings and GIF files, and draws that are see-through,
+by the alpha of their color or of their texture, are drawn after
+all others, the farthest first
+(:ref:`section 7.14 <sec-seethrough>`).
+
 A 3D window needs an OpenGL 3.3 core profile; where there is
 none, ``open()`` fails (:ref:`section 4 <sec-use>`). In the
 ``graphics3d`` package of ``uni/3d``,
 ``SkinnedModelObject3D(name, "native")`` draws a skinned model
-with ``DrawModel()`` (:ref:`section 7.13 <sec-models>`). There
+with ``DrawModel()``, from a ``.x`` file or a glTF file
+(:ref:`section 7.13 <sec-models>`). There
 are no new keywords and no new syntax.
 
 .. _sec-motivation:
@@ -395,7 +418,11 @@ rewrites the vertices of a mesh in place each frame, or swaps in
 another array, sees the change at the next ``Refresh()``, and
 pays for nothing but the comparison and the hashing. Several
 arrays with the same numbers, such as copies of one model, share
-a batch. Up to 256 batches are kept.
+a batch. A batch drawn with ``Colors()`` has its colors hashed
+with its numbers and is hashed at every redraw, since its colors
+are copied from the display list. A see-through batch
+(:ref:`section 7.14 <sec-seethrough>`) is streamed and not kept.
+Up to 256 batches are kept.
 The one unused longest is replaced first, and a batch that 600
 redraws have not drawn is freed. Picking reads the arrays
 themselves.
@@ -425,8 +452,8 @@ as before.
 7.2 Lighting and materials
 --------------------------
 
-The default shader computes the OpenGL 1.x lighting equation for
-directional lights, with the defaults Unicon has always used:
+The default shader computes the OpenGL 1.x lighting equation,
+with the defaults Unicon has always used:
 an infinite viewer, one-sided lighting, front material
 only, and a global ambient light of 0.2. For a unit normal
 ``n``, a material with ambient, diffuse, specular and emission
@@ -453,13 +480,86 @@ the per-vertex (Gouraud) shading of the fixed-function
 pipeline, this gives smoother highlights on shapes with few
 slices and rings.
 
-Lights keep the semantics programs rely on. All lights are
-directional, as before. A light's direction is transformed by
-the live modelview matrix at the time ``WAttrib()`` sets it,
-which does not include the ``Eye()`` transform, and it stays
-there. Light 0 is white and on by default; the other seven are
-black and off. ``WAttrib(w, "light0")`` and the material
-attributes read their values back from the frontend.
+Lights keep the semantics programs rely on. A light's direction
+is transformed by the live modelview matrix at the time
+``WAttrib()`` sets it, which does not include the ``Eye()``
+transform, and it stays there. Light 0 is white and on by
+default; the other seven are black and off. ``WAttrib(w,
+"light0")`` and the material attributes read their values back
+from the frontend.
+
+A light is directional unless it is made a point light. The
+words of a light attribute, separated by semicolons after an
+optional ``on`` or ``off``, are:
+
+=========================  ==========================================
+word                       what it sets
+=========================  ==========================================
+``ambient`` *color*        the light's ambient color
+``diffuse`` *color*        its diffuse color
+``specular`` *color*       its specular color
+``position x,y,z``         a directional light, from that direction
+``point x,y,z``            a point light, at that position
+``spot dx,dy,dz``          a point light shines only around that
+                           direction; ``0,0,0`` makes it shine all
+                           around again
+``cutoff`` *degrees*       the angle between a spot's direction and
+                           the edge of its light, more than 0 and up
+                           to 90; 30 by default
+``attenuation c,l,q``      how a point light weakens with distance;
+                           none is negative and they are not all 0;
+                           ``1,0,0``, no weakening, by default
+=========================  ==========================================
+
+A point and a spot's direction are transformed by the live
+modelview matrix as a direction is, the point with the matrix's
+translation, and are then in the scene: each redraw places them as
+seen from the eye, so they stay where they are when ``Eye()`` moves,
+as the shapes do. A directional light stays as seen from the eye.
+``position`` makes a light directional again and
+leaves its spot, cutoff and attenuation for when it is a point
+light once more. A word that is none of these, or a number that
+is missing or out of range, makes the assignment fail; the words
+before it have taken effect.
+
+For a point light at ``P``, a fragment at ``V`` at distance
+``d`` from it gets its light from the direction ``Li = (P - V) / d``,
+and the three terms of that light in the equation above are
+multiplied by
+
+::
+
+   f = 1 / (c + l d + q d^2)
+
+as in OpenGL 1.x. For a spot with direction ``Ds`` and cutoff
+``a``, ``f`` is also multiplied by the smooth step of
+``-Li.Ds`` from ``cos a`` to ``cos 0.9a``: the light is whole
+within nine tenths of the cutoff and fades out over the last
+tenth, where OpenGL 1.x with a spot exponent of 0 cuts it off at
+the edge.
+
+::
+
+   WAttrib(W, "light1=on, diffuse white; point 0,3,-6")
+   WAttrib(W, "light2=on, diffuse yellow; point 2,4,-8; spot 0,-1,0; " ||
+              "cutoff 25; attenuation 1,0.1,0")
+
+Reading a point light back gives ``point`` in place of
+``position``, ``spot`` and ``cutoff`` when it has a spot, and
+``attenuation`` when that is not ``1,0,0``, all before the
+colors.
+
+The program below lights four shiny spheres on a floor with a dim
+directional light, an orange point light at the left that weakens
+with distance, and a light blue spot above the right.
+
+.. literalinclude:: utr30/lights.icn
+   :language: unicon
+
+.. figure:: utr30/lights.png
+
+   A point light, left, and a spot, right, under a dim directional
+   light.
 
 Colors given by ``Fg()`` and the material attributes go through
 the window's gamma correction exactly as before.
@@ -467,12 +567,20 @@ the window's gamma correction exactly as before.
 7.3 Textures
 ------------
 
-``Texture()`` uploads the image as an RGB texture at its own
+``Texture()`` uploads the image as an RGBA texture at its own
 size, also when its sides are not powers of two, which earlier
 releases scaled down to the next smaller power of two. Textures
 repeat, are
 magnified with the nearest texel as before, and are minified
 through mipmaps that are built when the image is uploaded.
+
+A texture has the alpha of its image. A PNG file gives the alpha
+of its alpha channel or its ``tRNS`` chunk. The transparent
+pixels of an image string, and the transparent color of a GIF
+file, have the window's background color and alpha 0. Other
+image files, and the contents of windows, are opaque. Drawing on
+a texture with the 2D functions changes its colors and leaves
+its alpha as it was.
 
 The ``texmode`` attribute chooses how the texture combines with
 the lit color ``c`` from :ref:`section 7.2 <sec-lighting>`:
@@ -485,11 +593,14 @@ the lit color ``c`` from :ref:`section 7.2 <sec-lighting>`:
    * - ``off``
      - ``c``
    * - ``on``
-     - the texture color, with the alpha of ``c``
+     - the texture color
    * - ``modulate``
      - ``c`` times the texture color
    * - ``blend``
      - ``c`` times (1 minus the texture color)
+
+With a texture, the alpha is that of ``c`` times that of the
+texture.
 
 ``blend`` matches ``GL_BLEND`` of OpenGL 1.x with the texture
 environment color left at black, as earlier releases left it.
@@ -503,6 +614,19 @@ cylinders, disks and cubes get coordinates from their
 tessellators. A torus gets sphere-map coordinates, computed in
 the vertex shader from the reflected view vector, as
 ``GL_SPHERE_MAP`` did.
+
+The program below repeats a checkered image string across a floor
+with texture coordinates, puts a picture drawn with the 2D
+functions on a cube and a torus, and colors a striped sphere with
+its lit material through ``modulate``.
+
+.. literalinclude:: utr30/textures.icn
+   :language: unicon
+
+.. figure:: utr30/textures.png
+
+   Textures from an image string, a 2D window and a striped image
+   string. The torus has sphere-map coordinates.
 
 Texture names are kept in the display's table as before, so a
 texture made in one 3D window can be used in another (see
@@ -533,6 +657,16 @@ area takes the normal of the one before it. With ``normode=on``
 the ``Normals()`` list supplies a normal per vertex, and
 otherwise the normal is (0, 0, 1).
 
+The program below draws the same six vertices with six modes and
+outlines in white the triangles that each filled mode makes.
+
+.. literalinclude:: utr30/meshmodes.icn
+   :language: unicon
+
+.. figure:: utr30/meshmodes.png
+
+   Six vertices, bottom and top in turn, in six mesh modes.
+
 .. _sec-lines:
 
 7.5 Lines and points
@@ -557,6 +691,16 @@ strips and loops are widened segment by segment, with square
 ends and no joins. The lines of the ``outline`` text style are
 widened the same way. In the shadow map, and for picking, a
 line stays one pixel wide.
+
+The program below draws lines one, three and seven pixels wide,
+and a line strip five pixels wide that goes into the distance.
+
+.. literalinclude:: utr30/lines.icn
+   :language: unicon
+
+.. figure:: utr30/lines.png
+
+   Wide lines. The strip keeps its width as it goes away.
 
 7.6 3D text
 -----------
@@ -610,6 +754,15 @@ with the same numbers as before.
 ``DrawString()`` on a 3D window now returns its display-list
 record, as the other 3D drawing functions do.
 
+The program below draws a string in each style.
+
+.. literalinclude:: utr30/text3d.icn
+   :language: unicon
+
+.. figure:: utr30/text3d.png
+
+   The five styles drawn. ``extrude`` draws as ``polygon``.
+
 .. _sec-picking:
 
 7.7 Picking
@@ -639,6 +792,14 @@ tessellated for picking without using the mesh cache. 3D text
 is picked too: the outline, polygon, extrude and texture styles
 by their triangles, and the pixmap and bitmap styles by the
 rectangles they cover on the screen.
+
+A model of ``DrawModel()`` is picked by its triangles in the pose
+it was last drawn in, which is the one on the screen, posed on
+the CPU with the same bone matrices the draw gave the GPU,
+``bones`` included. Picking does not move an animation on: a
+model whose clock has moved since its last redraw is still
+picked where it is shown. A model not drawn yet is picked in the
+pose of its ``frame``, or at the start of its animation.
 
 .. _sec-looks:
 
@@ -1022,11 +1183,11 @@ they cast shadows. ``Shadows()`` turns them on:
 
    Shadows(W, amount, size, light)   # record gl_shadows
 
-Where something lies between a point and the light, ``amount``
-of that light's diffuse and specular light is taken away there;
-its ambient light, and the other lights, stay. The record has the
-fields ``amount``, ``size`` and ``light``, and null fields take
-the defaults:
+Where something lies between a point and a light that casts
+shadows, ``amount`` of that light's diffuse and specular light is
+taken away there; its ambient light, and the other lights, stay.
+The record has the fields ``amount``, ``size`` and ``light``, and
+null fields take the defaults:
 
 ==========  ===========  ========================================
 field       default      what it is
@@ -1035,8 +1196,14 @@ field       default      what it is
                          ambient light left
 ``size``    (all)        shadows are cast within this distance
                          of the point the eye looks at
-``light``   (first on)   the light, 0 to 7, that casts them
+``light``   (first on)   the light, 0 to 7, that casts them, or a
+                         list of up to four of them
 ==========  ===========  ========================================
+
+Directional lights and spots cast shadows; point lights that are
+not spots cast none. With a null ``light``, the first light that
+is on and casts shadows does. A light of the list that is off, or
+is a point light, casts none, and one given twice counts once.
 
 Shadows apply to the whole scene, wherever the record is in the
 list, and the last ``Shadows()`` in the list counts. Everything
@@ -1054,8 +1221,12 @@ shadows off. Picking ignores them.
    s.amount := 0                     # night falls
 
 ``Shadows()`` fails on an ``amount`` that is not from 0 to 1, a
-``size`` that is not positive, or a light that is not from 0 to
-7.
+``size`` that is not positive, a light that is not from 0 to 7,
+or a list that is empty or has more than four lights.
+
+::
+
+   Shadows(W, , , [0, 2])            # from light0 and light2
 
 The program below lights a small scene from the upper left,
 under a sky, and turns shadows on. With ``turn`` as its second
@@ -1069,20 +1240,39 @@ shadows paler by changing a field of the record.
 
    The scene, left, and turned with the amount at 0.4, right.
 
-Lights in Unicon are directional, so the shadows are those of
-the sun: the backend makes a shadow map, a 2048 by 2048 depth
-texture, from an orthographic view along the light. Before the
-frame is drawn, the display list is walked once more, as seen
-from the light, drawing only depths into the map; the frame then
-looks up, at every pixel, whether the map holds something nearer
-the light, over the 3 by 3 texels around it for softer edges. The
-light's view is a box around everything the last redraw drew,
-with a little room for what moves, or around the point the eye
-looks at if ``size`` is given. A large scene, such as a wide
+The program below casts shadows from a dim directional light and
+from a white spot above the scene.
+
+.. literalinclude:: utr30/spotshadows.icn
+   :language: unicon
+
+.. figure:: utr30/spotshadows.png
+
+   Shadows from a spot, in its pool of light, and from a directional
+   light.
+
+For each light that casts shadows, the backend makes a shadow
+map, a 2048 by 2048 depth texture. A directional light's
+shadows are those of the sun, so its map is made from an
+orthographic view along the light; a spot's map is made in
+perspective from where the spot is, along its direction, a
+little wider than its cone. Before the frame is drawn, the
+display list is walked once more for each map, as seen from its
+light, drawing only depths into the map; the frame then looks
+up, at every pixel and for each of those lights, whether the map
+holds something nearer the light, over the 3 by 3 texels around
+it for softer edges. The lights' views take in a box around
+everything the last redraw drew, kept in scene coordinates so
+that moving the eye does not change it, with a little room for
+what moves, or around the point the eye looks at if ``size`` is
+given; a spot's takes in the part of that box in front of it.
+Each light that casts shadows adds a walk of the display list
+to every redraw. A large scene, such as a wide
 ground, spreads the map thin, so a ``size`` near the action gives
-sharper shadows. The first redraw that finds a ``Shadows()``, or
-one whose fields changed, is drawn twice, the second time with
-a map made for what the first found.
+sharper shadows. A redraw is drawn twice when it is the first to
+find a ``Shadows()``, when the fields changed, or when it draws
+outside what the maps took in; the second time, with maps made
+for what the first found.
 
 .. _sec-models:
 
@@ -1099,11 +1289,15 @@ plays and where it is:
 
    DrawModel(W, x, y, z, model, animation)   # record gl_model
 
-``model`` is the name of a DirectX ``.x`` text file. The file is
+``model`` is the name of a DirectX ``.x`` text file or of a glTF
+2.0 file, which is told by its name: a ``.gltf`` file is JSON,
+with its buffers and images in files beside it or in ``data:``
+URIs, and a ``.glb`` file holds the JSON, a binary buffer and
+its images in one. The file is
 read the first time it is named and kept for the life of the
 program, so drawing a model many times, in one window or in
 several, reads it once. ``animation`` is the name of
-one of the file's animation sets; null draws the model in the
+one of the file's animations; null draws the model in the
 pose it was made in. The record has the fields ``x``, ``y``,
 ``z``, ``model`` and ``animation`` from the call, and:
 
@@ -1127,7 +1321,8 @@ With a null ``frame`` the animation plays by itself as long as
 the window is redrawn: every redraw moves it on by the time since
 the last one, times ``speed``, times the keys per second that the
 file gives (``AnimTicksPerSecond``; 4800, the format's default,
-if it gives none). At its end it starts again, or stays there if
+if it gives none). The times of a glTF file, in seconds, are
+4800 keys a second. At its end it starts again, or stays there if
 ``loop`` is 0. A record that is given another ``animation``
 starts that one at its beginning. Time is real time unless
 ``clock`` is a number, as for particles
@@ -1188,13 +1383,60 @@ file gives, then beside the model, then in the current
 directory; a part without a material is drawn in the material
 and texture in effect. With ``texmode=replace`` or
 ``texmode=blend`` a material's texture is applied that way;
-otherwise it is multiplied by the lit material. A file without
+otherwise it is multiplied by the lit material. A material whose
+diffuse alpha is less than 1 is see-through
+(:ref:`section 7.14 <sec-seethrough>`). A ``.x`` file without
 normals gets smooth ones. Models are lit, fogged, picked, given
 looks and effects, and cast and receive shadows like everything
 else in the scene.
 
+From a glTF file, the nodes of its scene become the frames of
+the skeleton, under their names; a node without a name is
+``Node`` followed by its index, and of nodes that share a name
+the first keeps it and the others get ``_2``, ``_3`` and so on.
+The joints of each skin are bones, whose offsets are the skin's
+inverse bind matrices. A mesh moves with its node, or with the
+joints of its node's skin, each vertex with the four joints
+that weigh most in ``JOINTS_0`` and ``WEIGHTS_0`` and, if
+present, ``JOINTS_1`` and ``WEIGHTS_1``. Coordinates and
+matrices are taken as the file has them, in the same space as
+those of a ``.x`` file. Attributes may have any component type,
+normalized or not, and may be sparse; indices may have 8, 16 or
+32 bits. Triangles, strips and fans are drawn; points and lines
+are not. A primitive without normals gets flat ones, the normal
+of each triangle, as glTF asks.
+
+Each glTF animation is an animation of the record, under its
+name, or ``Anim`` followed by its index if it has none. Its
+channels move nodes by translation, rotation and scale; a node
+keeps the translation, rotation or scale it has at rest where no
+channel gives one. Keys are blended along a line, rotations
+along the shorter arc, or with ``STEP`` held until the next key.
+A ``CUBICSPLINE`` channel is blended as a ``LINEAR`` one through
+the values of its keys; its tangents are not used.
+
+A glTF material is drawn with the base color factor and base
+color texture of ``pbrMetallicRoughness`` and with its emissive
+factor, as colors of the 8-bit values that glTF's linear ones
+show as, with a dim highlight (specular 0.05, shininess 10). Its
+other textures are not drawn. An ``OPAQUE`` material has no
+alpha. A ``BLEND`` material is see-through by the alpha of its
+factor and of its texture. A ``MASK`` material shows where the
+texture's alpha times the factor's is at least ``alphaCutoff``
+and nothing elsewhere. Images are PNG or JPEG data: files beside
+the model, ``data:`` URIs, or views of a buffer. A primitive
+without a material is light gray. Morph targets, cameras, lights
+and extensions are not read, and a file whose
+``extensionsRequired`` names an extension other than
+``KHR_mesh_quantization`` or one of the ``KHR_materials_``
+extensions is not read at all.
+
 ``DrawModel()`` fails if the file cannot be read as a ``.x``
-text file or the model has no animation of that name. ``frame``,
+text file, or, for a name that ends in ``.gltf`` or ``.glb``,
+as a glTF 2.0 file, or if the model has no animation of that
+name. Every index, offset, count and length in a glTF file is
+checked against what it refers to, and a file that is not valid
+fails. ``frame``,
 ``speed``, ``clock`` and ``fade`` are not negative. A ``frame``
 past the end of an animation that loops counts from its beginning
 again. The keys of ``bones`` are names of the model's bones, and
@@ -1225,7 +1467,13 @@ own transformation where the animation has none, are interpolated
 at the time asked, multiplied down the skeleton, and combined
 with the bone's offset matrix. Keys may be matrices or separate
 rotations, scalings and translations; rotations are interpolated
-as quaternions. During a fade the matrix a bone has in its
+as quaternions. A glTF file is read into the same model, and its
+keys are kept as glTF gives them: a rotation, a scaling and a
+translation, each blended on its own and then put together as
+glTF puts a node's transformation together. Its images are kept
+as their bytes and decoded, through a private temporary file that
+is removed at once, the first time a display needs the texture.
+During a fade the matrix a bone has in its
 parent is taken apart into a position, a rotation and a scaling,
 each is blended with the part of the pose the fade started from,
 and the matrix is put together again. The matrices of ``bones``
@@ -1238,7 +1486,8 @@ of a small floating-point texture, and the default vertex shader
 blends them by the weights of every vertex, so an animated model
 costs no more to draw than a still one and takes part in the
 shadow pass with the same shader. Picking, which is done on the
-CPU, applies the same matrices in C. What a record plays, where it
+CPU, applies the matrices of the pose last drawn in C
+(:ref:`section 7.7 <sec-picking>`). What a record plays, where it
 is, and the pose it had when it was last drawn, from which a fade
 starts, are kept with the model's data and not on the display
 list.
@@ -1250,10 +1499,117 @@ the other modes, and ``calc_animation()`` then sets the
 animation and frame of the record instead of moving every vertex
 in Unicon. The record is the object's ``native`` field once
 the object is rendered, and a program sets its ``fade`` and
-``bones`` there. Twelve characters of 54,000 vertices and 506 bones
+``bones`` there. A glTF file, which only ``DrawModel()`` reads,
+is loaded in this mode alone; ``load()`` then takes the
+object's animation sets from the record's ``animations``. Twelve characters of 54,000 vertices and 506 bones
 together take about 100 milliseconds a frame to pose in Unicon
 and 5 to 8 to pose and draw this way, with Mesa's software
 renderer on one core.
+
+.. _sec-seethrough:
+
+7.14 See-through draws
+----------------------
+
+A draw is see-through when the diffuse color of its material has
+an alpha less than 1, or when it is textured and its texture has
+a pixel whose alpha is less than 1. Such a draw blends with what
+is behind it, so what is behind must be drawn first, whatever
+order the display list gives.
+
+In a redraw, see-through draws are held back until everything
+else in the display list has been drawn, and are then drawn
+from the farthest to the nearest, by the eye depth of the middle
+of the box around what each draws. Draws at the same depth keep
+the order of the list. They do not write the depth buffer, so
+that one never hides another, while the depths of the opaque
+draws still hide them. Particles come after them, and effects
+after both. A see-through draw is one primitive: a shape, the
+polygons or lines of one call, or the triangles of one material
+of a model. Its own triangles are drawn in their own order, so a
+closed see-through shape may show its far side over its near
+side in places. 3D text is drawn where it comes in the list.
+
+::
+
+   Fg(W, "diffuse 0,0,65535,32768")        # half see-through blue
+   DrawSphere(W, 0, 0, -4, 1)              # drawn after the cube
+   Fg(W, "diffuse red")
+   DrawCube(W, 0, 0, -8, 2)
+
+See-through draws are drawn where they come in the list when the
+display list is walked for picking or for a shadow map, so they
+are picked and cast shadows as opaque ones do. A draw outside a
+redraw, in a window with ``buffer=off``, is drawn at once.
+
+In the program below, two see-through spheres stand in front
+of a red cube, and a fence is a texture whose gaps are
+transparent pixels of an image string.
+
+.. literalinclude:: utr30/seethru.icn
+   :language: unicon
+
+.. figure:: utr30/seethru.png
+
+   See-through spheres and a fence with transparent gaps.
+
+.. _sec-colors:
+
+7.15 Colors of vertices
+-----------------------
+
+A surface whose color changes across it, such as a terrain colored
+by height or a mesh painted from data, needs a color at each
+vertex. ``Colors()`` gives them:
+
+::
+
+   Colors(W, c1, c2, ...)            # or Colors(W, L)
+
+Each argument, or each element of the list ``L``, is a Unicon
+color string, alpha included. As with ``Normals()``, the colors
+go to the vertices of every ``FillPolygon()``, ``DrawPolygon()``,
+``DrawLine()``, ``DrawSegment()`` and ``DrawPoint()`` that
+follows, the first color to the first vertex, until the next
+``Colors()``; shapes such as ``DrawSphere()`` do not use them.
+``Colors(W)``, with no colors, or an empty list turns them off.
+Like ``Normals()``, ``Colors()`` puts a list on the display list,
+which holds the name, its code and a real array of four numbers,
+from 0 to 1, for each color; a redraw gives the colors to the
+draws that follow them in the list.
+
+A vertex's color takes the place of the material's diffuse
+color, alpha included, and is interpolated across the triangles
+and lines it is part of. Lighting, the looks of ``Shading()``,
+fog, textures and shadows apply as with the diffuse color; with
+the ``flat`` look the colors are shown as they are. A color whose
+alpha is less than 1 makes the draw see-through
+(:ref:`section 7.14 <sec-seethrough>`). A draw with fewer colors
+than vertices is not drawn, as one with fewer normals than
+``Normals()`` asks for is not.
+
+::
+
+   Colors(W, "red", "green", "blue")
+   FillPolygon(W, -1, -1, -4,  1, -1, -4,  0, 1, -4)
+   Colors(W)                         # back to the diffuse color
+
+``Colors()`` is a run-time error 103 with an argument or element
+that is not a string, and fails on a string that is not a color. A large batch of
+polygons with colors is kept on the GPU like any other
+(:ref:`section 6.4 <sec-cache>`); it is known by the hashes of
+its numbers and colors.
+
+The program below colors a terrain by height. Its triangles are
+drawn by one ``FillPolygon()`` with ``meshmode=triangles``, after
+one ``Colors()`` with a color for each vertex.
+
+.. literalinclude:: utr30/colors.icn
+   :language: unicon
+
+.. figure:: utr30/colors.png
+
+   A terrain colored by height, and lit.
 
 .. _sec-contexts:
 
@@ -1427,7 +1783,13 @@ matter to programs.
   its own plane.
 - **Textures.** Images that are not powers of two keep their
   full size, and minified textures are filtered through
-  mipmaps instead of taking the nearest texel.
+  mipmaps instead of taking the nearest texel. The alpha of a
+  PNG file, and the transparent pixels of an image string or a
+  GIF file, make a texture see-through where earlier releases
+  drew them opaque, in the background color.
+- **See-through draws** come after all others, the farthest
+  first (:ref:`section 7.14 <sec-seethrough>`); earlier releases
+  drew them in the order of the display list.
 - **Wide lines** are rectangles with square ends, as wide as
   ``linewidth`` says on every platform, where OpenGL's own were
   limited to the widths its driver offered
@@ -1462,7 +1824,7 @@ but ``fullscreen``.
 
 The tests open 3D windows, subwindows and 2D windows next to
 them, and must run cleanly on any 3D build. ``gl3d`` checks 3D
-drawing by the pixels it reads back. Thirteen tests are new:
+drawing by the pixels it reads back. Nineteen tests are new:
 
 - ``frames`` draws thirteen scenes, each in a new window:
   shapes, sphere detail, materials, lights, transforms,
@@ -1519,6 +1881,30 @@ drawing by the pixels it reads back. Thirteen tests are new:
   darkens it less, that ``size`` and ``light`` 0 still cast it,
   that light1, which is off, ``amount`` 0 and taking the record
   away cast none, and the values that are refused.
+- ``shadowlights`` puts a red sphere in front of a white wall,
+  lit by two lights from either side, and counts the pixels
+  across the window that shadows darken on each side of the
+  sphere. It checks that the first light, one light, and a list
+  of two each darken the side they should, that a light given
+  twice counts once, that a light that is off casts none, that a
+  spot casts a shadow and is the first that can by default, that
+  a point light casts none, and the lists that are refused.
+- ``colors`` draws a triangle with a red, a green and a blue
+  corner and reads the pixels near the corners. It checks that
+  each corner has its color and the middle a mix, that redraws
+  draw the same, that the colors stay for later draws until
+  ``Colors(W)`` turns them off, that they are lit, that alpha makes the triangle see-through,
+  that lines and points take them, that a large batch with
+  colors is drawn the same at every redraw, that a polygon with
+  too few colors is not drawn, and what is refused.
+- ``pickmodel`` draws a model of two bones and a sphere, each in
+  a section, turns on picking, and clicks in the window with
+  ``xdotool``. It checks that a click finds the model's upper
+  and lower halves at rest, the sphere, and nothing beside
+  them, that the upper half is found where the bent pose puts
+  it and not where it was, and that a click after the model's
+  clock has moved on finds the pose last drawn. It runs where
+  ``xdotool`` is installed, which the Linux CI jobs install.
 - ``model`` writes a small ``.x`` model, an arm of two bones
   with two animations, and draws it with ``DrawModel()``. It
   compares a grid of mean colors of several poses, set by
@@ -1538,6 +1924,22 @@ drawing by the pixels it reads back. Thirteen tests are new:
   changes at once. ``xmodel`` draws its
   model once more in the ``"native"`` mode of the ``graphics3d``
   package.
+- ``gltf`` writes the arm of ``model`` as a ``.x`` file and as
+  three glTF files: a ``.glb`` file, a ``.gltf`` file with its
+  buffer and image in files beside it, and one with both in
+  ``data:`` URIs. Its glTF animations turn the upper bone with
+  a rotation channel, move the arm with a translation channel,
+  and move it in one step with a ``STEP`` channel. It checks
+  that each glTF file draws the same grids of mean colors as
+  the ``.x`` file in poses of each animation, by the clock and
+  with a bone turned through ``bones``, that the colors of a
+  material and of a texture are drawn, that a ``BLEND``
+  material is see-through and a ``MASK`` one hidden below its
+  cutoff, that the ``graphics3d`` package draws the ``.glb``
+  file in its ``"native"`` mode, and that a short ``.glb``
+  file, an index past the end of a list, JSON that is cut off,
+  a missing buffer file, a required extension that is not read
+  and a list of required extensions that holds a number fail.
 - ``batch`` draws a floor of 800 triangles under a sphere that
   casts a shadow on it, and reads a grid of pixels. It checks
   that the floor is drawn the same after several redraws, when
@@ -1554,6 +1956,21 @@ drawing by the pixels it reads back. Thirteen tests are new:
   textured polygon after a sphere that has no texture, the alpha
   of an ``r,g,b,a`` color with ``rgbmode=24``, and colors given
   to ``open()`` in two windows.
+- ``seethru`` draws see-through squares in front of opaque ones
+  and reads the pixels between them. It checks that a
+  see-through square shows an opaque one behind it that comes
+  later in the list, that of two see-through squares the nearer
+  is over the farther, that the clear half of a PNG texture and
+  the transparent pixel of an image string show what is behind,
+  that an opaque texture hides it, and that a see-through sphere
+  still casts a shadow.
+- ``lights`` lights a white wall in front of the eye and reads
+  its brightness in the middle and near the edge. It checks that
+  a directional light lights it evenly, that a point light
+  lights the middle most, that attenuation dims it, that a spot
+  lights only around its direction, more narrowly with a smaller
+  cutoff, that ``spot 0,0,0`` and ``position`` undo it, what the
+  light reads back as, and the words and values that are refused.
 
 12.2 What has been checked where
 --------------------------------
@@ -1659,18 +2076,19 @@ and give a wider glow. Particles
 collisions with the ground; at very large counts,
 moving them in a compute shader (OpenGL 4.3) would take the
 bookkeeping off the CPU. Shadows
-(:ref:`section 7.12 <sec-shadows>`) come from one light with one
-map; cascades of maps would keep them sharp from near to far,
-and positional lights, if Unicon gains them, would need maps of
-their own.
+(:ref:`section 7.12 <sec-shadows>`) come from up to four lights
+with one map each; cascades of maps would keep them sharp from
+near to far, and point lights would need a cube of six maps
+each.
 
 **Models.** ``DrawModel()`` (:ref:`section 7.13 <sec-models>`)
 plays one animation at a time and blends only from one to the
 next. Playing two animations together, such as a wave of the arm
 over a walk, and attaching one model to a bone of another fit the
-same record as further fields. Other file formats, such as glTF,
-need only a loader
-that fills the same model data.
+same record as further fields. Other file formats need only a
+loader that fills the same model data. glTF morph targets would
+need vertices of their own for each target, blended on the GPU
+by weights that the record would set.
 
 **User shaders.** Shader code of a program's own should come
 only if built-in effects fall short. GLSL in Unicon strings

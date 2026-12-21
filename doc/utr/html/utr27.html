@@ -292,9 +292,7 @@ Initialization is lazy.
 <code>cipher=</code>
 , or 
 <code>iv=</code>
- mid-operation fails. When every setting is applied, 
-<code>Attrib()</code>
- produces each assigned value, as it does for sockets. Handles are accepted by 
+ mid-operation fails. Handles are accepted by 
 <code>open()</code>
 .
 </p>
@@ -380,20 +378,6 @@ Digest name, e.g.
 </tr>
 <tr>
 <td>
-<code>e?</code>
-</td>
-<td>
-Random bytes; no 
-<code>op=</code>
- needed
-</td>
-<td>
-Source name, e.g. 
-<code>default</code>
-</td>
-</tr>
-<tr>
-<td>
 <code>re</code>
 </td>
 <td>
@@ -450,9 +434,7 @@ data-pipe
 </strong>
  shape: write payload in, read the result out. 
 <code>eh</code>
- and 
-<code>e?</code>
- are separate because their target is an algorithm or source name, not material. 
+ is separate because its target is an algorithm name, not material. 
 <code>re</code>
  / 
 <code>we</code>
@@ -498,8 +480,6 @@ Mode
 <code>op=</code>
 ), hashing in memory (
 <code>eh</code>
-), random bytes (
-<code>e?</code>
 ), and TLS / DTLS sockets take no 
 <code>op=</code>
 .
@@ -630,30 +610,6 @@ Symmetric decrypt
 <code>re</code>
 </td>
 </tr>
-<tr>
-<td>
-<code>rand</code>
-</td>
-<td>
-Secure random bytes
-</td>
-<td>
-<code>e?</code>
-, or 
-<code>e</code>
- with 
-<code>op=rand</code>
-</td>
-<td>
-Target names the source; 
-<code>provider=</code>
-; 
-<code>cipher=</code>
- / 
-<code>alg=</code>
- for DRBGs
-</td>
-</tr>
 </tbody>
 </table>
 <p>
@@ -672,254 +628,6 @@ Defaults are
  and 
 <code>cipher=aes-256-gcm</code>
 .
-</p>
-<p>
-The mode 
-<code>e?</code>
-, or 
-<code>e</code>
- with 
-<code>op=rand</code>
-, produces random bytes. The 
-<code>open()</code>
- target names the source, and the source decides their strength: all but 
-<code>splitmix64</code>
- and 
-<code>rabbit</code>
- are secure generators that the program cannot seed.
-</p>
-<table>
-<thead>
-<tr>
-<th>
-Target
-</th>
-<th>
-Source
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>
-<code>default</code>
-</td>
-<td>
-OpenSSL's shared DRBG (
-<code>RAND_bytes</code>
-), seeded by the OS
-</td>
-</tr>
-<tr>
-<td>
-<code>os</code>
-</td>
-<td>
-The operating system's CSPRNG directly (
-<code>getentropy</code>
-, 
-<code>arc4random_buf</code>
-, 
-<code>/dev/urandom</code>
- or 
-<code>RtlGenRandom</code>
-)
-</td>
-</tr>
-<tr>
-<td>
-<code>cpu</code>
- / 
-<code>cpuseed</code>
-</td>
-<td>
-The processor's random number instruction: RDRAND / RDSEED on x86-64, RNDR / RNDRRS on 64-bit ARM
-</td>
-</tr>
-<tr>
-<td>
-<code>rdrand</code>
-, 
-<code>rdseed</code>
-, 
-<code>rndr</code>
-, 
-<code>rndrrs</code>
-</td>
-<td>
-The named instruction, on its own architecture only
-</td>
-</tr>
-<tr>
-<td>
-<code>splitmix64</code>
-</td>
-<td>
-SplitMix64, a fast generator for repeatable sequences, not for secrets (64-bit builds); see UTR 32
-</td>
-</tr>
-<tr>
-<td>
-<code>rabbit</code>
-</td>
-<td>
-The Rabbit stream cipher (RFC 4503), repeatable from a seed and as unpredictable as the seed is secret; see UTR 32
-</td>
-</tr>
-<tr>
-<td>
-<code>ctr-drbg</code>
-, 
-<code>hash-drbg</code>
-, 
-<code>hmac-drbg</code>
-, 
-<code>seed-src</code>
-</td>
-<td>
-A private OpenSSL 3 
-<code>EVP_RAND</code>
- instance; any name a loaded provider adds also works
-</td>
-</tr>
-</tbody>
-</table>
-<p>
-<code>ctr-drbg</code>
- takes 
-<code>cipher=</code>
- (default 
-<code>aes-256-ctr</code>
-); 
-<code>hash-drbg</code>
- and 
-<code>hmac-drbg</code>
- take 
-<code>alg=</code>
- (default 
-<code>sha256</code>
-). Names are case-insensitive. An unknown source, one this machine lacks, or a rejected 
-<code>cipher=</code>
- / 
-<code>alg=</code>
- fails 
-<code>open()</code>
- with 1311.
-</p>
-<p>
-Unicon's own sources (
-<code>default</code>
-, 
-<code>os</code>
-, the CPU sources, 
-<code>splitmix64</code>
-, 
-<code>rabbit</code>
-) come before OpenSSL's names, which prefer OpenSSL's default provider. 
-<code>provider=</code>
- says where the name is looked up: 
-<code>unicon</code>
- takes only Unicon's own sources, 
-<code>openssl</code>
- only OpenSSL's 
-<code>EVP_RAND</code>
- names, 
-<code>custom</code>
- an engine written in C in the program (functions 
-<code>NAME_next</code>
-, 
-<code>NAME_size</code>
-, 
-<code>NAME_seed</code>
- and so on; see UTR 32), and any other value names the OpenSSL provider to fetch from, such as 
-<code>fips</code>
- or 
-<code>tpm2</code>
-. A provider that OpenSSL's configuration does not activate is loaded on first use, for random engines only, and stays loaded. An unknown provider, or a name the provider does not supply, fails 
-<code>open()</code>
- with 1311.
-</p>
-<p>
-<code>reads(r, n)</code>
- produces exactly 
-<code>n</code>
- bytes and 
-<code>read(r)</code>
- produces 32, enough for an 
-<code>aes-256-gcm</code>
- key. The stream has no end, so a count 
-<code>n &lt;= 0</code>
- is run-time error 205, and 
-<code>write()</code>
- fails. If the source cannot produce bytes the read fails with 1318. 
-<code>seek(r, n)</code>
- moves the source 
-<code>n</code>
- bytes forward without producing them, or back when 
-<code>n &lt; 0</code>
- on a source that can step back; elsewhere a move back fails with 1328. 
-<code>r[&quot;source&quot;]</code>
- names the source in use and 
-<code>r[&quot;provider&quot;]</code>
- where it came from. Other attributes are fixed by 
-<code>open()</code>
-, except 
-<code>seed=</code>
- on 
-<code>splitmix64</code>
-, 
-<code>rabbit</code>
- and engines written in C, which UTR 32 describes with 
-<code>r[&quot;state&quot;]</code>
-, and 
-<code>entropy=</code>
- and 
-<code>reseed=</code>
-.
-</p>
-<p>
-A DRBG takes entropy from the program in two ways. Another engine passed to 
-<code>open()</code>
- is its source, read when the DRBG is opened and each time it reseeds; the word 
-<code>&quot;reseed&quot;</code>
- (the default) adds the source's bytes to the operating system's entropy, and 
-<code>&quot;seed&quot;</code>
- makes the source its only entropy. 
-<code>reseed=</code>
- supplies entropy bytes directly. 
-<code>entropy=</code>
-, a real in 
-<code>(0,1]</code>
- (default 1), states how much of a byte's worth of entropy each such byte carries; the DRBG takes enough for its full strength, and 
-<code>reseed=</code>
- with fewer bytes fails with 1319. On 
-<code>default</code>
-, 
-<code>reseed=</code>
- adds any number of bytes to OpenSSL's shared DRBG with that credit. UTR 32 describes both.
-</p>
-<pre><code class="language-unicon">s := open(&quot;cpuseed&quot;, &quot;e?&quot;)
-d := open(&quot;ctr-drbg&quot;, &quot;e?&quot;, s, &quot;reseed&quot;, &quot;entropy=0.5&quot;)
-Attrib(d, &quot;reseed=&quot; || reads(s, 64))
-</code></pre>
-<pre><code class="language-unicon">r := open(&quot;default&quot;, &quot;e?&quot;) | stop(&amp;errortext)
-ky := open(reads(r, 32), &quot;er&quot;)          # a fresh 256-bit key
-c := open(ky, &quot;e&quot;, &quot;op=encrypt&quot;)
-
-d := open(&quot;ctr-drbg&quot;, &quot;e?&quot;, &quot;cipher=aes-128-ctr&quot;)
-f := open(&quot;ctr-drbg&quot;, &quot;e?&quot;, &quot;provider=fips&quot;)
-</code></pre>
-<p>
-Use 
-<code>default</code>
- unless there is a reason not to. The CPU sources give the instruction's output with no further processing by Unicon, for programs that specifically want them.
-</p>
-<p>
-This is the source to use for keys, nonces, salts and tokens. 
-<code>&amp;random</code>
- and 
-<code>?x</code>
- are for simulation and games; their state can be read and assigned, so they must never produce secrets unless a secure source is installed as their engine (UTR 32). The engine is per thread: a new thread starts on its creator's engine.
 </p>
 <h2 id="sec-attrs">
 6. Attributes
@@ -1722,100 +1430,6 @@ IV that was set or generated (bytes)
 </td>
 <td>
 Bytes processed (integer)
-</td>
-</tr>
-</tbody>
-</table>
-<p>
-<strong>
-Random
-</strong>
- (
-<code>op=rand</code>
-).
-</p>
-<table>
-<thead>
-<tr>
-<th>
-Name
-</th>
-<th>
-Value
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>
-<code>op</code>
-</td>
-<td>
-<code>rand</code>
-</td>
-</tr>
-<tr>
-<td>
-<code>source</code>
-</td>
-<td>
-<code>default</code>
-, 
-<code>os</code>
-, the instruction a CPU source uses (
-<code>rdrand</code>
-, 
-<code>rdseed</code>
-, 
-<code>rndr</code>
-, 
-<code>rndrrs</code>
-), 
-<code>splitmix64</code>
-, 
-<code>rabbit</code>
-, the 
-<code>EVP_RAND</code>
- name as OpenSSL reports it (
-<code>CTR-DRBG</code>
-), or the target of a 
-<code>custom</code>
- engine
-</td>
-</tr>
-<tr>
-<td>
-<code>provider</code>
-</td>
-<td>
-<code>unicon</code>
-, 
-<code>openssl</code>
-, 
-<code>custom</code>
-, or the name of the OpenSSL provider named by 
-<code>provider=</code>
-</td>
-</tr>
-<tr>
-<td>
-<code>state</code>
-</td>
-<td>
-<code>splitmix64</code>
- only: its state, an integer (UTR 32)
-</td>
-</tr>
-<tr>
-<td>
-<code>entropy</code>
-</td>
-<td>
-A DRBG or 
-<code>default</code>
-: its 
-<code>entropy=</code>
-, a real
 </td>
 </tr>
 </tbody>
@@ -2754,55 +2368,6 @@ cryptographic material could not be loaded
 Unreadable path, parse failure, allocation
 </td>
 </tr>
-<tr>
-<td>
-1318
-</td>
-<td>
-random bytes unavailable
-</td>
-<td>
-The 
-<code>op=rand</code>
- source could not produce bytes
-</td>
-</tr>
-<tr>
-<td>
-1319
-</td>
-<td>
-random source cannot be seeded
-</td>
-<td>
-<code>seed=</code>
- on an 
-<code>op=rand</code>
- source that cannot be seeded; 
-<code>entropy=</code>
- outside 
-<code>(0,1]</code>
-; 
-<code>reseed=</code>
- with too few bytes or on a source that takes none
-</td>
-</tr>
-<tr>
-<td>
-1328
-</td>
-<td>
-random source cannot move back
-</td>
-<td>
-<code>seek(r, n)</code>
- with 
-<code>n &lt; 0</code>
- on an 
-<code>op=rand</code>
- source that cannot move back
-</td>
-</tr>
 </tbody>
 </table>
 <h2 id="sec-build">
@@ -2875,7 +2440,7 @@ The language surface described here is implemented: modes
  / 
 <code>verifyPeer=</code>
  alignment with SSH, and the error numbers in 
-<a href="utr32.html#sec-errors">section 10</a>
+<a href="utr31.html#sec-errors">section 10</a>
 .
 </p>
 <p>
