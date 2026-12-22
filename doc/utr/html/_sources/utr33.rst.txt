@@ -175,8 +175,10 @@ from outside Unicon.
 
 The result is ``libwords.so`` and ``words.h``. The option ``-o``
 names the library; the header takes the library's base name with
-``lib`` and the extension removed. The header declares the three
-functions and includes ``unicon.h``:
+``lib`` and the extension removed. The library's name should not
+be one that the system already has: ``m.icn`` gives ``libm.so``,
+the name of the C mathematics library. The header declares the
+three functions and includes ``unicon.h``:
 
 .. code-block:: c
 
@@ -219,8 +221,12 @@ From Go, ``cgo`` uses the header:
 .. literalinclude:: utr33/words.go
    :language: go
 
+``go build`` needs a ``go.mod`` file beside the Go source, which
+``go mod init`` writes:
+
 .. code-block:: sh
 
+   go mod init words
    CGO_CFLAGS=-I$RT/include go build -o words .
 
 .. code-block:: none
@@ -262,8 +268,8 @@ procedure's name. For example,
 exports the procedure ``byte_at`` as the C function
 ``wrap_byte``. A prototype with no parameters may be written with
 ``()`` or ``(void)``. Parameter names are optional and are copied
-to the header; each must differ from the others and from the C
-keywords.
+to the header; each must differ from the others and from the
+keywords of C and C++, since the header serves both languages.
 
 ``$export`` makes the procedure invocable, so the linker keeps it
 even when no Unicon code calls it. A program built without
@@ -271,13 +277,19 @@ even when no Unicon code calls it. A program built without
 effect on the icode, and the same source runs with iconx.
 
 C names that begin with ``unicon_`` are reserved for the library
-and its generated code, and C keywords and ``main`` cannot name
-an exported function; ``as`` gives such a procedure another C
-name.
+and its generated code, and the keywords of C and C++ and
+``main`` cannot name an exported function. Nor can a name that
+the C library, libunicon or a library that libunicon links
+already defines, such as ``free`` or ``rename``: the exported
+function would replace that one in every program that loads the
+library. ``unicon -shared`` reports such a name, with its file
+and line, before it builds anything, and ``as`` gives the
+procedure another C name.
 
 In a file that declares a ``package``, ``name`` is a procedure of
 that package, written without the package's prefix; the C name is
-the same unless ``as`` gives another.
+the same unless ``as`` gives another. The ``package`` declaration
+comes before the ``$export`` lines.
 
 ``unicon -shared`` reads ``$export`` lines in the source files
 named on its command line. A ``.u`` file that is linked in, with
@@ -374,20 +386,22 @@ whichever thread calls first; the program's ``main`` procedure,
 if any, is not run. A load that fails is attempted again by the
 next call.
 
-Before it finishes, ``unicon -shared`` loads the new library and
-looks up every exported procedure. A prototype that names no
-procedure of the program is reported with its file and line,
-for example
+Before it finishes, ``unicon -shared`` runs a check program,
+built from the same C source, that loads the icode and looks up
+every exported procedure. A prototype that names no procedure of
+the program is reported with its file and line, for example
 
 .. code-block:: none
 
    File prog.icn; Line 3: $export: no procedure named nope
 
-and no library is left behind; the same holds when the header or
-the library does not compile, or the check fails. The header is
-written only when the library is complete, and a header of the
-same name that ``unicon -shared`` did not write is left as it is
-and stops the build. ``-shared`` cannot be
+and no library is built; the same holds when the header or the
+library does not compile, or the check fails. The library and
+its header are built under temporary names and take their own
+only when the build is complete, so a build that fails leaves an
+earlier library and header as they are. A header of the same
+name that ``unicon -shared`` did not write is left as it is and
+stops the build. ``-shared`` cannot be
 combined with ``-c``, ``-C`` or ``-x``, and requires a build
 configured with ``--enable-libunicon``.
 
@@ -681,6 +695,13 @@ leaves ``&error`` as it was.
 A call of ``exit()`` or ``stop()`` likewise ends only the call.
 Standard output is flushed, and the call returns
 ``UNICON_EXIT`` with the status. The program remains loaded.
+
+An error or a call of ``exit()`` may end a call inside an
+``initial`` clause or inside a handler set with ``trap()``. The
+``initial`` clause is then done, as it is when the procedure
+returns from inside it: later calls do not run it again, and
+threads waiting for it continue. The handler runs again when its
+signal next arrives.
 
 Errors in the run-time system itself (``syserr``), and signals
 such as ``SIGSEGV``, still end the process.

@@ -426,7 +426,11 @@ The result is
 <code>-o</code>
  names the library; the header takes the library's base name with 
 <code>lib</code>
- and the extension removed. The header declares the three functions and includes 
+ and the extension removed. The library's name should not be one that the system already has: 
+<code>m.icn</code>
+ gives 
+<code>libm.so</code>
+, the name of the C mathematics library. The header declares the three functions and includes 
 <code>unicon.h</code>
 :
 </p>
@@ -514,7 +518,16 @@ func main() {
 	fmt.Println(C.count(s), &quot;words, longest&quot;, C.GoString(C.longest(s)))
 }
 </code></pre>
-<pre><code class="language-sh">CGO_CFLAGS=-I$RT/include go build -o words .
+<p>
+<code>go build</code>
+ needs a 
+<code>go.mod</code>
+ file beside the Go source, which 
+<code>go mod init</code>
+ writes:
+</p>
+<pre><code class="language-sh">go mod init words
+CGO_CFLAGS=-I$RT/include go build -o words .
 </code></pre>
 <pre><code class="language-none">7 words, longest procedure
 </code></pre>
@@ -565,7 +578,7 @@ exports the procedure
 <code>()</code>
  or 
 <code>(void)</code>
-. Parameter names are optional and are copied to the header; each must differ from the others and from the C keywords.
+. Parameter names are optional and are copied to the header; each must differ from the others and from the keywords of C and C++, since the header serves both languages.
 </p>
 <p>
 <code>$export</code>
@@ -576,11 +589,17 @@ exports the procedure
 <p>
 C names that begin with 
 <code>unicon_</code>
- are reserved for the library and its generated code, and C keywords and 
+ are reserved for the library and its generated code, and the keywords of C and C++ and 
 <code>main</code>
- cannot name an exported function; 
+ cannot name an exported function. Nor can a name that the C library, libunicon or a library that libunicon links already defines, such as 
+<code>free</code>
+ or 
+<code>rename</code>
+: the exported function would replace that one in every program that loads the library. 
+<code>unicon -shared</code>
+ reports such a name, with its file and line, before it builds anything, and 
 <code>as</code>
- gives such a procedure another C name.
+ gives the procedure another C name.
 </p>
 <p>
 In a file that declares a 
@@ -589,7 +608,11 @@ In a file that declares a
 <code>name</code>
  is a procedure of that package, written without the package's prefix; the C name is the same unless 
 <code>as</code>
- gives another.
+ gives another. The 
+<code>package</code>
+ declaration comes before the 
+<code>$export</code>
+ lines.
 </p>
 <p>
 <code>unicon -shared</code>
@@ -799,12 +822,12 @@ The outcome belongs to the calling thread. A caller that cannot tell a legitimat
 <p>
 Before it finishes, 
 <code>unicon -shared</code>
- loads the new library and looks up every exported procedure. A prototype that names no procedure of the program is reported with its file and line, for example
+ runs a check program, built from the same C source, that loads the icode and looks up every exported procedure. A prototype that names no procedure of the program is reported with its file and line, for example
 </p>
 <pre><code class="language-none">File prog.icn; Line 3: $export: no procedure named nope
 </code></pre>
 <p>
-and no library is left behind; the same holds when the header or the library does not compile, or the check fails. The header is written only when the library is complete, and a header of the same name that 
+and no library is built; the same holds when the header or the library does not compile, or the check fails. The library and its header are built under temporary names and take their own only when the build is complete, so a build that fails leaves an earlier library and header as they are. A header of the same name that 
 <code>unicon -shared</code>
  did not write is left as it is and stops the build. 
 <code>-shared</code>
@@ -1242,6 +1265,17 @@ A call of
  likewise ends only the call. Standard output is flushed, and the call returns 
 <code>UNICON_EXIT</code>
  with the status. The program remains loaded.
+</p>
+<p>
+An error or a call of 
+<code>exit()</code>
+ may end a call inside an 
+<code>initial</code>
+ clause or inside a handler set with 
+<code>trap()</code>
+. The 
+<code>initial</code>
+ clause is then done, as it is when the procedure returns from inside it: later calls do not run it again, and threads waiting for it continue. The handler runs again when its signal next arrives.
 </p>
 <p>
 Errors in the run-time system itself (
