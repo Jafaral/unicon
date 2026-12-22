@@ -111,13 +111,11 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l1"><a href="#sec-diffs">11. Differences programs may notice
 </a></li>
-<li class="toc-l1"><a href="#sec-testing">12. Testing and status
+<li class="toc-l1"><a href="#sec-testing">12. Testing and frame rates
 </a></li>
 <li class="toc-l2"><a href="#12-1-the-test-suite">12.1 The test suite
 </a></li>
-<li class="toc-l2"><a href="#12-2-what-has-been-checked-where">12.2 What has been checked where
-</a></li>
-<li class="toc-l2"><a href="#sec-fps">12.3 Frame rates
+<li class="toc-l2"><a href="#sec-fps">12.2 Frame rates
 </a></li>
 <li class="toc-l1"><a href="#sec-future">13. Future work
 </a></li>
@@ -322,8 +320,8 @@ Programs written for earlier releases run unchanged. The language gains nine fun
 </li>
 </ul>
 <p>
-<code>IdentityMatrix(W)</code>
-, which always failed, works.
+<code>DrawString()</code>
+ on a 3D window returns its display-list record, as the other 3D drawing functions do.
 </p>
 <p>
 These window attributes are new or change:
@@ -450,7 +448,7 @@ Every 3D window in Unicon was drawn by the fixed-function pipeline:
 [<a class="cite" href="#cite-gl33">6</a>] does not have them at all.
 </p>
 <p>
-The goal of this work is to move Unicon 3D graphics to modern OpenGL, where everything is drawn by shaders. That has three parts.
+Unicon draws 3D graphics with modern OpenGL instead, where everything is drawn by shaders. That has three parts.
 </p>
 <p>
 <strong>
@@ -463,7 +461,7 @@ A newer OpenGL.
 <strong>
 Shaders.
 </strong>
- Once every primitive is drawn by a shader, the shader can do more than the fixed-function pipeline could. The first step is a few built-in looks and fog, set from Unicon with 
+ Once every primitive is drawn by a shader, the shader can do more than the fixed-function pipeline could. There are built-in looks and fog, set from Unicon with 
 <code>Shading()</code>
  and 
 <code>Fog()</code>
@@ -620,7 +618,7 @@ For the newer features,
  and run it there as 
 <code>./gltour</code>
 ; the window's title shows the frame rate, and at the end it writes the averages that 
-<a href="utr30.html#sec-fps">section 12.3</a>
+<a href="utr30.html#sec-fps">section 12.2</a>
  lists.
 </p>
 <h2 id="sec-arch">
@@ -676,7 +674,7 @@ There is one walker and one set of display-list semantics.
 <code>r3dfront.ri</code>
  keeps one 
 <code>struct u3d_state</code>
- per OpenGL context: per graphics context on X11, per window on SDL. It holds:
+ per 3D window, with the window's OpenGL context. It holds:
 </p>
 <ul>
 <li>
@@ -749,9 +747,15 @@ live
 <code>glGenerateMipmap</code>
 ) are looked up by name when the first 3D window opens: with 
 <code>glXGetProcAddressARB</code>
- on X11 and 
+ on X11, 
 <code>SDL_GL_GetProcAddress</code>
- on SDL. There is no GLEW or other loader library. If any function is missing, the renderer is not used.
+ on SDL and 
+<code>wglGetProcAddress</code>
+ on Windows. There is no GLEW or other loader library. If any function is missing, 
+<code>open()</code>
+ fails (
+<a href="utr31.html#sec-use">section 4</a>
+).
 </p>
 <p>
 Each context gets a shader program for what is lit and textured, and once they are used one each for particles, the sky and effects; one stream buffer for vertices that are drawn once, and the vertex buffers of its cached meshes. A core profile draws nothing without a vertex array object, and vertex array objects are never shared between OpenGL contexts. So each OpenGL context binds one vertex array object for good, and the vertex layout is given at each draw.
@@ -1312,7 +1316,7 @@ Texture names are kept in the display's table as before, so a texture made in on
 7.4 Shapes, polygons and mesh modes
 </h3>
 <p>
-The tessellators for spheres, cylinders, disks and tori are written from scratch. They use the standard parameterizations and give 
+The tessellators for spheres, cylinders, disks and tori are the renderer's own. They use the standard parameterizations and give 
 <code>slices</code>
  and 
 <code>rings</code>
@@ -1508,7 +1512,7 @@ The lines of the glyph outline, in the scene.
 <code>extrude</code>
 </td>
 <td>
-The polygon with a back face and sides. The depth is 0 for now, so it draws as the polygon style.
+The polygon with a back face and sides. The depth is 0, so it draws as the polygon style.
 </td>
 </tr>
 <tr>
@@ -1548,7 +1552,7 @@ Strings are UTF-8. A byte that does not start a well-formed UTF-8 sequence is ta
 </p>
 <p>
 <code>DrawString()</code>
- on a 3D window now returns its display-list record, as the other 3D drawing functions do.
+ on a 3D window returns its display-list record, as the other 3D drawing functions do.
 </p>
 <p>
 The program below draws a string in each style.
@@ -1626,7 +1630,11 @@ Fog(W, color, near, far)          # record gl_fog
 <code>amount</code>
  and 
 <code>color</code>
-; a null field takes its default.
+, where a null field takes its default, and 
+<code>params</code>
+, for the settings of a shader (
+<a href="utr30.html#sec-shaders">section 7.16</a>
+).
 </p>
 <ul>
 <li>
@@ -1675,7 +1683,7 @@ Fog(W, color, near, far)          # record gl_fog
 , with no color, turns fog off for what follows.
 </p>
 <p>
-Both functions fail on a look they do not know, a color they cannot parse, an 
+Wrong values are treated as those of a window attribute are. Both functions fail on a color they cannot parse, an 
 <code>amount</code>
  below 0 (below 2 for 
 <code>toon</code>
@@ -1683,21 +1691,23 @@ Both functions fail on a look they do not know, a color they cannot parse, an
 <code>far</code>
  that is not beyond 
 <code>near</code>
-. Colors go through the window's gamma correction, as 
-<code>Fg()</code>
- does. A field of the record that holds such a value at a redraw is a run-time error at the next 
-<code>Refresh()</code>
-: 205, or 103 for a 
+. A look that is not known is run-time error 205, a 
 <code>look</code>
  or 
 <code>color</code>
- that is not a string and 102 for an 
+ that is not a string error 103, an 
 <code>amount</code>
 , 
 <code>near</code>
  or 
 <code>far</code>
- that is not a number.
+ that is not a number error 102, and a 
+<code>params</code>
+ that is not a table error 124. Colors go through the window's gamma correction, as 
+<code>Fg()</code>
+ does. A field of the record that holds any such value at a redraw is a run-time error at the next 
+<code>Refresh()</code>
+: 205 for those that make the call fail, and the error of the call for the others.
 </p>
 <p>
 Changing a field of the returned record changes the next redraw, as it does for the other display-list records. There is no separate function to set shader values: the record's fields are them.
@@ -1797,7 +1807,9 @@ Smoke trails, rocket flames, explosions, dust, steam, rain and snow are drawn as
 <code>color</code>
  and 
 <code>clock</code>
-, which start out null and take the kind's defaults:
+, which start out null and take the kind's defaults. The field 
+<code>emitter</code>
+ is the renderer's own.
 </p>
 <table>
 <thead>
@@ -2055,7 +2067,7 @@ white
 <code>dz</code>
 ; the kind's when all three are null) in which they leave. They start within 
 <code>area</code>
- of the emitter, on a disk across the direction: rain and snow fall from a disk 3 units across by default, above the scene. 
+ of the emitter, on a disk across the direction: rain and snow fall from a disk of radius 3 by default, above the scene. 
 <code>burst</code>
  fires that many at once on the next draw and is then set back to 0. Each particle varies its own speed, size and life by about a quarter. Smoke slows down, grows to three times its size, billows and thins out; a flame shrinks and turns red; sparks fall; dust is thrown out, slows down and settles; steam swells and is soon gone; rain falls in streaks along its path; snow drifts down and sways. Flames and sparks add their light to what is behind them; the other kinds are blended over it. Particles do not collide with anything, so rain and snow fall for their 
 <code>life</code>
@@ -2064,7 +2076,9 @@ white
 .
 </p>
 <p>
-A program animates particles the way it animates anything else on the display list: it changes fields of the record and redraws. Moving the emitter leaves a trail, since particles are made along the way from its last position at times spread over the time since its last draw. Time is real time unless 
+A program animates particles the way it animates anything else on the display list: it changes fields of the record and redraws. Moving the emitter leaves a trail, since particles are made along the way from its last position at times spread over the time since its last draw. An emitter whose 
+<code>rate</code>
+ was 0 at its last draw leaves none: its particles start where it is now. Time is real time unless 
 <code>clock</code>
  is a number, in which case it is the time in seconds; setting 
 <code>clock</code>
@@ -2084,8 +2098,11 @@ boom := DrawParticles(W, x, y, z, &quot;spark&quot;)
 boom.rate := 0; boom.burst := 300
 </code></pre>
 <p>
-<code>DrawParticles()</code>
- fails on an unknown kind, a color it cannot parse, a negative 
+An unknown kind is run-time error 205, a kind that is not a string error 103, and a position that is not a number error 102. A field that holds such a value at a redraw is the same error at the next 
+<code>Refresh()</code>
+. So is a 
+<code>color</code>
+ that is not a string, 103, or not a color, 205, any other field that is not a number, 102, and, all 205, a negative 
 <code>rate</code>
 , 
 <code>burst</code>
@@ -2093,21 +2110,15 @@ boom.rate := 0; boom.burst := 300
 <code>size</code>
 , 
 <code>speed</code>
- or 
+, 
 <code>area</code>
+ or 
+<code>clock</code>
 , a 
 <code>life</code>
- that is not positive, a 
+ that is not positive and a 
 <code>spread</code>
- outside 0 to 180, or a negative 
-<code>clock</code>
-. A field that holds such a value at a redraw is a run-time error at the next 
-<code>Refresh()</code>
-: 205, or 103 for a 
-<code>kind</code>
- or 
-<code>color</code>
- that is not a string and 102 for any other field that is not a number. Fog applies to particles: smoke fades into the fog color, and fire fades out.
+ outside 0 to 180. Fog applies to particles: smoke fades into the fog color, and fire fades out.
 </p>
 <p>
 The first program below is the rocket of the fragment above, made whole. It flies for three seconds, or as many as its second argument says, at 30 frames a second with 
@@ -2204,7 +2215,11 @@ The record has the fields
 <code>amount</code>
  and 
 <code>color</code>
-; null fields take the kind's defaults:
+, where null fields take the kind's defaults, and 
+<code>params</code>
+, for the settings of a shader (
+<a href="utr30.html#sec-shaders">section 7.16</a>
+):
 </p>
 <table>
 <thead>
@@ -2353,17 +2368,31 @@ v.color := &quot;dark red&quot;; v.amount := 1     # taking damage
 </code></pre>
 <p>
 <code>Effect()</code>
- fails on an unknown kind, a negative 
+ fails on a negative 
 <code>amount</code>
- or a color it cannot parse. A field that holds such a value at a redraw is a run-time error at the next 
-<code>Refresh()</code>
-: 205, or 103 for a 
+ or a color it cannot parse. An unknown kind is run-time error 205, a 
 <code>kind</code>
  or 
 <code>color</code>
- that is not a string and 102 for an 
+ that is not a string error 103, an 
 <code>amount</code>
- that is not a number.
+ that is not a number error 102, and a 
+<code>params</code>
+ that is not a table error
+</p>
+<ol start="124">
+<li>
+<p>
+A field that holds any such value at a redraw is a run-time
+</p>
+</li>
+</ol>
+<p>
+error at the next 
+<code>Refresh()</code>
+: 205 for a negative 
+<code>amount</code>
+ or an unknown color, and the error of the call for the others.
 </p>
 <p>
 The program below draws a small scene with the effect that its second argument names over it, bloom by default. Bloom picks up what is brightest: the ball lit from within and the pale cube.
@@ -2468,7 +2497,7 @@ The two also cost differently. A look of
 , so its cost grows with the size of the window and not with the scene.
 </p>
 <p>
-The backend copies the frame into a texture when the redraw is done, and its depth too if an outline needs it. Each pass is one triangle that covers the window, drawn by a third small shader program into another texture, and the last pass into the frame itself. The frame keeps its depth, so what is drawn later is still hidden behind what is in front of it. Bloom keeps the pixels brighter than about 0.6, blurs them across and then up and down, and adds them back; blur is the same two passes. Outlines turn depths into distances with the projection of the redraw and mark a pixel whose neighbors are more than about a tenth nearer or farther; if the depth cannot be copied, they mark jumps in brightness instead. The textures are kept per graphics context and made again when the window changes size.
+The backend copies the frame into a texture when the redraw is done, and its depth too if an outline needs it. Each pass is one triangle that covers the window, drawn by a third small shader program into another texture, and the last pass into the frame itself. The frame keeps its depth, so what is drawn later is still hidden behind what is in front of it. Bloom keeps the pixels brighter than about 0.6, blurs them across and then up and down, and adds them back; blur is the same two passes. Outlines turn depths into distances with the projection of the redraw and mark a pixel whose neighbors are more than about a tenth nearer or farther; if the depth cannot be copied, they mark jumps in brightness instead. The textures are kept with the window and made again when it changes size.
 </p>
 <h3 id="sec-skybox">
 7.11 Skybox
@@ -2521,13 +2550,17 @@ Skybox(W, &quot;clouds.jpg&quot;)                     # a photographed sky
 <p>
 The sky lies behind everything, wherever the record is in the list: it covers only the pixels that nothing else has drawn. Moving the eye does not move it; turning the view turns it. Fog does not reach it, and picking ignores it. If the list holds more than one sky, the last one shows. 
 <code>Skybox()</code>
- fails on an image it cannot read or a color it cannot parse. A color field that holds such a value at a redraw, or a null 
+ fails on an image it cannot read or a color it cannot parse. A value that is neither a string nor the record of 
+<code>Texture()</code>
+, and 
+<code>Skybox(W)</code>
+ with no value at all, are run-time error 103. A color field that holds such a value at a redraw, or a null 
 <code>top</code>
  with no 
 <code>texture</code>
 , is a run-time error at the next 
 <code>Refresh()</code>
-: 205, or 103 for a value that is not a string.
+: 205 for a string that is not a color, and 103 for the others.
 </p>
 <p>
 The program below puts a gradient sky behind a small scene, or the panorama in the image file that its second argument names. 
@@ -2684,13 +2717,13 @@ s.amount := 0                     # night falls
 <code>amount</code>
  that is not from 0 to 1, a 
 <code>size</code>
- that is not positive, a light that is not from 0 to 7, or a list that is empty or has more than four lights. A field that holds such a value at a redraw is a run-time error at the next 
-<code>Refresh()</code>
-: 205, or 102 for an 
+ that is not positive, a light that is not from 0 to 7, or a list that is empty or has more than four lights. An 
 <code>amount</code>
  or 
 <code>size</code>
- that is not a number and 101 for a light that is not an integer.
+ that is not a number is run-time error 102, and a light that is not an integer error 101. A field that holds any such value at a redraw is a run-time error at the next 
+<code>Refresh()</code>
+: 205 for those that make the call fail, and the error of the call for the others.
 </p>
 <pre><code class="language-text">Shadows(W, , , [0, 2])            # from light0 and light2
 </code></pre>
@@ -2944,6 +2977,11 @@ bones; a value moves that bone
 </tbody>
 </table>
 <p>
+The field 
+<code>instance</code>
+ is the renderer's own.
+</p>
+<p>
 With a null 
 <code>frame</code>
  the animation plays by itself as long as the window is redrawn: every redraw moves it on by the time since the last one, times 
@@ -3018,7 +3056,7 @@ A model is placed like any other shape: at
  turns it and 
 <code>Scale()</code>
  sizes it. It is drawn in the materials of its file, with their textures, which are looked for under the name the file gives, then beside the model, then in the current directory; a part without a material is drawn in the material and texture in effect. With 
-<code>texmode=replace</code>
+<code>texmode=on</code>
  or 
 <code>texmode=blend</code>
  a material's texture is applied that way; otherwise it is multiplied by the lit material. A material whose diffuse alpha is less than 1 is see-through (
@@ -3086,7 +3124,7 @@ A glTF material is drawn with the base color factor and base color texture of
 <code>.gltf</code>
  or 
 <code>.glb</code>
-, as a glTF 2.0 file, or if the model has no animation of that name. Every index, offset, count and length in a glTF file is checked against what it refers to, and a file that is not valid fails. 
+, as a glTF 2.0 file, or if the model has no animation of that name. A position that is not a number is run-time error 102, and a model or animation that is not a string error 103. Every index, offset, count and length in a glTF file is checked against what it refers to, and a file that is not valid fails. 
 <code>frame</code>
 , 
 <code>speed</code>
@@ -3117,7 +3155,7 @@ The program below draws one model seven times, each record with its own animatio
 <code>frame</code>
  to pose each figure at a chosen point of its animation. The model is the robot of 
 <code>uni/3d/models</code>
-, which has fourteen animations.
+, which has fourteen animations. The program's first argument names another model, and its second the image file.
 </p>
 <pre><code class="language-unicon"># One model drawn seven times, each record playing its own animation.
 # The first argument is the model, the robot of uni/3d/models by
@@ -3181,7 +3219,7 @@ end
 <p>
 The loader keeps a model as one array of vertices, each with up to four bones and their weights, triangles grouped by material, the frames of the skeleton and the keys of each animation set. Posing gives one matrix for each bone: its keys, or the frame's own transformation where the animation has none, are interpolated at the time asked, multiplied down the skeleton, and combined with the bone's offset matrix. Keys may be matrices or separate rotations, scalings and translations; rotations are interpolated as quaternions. A glTF file is read into the same model, and its keys are kept as glTF gives them: a rotation, a scaling and a translation, each blended on its own and then put together as glTF puts a node's transformation together. Its images are kept as their bytes and decoded, through a private temporary file that is removed at once, the first time a display needs the texture. During a fade the matrix a bone has in its parent is taken apart into a position, a rotation and a scaling, each is blended with the part of the pose the fade started from, and the matrix is put together again. The matrices of 
 <code>bones</code>
- are then multiplied in before the skeleton is multiplied down, which is what makes the bones below follow. The shader-based renderer keeps the vertices and triangles of each model on the GPU for as long as the window lasts. At each draw it sends only the bone matrices, as the rows of a small floating-point texture, and the default vertex shader blends them by the weights of every vertex, so an animated model costs no more to draw than a still one and takes part in the shadow pass with the same shader. Picking, which is done on the CPU, applies the matrices of the pose last drawn in C (
+ are then multiplied in before the skeleton is multiplied down, which is what makes the bones below follow. The renderer keeps the vertices and triangles of each model on the GPU for as long as the window lasts. At each draw it sends only the bone matrices, as the rows of a small floating-point texture, and the default vertex shader blends them by the weights of every vertex, so an animated model costs no more to draw than a still one and takes part in the shadow pass with the same shader. Picking, which is done on the CPU, applies the matrices of the pose last drawn in C (
 <a href="utr30.html#sec-picking">section 7.7</a>
 ). What a record plays, where it is, and the pose it had when it was last drawn, from which a fade starts, are kept with the model's data and not on the display list.
 </p>
@@ -3459,7 +3497,11 @@ A shader for
 <code>shape()</code>
  moves is lit by the normals of the moved surface, which are worked out from 
 <code>shape()</code>
- itself, and casts its shadow from where it is. The multiple-line strings of Unicon, between 
+ itself, and casts its shadow from where it is. A function that only one of the two needs is compiled for that one's stage alone, so one for 
+<code>surface()</code>
+ can use what GLSL has for fragments only, such as 
+<code>dFdx()</code>
+. The multiple-line strings of Unicon, between 
 <code>&quot;&quot;&quot;</code>
 , hold the source as it is written.
 </p>
@@ -4016,7 +4058,7 @@ A copy holds no entries of its own: a change to the section shows in every copy 
  has the names of the sections that the copy is in as well as that of the section.
 </p>
 <p>
-A section can hold copies of others, 32 deep; one that draws itself is run-time error 157. A section that is still open, or that is not in the window's display list, is error 156, and a value that is not a section error 107. The entries of 
+A section can hold copies of others, 32 deep; one that draws itself is run-time error 157. A section that is still open, or that is not in the window's display list, is error 156, a value that is not a section error 107, and a position that is not a number error 102. A copy starts from the matrices in effect where it is drawn and has matrix stacks of its own, of the full depth wherever it is drawn. A section that pops a matrix that was pushed before it began can be drawn where it stands but not as a copy: the copy is run-time error 151 when it is drawn. The entries of 
 <code>Effect()</code>
 , 
 <code>Skybox()</code>
@@ -4286,7 +4328,7 @@ On X11 the visual is still chosen as before. The GLX framebuffer configuration o
 <p>
 Texture names come from the display's table and are made with 
 <code>glGenTextures()</code>
- in whatever context was current. A core profile binds only names made in its own share group. So the core contexts of a display all share with one extra context of that display, and with its version. That context is never made current and lives as long as the display. Window contexts are destroyed when their windows close, and the share group survives them, so a closing window first deletes its own buffers, meshes and glyph textures, with its context current. The mesh caches stay per graphics context.
+ in whatever context was current. A core profile binds only names made in its own share group. So the core contexts of a display all share with one extra context of that display, and with its version. That context is never made current and lives as long as the display. Window contexts are destroyed when their windows close, and the share group survives them, so a closing window first deletes its own buffers, meshes and glyph textures, with its context current. The mesh caches are kept per window.
 </p>
 <p>
 A window opened with 
@@ -4304,7 +4346,7 @@ A window opened with
 </h3>
 <p>
 SDL builds 
-[<a class="cite" href="#cite-sdl3">12</a>] already drew 3D windows differently. There is one hidden window with a root context that is never deleted. Each 3D window has its own context, which shares objects with the root context and renders into a framebuffer object the size of the window. An on-screen 3D window is an OpenGL window, and a finished frame is copied straight to it. It is read back into the window's canvas only when something needs the canvas, so 
+[<a class="cite" href="#cite-sdl3">12</a>] draw 3D windows differently. There is one hidden window with a root context that is never deleted. Each 3D window has its own context, which shares objects with the root context and renders into a framebuffer object the size of the window. An on-screen 3D window is an OpenGL window, and a finished frame is copied straight to it. It is read back into the window's canvas only when something needs the canvas, so 
 <code>Pixel()</code>
 , 
 <code>WriteImage()</code>
@@ -4315,10 +4357,10 @@ SDL builds
 , read each frame back.
 </p>
 <p>
-The renderer keeps that design. The root context is made with the newest core profile there is, from 4.6 down to 3.3, forward compatible on macOS, and every window context with the same version. The context attributes are set again before every context is made, because SDL's own 2D renderers change them. If no core profile root context can be made, no 3D window opens.
+The root context is made with the newest core profile there is, from 4.6 down to 3.3, forward compatible on macOS, and every window context with the same version. The context attributes are set again before every context is made, because SDL's own 2D renderers change them. If no core profile root context can be made, no 3D window opens.
 </p>
 <p>
-Because SDL contexts share buffers, textures and programs, these outlive the context that made them. The backend deletes them one by one when a graphics context is freed. Vertex array objects are not shared, hence one per OpenGL context (
+Because SDL contexts share buffers, textures and programs, these outlive the context that made them. The backend deletes them one by one when a 3D window is closed. Vertex array objects are not shared, hence one per OpenGL context (
 <a href="utr30.html#sec-backend">section 6.3</a>
 ).
 </p>
@@ -4360,9 +4402,6 @@ The default viewing volume has not changed. The near plane is at distance 0.25 a
  from -0.125 to 0.125, whatever the shape of the window, and its height follows the window's aspect ratio. That is a horizontal angle of about 53.13 degrees.
 </p>
 <p>
-The 
-<code>fovangle</code>
- attribute was stored but never used, and setting it on a 3D window was a run-time error. It now works. 
 <code>WAttrib(w, &quot;fovangle=60&quot;)</code>
  sets the 
 <em>
@@ -4571,11 +4610,29 @@ A redraw starts from the attributes that the display list began with
 <strong>
 DrawString()
 </strong>
+, 
+<strong>
+DrawLine()
+</strong>
+, 
+<strong>
+DrawPoint()
+</strong>
+, 
+<strong>
+DrawPolygon()
+</strong>
+ and 
+<strong>
+DrawSegment()
+</strong>
  with 
 <code>buffer=on</code>
- leaves it to 
+ leave it to 
 <code>Refresh()</code>
- to show the frame, as the other drawing functions do. With 3 arguments and no string it is run-time error 103.
+ to show the frame, as the other drawing functions do; earlier releases showed it at each of these calls. 
+<code>DrawString()</code>
+ with 3 arguments and no string is run-time error 103.
 </p>
 </li>
 <li>
@@ -4603,7 +4660,7 @@ What programs can observe stays the same: the display list, matrix and light sem
 .
 </p>
 <h2 id="sec-testing">
-12. Testing and status
+12. Testing and frame rates
 </h2>
 <h3 id="12-1-the-test-suite">
 12.1 The test suite
@@ -4627,7 +4684,7 @@ What programs can observe stays the same: the display list, matrix and light sem
 <p>
 The tests open 3D windows, subwindows and 2D windows next to them, and must run cleanly on any 3D build. 
 <code>gl3d</code>
- checks 3D drawing by the pixels it reads back. Twenty-six tests are new:
+ checks 3D drawing by the pixels it reads back. These tests cover the renderer:
 </p>
 <ul>
 <li>
@@ -4908,56 +4965,21 @@ The tests open 3D windows, subwindows and 2D windows next to them, and must run 
  draws in hidden windows, reads their pixels, writes them into a file, changes the size of one, and shows it.
 </p>
 </li>
-</ul>
-<h3 id="12-2-what-has-been-checked-where">
-12.2 What has been checked where
-</h3>
-<ul>
 <li>
 <p>
-<strong>
-Linux, Mesa, X11 and SDL.
-</strong>
- The suite runs.
-</p>
-</li>
-<li>
-<p>
-<strong>
-macOS on Apple silicon, SDL build.
-</strong>
- The 3D windows get a context that reports 
-<code>4.1 Metal</code>
-, and an existing 3D game runs. This check was by hand; the OpenGL suite runs on a Mac's display too, but has not been run there for this work.
-</p>
-</li>
-<li>
-<p>
-<strong>
-Linux, NVIDIA, X11 and SDL.
-</strong>
- 
-<code>gltour</code>
- runs in both builds; 
-<a href="utr30.html#sec-fps">section 12.3</a>
- has its frame rates.
-</p>
-</li>
-<li>
-<p>
-<strong>
-Windows.
-</strong>
- Not yet run. Native Windows builds make core contexts through WGL (
-<a href="utr30.html#sec-windows">section 8.4</a>
-), but neither they nor the 
-<code>fullscreen</code>
- code for Windows have been run on Windows for this work.
+<code>edges</code>
+ draws corner cases: a matrix left pushed, lights given to 
+<code>open()</code>
+ and to 
+<code>Clone()</code>
+, long lists of coordinates, records that 
+<code>Texture()</code>
+ and a redraw refuse, and models with empty meshes, opposite rotations or numbers that are not finite.
 </p>
 </li>
 </ul>
 <h3 id="sec-fps">
-12.3 Frame rates
+12.2 Frame rates
 </h3>
 <p>
 <code>gltour</code>
@@ -5048,9 +5070,9 @@ Newer OpenGL on the same backend.
 </p>
 <p>
 <strong>
-Offscreen rendering.
+Render to texture.
 </strong>
- Framebuffer objects give render-to- texture, saving a 3D window as an image, and running the tests without a display.
+ Framebuffer objects would let a program draw a scene into a texture.
 </p>
 <p>
 <strong>
@@ -5126,7 +5148,7 @@ The shader language.
 <strong>
 Open questions.
 </strong>
- Appending to the display list from one thread while another redraws the window is not protected, as it was not before.
+ Appending to the display list from one thread while another redraws the window is not protected, and on X11 a 3D window can be drawn in only by the thread that opened it.
 </p>
 <h2 id="references">
 References

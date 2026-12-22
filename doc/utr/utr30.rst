@@ -100,7 +100,8 @@ there, as ``Normals()`` does.
   draws a copy of what a ``WSection()`` holds at another place
   (:ref:`section 7.17 <sec-sections>`).
 
-``IdentityMatrix(W)``, which always failed, works.
+``DrawString()`` on a 3D window returns its display-list record, as the
+other 3D drawing functions do.
 
 These window attributes are new or change:
 
@@ -167,9 +168,8 @@ for 3D text. All of these belong to OpenGL 2.1 :cite:`GL21`
 and earlier. OpenGL 3.x deprecated them, and the core profile
 of OpenGL 3.3 :cite:`GL33` does not have them at all.
 
-The goal of this work is to move Unicon 3D graphics to modern
-OpenGL, where everything is drawn by shaders. That has three
-parts.
+Unicon draws 3D graphics with modern OpenGL instead, where
+everything is drawn by shaders. That has three parts.
 
 **A newer OpenGL.** The renderer is written against the core
 profile of OpenGL 3.3. It is the oldest version that has
@@ -182,8 +182,8 @@ context up to 4.1 :cite:`GL41`, so the same renderer also gives
 macOS modern OpenGL.
 
 **Shaders.** Once every primitive is drawn by a shader, the
-shader can do more than the fixed-function pipeline could. The
-first step is a few built-in looks and fog, set from Unicon with
+shader can do more than the fixed-function pipeline could. There
+are built-in looks and fog, set from Unicon with
 ``Shading()`` and ``Fog()`` (:ref:`section 7.8 <sec-looks>`),
 with no shader code in the program, particles for smoke,
 fire and sparks (:ref:`section 7.9 <sec-particles>`), and
@@ -326,7 +326,7 @@ particles and effects one at a time, each with a caption naming
 the call that adds it. Build it in ``uni/gprogs`` and run it there
 as ``./gltour``; the window's title shows the frame
 rate, and at the end it writes the averages that
-:ref:`section 12.3 <sec-fps>` lists.
+:ref:`section 12.2 <sec-fps>` lists.
 
 .. _sec-arch:
 
@@ -352,9 +352,8 @@ drawing happens in the frontend.
 6.2 The frontend
 ----------------
 
-``r3dfront.ri`` keeps one ``struct u3d_state`` per OpenGL
-context: per graphics context on X11, per window on SDL. It
-holds:
+``r3dfront.ri`` keeps one ``struct u3d_state`` per 3D window,
+with the window's OpenGL context. It holds:
 
 - a modelview stack of 32 matrices and a projection stack of 2,
   the depths earlier releases allowed, with
@@ -391,10 +390,11 @@ error 151.
 newer than OpenGL 1.1 from the system headers. The 45 newer
 functions it calls (shaders, programs, uniforms, buffers,
 vertex arrays, framebuffers, ``glGenerateMipmap``) are looked up by name when
-the first 3D window opens: with ``glXGetProcAddressARB`` on X11
-and ``SDL_GL_GetProcAddress`` on SDL. There is no GLEW or other
-loader library. If any function is missing, the renderer is not
-used.
+the first 3D window opens: with ``glXGetProcAddressARB`` on X11,
+``SDL_GL_GetProcAddress`` on SDL and ``wglGetProcAddress`` on
+Windows. There is no GLEW or other loader library. If any
+function is missing, ``open()`` fails
+(:ref:`section 4 <sec-use>`).
 
 Each context gets a shader program for what is lit and
 textured, and once they are used one each for particles, the sky
@@ -689,8 +689,8 @@ texture made in one 3D window can be used in another (see
 7.4 Shapes, polygons and mesh modes
 -----------------------------------
 
-The tessellators for spheres, cylinders, disks and tori are
-written from scratch. They use the standard parameterizations
+The tessellators for spheres, cylinders, disks and tori are the
+renderer's own. They use the standard parameterizations
 and give ``slices`` and ``rings`` the same meaning as GLU, but
 not GLU's exact vertices. The cube is 36 vertices with face
 normals.
@@ -772,8 +772,8 @@ styles, as before:
    * - ``outline``
      - The lines of the glyph outline, in the scene.
    * - ``extrude``
-     - The polygon with a back face and sides. The depth is 0
-       for now, so it draws as the polygon style.
+     - The polygon with a back face and sides. The depth is 0,
+       so it draws as the polygon style.
    * - ``texture``
      - One rectangle per character in the scene, textured with
        the glyph's coverage and lit.
@@ -805,7 +805,7 @@ kerning applied. The string's position is multiplied by 64
 before layout, as in earlier releases, so programs place text
 with the same numbers as before.
 
-``DrawString()`` on a 3D window now returns its display-list
+``DrawString()`` on a 3D window returns its display-list
 record, as the other 3D drawing functions do.
 
 The program below draws a string in each style.
@@ -876,8 +876,9 @@ fog.
    Fog(W, color, near, far)          # record gl_fog
 
 ``Shading()`` picks how lit surfaces look. Its record has the
-fields ``look``, ``amount`` and ``color``; a null field takes
-its default.
+fields ``look``, ``amount`` and ``color``, where a null field
+takes its default, and ``params``, for the settings of a shader
+(:ref:`section 7.16 <sec-shaders>`).
 
 - ``default`` (or a null look) is the lighting of
   :ref:`section 7.2 <sec-lighting>`.
@@ -896,14 +897,17 @@ at ``far`` (default 100), linearly in between, measured along
 the view direction from the eye. ``Fog(W)``, with no color,
 turns fog off for what follows.
 
-Both functions fail on a look they do not know, a color they
-cannot parse, an ``amount`` below 0 (below 2 for ``toon``), or a
-``far`` that is not beyond ``near``. Colors go through the
-window's gamma correction, as ``Fg()`` does. A field of the
-record that holds such a value at a redraw is a run-time error at
-the next ``Refresh()``: 205, or 103 for a ``look`` or ``color``
-that is not a string and 102 for an ``amount``, ``near`` or
-``far`` that is not a number.
+Wrong values are treated as those of a window attribute are.
+Both functions fail on a color they cannot parse, an ``amount``
+below 0 (below 2 for ``toon``), or a ``far`` that is not beyond
+``near``. A look that is not known is run-time error 205, a
+``look`` or ``color`` that is not a string error 103, an
+``amount``, ``near`` or ``far`` that is not a number error 102,
+and a ``params`` that is not a table error 124. Colors go through
+the window's gamma correction, as ``Fg()`` does. A field of the
+record that holds any such value at a redraw is a run-time error
+at the next ``Refresh()``: 205 for those that make the call fail,
+and the error of the call for the others.
 
 Changing a field of the returned record changes the next redraw,
 as it does for the other display-list records. There is no
@@ -956,7 +960,7 @@ The record has the fields ``x``, ``y``, ``z`` and ``kind`` from
 the call, and ``rate``, ``burst``, ``life``, ``size``,
 ``speed``, ``spread``, ``area``, ``dx``, ``dy``, ``dz``,
 ``color`` and ``clock``, which start out null and take the
-kind's defaults:
+kind's defaults. The field ``emitter`` is the renderer's own.
 
 =========  ====  ====  =====  =====  ======  ====  ====  ============
 kind       rate  life  size   speed  spread  area  goes  color
@@ -976,7 +980,7 @@ units per second, and ``spread`` the angle in degrees of the
 cone around the direction (``dx``, ``dy``, ``dz``; the kind's
 when all three are null) in which they leave. They start within
 ``area`` of the emitter, on a disk across the direction: rain
-and snow fall from a disk 3 units across by default, above the
+and snow fall from a disk of radius 3 by default, above the
 scene. ``burst`` fires that many
 at once on the next draw and is then set back to 0. Each
 particle varies its own speed, size and life by about a quarter.
@@ -993,7 +997,9 @@ A program animates particles the way it animates anything else
 on the display list: it changes fields of the record and
 redraws. Moving the emitter leaves a trail, since particles are
 made along the way from its last position at times spread over
-the time since its last draw. Time is real time unless
+the time since its last draw. An emitter whose ``rate`` was 0 at
+its last draw leaves none: its particles start where it is now.
+Time is real time unless
 ``clock`` is a number, in which case it is the time in seconds;
 setting ``clock`` makes the result repeatable, as the tests do,
 or pauses the particles. ``rate`` 0 stops new particles; the
@@ -1012,13 +1018,14 @@ ones already out live out their lives.
    boom := DrawParticles(W, x, y, z, "spark")
    boom.rate := 0; boom.burst := 300
 
-``DrawParticles()`` fails on an unknown kind, a color it cannot
-parse, a negative ``rate``, ``burst``, ``size``, ``speed`` or ``area``, a
-``life`` that is not positive, a ``spread`` outside 0 to 180, or
-a negative ``clock``. A field that holds such a value at a
-redraw is a run-time error at the next ``Refresh()``: 205, or 103
-for a ``kind`` or ``color`` that is not a string and 102 for any
-other field that is not a number. Fog applies to particles: smoke
+An unknown kind is run-time error 205, a kind that is not a
+string error 103, and a position that is not a number error 102.
+A field that holds such a value at a redraw is the same error at
+the next ``Refresh()``. So is a ``color`` that is not a string,
+103, or not a color, 205, any other field that is not a number,
+102, and, all 205, a negative ``rate``, ``burst``, ``size``,
+``speed``, ``area`` or ``clock``, a ``life`` that is not positive
+and a ``spread`` outside 0 to 180. Fog applies to particles: smoke
 fades into the fog color, and fire fades out.
 
 The first program below is the rocket of the fragment above, made
@@ -1065,8 +1072,9 @@ frame, added to the display list by one function:
 
    Effect(W, kind, amount, color)    # record gl_effect
 
-The record has the fields ``kind``, ``amount`` and ``color``;
-null fields take the kind's defaults:
+The record has the fields ``kind``, ``amount`` and ``color``,
+where null fields take the kind's defaults, and ``params``, for
+the settings of a shader (:ref:`section 7.16 <sec-shaders>`):
 
 ============  =======  =======  =====================================
 kind          amount   color    what it does
@@ -1098,11 +1106,13 @@ redraw. Picking ignores effects.
    v := Effect(W, "vignette")
    v.color := "dark red"; v.amount := 1     # taking damage
 
-``Effect()`` fails on an unknown kind, a negative ``amount`` or
-a color it cannot parse. A field that holds such a value at a
-redraw is a run-time error at the next ``Refresh()``: 205, or 103
-for a ``kind`` or ``color`` that is not a string and 102 for an
-``amount`` that is not a number.
+``Effect()`` fails on a negative ``amount`` or a color it cannot
+parse. An unknown kind is run-time error 205, a ``kind`` or
+``color`` that is not a string error 103, an ``amount`` that is
+not a number error 102, and a ``params`` that is not a table error
+124. A field that holds any such value at a redraw is a run-time
+error at the next ``Refresh()``: 205 for a negative ``amount`` or
+an unknown color, and the error of the call for the others.
 
 The program below draws a small scene with the effect that its
 second argument names over it, bloom by default. Bloom picks up
@@ -1175,8 +1185,8 @@ then up and down, and adds them back; blur is the same two
 passes. Outlines turn depths into distances with the projection
 of the redraw and mark a pixel whose neighbors are more than
 about a tenth nearer or farther; if the depth cannot be copied,
-they mark jumps in brightness instead. The textures are kept per
-graphics context and made again when the window changes size.
+they mark jumps in brightness instead. The textures are kept
+with the window and made again when it changes size.
 
 .. _sec-skybox:
 
@@ -1217,10 +1227,13 @@ list: it covers only the pixels that nothing else has drawn.
 Moving the eye does not move it; turning the view turns it.
 Fog does not reach it, and picking ignores it. If the list holds
 more than one sky, the last one shows. ``Skybox()`` fails on an
-image it cannot read or a color it cannot parse. A color field
-that holds such a value at a redraw, or a null ``top`` with no
-``texture``, is a run-time error at the next ``Refresh()``: 205,
-or 103 for a value that is not a string.
+image it cannot read or a color it cannot parse. A value that is
+neither a string nor the record of ``Texture()``, and
+``Skybox(W)`` with no value at all, are run-time error 103. A
+color field that holds such a value at a redraw, or a null ``top``
+with no ``texture``, is a run-time error at the next
+``Refresh()``: 205 for a string that is not a color, and 103 for
+the others.
 
 The program below puts a gradient sky behind a small scene, or
 the panorama in the image file that its second argument names.
@@ -1293,10 +1306,12 @@ shadows off. Picking ignores them.
 
 ``Shadows()`` fails on an ``amount`` that is not from 0 to 1, a
 ``size`` that is not positive, a light that is not from 0 to 7,
-or a list that is empty or has more than four lights. A field
-that holds such a value at a redraw is a run-time error at the
-next ``Refresh()``: 205, or 102 for an ``amount`` or ``size``
-that is not a number and 101 for a light that is not an integer.
+or a list that is empty or has more than four lights. An
+``amount`` or ``size`` that is not a number is run-time error 102,
+and a light that is not an integer error 101. A field that holds
+any such value at a redraw is a run-time error at the next
+``Refresh()``: 205 for those that make the call fail, and the
+error of the call for the others.
 
 ::
 
@@ -1393,6 +1408,8 @@ field           default      what it is
                              bones; a value moves that bone
 ==============  ===========  ======================================
 
+The field ``instance`` is the renderer's own.
+
 With a null ``frame`` the animation plays by itself as long as
 the window is redrawn: every redraw moves it on by the time since
 the last one, times ``speed``, times the keys per second that the
@@ -1457,7 +1474,7 @@ under the transformations in effect, so ``Rotate()`` turns it and
 with their textures, which are looked for under the name the
 file gives, then beside the model, then in the current
 directory; a part without a material is drawn in the material
-and texture in effect. With ``texmode=replace`` or
+and texture in effect. With ``texmode=on`` or
 ``texmode=blend`` a material's texture is applied that way;
 otherwise it is multiplied by the lit material. A material whose
 diffuse alpha is less than 1 is see-through
@@ -1510,7 +1527,9 @@ extensions is not read at all.
 ``DrawModel()`` fails if the file cannot be read as a ``.x``
 text file, or, for a name that ends in ``.gltf`` or ``.glb``,
 as a glTF 2.0 file, or if the model has no animation of that
-name. Every index, offset, count and length in a glTF file is
+name. A position that is not a number is run-time error 102, and
+a model or animation that is not a string error 103. Every index,
+offset, count and length in a glTF file is
 checked against what it refers to, and a file that is not valid
 fails. ``frame``,
 ``speed``, ``clock`` and ``fade`` are not negative. A ``frame``
@@ -1533,7 +1552,9 @@ the figures move, the second changes between two animations every
 three seconds and blends into each over half a second. For its
 picture the program sets ``frame`` to pose each figure at a
 chosen point of its animation. The model is the robot of
-``uni/3d/models``, which has fourteen animations.
+``uni/3d/models``, which has fourteen animations. The program's
+first argument names another model, and its second the image
+file.
 
 .. literalinclude:: utr30/models.icn
    :language: unicon
@@ -1562,9 +1583,8 @@ parent is taken apart into a position, a rotation and a scaling,
 each is blended with the part of the pose the fade started from,
 and the matrix is put together again. The matrices of ``bones``
 are then multiplied in before the skeleton is multiplied down,
-which is what makes the bones below follow. The shader-based
-renderer keeps the vertices and
-triangles of each model on the GPU for as long as the window
+which is what makes the bones below follow. The renderer keeps
+the vertices and triangles of each model on the GPU for as long as the window
 lasts. At each draw it sends only the bone matrices, as the rows
 of a small floating-point texture, and the default vertex shader
 blends them by the weights of every vertex, so an animated model
@@ -1737,7 +1757,10 @@ The rest of the renderer goes on around them: the light and the
 texture are on the color that ``surface()`` gets, and fog goes
 over what it returns; what ``shape()`` moves is lit by the
 normals of the moved surface, which are worked out from
-``shape()`` itself, and casts its shadow from where it is. The
+``shape()`` itself, and casts its shadow from where it is. A
+function that only one of the two needs is compiled for that one's
+stage alone, so one for ``surface()`` can use what GLSL has for
+fragments only, such as ``dFdx()``. The
 multiple-line strings of Unicon, between ``"""``, hold the source
 as it is written.
 
@@ -1938,8 +1961,13 @@ section.
 
 A section can hold copies of others, 32 deep; one that draws
 itself is run-time error 157. A section that is still open, or
-that is not in the window's display list, is error 156, and a
-value that is not a section error 107. The entries of
+that is not in the window's display list, is error 156, a
+value that is not a section error 107, and a position that is
+not a number error 102. A copy starts from the matrices in effect
+where it is drawn and has matrix stacks of its own, of the full
+depth wherever it is drawn. A section that pops a matrix that
+was pushed before it began can be drawn where it stands but not
+as a copy: the copy is run-time error 151 when it is drawn. The entries of
 ``Effect()``, ``Skybox()`` and ``Shadows()``, which are for the
 whole frame, are passed by in a copy. Particles in a copy are
 emitted by each copy.
@@ -2076,8 +2104,7 @@ that display, and with its version. That context is never made
 current and lives as long as the display. Window contexts are destroyed when their
 windows close, and the share group survives them, so a closing
 window first deletes its own buffers, meshes and glyph textures,
-with its context current. The mesh caches stay per graphics
-context.
+with its context current. The mesh caches are kept per window.
 
 A window opened with ``canvas=hidden`` has no X window to draw on.
 Its frames go to a GLX pixel buffer of the window's size, which
@@ -2090,7 +2117,7 @@ shown, it keeps its context and what it has drawn.
 8.2 SDL
 -------
 
-SDL builds :cite:`SDL3` already drew 3D windows differently.
+SDL builds :cite:`SDL3` draw 3D windows differently.
 There is one hidden window with a root context that is never
 deleted. Each 3D window has its own context, which shares
 objects with the root context and renders into a framebuffer
@@ -2101,7 +2128,7 @@ the canvas, so ``Pixel()``, ``WriteImage()`` and ``CopyArea()``
 see what was drawn. Subwindows, and every window with
 ``UNICON_GLDIRECT=0``, read each frame back.
 
-The renderer keeps that design. The root context is made with
+The root context is made with
 the newest core profile there is, from 4.6 down to 3.3, forward
 compatible on macOS, and every window context with the same
 version. The context attributes are set again before every
@@ -2110,7 +2137,7 @@ no core profile root context can be made, no 3D window opens.
 
 Because SDL contexts share buffers, textures and programs, these
 outlive the context that made them. The backend deletes them
-one by one when a graphics context is freed. Vertex array
+one by one when a 3D window is closed. Vertex array
 objects are not shared, hence one per OpenGL context
 (:ref:`section 6.3 <sec-backend>`).
 
@@ -2155,8 +2182,6 @@ the view spans ``x`` from -0.125 to 0.125, whatever the shape of
 the window, and its height follows the window's aspect ratio.
 That is a horizontal angle of about 53.13 degrees.
 
-The ``fovangle`` attribute was stored but never used, and
-setting it on a 3D window was a run-time error. It now works.
 ``WAttrib(w, "fovangle=60")`` sets the
 *vertical* angle of view in degrees, as ``gluPerspective()``
 does: the half height at the near plane becomes
@@ -2254,9 +2279,12 @@ matter to programs.
   ``normode``, ``Normals()``, the font, ``overlay`` and ``layer``.
 - **A redraw starts from the attributes that the display list
   began with**, not from those that the last redraw ended with.
-- **DrawString()** with ``buffer=on`` leaves it to ``Refresh()`` to
-  show the frame, as the other drawing functions do. With 3
-  arguments and no string it is run-time error 103.
+- **DrawString()**, **DrawLine()**, **DrawPoint()**,
+  **DrawPolygon()** and **DrawSegment()** with ``buffer=on`` leave
+  it to ``Refresh()`` to show the frame, as the other drawing
+  functions do; earlier releases showed it at each of these
+  calls. ``DrawString()`` with 3 arguments and no string is
+  run-time error 103.
 - **IdentityMatrix()** undoes the changes to the current matrix
   since the redraw, or the copy of the section, began.
 - **OpenGL 3.3.** A 3D window needs an OpenGL 3.3 core profile
@@ -2268,8 +2296,8 @@ limits, the default view, and the contents of ``&pick``.
 
 .. _sec-testing:
 
-12. Testing and status
-======================
+12. Testing and frame rates
+===========================
 
 12.1 The test suite
 -------------------
@@ -2285,7 +2313,8 @@ but ``fullscreen``.
 
 The tests open 3D windows, subwindows and 2D windows next to
 them, and must run cleanly on any 3D build. ``gl3d`` checks 3D
-drawing by the pixels it reads back. Twenty-six tests are new:
+drawing by the pixels it reads back. These tests cover the
+renderer:
 
 - ``frames`` draws thirteen scenes, each in a new window:
   shapes, sphere detail, materials, lights, transforms,
@@ -2455,25 +2484,14 @@ drawing by the pixels it reads back. Twenty-six tests are new:
   do with a shader, and the error and the line of each mistake.
 - ``hidden`` draws in hidden windows, reads their pixels, writes
   them into a file, changes the size of one, and shows it.
-
-12.2 What has been checked where
---------------------------------
-
-- **Linux, Mesa, X11 and SDL.** The suite runs.
-- **macOS on Apple silicon, SDL build.** The 3D windows get a
-  context that reports ``4.1 Metal``, and an existing 3D game
-  runs. This check was by hand; the OpenGL suite runs on a
-  Mac's display too, but has not been run there for this work.
-- **Linux, NVIDIA, X11 and SDL.** ``gltour`` runs in both
-  builds; :ref:`section 12.3 <sec-fps>` has its frame rates.
-- **Windows.** Not yet run. Native Windows builds make core
-  contexts through WGL (:ref:`section 8.4 <sec-windows>`), but
-  neither they nor the ``fullscreen`` code for Windows have
-  been run on Windows for this work.
+- ``edges`` draws corner cases: a matrix left pushed, lights given
+  to ``open()`` and to ``Clone()``, long lists of coordinates,
+  records that ``Texture()`` and a redraw refuse, and models with
+  empty meshes, opposite rotations or numbers that are not finite.
 
 .. _sec-fps:
 
-12.3 Frame rates
+12.2 Frame rates
 ----------------
 
 ``gltour`` (:ref:`section 5 <sec-example>`) writes the frame rate
@@ -2538,9 +2556,8 @@ OpenGL backend can turn on what that version offers, such as tessellation (4.0),
 shaders and debug output (4.3), rather than being duplicated
 per version.
 
-**Offscreen rendering.** Framebuffer objects give render-to-
-texture, saving a 3D window as an image, and running the tests
-without a display.
+**Render to texture.** Framebuffer objects would let a program
+draw a scene into a texture.
 
 **Extruded text.** Extruded text needs a depth.
 
@@ -2601,8 +2618,8 @@ later sit on this backend instead of keeping its own OpenGL
 code.
 
 **Open questions.** Appending to the display list from one
-thread while another redraws the window is not protected, as it
-was not before.
+thread while another redraws the window is not protected, and on X11
+a 3D window can be drawn in only by the thread that opened it.
 
 References
 ==========

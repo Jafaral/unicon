@@ -131,7 +131,7 @@ Programs written for earlier releases run unchanged. The language gains nine fun
 
 \end{itemize}
 
-\texttt{IdentityMatrix(\allowbreak{}W)}, which always failed, works.
+\texttt{DrawString(\allowbreak{})} on a 3D window returns its display-list record, as the other 3D drawing functions do.
 
 
 These window attributes are new or change:
@@ -183,13 +183,13 @@ A 3D window needs an OpenGL 3.3 core profile; where there is none, \texttt{open(
 Every 3D window in Unicon was drawn by the fixed-function pipeline: \texttt{glBegin(\allowbreak{})} and \texttt{glEnd(\allowbreak{})}, the OpenGL matrix stacks, \texttt{glLight*(\allowbreak{})} and \texttt{glMaterial*(\allowbreak{})}, GLU quadrics for spheres, cylinders and disks, texture coordinate generation, \texttt{glRenderMode(\allowbreak{}GL\_\allowbreak{}SELECT)} for picking, and FTGL [4] for 3D text. All of these belong to OpenGL 2.1 [5] and earlier. OpenGL 3.x deprecated them, and the core profile of OpenGL 3.3 [6] does not have them at all.
 
 
-The goal of this work is to move Unicon 3D graphics to modern OpenGL, where everything is drawn by shaders. That has three parts.
+Unicon draws 3D graphics with modern OpenGL instead, where everything is drawn by shaders. That has three parts.
 
 
 \textbf{A newer OpenGL.} The renderer is written against the core profile of OpenGL 3.3. It is the oldest version that has everything the renderer needs, and the newest that nearly every current driver offers, so 3.3 is the floor. Newer versions are used for what they add, on top of the same code, when a driver has them. On macOS the core profile is the only way past OpenGL 2.1: Apple offers a legacy 2.1 context or a core context up to 4.1 [7], so the same renderer also gives macOS modern OpenGL.
 
 
-\textbf{Shaders.} Once every primitive is drawn by a shader, the shader can do more than the fixed-function pipeline could. The first step is a few built-in looks and fog, set from Unicon with \texttt{Shading(\allowbreak{})} and \texttt{Fog(\allowbreak{})} (\hyperref[utr30-sec-looks]{section 7.8}), with no shader code in the program, particles for smoke, fire and sparks (\hyperref[utr30-sec-particles]{section 7.9}), and effects over the whole frame, such as bloom and outlines (\hyperref[utr30-sec-effects]{section 7.10}), a sky behind the scene (\hyperref[utr30-sec-skybox]{section 7.11}), and shadows (\hyperref[utr30-sec-shadows]{section 7.12}). Animated models are skinned by the vertex shader (\hyperref[utr30-sec-models]{section 7.13}). Where these fall short, a program can write shaders of its own (\hyperref[utr30-sec-shaders]{section 7.16}).
+\textbf{Shaders.} Once every primitive is drawn by a shader, the shader can do more than the fixed-function pipeline could. There are built-in looks and fog, set from Unicon with \texttt{Shading(\allowbreak{})} and \texttt{Fog(\allowbreak{})} (\hyperref[utr30-sec-looks]{section 7.8}), with no shader code in the program, particles for smoke, fire and sparks (\hyperref[utr30-sec-particles]{section 7.9}), and effects over the whole frame, such as bloom and outlines (\hyperref[utr30-sec-effects]{section 7.10}), a sky behind the scene (\hyperref[utr30-sec-skybox]{section 7.11}), and shadows (\hyperref[utr30-sec-shadows]{section 7.12}). Animated models are skinned by the vertex shader (\hyperref[utr30-sec-models]{section 7.13}). Where these fall short, a program can write shaders of its own (\hyperref[utr30-sec-shaders]{section 7.16}).
 
 
 \textbf{A frontend separate from its backend.} The renderer keeps its own matrices, lights and meshes, and hands the graphics API only vertices and a small description of state. The language-level facilities sit in a frontend; the graphics API sits in a backend, the same split that 2D graphics already has between its X11, SDL and Windows code. A second backend, such as one built on the SDL GPU API (Metal on macOS, Direct3D 12 on Windows, Vulkan elsewhere), can then be added without touching the frontend.
@@ -279,7 +279,7 @@ Run it as \texttt{.\allowbreak{}/\allowbreak{}shapes}. The first line of output 
 \end{figure}
 
 
-For the newer features, \texttt{uni/\allowbreak{}gprogs/\allowbreak{}gltour.\allowbreak{}icn} flies a camera through a small scene and adds a look, fog, a sky, shadows, particles and effects one at a time, each with a caption naming the call that adds it. Build it in \texttt{uni/\allowbreak{}gprogs} and run it there as \texttt{.\allowbreak{}/\allowbreak{}gltour}; the window's title shows the frame rate, and at the end it writes the averages that \hyperref[utr30-sec-fps]{section 12.3} lists.
+For the newer features, \texttt{uni/\allowbreak{}gprogs/\allowbreak{}gltour.\allowbreak{}icn} flies a camera through a small scene and adds a look, fog, a sky, shadows, particles and effects one at a time, each with a caption naming the call that adds it. Build it in \texttt{uni/\allowbreak{}gprogs} and run it there as \texttt{.\allowbreak{}/\allowbreak{}gltour}; the window's title shows the frame rate, and at the end it writes the averages that \hyperref[utr30-sec-fps]{section 12.2} lists.
 
 \section*{6. Architecture}
 \phantomsection
@@ -300,7 +300,7 @@ There is one walker and one set of display-list semantics. \texttt{WSection(\all
 \addcontentsline{toc}{subsection}{6.2 The frontend}
 \label{utr30-6-2-the-frontend}
 
-\texttt{r3dfront.\allowbreak{}ri} keeps one \texttt{struct\uscribettsp{}u3d\_\allowbreak{}state} per OpenGL context: per graphics context on X11, per window on SDL. It holds:
+\texttt{r3dfront.\allowbreak{}ri} keeps one \texttt{struct\uscribettsp{}u3d\_\allowbreak{}state} per 3D window, with the window's OpenGL context. It holds:
 
 \begin{itemize}
 \item 
@@ -355,7 +355,7 @@ The matrix functions change the \emph{live} matrices, the ones that \texttt{Tran
 \addcontentsline{toc}{subsection}{6.3 The backend}
 \label{utr30-sec-backend}
 
-\texttt{rglcore.\allowbreak{}ri} is the OpenGL 3.3 core backend. It needs nothing newer than OpenGL 1.1 from the system headers. The 45 newer functions it calls (shaders, programs, uniforms, buffers, vertex arrays, framebuffers, \texttt{glGenerateMipmap}) are looked up by name when the first 3D window opens: with \texttt{glXGetProcAddressARB} on X11 and \texttt{SDL\_\allowbreak{}GL\_\allowbreak{}GetProcAddress} on SDL. There is no GLEW or other loader library. If any function is missing, the renderer is not used.
+\texttt{rglcore.\allowbreak{}ri} is the OpenGL 3.3 core backend. It needs nothing newer than OpenGL 1.1 from the system headers. The 45 newer functions it calls (shaders, programs, uniforms, buffers, vertex arrays, framebuffers, \texttt{glGenerateMipmap}) are looked up by name when the first 3D window opens: with \texttt{glXGetProcAddressARB} on X11, \texttt{SDL\_\allowbreak{}GL\_\allowbreak{}GetProcAddress} on SDL and \texttt{wglGetProcAddress} on Windows. There is no GLEW or other loader library. If any function is missing, \texttt{open(\allowbreak{})} fails (\hyperref[utr31-sec-use]{section 4}).
 
 
 Each context gets a shader program for what is lit and textured, and once they are used one each for particles, the sky and effects; one stream buffer for vertices that are drawn once, and the vertex buffers of its cached meshes. A core profile draws nothing without a vertex array object, and vertex array objects are never shared between OpenGL contexts. So each OpenGL context binds one vertex array object for good, and the vertex layout is given at each draw.
@@ -639,7 +639,7 @@ Texture names are kept in the display's table as before, so a texture made in on
 \addcontentsline{toc}{subsection}{7.4 Shapes, polygons and mesh modes}
 \label{utr30-7-4-shapes-polygons-and-mesh-modes}
 
-The tessellators for spheres, cylinders, disks and tori are written from scratch. They use the standard parameterizations and give \texttt{slices} and \texttt{rings} the same meaning as GLU, but not GLU's exact vertices. The cube is 36 vertices with face normals.
+The tessellators for spheres, cylinders, disks and tori are the renderer's own. They use the standard parameterizations and give \texttt{slices} and \texttt{rings} the same meaning as GLU, but not GLU's exact vertices. The cube is 36 vertices with face normals.
 
 
 \texttt{meshmode} selects how the vertices of a polygon connect: \texttt{points}, \texttt{lines}, \texttt{linestrip}, \texttt{lineloop}, \texttt{triangles}, \texttt{trianglefan}, \texttt{trianglestrip}, \texttt{quads}, \texttt{quadstrip} or \texttt{polygon}. A core profile has no quads and no polygons. The frontend turns every mode other than points, lines and plain triangles into separate triangles: quads become two triangles each, a quad strip becomes pairs of triangles, a fan or a polygon becomes a fan of triangles from the first vertex, and a triangle strip keeps its alternating winding.
@@ -788,7 +788,7 @@ Style & How it is drawn \\
 \endlastfoot
 \texttt{polygon} & Triangles from the glyph outline, lit, in the scene. \\
 \texttt{outline} & The lines of the glyph outline, in the scene. \\
-\texttt{extrude} & The polygon with a back face and sides. The depth is 0 for now, so it draws as the polygon style. \\
+\texttt{extrude} & The polygon with a back face and sides. The depth is 0, so it draws as the polygon style. \\
 \texttt{texture} & One rectangle per character in the scene, textured with the glyph's coverage and lit. \\
 \texttt{pixmap} & Anti-aliased glyphs at the font's size in pixels, facing the screen at the projected position of the string's origin, unlit, in the material's diffuse color. \\
 \texttt{bitmap} & As \texttt{pixmap}, but rendered by FreeType in one bit per pixel. \\
@@ -801,7 +801,7 @@ Outlines are read in font units. Curves are flattened into 3 to 12 line segments
 Strings are UTF-8. A byte that does not start a well-formed UTF-8 sequence is taken as a Latin-1 character, so existing Latin-1 strings still draw. Text is not shaped: there is one glyph per character, from left to right, with the font's kerning applied. The string's position is multiplied by 64 before layout, as in earlier releases, so programs place text with the same numbers as before.
 
 
-\texttt{DrawString(\allowbreak{})} on a 3D window now returns its display-list record, as the other 3D drawing functions do.
+\texttt{DrawString(\allowbreak{})} on a 3D window returns its display-list record, as the other 3D drawing functions do.
 
 
 The program below draws a string in each style.
@@ -864,7 +864,7 @@ Fog(W, color, near, far)          # record gl_fog
 \end{uscribeshaded}
 
 
-\texttt{Shading(\allowbreak{})} picks how lit surfaces look. Its record has the fields \texttt{look}, \texttt{amount} and \texttt{color}; a null field takes its default.
+\texttt{Shading(\allowbreak{})} picks how lit surfaces look. Its record has the fields \texttt{look}, \texttt{amount} and \texttt{color}, where a null field takes its default, and \texttt{params}, for the settings of a shader (\hyperref[utr30-sec-shaders]{section 7.16}).
 
 \begin{itemize}
 \item 
@@ -892,7 +892,7 @@ Fog(W, color, near, far)          # record gl_fog
 \texttt{Fog(\allowbreak{})} makes what is drawn fade into \texttt{color} with distance: fully visible up to \texttt{near} (default 0) and gone into the fog at \texttt{far} (default 100), linearly in between, measured along the view direction from the eye. \texttt{Fog(\allowbreak{}W)}, with no color, turns fog off for what follows.
 
 
-Both functions fail on a look they do not know, a color they cannot parse, an \texttt{amount} below 0 (below 2 for \texttt{toon}), or a \texttt{far} that is not beyond \texttt{near}. Colors go through the window's gamma correction, as \texttt{Fg(\allowbreak{})} does. A field of the record that holds such a value at a redraw is a run-time error at the next \texttt{Refresh(\allowbreak{})}: 205, or 103 for a \texttt{look} or \texttt{color} that is not a string and 102 for an \texttt{amount}, \texttt{near} or \texttt{far} that is not a number.
+Wrong values are treated as those of a window attribute are. Both functions fail on a color they cannot parse, an \texttt{amount} below 0 (below 2 for \texttt{toon}), or a \texttt{far} that is not beyond \texttt{near}. A look that is not known is run-time error 205, a \texttt{look} or \texttt{color} that is not a string error 103, an \texttt{amount}, \texttt{near} or \texttt{far} that is not a number error 102, and a \texttt{params} that is not a table error 124. Colors go through the window's gamma correction, as \texttt{Fg(\allowbreak{})} does. A field of the record that holds any such value at a redraw is a run-time error at the next \texttt{Refresh(\allowbreak{})}: 205 for those that make the call fail, and the error of the call for the others.
 
 
 Changing a field of the returned record changes the next redraw, as it does for the other display-list records. There is no separate function to set shader values: the record's fields are them.
@@ -960,7 +960,7 @@ DrawParticles(W, x, y, z, kind)   # record gl_particles
 \end{uscribeshaded}
 
 
-\texttt{kind} is \texttt{"smoke"} (the default), \texttt{"flame"}, \texttt{"spark"}, \texttt{"dust"}, \texttt{"steam"}, \texttt{"rain"} or \texttt{"snow"}. The record has the fields \texttt{x}, \texttt{y}, \texttt{z} and \texttt{kind} from the call, and \texttt{rate}, \texttt{burst}, \texttt{life}, \texttt{size}, \texttt{speed}, \texttt{spread}, \texttt{area}, \texttt{dx}, \texttt{dy}, \texttt{dz}, \texttt{color} and \texttt{clock}, which start out null and take the kind's defaults:
+\texttt{kind} is \texttt{"smoke"} (the default), \texttt{"flame"}, \texttt{"spark"}, \texttt{"dust"}, \texttt{"steam"}, \texttt{"rain"} or \texttt{"snow"}. The record has the fields \texttt{x}, \texttt{y}, \texttt{z} and \texttt{kind} from the call, and \texttt{rate}, \texttt{burst}, \texttt{life}, \texttt{size}, \texttt{speed}, \texttt{spread}, \texttt{area}, \texttt{dx}, \texttt{dy}, \texttt{dz}, \texttt{color} and \texttt{clock}, which start out null and take the kind's defaults. The field \texttt{emitter} is the renderer's own.
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*9)*1/9+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*9)*1/9+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*9)*1/9+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*9)*1/9+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*9)*1/9+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*9)*1/9+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*9)*1/9+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*9)*1/9+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*9)*1/9+2\tabcolsep*(1-1)\relax}}
 \hline
@@ -985,10 +985,10 @@ kind & rate & life & size & speed & spread & area & goes & color \\
 \end{longtable}
 
 
-\texttt{rate} is particles per second, \texttt{life} their life in seconds, \texttt{size} the half width of one, \texttt{speed} its speed in units per second, and \texttt{spread} the angle in degrees of the cone around the direction (\texttt{dx}, \texttt{dy}, \texttt{dz}; the kind's when all three are null) in which they leave. They start within \texttt{area} of the emitter, on a disk across the direction: rain and snow fall from a disk 3 units across by default, above the scene. \texttt{burst} fires that many at once on the next draw and is then set back to 0. Each particle varies its own speed, size and life by about a quarter. Smoke slows down, grows to three times its size, billows and thins out; a flame shrinks and turns red; sparks fall; dust is thrown out, slows down and settles; steam swells and is soon gone; rain falls in streaks along its path; snow drifts down and sways. Flames and sparks add their light to what is behind them; the other kinds are blended over it. Particles do not collide with anything, so rain and snow fall for their \texttt{life} times their \texttt{speed}.
+\texttt{rate} is particles per second, \texttt{life} their life in seconds, \texttt{size} the half width of one, \texttt{speed} its speed in units per second, and \texttt{spread} the angle in degrees of the cone around the direction (\texttt{dx}, \texttt{dy}, \texttt{dz}; the kind's when all three are null) in which they leave. They start within \texttt{area} of the emitter, on a disk across the direction: rain and snow fall from a disk of radius 3 by default, above the scene. \texttt{burst} fires that many at once on the next draw and is then set back to 0. Each particle varies its own speed, size and life by about a quarter. Smoke slows down, grows to three times its size, billows and thins out; a flame shrinks and turns red; sparks fall; dust is thrown out, slows down and settles; steam swells and is soon gone; rain falls in streaks along its path; snow drifts down and sways. Flames and sparks add their light to what is behind them; the other kinds are blended over it. Particles do not collide with anything, so rain and snow fall for their \texttt{life} times their \texttt{speed}.
 
 
-A program animates particles the way it animates anything else on the display list: it changes fields of the record and redraws. Moving the emitter leaves a trail, since particles are made along the way from its last position at times spread over the time since its last draw. Time is real time unless \texttt{clock} is a number, in which case it is the time in seconds; setting \texttt{clock} makes the result repeatable, as the tests do, or pauses the particles. \texttt{rate} 0 stops new particles; the ones already out live out their lives.
+A program animates particles the way it animates anything else on the display list: it changes fields of the record and redraws. Moving the emitter leaves a trail, since particles are made along the way from its last position at times spread over the time since its last draw. An emitter whose \texttt{rate} was 0 at its last draw leaves none: its particles start where it is now. Time is real time unless \texttt{clock} is a number, in which case it is the time in seconds; setting \texttt{clock} makes the result repeatable, as the tests do, or pauses the particles. \texttt{rate} 0 stops new particles; the ones already out live out their lives.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -1006,7 +1006,7 @@ boom.rate := 0; boom.burst := 300
 \end{uscribeshaded}
 
 
-\texttt{DrawParticles(\allowbreak{})} fails on an unknown kind, a color it cannot parse, a negative \texttt{rate}, \texttt{burst}, \texttt{size}, \texttt{speed} or \texttt{area}, a \texttt{life} that is not positive, a \texttt{spread} outside 0 to 180, or a negative \texttt{clock}. A field that holds such a value at a redraw is a run-time error at the next \texttt{Refresh(\allowbreak{})}: 205, or 103 for a \texttt{kind} or \texttt{color} that is not a string and 102 for any other field that is not a number. Fog applies to particles: smoke fades into the fog color, and fire fades out.
+An unknown kind is run-time error 205, a kind that is not a string error 103, and a position that is not a number error 102. A field that holds such a value at a redraw is the same error at the next \texttt{Refresh(\allowbreak{})}. So is a \texttt{color} that is not a string, 103, or not a color, 205, any other field that is not a number, 102, and, all 205, a negative \texttt{rate}, \texttt{burst}, \texttt{size}, \texttt{speed}, \texttt{area} or \texttt{clock}, a \texttt{life} that is not positive and a \texttt{spread} outside 0 to 180. Fog applies to particles: smoke fades into the fog color, and fire fades out.
 
 
 The first program below is the rocket of the fragment above, made whole. It flies for three seconds, or as many as its second argument says, at 30 frames a second with \texttt{clock} set, so it draws the same each time. The second program draws every kind from an emitter of its own.
@@ -1112,7 +1112,7 @@ Effect(W, kind, amount, color)    # record gl_effect
 \end{uscribeshaded}
 
 
-The record has the fields \texttt{kind}, \texttt{amount} and \texttt{color}; null fields take the kind's defaults:
+The record has the fields \texttt{kind}, \texttt{amount} and \texttt{color}, where null fields take the kind's defaults, and \texttt{params}, for the settings of a shader (\hyperref[utr30-sec-shaders]{section 7.16}):
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}}
 \hline
@@ -1150,7 +1150,17 @@ v.color := "dark red"; v.amount := 1     # taking damage
 \end{uscribeshaded}
 
 
-\texttt{Effect(\allowbreak{})} fails on an unknown kind, a negative \texttt{amount} or a color it cannot parse. A field that holds such a value at a redraw is a run-time error at the next \texttt{Refresh(\allowbreak{})}: 205, or 103 for a \texttt{kind} or \texttt{color} that is not a string and 102 for an \texttt{amount} that is not a number.
+\texttt{Effect(\allowbreak{})} fails on a negative \texttt{amount} or a color it cannot parse. An unknown kind is run-time error 205, a \texttt{kind} or \texttt{color} that is not a string error 103, an \texttt{amount} that is not a number error 102, and a \texttt{params} that is not a table error
+
+\begin{enumerate}
+\item 
+
+A field that holds any such value at a redraw is a run-time
+
+
+\end{enumerate}
+
+error at the next \texttt{Refresh(\allowbreak{})}: 205 for a negative \texttt{amount} or an unknown color, and the error of the call for the others.
 
 
 The program below draws a small scene with the effect that its second argument names over it, bloom by default. Bloom picks up what is brightest: the ball lit from within and the pale cube.
@@ -1222,7 +1232,7 @@ hurt.amount := 1; hurt.color := "dark red"   # the player is hit
 The two also cost differently. A look of \texttt{Shading(\allowbreak{})} adds a few operations to each pixel of the surfaces it covers and nothing elsewhere. An effect is drawn in passes over every pixel of the window, one for most kinds, two for \texttt{blur} and four for \texttt{bloom}, so its cost grows with the size of the window and not with the scene.
 
 
-The backend copies the frame into a texture when the redraw is done, and its depth too if an outline needs it. Each pass is one triangle that covers the window, drawn by a third small shader program into another texture, and the last pass into the frame itself. The frame keeps its depth, so what is drawn later is still hidden behind what is in front of it. Bloom keeps the pixels brighter than about 0.6, blurs them across and then up and down, and adds them back; blur is the same two passes. Outlines turn depths into distances with the projection of the redraw and mark a pixel whose neighbors are more than about a tenth nearer or farther; if the depth cannot be copied, they mark jumps in brightness instead. The textures are kept per graphics context and made again when the window changes size.
+The backend copies the frame into a texture when the redraw is done, and its depth too if an outline needs it. Each pass is one triangle that covers the window, drawn by a third small shader program into another texture, and the last pass into the frame itself. The frame keeps its depth, so what is drawn later is still hidden behind what is in front of it. Bloom keeps the pixels brighter than about 0.6, blurs them across and then up and down, and adds them back; blur is the same two passes. Outlines turn depths into distances with the projection of the redraw and mark a pixel whose neighbors are more than about a tenth nearer or farther; if the depth cannot be copied, they mark jumps in brightness instead. The textures are kept with the window and made again when it changes size.
 
 \subsection*{7.11 Skybox}
 \phantomsection
@@ -1250,7 +1260,7 @@ Skybox(W, "clouds.jpg")                     # a photographed sky
 \end{uscribeshaded}
 
 
-The sky lies behind everything, wherever the record is in the list: it covers only the pixels that nothing else has drawn. Moving the eye does not move it; turning the view turns it. Fog does not reach it, and picking ignores it. If the list holds more than one sky, the last one shows. \texttt{Skybox(\allowbreak{})} fails on an image it cannot read or a color it cannot parse. A color field that holds such a value at a redraw, or a null \texttt{top} with no \texttt{texture}, is a run-time error at the next \texttt{Refresh(\allowbreak{})}: 205, or 103 for a value that is not a string.
+The sky lies behind everything, wherever the record is in the list: it covers only the pixels that nothing else has drawn. Moving the eye does not move it; turning the view turns it. Fog does not reach it, and picking ignores it. If the list holds more than one sky, the last one shows. \texttt{Skybox(\allowbreak{})} fails on an image it cannot read or a color it cannot parse. A value that is neither a string nor the record of \texttt{Texture(\allowbreak{})}, and \texttt{Skybox(\allowbreak{}W)} with no value at all, are run-time error 103. A color field that holds such a value at a redraw, or a null \texttt{top} with no \texttt{texture}, is a run-time error at the next \texttt{Refresh(\allowbreak{})}: 205 for a string that is not a color, and 103 for the others.
 
 
 The program below puts a gradient sky behind a small scene, or the panorama in the image file that its second argument names. \texttt{utr30/\allowbreak{}pano.\allowbreak{}png} is such a panorama, 1024 by 512 pixels: a range of hills under an evening sky.
@@ -1343,7 +1353,7 @@ s.amount := 0                     # night falls
 \end{uscribeshaded}
 
 
-\texttt{Shadows(\allowbreak{})} fails on an \texttt{amount} that is not from 0 to 1, a \texttt{size} that is not positive, a light that is not from 0 to 7, or a list that is empty or has more than four lights. A field that holds such a value at a redraw is a run-time error at the next \texttt{Refresh(\allowbreak{})}: 205, or 102 for an \texttt{amount} or \texttt{size} that is not a number and 101 for a light that is not an integer.
+\texttt{Shadows(\allowbreak{})} fails on an \texttt{amount} that is not from 0 to 1, a \texttt{size} that is not positive, a light that is not from 0 to 7, or a list that is empty or has more than four lights. An \texttt{amount} or \texttt{size} that is not a number is run-time error 102, and a light that is not an integer error 101. A field that holds any such value at a redraw is a run-time error at the next \texttt{Refresh(\allowbreak{})}: 205 for those that make the call fail, and the error of the call for the others.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -1470,6 +1480,9 @@ field & default & what it is \\
 \end{longtable}
 
 
+The field \texttt{instance} is the renderer's own.
+
+
 With a null \texttt{frame} the animation plays by itself as long as the window is redrawn: every redraw moves it on by the time since the last one, times \texttt{speed}, times the keys per second that the file gives (\texttt{AnimTicksPerSecond}; 4800, the format's default, if it gives none). The times of a glTF file, in seconds, are 4800 keys a second. At its end it starts again, or stays there if \texttt{loop} is 0. A record that is given another \texttt{animation} starts that one at its beginning. Time is real time unless \texttt{clock} is a number, as for particles (\hyperref[utr30-sec-particles]{section 7.9}); setting \texttt{clock} makes the result repeatable or pauses the animation. A program that keeps time itself sets \texttt{frame} instead, to a key from 0 to the length that \texttt{animations} gives; the pose is interpolated between the keys on either side.
 
 \begin{uscribeshaded}
@@ -1502,7 +1515,7 @@ guard.bones["Head"] := &null        # as the animation has it
 \end{uscribeshaded}
 
 
-A model is placed like any other shape: at \texttt{x}, \texttt{y}, \texttt{z} under the transformations in effect, so \texttt{Rotate(\allowbreak{})} turns it and \texttt{Scale(\allowbreak{})} sizes it. It is drawn in the materials of its file, with their textures, which are looked for under the name the file gives, then beside the model, then in the current directory; a part without a material is drawn in the material and texture in effect. With \texttt{texmode=\allowbreak{}replace} or \texttt{texmode=\allowbreak{}blend} a material's texture is applied that way; otherwise it is multiplied by the lit material. A material whose diffuse alpha is less than 1 is see-through (\hyperref[utr30-sec-seethrough]{section 7.14}). A \texttt{.\allowbreak{}x} file without normals gets smooth ones. Models are lit, fogged, picked, given looks and effects, and cast and receive shadows like everything else in the scene.
+A model is placed like any other shape: at \texttt{x}, \texttt{y}, \texttt{z} under the transformations in effect, so \texttt{Rotate(\allowbreak{})} turns it and \texttt{Scale(\allowbreak{})} sizes it. It is drawn in the materials of its file, with their textures, which are looked for under the name the file gives, then beside the model, then in the current directory; a part without a material is drawn in the material and texture in effect. With \texttt{texmode=\allowbreak{}on} or \texttt{texmode=\allowbreak{}blend} a material's texture is applied that way; otherwise it is multiplied by the lit material. A material whose diffuse alpha is less than 1 is see-through (\hyperref[utr30-sec-seethrough]{section 7.14}). A \texttt{.\allowbreak{}x} file without normals gets smooth ones. Models are lit, fogged, picked, given looks and effects, and cast and receive shadows like everything else in the scene.
 
 
 From a glTF file, the nodes of its scene become the frames of the skeleton, under their names; a node without a name is \texttt{Node} followed by its index, and of nodes that share a name the first keeps it and the others get \texttt{\_\allowbreak{}2}, \texttt{\_\allowbreak{}3} and so on. The joints of each skin are bones, whose offsets are the skin's inverse bind matrices. A mesh moves with its node, or with the joints of its node's skin, each vertex with the four joints that weigh most in \texttt{JOINTS\_\allowbreak{}0} and \texttt{WEIGHTS\_\allowbreak{}0} and, if present, \texttt{JOINTS\_\allowbreak{}1} and \texttt{WEIGHTS\_\allowbreak{}1}. Coordinates and matrices are taken as the file has them, in the same space as those of a \texttt{.\allowbreak{}x} file. Attributes may have any component type, normalized or not, and may be sparse; indices may have 8, 16 or 32 bits. Triangles, strips and fans are drawn; points and lines are not. A primitive without normals gets flat ones, the normal of each triangle, as glTF asks.
@@ -1514,10 +1527,10 @@ Each glTF animation is an animation of the record, under its name, or \texttt{An
 A glTF material is drawn with the base color factor and base color texture of \texttt{pbrMetallicRoughness} and with its emissive factor, as colors of the 8-bit values that glTF's linear ones show as, with a dim highlight (specular 0.05, shininess 10). Its other textures are not drawn. An \texttt{OPAQUE} material has no alpha. A \texttt{BLEND} material is see-through by the alpha of its factor and of its texture. A \texttt{MASK} material shows where the texture's alpha times the factor's is at least \texttt{alphaCutoff} and nothing elsewhere. Images are PNG or JPEG data: files beside the model, \texttt{data:} URIs, or views of a buffer. A primitive without a material is light gray. Morph targets, cameras, lights and extensions are not read, and a file whose \texttt{extensionsRequired} names an extension other than \texttt{KHR\_\allowbreak{}mesh\_\allowbreak{}quantization} or one of the \texttt{KHR\_\allowbreak{}materials\_\allowbreak{}} extensions is not read at all.
 
 
-\texttt{DrawModel(\allowbreak{})} fails if the file cannot be read as a \texttt{.\allowbreak{}x} text file, or, for a name that ends in \texttt{.\allowbreak{}gltf} or \texttt{.\allowbreak{}glb}, as a glTF 2.0 file, or if the model has no animation of that name. Every index, offset, count and length in a glTF file is checked against what it refers to, and a file that is not valid fails. \texttt{frame}, \texttt{speed}, \texttt{clock} and \texttt{fade} are not negative. A \texttt{frame} past the end of an animation that loops counts from its beginning again. The keys of \texttt{bones} are names of the model's bones, and their values null or lists of 4 or 16 numbers. A field that does not hold such a value at a redraw is a run-time error at the next \texttt{Refresh(\allowbreak{})}. The error is 205 for a model that cannot be read, an animation, bone name or list the model does not take, or a negative number; 102 for a coordinate or a field that is not a number, 101 for a \texttt{loop} that is not an integer, 103 for a \texttt{model}, \texttt{animation} or bone name that is not a string, 124 for \texttt{bones} that is not a table, and 108 for a value in it that is not a list.
+\texttt{DrawModel(\allowbreak{})} fails if the file cannot be read as a \texttt{.\allowbreak{}x} text file, or, for a name that ends in \texttt{.\allowbreak{}gltf} or \texttt{.\allowbreak{}glb}, as a glTF 2.0 file, or if the model has no animation of that name. A position that is not a number is run-time error 102, and a model or animation that is not a string error 103. Every index, offset, count and length in a glTF file is checked against what it refers to, and a file that is not valid fails. \texttt{frame}, \texttt{speed}, \texttt{clock} and \texttt{fade} are not negative. A \texttt{frame} past the end of an animation that loops counts from its beginning again. The keys of \texttt{bones} are names of the model's bones, and their values null or lists of 4 or 16 numbers. A field that does not hold such a value at a redraw is a run-time error at the next \texttt{Refresh(\allowbreak{})}. The error is 205 for a model that cannot be read, an animation, bone name or list the model does not take, or a negative number; 102 for a coordinate or a field that is not a number, 101 for a \texttt{loop} that is not an integer, 103 for a \texttt{model}, \texttt{animation} or bone name that is not a string, 124 for \texttt{bones} that is not a table, and 108 for a value in it that is not a list.
 
 
-The program below draws one model seven times, each record with its own animation. One plays at half speed, one falls once and stays down, and one turns its head aside through \texttt{bones}. While the figures move, the second changes between two animations every three seconds and blends into each over half a second. For its picture the program sets \texttt{frame} to pose each figure at a chosen point of its animation. The model is the robot of \texttt{uni/\allowbreak{}3d/\allowbreak{}models}, which has fourteen animations.
+The program below draws one model seven times, each record with its own animation. One plays at half speed, one falls once and stays down, and one turns its head aside through \texttt{bones}. While the figures move, the second changes between two animations every three seconds and blends into each over half a second. For its picture the program sets \texttt{frame} to pose each figure at a chosen point of its animation. The model is the robot of \texttt{uni/\allowbreak{}3d/\allowbreak{}models}, which has fourteen animations. The program's first argument names another model, and its second the image file.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -1585,7 +1598,7 @@ end
 \end{figure}
 
 
-The loader keeps a model as one array of vertices, each with up to four bones and their weights, triangles grouped by material, the frames of the skeleton and the keys of each animation set. Posing gives one matrix for each bone: its keys, or the frame's own transformation where the animation has none, are interpolated at the time asked, multiplied down the skeleton, and combined with the bone's offset matrix. Keys may be matrices or separate rotations, scalings and translations; rotations are interpolated as quaternions. A glTF file is read into the same model, and its keys are kept as glTF gives them: a rotation, a scaling and a translation, each blended on its own and then put together as glTF puts a node's transformation together. Its images are kept as their bytes and decoded, through a private temporary file that is removed at once, the first time a display needs the texture. During a fade the matrix a bone has in its parent is taken apart into a position, a rotation and a scaling, each is blended with the part of the pose the fade started from, and the matrix is put together again. The matrices of \texttt{bones} are then multiplied in before the skeleton is multiplied down, which is what makes the bones below follow. The shader-based renderer keeps the vertices and triangles of each model on the GPU for as long as the window lasts. At each draw it sends only the bone matrices, as the rows of a small floating-point texture, and the default vertex shader blends them by the weights of every vertex, so an animated model costs no more to draw than a still one and takes part in the shadow pass with the same shader. Picking, which is done on the CPU, applies the matrices of the pose last drawn in C (\hyperref[utr30-sec-picking]{section 7.7}). What a record plays, where it is, and the pose it had when it was last drawn, from which a fade starts, are kept with the model's data and not on the display list.
+The loader keeps a model as one array of vertices, each with up to four bones and their weights, triangles grouped by material, the frames of the skeleton and the keys of each animation set. Posing gives one matrix for each bone: its keys, or the frame's own transformation where the animation has none, are interpolated at the time asked, multiplied down the skeleton, and combined with the bone's offset matrix. Keys may be matrices or separate rotations, scalings and translations; rotations are interpolated as quaternions. A glTF file is read into the same model, and its keys are kept as glTF gives them: a rotation, a scaling and a translation, each blended on its own and then put together as glTF puts a node's transformation together. Its images are kept as their bytes and decoded, through a private temporary file that is removed at once, the first time a display needs the texture. During a fade the matrix a bone has in its parent is taken apart into a position, a rotation and a scaling, each is blended with the part of the pose the fade started from, and the matrix is put together again. The matrices of \texttt{bones} are then multiplied in before the skeleton is multiplied down, which is what makes the bones below follow. The renderer keeps the vertices and triangles of each model on the GPU for as long as the window lasts. At each draw it sends only the bone matrices, as the rows of a small floating-point texture, and the default vertex shader blends them by the weights of every vertex, so an animated model costs no more to draw than a still one and takes part in the shadow pass with the same shader. Picking, which is done on the CPU, applies the matrices of the pose last drawn in C (\hyperref[utr30-sec-picking]{section 7.7}). What a record plays, where it is, and the pose it had when it was last drawn, from which a fade starts, are kept with the model's data and not on the display list.
 
 
 The \texttt{graphics3d} package of \texttt{uni/\allowbreak{}3d} draws its skinned models this way in the rendering mode \texttt{"native"}: \texttt{SkinnedModelObject3D(\allowbreak{}name,\allowbreak{}\uscribettsp{}"native")} loads and renders as in the other modes, and \texttt{calc\_\allowbreak{}animation(\allowbreak{})} then sets the animation and frame of the record instead of moving every vertex in Unicon. The record is the object's \texttt{native} field once the object is rendered, and a program sets its \texttt{fade} and \texttt{bones} there. A glTF file, which only \texttt{DrawModel(\allowbreak{})} reads, is loaded in this mode alone; \texttt{load(\allowbreak{})} then takes the object's animation sets from the record's \texttt{animations}. Twelve characters of 54,000 vertices and 506 bones together take about 100 milliseconds a frame to pose in Unicon and 5 to 8 to pose and draw this way, with Mesa's software renderer on one core.
@@ -1766,7 +1779,7 @@ Function & For & What it does \\
 \end{longtable}
 
 
-A shader for \texttt{Shading(\allowbreak{})} has \texttt{shape(\allowbreak{})}, \texttt{surface(\allowbreak{})} or both. The rest of the renderer goes on around them: the light and the texture are on the color that \texttt{surface(\allowbreak{})} gets, and fog goes over what it returns; what \texttt{shape(\allowbreak{})} moves is lit by the normals of the moved surface, which are worked out from \texttt{shape(\allowbreak{})} itself, and casts its shadow from where it is. The multiple-line strings of Unicon, between \texttt{"""}, hold the source as it is written.
+A shader for \texttt{Shading(\allowbreak{})} has \texttt{shape(\allowbreak{})}, \texttt{surface(\allowbreak{})} or both. The rest of the renderer goes on around them: the light and the texture are on the color that \texttt{surface(\allowbreak{})} gets, and fog goes over what it returns; what \texttt{shape(\allowbreak{})} moves is lit by the normals of the moved surface, which are worked out from \texttt{shape(\allowbreak{})} itself, and casts its shadow from where it is. A function that only one of the two needs is compiled for that one's stage alone, so one for \texttt{surface(\allowbreak{})} can use what GLSL has for fragments only, such as \texttt{dFdx(\allowbreak{})}. The multiple-line strings of Unicon, between \texttt{"""}, hold the source as it is written.
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -2084,7 +2097,7 @@ every i := 1 to 100 do
 A copy holds no entries of its own: a change to the section shows in every copy at the next redraw. The record has the fields \texttt{x}, \texttt{y}, \texttt{z}, \texttt{section} and \texttt{skip}; a copy whose \texttt{skip} is 1 is not drawn. A section that is itself skipped is still drawn by its copies. A copy is drawn for picking and into shadow maps as any draw is. When it is clicked, \texttt{\&pick} has the names of the sections that the copy is in as well as that of the section.
 
 
-A section can hold copies of others, 32 deep; one that draws itself is run-time error 157. A section that is still open, or that is not in the window's display list, is error 156, and a value that is not a section error 107. The entries of \texttt{Effect(\allowbreak{})}, \texttt{Skybox(\allowbreak{})} and \texttt{Shadows(\allowbreak{})}, which are for the whole frame, are passed by in a copy. Particles in a copy are emitted by each copy.
+A section can hold copies of others, 32 deep; one that draws itself is run-time error 157. A section that is still open, or that is not in the window's display list, is error 156, a value that is not a section error 107, and a position that is not a number error 102. A copy starts from the matrices in effect where it is drawn and has matrix stacks of its own, of the full depth wherever it is drawn. A section that pops a matrix that was pushed before it began can be drawn where it stands but not as a copy: the copy is run-time error 151 when it is drawn. The entries of \texttt{Effect(\allowbreak{})}, \texttt{Skybox(\allowbreak{})} and \texttt{Shadows(\allowbreak{})}, which are for the whole frame, are passed by in a copy. Particles in a copy are emitted by each copy.
 
 \subsection*{7.18 The overlay and layers}
 \phantomsection
@@ -2237,7 +2250,7 @@ What the bindings draw goes on the display list in the order in which it is draw
 On X11 the visual is still chosen as before. The GLX framebuffer configuration of that visual is looked up, and contexts are made with \texttt{glXCreateContextAttribsARB} [11]. It asks for the newest core profile there is, from 4.6 down to 3.3, since some drivers, NVIDIA's among them, give exactly the version asked for. A failure is reported as an X error, which is caught, and a window that cannot have a core context fails to open.
 
 
-Texture names come from the display's table and are made with \texttt{glGenTextures(\allowbreak{})} in whatever context was current. A core profile binds only names made in its own share group. So the core contexts of a display all share with one extra context of that display, and with its version. That context is never made current and lives as long as the display. Window contexts are destroyed when their windows close, and the share group survives them, so a closing window first deletes its own buffers, meshes and glyph textures, with its context current. The mesh caches stay per graphics context.
+Texture names come from the display's table and are made with \texttt{glGenTextures(\allowbreak{})} in whatever context was current. A core profile binds only names made in its own share group. So the core contexts of a display all share with one extra context of that display, and with its version. That context is never made current and lives as long as the display. Window contexts are destroyed when their windows close, and the share group survives them, so a closing window first deletes its own buffers, meshes and glyph textures, with its context current. The mesh caches are kept per window.
 
 
 A window opened with \texttt{canvas=\allowbreak{}hidden} has no X window to draw on. Its frames go to a GLX pixel buffer of the window's size, which \texttt{Pixel(\allowbreak{})}, \texttt{CopyArea(\allowbreak{})} and \texttt{WriteImage(\allowbreak{})} read, so a program can make pictures of 3D scenes without showing anything. When the window is shown, it keeps its context and what it has drawn.
@@ -2247,13 +2260,13 @@ A window opened with \texttt{canvas=\allowbreak{}hidden} has no X window to draw
 \addcontentsline{toc}{subsection}{8.2 SDL}
 \label{utr30-sec-sdl}
 
-SDL builds [12] already drew 3D windows differently. There is one hidden window with a root context that is never deleted. Each 3D window has its own context, which shares objects with the root context and renders into a framebuffer object the size of the window. An on-screen 3D window is an OpenGL window, and a finished frame is copied straight to it. It is read back into the window's canvas only when something needs the canvas, so \texttt{Pixel(\allowbreak{})}, \texttt{WriteImage(\allowbreak{})} and \texttt{CopyArea(\allowbreak{})} see what was drawn. Subwindows, and every window with \texttt{UNICON\_\allowbreak{}GLDIRECT=\allowbreak{}0}, read each frame back.
+SDL builds [12] draw 3D windows differently. There is one hidden window with a root context that is never deleted. Each 3D window has its own context, which shares objects with the root context and renders into a framebuffer object the size of the window. An on-screen 3D window is an OpenGL window, and a finished frame is copied straight to it. It is read back into the window's canvas only when something needs the canvas, so \texttt{Pixel(\allowbreak{})}, \texttt{WriteImage(\allowbreak{})} and \texttt{CopyArea(\allowbreak{})} see what was drawn. Subwindows, and every window with \texttt{UNICON\_\allowbreak{}GLDIRECT=\allowbreak{}0}, read each frame back.
 
 
-The renderer keeps that design. The root context is made with the newest core profile there is, from 4.6 down to 3.3, forward compatible on macOS, and every window context with the same version. The context attributes are set again before every context is made, because SDL's own 2D renderers change them. If no core profile root context can be made, no 3D window opens.
+The root context is made with the newest core profile there is, from 4.6 down to 3.3, forward compatible on macOS, and every window context with the same version. The context attributes are set again before every context is made, because SDL's own 2D renderers change them. If no core profile root context can be made, no 3D window opens.
 
 
-Because SDL contexts share buffers, textures and programs, these outlive the context that made them. The backend deletes them one by one when a graphics context is freed. Vertex array objects are not shared, hence one per OpenGL context (\hyperref[utr30-sec-backend]{section 6.3}).
+Because SDL contexts share buffers, textures and programs, these outlive the context that made them. The backend deletes them one by one when a 3D window is closed. Vertex array objects are not shared, hence one per OpenGL context (\hyperref[utr30-sec-backend]{section 6.3}).
 
 
 As before, SDL builds open 3D windows only on the main thread.
@@ -2280,7 +2293,7 @@ Native Windows builds look up \texttt{wglCreateContextAttribsARB} and the OpenGL
 The default viewing volume has not changed. The near plane is at distance 0.25 and the far plane at 50000. At the near plane the view spans \texttt{x} from -0.125 to 0.125, whatever the shape of the window, and its height follows the window's aspect ratio. That is a horizontal angle of about 53.13 degrees.
 
 
-The \texttt{fovangle} attribute was stored but never used, and setting it on a 3D window was a run-time error. It now works. \texttt{WAttrib(\allowbreak{}w,\allowbreak{}\uscribettsp{}"fovangle=\allowbreak{}60")} sets the \emph{vertical} angle of view in degrees, as \texttt{gluPerspective(\allowbreak{})} does: the half height at the near plane becomes \texttt{0.\allowbreak{}25\uscribettsp{}tan(\allowbreak{}fovangle/\allowbreak{}2)} and the width follows the aspect ratio. The near and far planes stay where they are. Setting the attribute redraws the window. It may also be given in \texttt{open(\allowbreak{})}, and the window then opens with that view. A value of 0 goes back to the default view, and so does never setting it. A value below 0, of 180 or more, or that is not a number makes the assignment fail. \texttt{WAttrib(\allowbreak{}w,\allowbreak{}\uscribettsp{}"fovangle")} reports the angle, or 0.
+\texttt{WAttrib(\allowbreak{}w,\allowbreak{}\uscribettsp{}"fovangle=\allowbreak{}60")} sets the \emph{vertical} angle of view in degrees, as \texttt{gluPerspective(\allowbreak{})} does: the half height at the near plane becomes \texttt{0.\allowbreak{}25\uscribettsp{}tan(\allowbreak{}fovangle/\allowbreak{}2)} and the width follows the aspect ratio. The near and far planes stay where they are. Setting the attribute redraws the window. It may also be given in \texttt{open(\allowbreak{})}, and the window then opens with that view. A value of 0 goes back to the default view, and so does never setting it. A value below 0, of 180 or more, or that is not a number makes the assignment fail. \texttt{WAttrib(\allowbreak{}w,\allowbreak{}\uscribettsp{}"fovangle")} reports the angle, or 0.
 
 
 The two kinds of view behave differently when a window is resized. With the default, the width always spans the same view, so a taller window shows more above and below. With an angle, the height always spans the same view, so a wider window shows more at the sides. In a square window, \texttt{fovangle=\allowbreak{}53.\allowbreak{}130102} gives the default view, since \texttt{tan(\allowbreak{}53.\allowbreak{}13/\allowbreak{}2)} is 0.5.
@@ -2372,7 +2385,7 @@ Images are not pixel-identical to those of earlier releases. The differences bel
 
 \item 
 
-\textbf{DrawString()} with \texttt{buffer=\allowbreak{}on} leaves it to \texttt{Refresh(\allowbreak{})} to show the frame, as the other drawing functions do. With 3 arguments and no string it is run-time error 103.
+\textbf{DrawString()}, \textbf{DrawLine()}, \textbf{DrawPoint()}, \textbf{DrawPolygon()} and \textbf{DrawSegment()} with \texttt{buffer=\allowbreak{}on} leave it to \texttt{Refresh(\allowbreak{})} to show the frame, as the other drawing functions do; earlier releases showed it at each of these calls. \texttt{DrawString(\allowbreak{})} with 3 arguments and no string is run-time error 103.
 
 
 \item 
@@ -2389,9 +2402,9 @@ Images are not pixel-identical to those of earlier releases. The differences bel
 
 What programs can observe stays the same: the display list, matrix and light semantics, attribute values, matrix stack limits, the default view, and the contents of \texttt{\&pick}.
 
-\section*{12. Testing and status}
+\section*{12. Testing and frame rates}
 \phantomsection
-\addcontentsline{toc}{section}{12. Testing and status}
+\addcontentsline{toc}{section}{12. Testing and frame rates}
 \label{utr30-sec-testing}
 \subsection*{12.1 The test suite}
 \phantomsection
@@ -2401,7 +2414,7 @@ What programs can observe stays the same: the display list, matrix and light sem
 \texttt{tests/\allowbreak{}opengl} runs under X11, on \texttt{\$DISPLAY} or on a private Xvfb server through \texttt{xvfb-\allowbreak{}run}. Mesa's software renderer is enough. SDL builds on Linux run them the same way, through SDL's X11 video driver, all but \texttt{fullscreen}, which needs a window manager, and then once more with \texttt{UNICON\_\allowbreak{}GLDIRECT=\allowbreak{}0}; with no display they run only \texttt{gl3d}, on SDL's offscreen driver. SDL builds on macOS run them on the Mac's display, all but \texttt{fullscreen}.
 
 
-The tests open 3D windows, subwindows and 2D windows next to them, and must run cleanly on any 3D build. \texttt{gl3d} checks 3D drawing by the pixels it reads back. Twenty-six tests are new:
+The tests open 3D windows, subwindows and 2D windows next to them, and must run cleanly on any 3D build. \texttt{gl3d} checks 3D drawing by the pixels it reads back. These tests cover the renderer:
 
 \begin{itemize}
 \item 
@@ -2534,36 +2547,15 @@ The tests open 3D windows, subwindows and 2D windows next to them, and must run 
 \texttt{hidden} draws in hidden windows, reads their pixels, writes them into a file, changes the size of one, and shows it.
 
 
-\end{itemize}
-\subsection*{12.2 What has been checked where}
-\phantomsection
-\addcontentsline{toc}{subsection}{12.2 What has been checked where}
-\label{utr30-12-2-what-has-been-checked-where}
-\begin{itemize}
 \item 
 
-\textbf{Linux, Mesa, X11 and SDL.} The suite runs.
-
-
-\item 
-
-\textbf{macOS on Apple silicon, SDL build.} The 3D windows get a context that reports \texttt{4.\allowbreak{}1\uscribettsp{}Metal}, and an existing 3D game runs. This check was by hand; the OpenGL suite runs on a Mac's display too, but has not been run there for this work.
-
-
-\item 
-
-\textbf{Linux, NVIDIA, X11 and SDL.} \texttt{gltour} runs in both builds; \hyperref[utr30-sec-fps]{section 12.3} has its frame rates.
-
-
-\item 
-
-\textbf{Windows.} Not yet run. Native Windows builds make core contexts through WGL (\hyperref[utr30-sec-windows]{section 8.4}), but neither they nor the \texttt{fullscreen} code for Windows have been run on Windows for this work.
+\texttt{edges} draws corner cases: a matrix left pushed, lights given to \texttt{open(\allowbreak{})} and to \texttt{Clone(\allowbreak{})}, long lists of coordinates, records that \texttt{Texture(\allowbreak{})} and a redraw refuse, and models with empty meshes, opposite rotations or numbers that are not finite.
 
 
 \end{itemize}
-\subsection*{12.3 Frame rates}
+\subsection*{12.2 Frame rates}
 \phantomsection
-\addcontentsline{toc}{subsection}{12.3 Frame rates}
+\addcontentsline{toc}{subsection}{12.2 Frame rates}
 \label{utr30-sec-fps}
 
 \texttt{gltour} (\hyperref[utr34-sec-example]{section 5}) writes the frame rate it averaged over its 58 seconds, and in each of its stages. These are from one Linux machine: an AMD Ryzen 9 9950X with an NVIDIA GeForce RTX 4060 (driver 595.84), Ubuntu 24.04 in an X11 session, and a 75 Hz screen. The window is 960 by 540.
@@ -2609,7 +2601,7 @@ The work ahead, in roughly the order it is planned.
 \textbf{Newer OpenGL on the same backend.} 3.3 stays the floor. The contexts are already the newest version the driver has, so the OpenGL backend can turn on what that version offers, such as tessellation (4.0), compute shaders and debug output (4.3), rather than being duplicated per version.
 
 
-\textbf{Offscreen rendering.} Framebuffer objects give render-to- texture, saving a 3D window as an image, and running the tests without a display.
+\textbf{Render to texture.} Framebuffer objects would let a program draw a scene into a texture.
 
 
 \textbf{Extruded text.} Extruded text needs a depth.
@@ -2636,7 +2628,7 @@ The work ahead, in roughly the order it is planned.
 \textbf{2D on the same backend.} The OpenGL 2D drawing work could later sit on this backend instead of keeping its own OpenGL code.
 
 
-\textbf{Open questions.} Appending to the display list from one thread while another redraws the window is not protected, as it was not before.
+\textbf{Open questions.} Appending to the display list from one thread while another redraws the window is not protected, and on X11 a 3D window can be drawn in only by the thread that opened it.
 
 \section*{References}
 \phantomsection
