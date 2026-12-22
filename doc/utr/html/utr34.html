@@ -1,0 +1,2668 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="basic"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Building Games with the 3D Graphics Package</title>
+<script>
+(function(){try{var t=localStorage.getItem('uscribe-theme');
+if(t==='basic'||t==='classic'||t==='dark')
+document.documentElement.setAttribute('data-theme',t);
+else t='basic';
+document.write('<link id="theme-css" rel="stylesheet" href="_static/theme-'+t+'.css">');
+}catch(e){document.write('<link id="theme-css" rel="stylesheet" href="_static/theme-basic.css">');}})();
+</script>
+<noscript><link id="theme-css" rel="stylesheet" href="_static/theme-basic.css"></noscript>
+<link rel="stylesheet" href="_static/highlight.css">
+<script defer src="_static/search.js"></script>
+<script defer src="_static/highlight-unicon.js"></script>
+<script defer src="_static/theme-switcher.js"></script>
+</head><body>
+<div class="layout">
+<nav class="sidebar" aria-label="Report contents">
+<div class="book-title"><a href="index.html">Unicon Technical Reports</a></div>
+<label class="search-hint" for="theme-select">Theme</label>
+<select class="search-box" id="theme-select" aria-label="Color theme">
+<option value="basic">basic</option>
+<option value="classic">classic</option>
+<option value="dark">dark</option>
+</select>
+<p class="search-hint">Filter sections; Enter for full search</p>
+<input class="search-box" id="nav-search" type="search" 
+placeholder="Search..." aria-label="Filter section list">
+<ol id="nav-toc">
+<li class="toc-l1"><a href="#sec-intro">1. Introduction
+</a></li>
+<li class="toc-l2"><a href="#sec-summary">1.1 Summary of Changes
+</a></li>
+<li class="toc-l1"><a href="#sec-loop">2. The Game Loop
+</a></li>
+<li class="toc-l2"><a href="#sec-keys">2.1 Keys
+</a></li>
+<li class="toc-l1"><a href="#sec-moving">3. Objects that Move
+</a></li>
+<li class="toc-l2"><a href="#sec-pool">3.1 Pools
+</a></li>
+<li class="toc-l1"><a href="#sec-camera">4. The Camera
+</a></li>
+<li class="toc-l2"><a href="#sec-screen">4.1 Points and Pixels
+</a></li>
+<li class="toc-l1"><a href="#sec-land">5. The Land
+</a></li>
+<li class="toc-l2"><a href="#sec-noise">5.1 Noise and Colors
+</a></li>
+<li class="toc-l1"><a href="#sec-mesh">6. Meshes of Many Shapes
+</a></li>
+<li class="toc-l1"><a href="#sec-obstacles">7. Obstacles
+</a></li>
+<li class="toc-l1"><a href="#sec-actor">8. Characters
+</a></li>
+<li class="toc-l1"><a href="#sec-diffs">9. Differences in Existing Classes
+</a></li>
+<li class="toc-l1"><a href="#sec-example">10. A Small Game
+</a></li>
+<li class="toc-l1"><a href="#sec-tests">11. Tests
+</a></li>
+<li class="toc-l1"><a href="#references">References
+</a></li>
+</ol>
+<p class="search-hint"><a href="search.html">Search page</a></p>
+</nav>
+<div class="main">
+<header class="report-masthead">
+<h1 class="report-title">Building Games with the 3D Graphics Package</h1>
+<p class="report-authors">Jafar Al-Gharaibeh</p>
+<p class="report-tr">Unicon Technical Report: 34</p>
+<p class="report-date">December 2026</p>
+<p class="report-pdf"><a href="utr34.pdf">pdf</a> | <a href="_sources/utr34.rst.txt">txt</a></p>
+<div class="report-abstract">
+<p class="report-abstract-label">Abstract</p>
+<p>The package graphics3d provides classes for scenes of objects, models and cameras on top of the 3D functions of Unicon, and the package game provides what moves them. This report describes the parts of both that games and other moving scenes are made of: a game loop with the state of the keys, objects that move and pools of them, a camera that follows an object and relates points of the scene to pixels, a landscape with a shape and colors of its own that tells how high it is, meshes built from many shapes, obstacles, and characters that walk about by themselves.</p>
+<p class="report-keywords"><span class="report-keywords-label">Keywords:</span> Unicon, 3D graphics, games, game loop, camera, terrain, animation, package graphics3d, package game, technical report.</p>
+</div>
+<p class="report-organization">Unicon Project<br><a href="http://unicon.org">http://unicon.org</a></p>
+</header>
+<h2 id="sec-intro">
+1. Introduction
+</h2>
+<p>
+The 3D functions of Unicon draw shapes, models, light, shadows and effects 
+[<a class="cite" href="#cite-algharaibeh-utr30">1</a>]. A game needs more than drawing: time that passes at the same pace on every machine, keys that are held down, things that move, a view that follows them, and ground to stand on. Two packages provide these as classes:
+</p>
+<ul>
+<li>
+<p>
+<code>graphics3d</code>
+ has what a scene is made of: objects, models, meshes, a landscape and a camera.
+</p>
+</li>
+<li>
+<p>
+<code>game</code>
+ has what makes a scene a game: a game loop, the state of the keys, pools, obstacles and characters. It uses 
+<code>graphics3d</code>
+ for the characters only. The rest of it serves 2D games as well.
+</p>
+</li>
+</ul>
+<p>
+Both are written in Unicon and use only public functions, and each of their parts can be used without the others. The game below has a ship that turns while the left arrow key is held down:
+</p>
+<pre><code class="language-unicon">import graphics3d, game
+
+class Game : GameLoop(ship)
+   method update(dt)
+      if keys.down(&quot;left&quot;) then ship.rotate(0, 90 * dt, 0)
+      ship.step(dt)
+   end
+initially(w)
+   self.GameLoop.initially(w)
+   ship := MovingObject3D(&quot;ship&quot;)
+   ship.set_render_func(draw_ship)
+   ship.set_locationxyz(0.0, 0.0, -4.0)
+   ship.set_velocityxyz(0.0, 0.0, -2.0)
+   ship.render()
+end
+
+procedure main()
+   &amp;window := open(&quot;Game&quot;, &quot;gl&quot;, &quot;size=960,540&quot;) | stop(&quot;no window&quot;)
+   Game().run()
+end
+
+procedure draw_ship()
+   Fg(&quot;light blue&quot;)
+   DrawCylinder(0, 0, 0, 1.0, 0.4, 0.0)
+end
+</code></pre>
+<h3 id="sec-summary">
+1.1 Summary of Changes
+</h3>
+<p>
+The language and its built-in functions are unchanged. The package 
+<code>game</code>
+ is new. It and 
+<code>graphics3d</code>
+ have these new classes and procedures:
+</p>
+<table>
+<caption>New classes</caption>
+<thead>
+<tr>
+<th>
+Class
+</th>
+<th>
+Package
+</th>
+<th>
+What it is
+</th>
+<th>
+Section
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>GameLoop(w)</code>
+</td>
+<td>
+<code>game</code>
+</td>
+<td>
+Handles events, moves the scene on and draws it, frame after frame
+</td>
+<td>
+<a href="utr34.html#sec-loop">2</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>Keys()</code>
+</td>
+<td>
+<code>game</code>
+</td>
+<td>
+Which keys are held down, and which were just pressed
+</td>
+<td>
+<a href="utr34.html#sec-keys">2.1</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>MovingObject3D(name, shape)</code>
+</td>
+<td>
+<code>graphics3d</code>
+</td>
+<td>
+An object with a velocity, a spin and a lifetime
+</td>
+<td>
+<a href="utr34.html#sec-moving">3</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>ObjectPool(maker, n)</code>
+</td>
+<td>
+<code>game</code>
+</td>
+<td>
+Objects that are used again and again, such as shots
+</td>
+<td>
+<a href="utr34.html#sec-pool">3.1</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>MeshBuilder(color)</code>
+</td>
+<td>
+<code>graphics3d</code>
+</td>
+<td>
+Many shapes drawn as one mesh
+</td>
+<td>
+<a href="utr34.html#sec-mesh">6</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>Obstacles(cell)</code>
+</td>
+<td>
+<code>game</code>
+</td>
+<td>
+What stands in the way on the ground
+</td>
+<td>
+<a href="utr34.html#sec-obstacles">7</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>Actor(name, file)</code>
+</td>
+<td>
+<code>game</code>
+</td>
+<td>
+An animated character that finds its own way
+</td>
+<td>
+<a href="utr34.html#sec-actor">8</a>
+</td>
+</tr>
+</tbody>
+</table>
+<table>
+<caption>New methods of existing classes of ``graphics3d``</caption>
+<thead>
+<tr>
+<th>
+Method
+</th>
+<th>
+What it does
+</th>
+<th>
+Section
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>Camera</code>
+: 
+<code>follow()</code>
+, 
+<code>orbit()</code>
+, 
+<code>zoom()</code>
+</td>
+<td>
+Look at an object from behind it, from around it, from closer
+</td>
+<td>
+<a href="utr34.html#sec-camera">4</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>Camera</code>
+: 
+<code>to_screen()</code>
+, 
+<code>ray()</code>
+, 
+<code>ground_at()</code>
+</td>
+<td>
+Relate points of the scene to pixels and back
+</td>
+<td>
+<a href="utr34.html#sec-screen">4.1</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>Terrain</code>
+: 
+<code>shape()</code>
+, 
+<code>paint()</code>
+, 
+<code>smooth()</code>
+</td>
+<td>
+Give the land its heights, colors and light
+</td>
+<td>
+<a href="utr34.html#sec-land">5</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>Terrain</code>
+: 
+<code>height_at()</code>
+, 
+<code>normal_at()</code>
+</td>
+<td>
+How high the land is at a point, and which way is up
+</td>
+<td>
+<a href="utr34.html#sec-land">5</a>
+</td>
+</tr>
+</tbody>
+</table>
+<table>
+<caption>New procedures</caption>
+<thead>
+<tr>
+<th>
+Procedure
+</th>
+<th>
+Package
+</th>
+<th>
+What it returns
+</th>
+<th>
+Section
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>noise(x, z, octaves)</code>
+</td>
+<td>
+<code>graphics3d</code>
+</td>
+<td>
+A smooth random height
+</td>
+<td>
+<a href="utr34.html#sec-noise">5.1</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>mixcolor(c1, c2, t)</code>
+</td>
+<td>
+<code>graphics3d</code>
+</td>
+<td>
+A color between two others
+</td>
+<td>
+<a href="utr34.html#sec-noise">5.1</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>angle_between(a, b)</code>
+</td>
+<td>
+<code>game</code>
+</td>
+<td>
+How far to turn from one heading to another
+</td>
+<td>
+<a href="utr34.html#sec-actor">8</a>
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+<a href="utr34.html#sec-diffs">Section 9</a>
+ lists what is different in the classes and procedures that 
+<code>graphics3d</code>
+ had.
+</p>
+<p>
+Most sections end with a program and a picture of it, and 
+<a href="utr34.html#sec-example">section 10</a>
+ has a complete small game. The programs are in 
+<code>doc/utr/utr34</code>
+. Started with the name of a file, each writes its picture there.
+</p>
+<p>
+<strong>
+Conventions.
+</strong>
+ Distances are in the units of the scene and angles in degrees. An object that is turned by 0 degrees around the y axis faces along the z axis, and one turned by 
+<code>h</code>
+ degrees faces along 
+<code>sin(h)</code>
+, 0, 
+<code>cos(h)</code>
+. Times are in seconds.
+</p>
+<h2 id="sec-loop">
+2. The Game Loop
+</h2>
+<p>
+<code>GameLoop(w)</code>
+ draws the scene in the window 
+<code>w</code>
+, or in 
+<code>&amp;window</code>
+, again and again. A program makes a class of its own from it, which gives the methods it needs, and calls 
+<code>run()</code>
+:
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Method to give
+</th>
+<th>
+When it is called
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>update(dt)</code>
+</td>
+<td>
+Once a frame, to move the scene on by 
+<code>dt</code>
+ seconds. It is not called while the loop is paused.
+</td>
+</tr>
+<tr>
+<td>
+<code>event(e)</code>
+</td>
+<td>
+With every event of the window, as 
+<code>Event()</code>
+ returns it.
+</td>
+</tr>
+<tr>
+<td>
+<code>drag(dx, dy, e)</code>
+</td>
+<td>
+When the mouse moves with a button held down, with the number of pixels it moved.
+</td>
+</tr>
+<tr>
+<td>
+<code>draw()</code>
+</td>
+<td>
+To show the frame. Without one of the program's own it calls 
+<code>Refresh()</code>
+, or 
+<code>WSync()</code>
+ for a 2D window.
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+<code>dt</code>
+ is real time, so a motion of 
+<code>speed * dt</code>
+ in every frame has the same speed on a fast machine and on a slow one. After a delay, such as a window that was dragged, 
+<code>dt</code>
+ is no more than 
+<code>maxdt</code>
+.
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Field
+</th>
+<th>
+What it is
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>window</code>
+</td>
+<td>
+The window.
+</td>
+</tr>
+<tr>
+<td>
+<code>keys</code>
+</td>
+<td>
+The state of the keys (
+<a href="utr34.html#sec-keys">section 2.1</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+<code>paused</code>
+</td>
+<td>
+<code>update()</code>
+ is not called while this is not null.
+</td>
+</tr>
+<tr>
+<td>
+<code>time</code>
+</td>
+<td>
+The seconds that 
+<code>update()</code>
+ has been given so far.
+</td>
+</tr>
+<tr>
+<td>
+<code>fps</code>
+</td>
+<td>
+The frames drawn per second, lately.
+</td>
+</tr>
+<tr>
+<td>
+<code>maxfps</code>
+</td>
+<td>
+No more frames are drawn in a second than this. The default is null, for no limit but that of the display.
+</td>
+</tr>
+<tr>
+<td>
+<code>maxdt</code>
+</td>
+<td>
+The longest step, 0.1 seconds by default.
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+<code>run()</code>
+ returns when the user closes the window or the program calls 
+<code>quit()</code>
+. The window is still open then: it goes away when the program closes it or ends. 
+<code>frame()</code>
+ does one round of the loop, for a program that has a loop of its own, and fails when it is time to end. 
+<code>fullscreen(&quot;on&quot;)</code>
+ and 
+<code>fullscreen(&quot;off&quot;)</code>
+ make the window fill the screen and go back, and 
+<code>fullscreen()</code>
+ changes from one to the other.
+</p>
+<p>
+A class can also replace 
+<code>draw()</code>
+, which shows the frame, and 
+<code>now()</code>
+, the time in seconds that the loop goes by. With a 
+<code>now()</code>
+ that returns 1/30 more at each call, a program writes the frames of a film, however long each of them takes to draw.
+</p>
+<h3 id="sec-keys">
+2.1 Keys
+</h3>
+<p>
+<code>Event()</code>
+ reports each key as it goes down or up. A game asks instead whether a key is down at this moment. The field 
+<code>keys</code>
+ of a 
+<code>GameLoop</code>
+ answers that:
+</p>
+<pre><code class="language-text">if keys.down(&quot;left&quot;, &quot;a&quot;) then ...      # held down
+if keys.pressed(&quot;space&quot;) then ...       # went down since the last frame
+</code></pre>
+<p>
+Both return the first of the keys they are given for which it is so, and fail if there is none. A key that repeats while it is held is pressed once.
+</p>
+<p>
+A key is named by its character, in lower case, or by one of the names 
+<code>up</code>
+, 
+<code>down</code>
+, 
+<code>left</code>
+, 
+<code>right</code>
+, 
+<code>home</code>
+, 
+<code>end</code>
+, 
+<code>pageup</code>
+, 
+<code>pagedown</code>
+, 
+<code>insert</code>
+, 
+<code>delete</code>
+, 
+<code>f1</code>
+ to 
+<code>f12</code>
+, 
+<code>space</code>
+, 
+<code>enter</code>
+, 
+<code>escape</code>
+, 
+<code>tab</code>
+, 
+<code>backspace</code>
+, 
+<code>shift</code>
+, 
+<code>control</code>
+ and 
+<code>meta</code>
+. When the window loses the focus, all keys come up.
+</p>
+<p>
+A program without a 
+<code>GameLoop</code>
+ can create a 
+<code>Keys()</code>
+ itself. It passes every event to 
+<code>event(e)</code>
+ and calls 
+<code>clear_pressed()</code>
+ at the end of each frame. The window needs the letter 
+<code>k</code>
+ in its 
+<code>inputmask</code>
+ attribute to report keys that come up; a 
+<code>GameLoop</code>
+ sets it.
+</p>
+<p>
+The program below flies a ship. 
+<code>update()</code>
+ asks for the keys that are held down, 
+<code>event()</code>
+ handles those that count once, and 
+<code>drag()</code>
+ turns the camera. The text is drawn in the overlay of the window, and the flame of the engine is a particle emitter 
+[<a class="cite" href="#cite-algharaibeh-utr30">1</a>].
+</p>
+<pre><code class="language-unicon"># ship.icn - fly a ship over a grid.  Left and right turn it, up is its
+# engine, dragging the mouse looks around, p pauses and q ends it.
+#
+#    ship [out.png]      draw one frame into a file, or fly
+#
+import graphics3d, game
+
+class Flight : GameLoop(ship, cam, text)
+
+   method update(dt)
+      local h, v
+      if keys.down(&quot;left&quot;, &quot;a&quot;) then turn(90 * dt)
+      if keys.down(&quot;right&quot;, &quot;d&quot;) then turn(-90 * dt)
+      ship.orientation_angles.z *:= exp(-3 * dt)       # level out
+
+      # the engine pushes it to where it faces, and the air holds it back
+      h := dtor(ship.orientation_angles.y)
+      v := ship.velocity
+      if keys.down(&quot;up&quot;, &quot;w&quot;) then {
+         v.addxyz(20 * sin(h) * dt, 0, 20 * cos(h) * dt)
+         ship.flame.rate := 150
+         }
+      else ship.flame.rate := 0
+      v.mul(exp(-0.8 * dt))
+      ship.flame.clock +:= dt
+
+      ship.step(dt)
+      cam.follow(ship, dt, 0.6)
+      text.str := &quot;speed &quot; || integer(3.6 * v.length()) || &quot; km/h&quot;
+   end
+
+   # turn by a degrees, and lean into it
+   method turn(a)
+      ship.orientation_angles.addxyz(0, a, -a / 2)
+   end
+
+   method event(e)
+      case e of {
+         &quot;p&quot;: paused := if /paused then 1 else &amp;null
+         &quot;q&quot;: quit()
+         }
+   end
+
+   method drag(dx, dy, e)
+      cam.orbit(-dx * 0.3, dy * 0.3)
+   end
+
+initially(w)
+   self.GameLoop.initially(w)
+   ship := Ship(&quot;ship&quot;)
+   ship.set_locationxyz(0.0, 1.5, 0.0)
+   ship.render()
+   cam := Camera()
+   cam.distance := 4.5
+   text := DrawString(Clone(window, &quot;overlay=on&quot;, &quot;fg=white&quot;, &quot;font=sans,18&quot;),
+                      12, 26, &quot;&quot;)
+end
+
+# what flies, facing along the z axis
+class Ship : MovingObject3D(flame)
+   method render_details()
+      MeshBuilder(&quot;#d8dde6&quot;).
+         triangle(0, 0.3, 1.6, -0.5, 0, -0.9, 0.5, 0, -0.9).
+         triangle(0, 0.3, 1.6, 0, 0.6, -0.9, -0.5, 0, -0.9).
+         triangle(0, 0.3, 1.6, 0.5, 0, -0.9, 0, 0.6, -0.9).
+         color(&quot;#c8452e&quot;).
+         triangle(0.2, 0.1, 0.5, 1.5, 0, -1.0, 0.3, 0.1, -0.8).
+         triangle(-0.2, 0.1, 0.5, -0.3, 0.1, -0.8, -1.5, 0, -1.0).
+         color(&quot;#30343c&quot;).box(0, 0.25, -0.95, 0.6, 0.4, 0.2).draw()
+      flame := DrawParticles(0, 0.25, -1.1, &quot;flame&quot;)
+      flame.dx := flame.dy := 0
+      flame.dz := -1
+      flame.size := 0.25
+      flame.clock := 0.0
+   end
+initially(name)
+   self.MovingObject3D.initially(name)
+end
+
+procedure main(argv)
+   local game, i
+   &amp;window := open(&quot;Ship&quot;, &quot;gl&quot;, &quot;size=640,360&quot;, &quot;fovangle=50&quot;, &quot;gamma=1.0&quot;,
+                   &quot;resize=on&quot;) | stop(&quot;no 3D window: &quot;, &amp;errortext)
+   WAttrib(&quot;light0=on, ambient #606878; diffuse #a8a49c; from 0.6,0.9,-0.6&quot;)
+   Skybox(&quot;#101830&quot;, &quot;#506890&quot;, &quot;#182030&quot;)
+   Fog(&quot;#506890&quot;, 40, 120)
+   Fg(&quot;emission #4f88bc; diffuse black; ambient black&quot;)
+   every i := -200 to 200 by 5 do {
+      DrawLine(i, 0, -200, i, 0, 200)
+      DrawLine(-200, 0, i, 200, 0, i)
+      }
+   Fg(&quot;emission black; diffuse white; ambient white&quot;)
+   game := Flight()
+   if *argv &gt; 0 then {
+      # hold two keys down for a second and a half
+      game.keys.event(&quot;Up&quot;); game.keys.event(&quot;Left&quot;)
+      every 1 to 45 do game.update(1 / 30.0)
+      Refresh()
+      WriteImage(argv[1]) | stop(&quot;cannot write &quot;, argv[1])
+      }
+   else game.run()
+end
+</code></pre>
+<figure class="figure" id="figure-figure-1-the-ship-after-a-second-and-a-half-of-up-and-left">
+<img src="utr34/ship.png" alt="A ship with a burning engine over a grid">
+<figcaption>Figure 1: The ship after a second and a half of ``up`` and ``left``.</figcaption>
+</figure>
+<h2 id="sec-moving">
+3. Objects that Move
+</h2>
+<p>
+<code>MovingObject3D(name, shape)</code>
+ is a 
+<code>BasicObject3D</code>
+ with these fields:
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Field
+</th>
+<th>
+What it is
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>velocity</code>
+</td>
+<td>
+A 
+<code>Vector3</code>
+, in units per second.
+</td>
+</tr>
+<tr>
+<td>
+<code>spin</code>
+</td>
+<td>
+A 
+<code>Vector3</code>
+, in degrees per second around the x, y and z axes.
+</td>
+</tr>
+<tr>
+<td>
+<code>life</code>
+</td>
+<td>
+The seconds it has left; null, the default, for no end.
+</td>
+</tr>
+<tr>
+<td>
+<code>shape</code>
+</td>
+<td>
+A section made with 
+<code>WSection()</code>
+, which it draws.
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+<code>step(dt)</code>
+ moves it on. When its life has run out it is hidden and 
+<code>step()</code>
+ fails. 
+<code>set_velocityxyz()</code>
+ and 
+<code>set_spinxyz()</code>
+ set the components of the two vectors.
+</p>
+<p>
+An object can be drawn by a 
+<code>render_func</code>
+ or by the 
+<code>render_details()</code>
+ of a class of the program, as every 
+<code>BasicObject3D</code>
+. Given a 
+<code>shape</code>
+, it draws a copy of that section with 
+<code>DrawSection()</code>
+. Any number of objects can share a section, which the program draws once. Setting the field 
+<code>skip</code>
+ of the section hides the original and leaves the copies.
+</p>
+<h3 id="sec-pool">
+3.1 Pools
+</h3>
+<p>
+Shots, sparks and enemies come and go all the time. 
+<code>ObjectPool(maker, n)</code>
+ makes 
+<code>n</code>
+ objects at the start, each with 
+<code>maker(i)</code>
+, and renders them hidden. They can be of any class with the methods 
+<code>render()</code>
+, 
+<code>show()</code>
+, 
+<code>hide()</code>
+, 
+<code>step(dt)</code>
+ and 
+<code>is_colliding(o)</code>
+, as 
+<code>MovingObject3D</code>
+ is. A program takes one when it needs it and gives it back, so the display list stays as it is:
+</p>
+<pre><code class="language-text">shots := ObjectPool(new_shot, 30)
+...
+if s := shots.take() then {          # fails when all are in use
+   s.life := 2.0
+   s.set_location(ship.loc)
+   }
+shots.step(dt)                       # moves all that are in use
+every s := shots.collisions(rock) do {
+   shots.give(s)
+   ...
+   }
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>
+Method
+</th>
+<th>
+What it does
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>take()</code>
+</td>
+<td>
+Returns an object that was not in use, and shows it.
+</td>
+</tr>
+<tr>
+<td>
+<code>give(o)</code>
+</td>
+<td>
+Hides the object and keeps it for the next 
+<code>take()</code>
+.
+</td>
+</tr>
+<tr>
+<td>
+<code>step(dt)</code>
+</td>
+<td>
+Calls 
+<code>step(dt)</code>
+ of each object in use, and takes back those for which it fails.
+</td>
+</tr>
+<tr>
+<td>
+<code>active()</code>
+</td>
+<td>
+Generates the objects in use. They can be given back meanwhile.
+</td>
+</tr>
+<tr>
+<td>
+<code>collisions(o)</code>
+</td>
+<td>
+Generates the objects in use that 
+<code>is_colliding(o)</code>
+ is true of.
+</td>
+</tr>
+<tr>
+<td>
+<code>count()</code>
+</td>
+<td>
+How many are in use.
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+A fountain shows both classes at work. Its pool has 150 objects that share six shapes. Each one is taken, thrown up with a spin, and given back by 
+<code>step()</code>
+ when its life of two and a half seconds is over.
+</p>
+<pre><code class="language-unicon"># fountain.icn - a fountain of crates, balls and cones that are used again
+# and again.  q ends it.
+#
+#    fountain [out.png]  draw one frame into a file, or run
+#
+import graphics3d, game
+
+class Fountain : GameLoop(pool, cam, text, due)
+
+   method update(dt)
+      local o
+      # sixty a second come out, each to fly for two and a half seconds
+      due +:= 60 * dt
+      while due &gt;= 1 do {
+         due -:= 1
+         o := pool.take() | break
+         o.life := 2.5
+         o.set_locationxyz(0.0, 0.4, 0.0)
+         o.set_velocityxyz(3 * ?0 - 1.5, 9 + 2 * ?0, 3 * ?0 - 1.5)
+         o.set_spinxyz(400 * ?0 - 200, 400 * ?0 - 200, 0)
+         }
+      # what falls on the floor bounces
+      every o := pool.active() do
+         if o.loc.y &lt; 0.2 &amp; o.velocity.y &lt; 0 then o.velocity.y *:= -0.5
+         else o.velocity.y -:= 9.8 * dt
+      pool.step(dt)
+      text.str := pool.count() || &quot; of 150 in use&quot;
+   end
+
+   method event(e)
+      if e === &quot;q&quot; then quit()
+   end
+
+initially(w)
+   self.GameLoop.initially(w)
+   pool := ObjectPool(thing, 150)
+   due := 0
+   text := DrawString(Clone(window, &quot;overlay=on&quot;, &quot;fg=white&quot;, &quot;font=sans,18&quot;),
+                      12, 26, &quot;&quot;)
+end
+
+# object number i, a copy of one of six shapes
+procedure thing(i)
+   local s, m, c
+   static shapes
+   initial {
+      shapes := []
+      every c := &quot;#d9483b&quot; | &quot;#e8a33d&quot; | &quot;#4f9d5a&quot; | &quot;#3f7fbf&quot; | &quot;#8a5fb0&quot; |
+                 &quot;#e0e0dc&quot; do {
+         put(shapes, s := WSection(&quot;shape&quot; || *shapes))
+         m := MeshBuilder(c)
+         case *shapes % 3 of {
+            0: m.cone(0, -0.2, 0, 0.45, 0.2)
+            1: m.box(0, 0, 0, 0.3)
+            2: m.ball(0, 0, 0, 0.2)
+            }
+         m.draw()
+         WSection()
+         s.skip := 1                    # only the copies are seen
+         }
+      }
+   return MovingObject3D(&quot;thing&quot; || i, shapes[i % *shapes + 1])
+end
+
+procedure main(argv)
+   local game
+   &amp;window := open(&quot;Fountain&quot;, &quot;gl&quot;, &quot;size=640,360&quot;, &quot;fovangle=45&quot;,
+                   &quot;gamma=1.0&quot;, &quot;resize=on&quot;) |
+      stop(&quot;no 3D window: &quot;, &amp;errortext)
+   WAttrib(&quot;light0=on, ambient #606468; diffuse #f0ead8; from 0.5,1.0,0.6&quot;)
+   Skybox(&quot;#46618a&quot;, &quot;#b8c8d8&quot;, &quot;#707880&quot;)
+   Shadows(0.5, 16)
+   Eye(0, 5.0, 14, 0, 2.6, 0)
+   Fg(&quot;#8d9298&quot;)
+   DrawPolygon(-30, 0, 30, 30, 0, 30, 30, 0, -30, -30, 0, -30)
+   MeshBuilder(&quot;#5a5f66&quot;).cone(0, 0, 0, 0.5, 0.7, 0.45, 24).draw()
+
+   game := Fountain()
+   if *argv &gt; 0 then {
+      every 1 to 90 do game.update(1 / 30.0)
+      Refresh()
+      WriteImage(argv[1]) | stop(&quot;cannot write &quot;, argv[1])
+      }
+   else game.run()
+end
+</code></pre>
+<figure class="figure" id="figure-figure-2-the-fountain-after-three-seconds">
+<img src="utr34/fountain.png" alt="Boxes, balls and cones that fly up and fall down">
+<figcaption>Figure 2: The fountain after three seconds.</figcaption>
+</figure>
+<h2 id="sec-camera">
+4. The Camera
+</h2>
+<p>
+A 
+<code>Camera</code>
+ keeps the position and the direction of the eye and sets them with 
+<code>Eye()</code>
+. 
+<code>follow(o, dt, height)</code>
+ looks at the object 
+<code>o</code>
+ from behind. Called in every frame with 
+<code>dt</code>
+, it goes after the object smoothly; without 
+<code>dt</code>
+ it is there at once. It looks at a point 
+<code>height</code>
+ units above the place of the object, 1 if omitted. These fields say from where:
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Field
+</th>
+<th>
+Default
+</th>
+<th>
+What it is
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>distance</code>
+</td>
+<td>
+6
+</td>
+<td>
+How far from the object the eye is.
+</td>
+</tr>
+<tr>
+<td>
+<code>yaw</code>
+</td>
+<td>
+0
+</td>
+<td>
+How far around the object from straight behind it.
+</td>
+</tr>
+<tr>
+<td>
+<code>pitch</code>
+</td>
+<td>
+15
+</td>
+<td>
+How far above it.
+</td>
+</tr>
+<tr>
+<td>
+<code>ground</code>
+</td>
+<td>
+null
+</td>
+<td>
+A 
+<code>Terrain</code>
+ that the eye stays above.
+</td>
+</tr>
+<tr>
+<td>
+<code>window</code>
+</td>
+<td>
+null
+</td>
+<td>
+The window; 
+<code>&amp;window</code>
+ if null.
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+<code>orbit(h, v)</code>
+ adds to 
+<code>yaw</code>
+ and 
+<code>pitch</code>
+, which stays between -5 and 85, and 
+<code>zoom(f)</code>
+ multiplies the distance. The method 
+<code>drag()</code>
+ of a 
+<code>GameLoop</code>
+ is the place to call 
+<code>orbit()</code>
+. After 
+<code>follow()</code>
+, 
+<code>rotate()</code>
+, 
+<code>slide()</code>
+ and 
+<code>move()</code>
+ go on from where the camera is.
+</p>
+<p>
+The next program looks at one car through four cameras. It draws in a hidden window and copies each view into the window that it shows.
+</p>
+<pre><code class="language-unicon"># views.icn - one scene through four cameras.  The scene is drawn in a
+# hidden window, and a copy of each view goes into the window that is shown.
+#
+#    views [out.png]     also write the four views into a file
+#
+import graphics3d
+
+procedure main(argv)
+   local w, car, cam, i, what
+   w := open(&quot;Views&quot;, &quot;g&quot;, &quot;size=640,400&quot;, &quot;fg=white&quot;, &quot;font=sans,14&quot;) |
+      stop(&quot;no window&quot;)
+   &amp;window := open(&quot;scene&quot;, &quot;gl&quot;, &quot;size=320,200&quot;, &quot;canvas=hidden&quot;,
+                   &quot;fovangle=45&quot;, &quot;gamma=1.0&quot;) |
+      stop(&quot;no 3D window: &quot;, &amp;errortext)
+   scene()
+
+   car := MovingObject3D(&quot;car&quot;)
+   car.set_render_func(draw_car)
+   car.set_orientationxyz(0.0, 30.0, 0.0)
+   car.render()
+
+   every i := 0 to 3 do {
+      cam := Camera()
+      case i of {
+         0: what := &quot;follow()&quot;
+         1: { what := &quot;orbit(150, 0)&quot;;  cam.orbit(150, 0) }
+         2: { what := &quot;orbit(0, 60)&quot;;  cam.orbit(0, 60) }
+         3: { what := &quot;orbit(90, -10), zoom(0.6)&quot;
+              cam.orbit(90, -10)
+              cam.zoom(0.6) }
+         }
+      cam.follow(car)
+      Refresh()
+      CopyArea(&amp;window, w, 0, 0, 320, 200, i % 2 * 320, i / 2 * 200)
+      DrawString(w, i % 2 * 320 + 8, i / 2 * 200 + 20, what)
+      }
+   if *argv &gt; 0 then
+      WriteImage(w, argv[1]) | stop(&quot;cannot write &quot;, argv[1])
+   else Event(w)
+end
+
+procedure scene()
+   local m, i
+   WAttrib(&quot;light0=on, ambient #687078; diffuse #f0e8d4; from -0.8,1.0,-0.2&quot;)
+   Skybox(&quot;#4a7ab0&quot;, &quot;#c8d8e4&quot;, &quot;#7c8c68&quot;)
+   Shadows(0.5, 24)
+   Fg(&quot;#6f8f4e&quot;)
+   DrawPolygon(-200, 0, 200, 200, 0, 200, 200, 0, -200, -200, 0, -200)
+   PushMatrix()
+   Rotate(30, 0, 1, 0)
+   m := MeshBuilder(&quot;#5c6064&quot;).box(0, 0, 0, 4.0, 0.02, 100).color(&quot;#e8e4d0&quot;)
+   every i := -48 to 48 by 3 do m.box(0, 0.02, i, 0.12, 0.02, 1.4)
+   every i := -40 to 40 by 5 do {
+      m.color(&quot;#5b4030&quot;).cone(3.6, 0, i, 1.0, 0.14, 0.1, 6)
+      m.color(&quot;#2f6b34&quot;).cone(3.6, 0.8, i, 2.0, 0.8, 0, 9)
+      }
+   m.draw()
+   PopMatrix()
+end
+
+procedure draw_car(o)
+   local m, x, z
+   m := MeshBuilder(&quot;#c8372d&quot;).box(0, 0.5, 0, 1.2, 0.45, 2.6).
+      color(&quot;#2c3440&quot;).box(0, 0.9, -0.2, 1.0, 0.4, 1.3).
+      color(&quot;#fff4c0&quot;).box(-0.4, 0.55, 1.3, 0.25, 0.15, 0.06).
+                       box(0.4, 0.55, 1.3, 0.25, 0.15, 0.06).
+      color(&quot;#1c1c1e&quot;)
+   every x := -0.6 | 0.6 do every z := -0.8 | 0.8 do
+      m.ball(x, 0.28, z, 0.12, 0.28, 0.28)
+   m.draw()
+end
+</code></pre>
+<figure class="figure" id="figure-figure-3-follow-as-it-is-and-after-orbit-and-zoom">
+<img src="utr34/views.png" alt="A car on a road from four sides">
+<figcaption>Figure 3: ``follow()`` as it is, and after ``orbit()`` and ``zoom()``.</figcaption>
+</figure>
+<h3 id="sec-screen">
+4.1 Points and Pixels
+</h3>
+<table>
+<thead>
+<tr>
+<th>
+Method
+</th>
+<th>
+What it returns
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>to_screen(x, y, z)</code>
+</td>
+<td>
+The pixel where the point is seen, as a list of its x and y. It fails for a point behind the eye.
+</td>
+</tr>
+<tr>
+<td>
+<code>ray(x, y)</code>
+</td>
+<td>
+The direction in which the pixel lies from the eye, as a 
+<code>Vector3</code>
+ of length 1.
+</td>
+</tr>
+<tr>
+<td>
+<code>ground_at(x, y, h)</code>
+</td>
+<td>
+The point at height 
+<code>h</code>
+, 0 if omitted, that the pixel shows, as a 
+<code>Vector3</code>
+. It fails above the horizon.
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+With the overlay of a 3D window 
+[<a class="cite" href="#cite-algharaibeh-utr30">1</a>], 
+<code>to_screen()</code>
+ puts a name or a marker where a thing of the scene is seen:
+</p>
+<pre><code class="language-text">if p := cam.to_screen(o.loc.x, o.loc.y + 2, o.loc.z) then
+   label.x := p[1], label.y := p[2]
+</code></pre>
+<p>
+Here each thing carries its name, and a click on the ground puts a flag there.
+</p>
+<pre><code class="language-unicon"># labels.icn - names over things, and flags where the ground is clicked.
+# Dragging the mouse looks around, and q ends it.
+#
+#    labels [out.png]    draw one frame into a file, or run
+#
+import graphics3d, game
+
+record thing(name, x, z, height, label)
+
+class Labels : GameLoop(things, cam, middle, hud)
+
+   method update(dt)
+      local t, p
+      cam.follow(middle, dt)
+      # each name goes to the pixel where the top of its thing is seen
+      every t := !things do
+         if p := cam.to_screen(t.x, t.height + 0.4, t.z) then {
+            t.label.x := p[1] - TextWidth(hud, t.name) / 2
+            t.label.y := p[2]
+            }
+   end
+
+   method event(e)
+      case e of {
+         &quot;q&quot;: quit()
+         &amp;lpress: flag(&amp;x, &amp;y)
+         }
+   end
+
+   method drag(dx, dy, e)
+      cam.orbit(-dx * 0.3, dy * 0.3)
+   end
+
+   # a flag on the ground that the pixel x, y shows
+   method flag(x, y)
+      local p
+      p := cam.ground_at(x, y) | fail
+      MeshBuilder(&quot;white&quot;).cone(p.x, 0, p.z, 1.6, 0.04, 0.04, 6).
+         color(&quot;#e03a30&quot;).box(p.x + 0.35, 1.35, p.z, 0.7, 0.45, 0.04).draw()
+   end
+
+initially(w)
+   local t, m
+   self.GameLoop.initially(w)
+   things := [thing(&quot;tower&quot;, -4, 1, 3.4), thing(&quot;tent&quot;, 0.5, -1.5, 1.6),
+              thing(&quot;well&quot;, 4, 1.5, 1.2)]
+   m := MeshBuilder(&quot;#9a9ca0&quot;).cone(-4, 0, 1, 2.6, 0.8, 0.7, 16)
+   m.color(&quot;#8c3b2e&quot;).cone(-4, 2.6, 1, 0.8, 1.0, 0, 16)
+   m.color(&quot;#d8b56a&quot;).cone(0.5, 0, -1.5, 1.6, 1.3, 0, 4)
+   m.color(&quot;#7c7f86&quot;).cone(4, 0, 1.5, 0.7, 0.6, 0.6, 16)
+   m.color(&quot;#5b4030&quot;).box(3.5, 0.9, 1.5, 0.1, 0.6, 0.1).
+      box(4.5, 0.9, 1.5, 0.1, 0.6, 0.1).box(4, 1.2, 1.5, 1.3, 0.08, 0.5)
+   m.draw()
+   middle := BasicObject3D(&quot;middle&quot;)
+   cam := Camera()
+   cam.distance := 11
+   cam.orbit(160, 8)
+   hud := Clone(window, &quot;overlay=on&quot;, &quot;fg=white&quot;, &quot;font=sans,bold,16&quot;)
+   every t := !things do t.label := DrawString(hud, 0, 0, t.name)
+end
+
+procedure main(argv)
+   local game
+   &amp;window := open(&quot;Labels&quot;, &quot;gl&quot;, &quot;size=640,360&quot;, &quot;fovangle=45&quot;, &quot;gamma=1.0&quot;,
+                   &quot;resize=on&quot;) | stop(&quot;no 3D window: &quot;, &amp;errortext)
+   WAttrib(&quot;light0=on, ambient #687078; diffuse #f0e8d4; from 0.6,1.0,0.9&quot;)
+   Skybox(&quot;#4a7ab0&quot;, &quot;#c8d8e4&quot;, &quot;#7c8c68&quot;)
+   Shadows(0.5, 24)
+   Fg(&quot;#6f8f4e&quot;)
+   DrawPolygon(-200, 0, 200, 200, 0, 200, 200, 0, -200, -200, 0, -200)
+
+   game := Labels()
+   if *argv &gt; 0 then {
+      game.update(0.0)
+      # as if these pixels were clicked
+      game.flag(215, 330)
+      game.flag(410, 300)
+      Refresh()
+      WriteImage(argv[1]) | stop(&quot;cannot write &quot;, argv[1])
+      }
+   else game.run()
+end
+</code></pre>
+<figure class="figure" id="figure-figure-4-names-from-to-screen-and-flags-from-ground-at">
+<img src="utr34/labels.png" alt="A tower, a tent and a well with their names, and two flags">
+<figcaption>Figure 4: Names from ``to_screen()``, and flags from ``ground_at()``.</figcaption>
+</figure>
+<h2 id="sec-land">
+5. The Land
+</h2>
+<p>
+A 
+<code>Terrain</code>
+ is a grid of 
+<code>rows</code>
+ by 
+<code>cols</code>
+ points, 
+<code>length</code>
+ units long in x and 
+<code>width</code>
+ in z. Its corner is at its location. These methods give it its look, before 
+<code>render()</code>
+:
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Method
+</th>
+<th>
+What it does
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>shape(f)</code>
+</td>
+<td>
+Makes 
+<code>f(x, z)</code>
+ the height at each point. 
+<code>f</code>
+ can also be a window or the name of a picture, whose brightness then gives the height, from 0 for black to 
+<code>height</code>
+ for white.
+</td>
+</tr>
+<tr>
+<td>
+<code>paint(f)</code>
+</td>
+<td>
+Makes 
+<code>f(x, y, z, slope)</code>
+ the color at each point. 
+<code>slope</code>
+ is 0 where the land is level and near 1 on a wall. Colors blend from point to point.
+</td>
+</tr>
+<tr>
+<td>
+<code>smooth()</code>
+</td>
+<td>
+Lights the land as a curved surface instead of flat triangles.
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+<code>x</code>
+ and 
+<code>z</code>
+ go from 0 to 
+<code>length</code>
+ and 
+<code>width</code>
+. 
+<code>generate()</code>
+ and 
+<code>load()</code>
+ are other ways to get heights, and 
+<code>texture_file</code>
+ puts a picture on the land. The whole land is one entry of the display list, so a large one is drawn fast.
+</p>
+<p>
+Two methods answer for a point of the scene, with the location and the scaling of the land taken into account:
+</p>
+<ul>
+<li>
+<p>
+<code>height_at(x, z)</code>
+ returns the height of the land. It is that of the triangles as they are drawn, so what stands there touches the ground. A point beyond the edge has the height of the edge.
+</p>
+</li>
+<li>
+<p>
+<code>normal_at(x, z)</code>
+ returns the direction that points straight out of the land, as a 
+<code>Vector3</code>
+ of length 1.
+</p>
+</li>
+</ul>
+<pre><code class="language-text">land := Terrain(&quot;land&quot;)
+land.rows := land.cols := 129
+land.length := land.width := 100.0
+land.shape(hill)
+land.paint(tone)
+land.smooth()
+land.render()
+...
+ball.loc.y := land.height_at(ball.loc.x, ball.loc.z) + 0.7
+</code></pre>
+<p>
+An island takes one procedure for its shape and one for its colors. The color depends on the height and, for the rock, on the slope.
+</p>
+<pre><code class="language-unicon"># island.icn - an island in the sea, with sand, grass, rock and snow.
+# Dragging the mouse looks around, the up and down keys go closer and
+# farther, and q ends it.
+#
+#    island [out.png]    draw one frame into a file, or run
+#
+import graphics3d, game
+
+class Tour : GameLoop(cam, middle)
+
+   method update(dt)
+      if keys.down(&quot;up&quot;) then cam.zoom(1 - 0.5 * dt)
+      if keys.down(&quot;down&quot;) then cam.zoom(1 + 0.5 * dt)
+      cam.orbit(4 * dt, 0)
+      cam.follow(middle, dt)
+   end
+
+   method event(e)
+      if e === &quot;q&quot; then quit()
+   end
+
+   method drag(dx, dy, e)
+      cam.orbit(-dx * 0.3, dy * 0.3)
+   end
+
+initially(w)
+   self.GameLoop.initially(w)
+   middle := BasicObject3D(&quot;middle&quot;)
+   cam := Camera()
+   cam.distance := 95
+   cam.orbit(35, 4)
+end
+
+procedure main(argv)
+   local land, game
+   &amp;window := open(&quot;Island&quot;, &quot;gl&quot;, &quot;size=640,360&quot;, &quot;fovangle=45&quot;, &quot;gamma=1.0&quot;,
+                   &quot;resize=on&quot;) | stop(&quot;no 3D window: &quot;, &amp;errortext)
+   WAttrib(&quot;light0=on, ambient #5c6470; diffuse #f4ead0; from 0.9,0.7,-0.2&quot;)
+   Skybox(&quot;#3f78b8&quot;, &quot;#cfe0ec&quot;, &quot;#2c5a78&quot;)
+   Fog(&quot;#cfe0ec&quot;, 200, 1500)
+   Shadows(0.5, 600)
+
+   land := Terrain(&quot;island&quot;)
+   land.rows := land.cols := 193
+   land.length := land.width := 100.0
+   land.set_locationxyz(-50.0, 0.0, -50.0)      # the middle at 0, 0
+   land.shape(island)
+   land.paint(tone)
+   land.smooth()
+   land.render()
+
+   Fg(&quot;#2f7f9f&quot;)                                # the bottom of the sea
+   DrawPolygon(-2000, -6.1, 2000, 2000, -6.1, 2000, 2000, -6.1, -2000,
+               -2000, -6.1, -2000)
+   Fg(&quot;#2f7f9fc0&quot;)                              # and see-through water
+   DrawPolygon(-2000, 0, 2000, 2000, 0, 2000, 2000, 0, -2000, -2000, 0, -2000)
+
+   game := Tour()
+   if *argv &gt; 0 then {
+      game.update(0.0)
+      Refresh()
+      WriteImage(argv[1]) | stop(&quot;cannot write &quot;, argv[1])
+      }
+   else game.run()
+end
+
+# hills that sink into the sea away from the middle
+procedure island(x, z)
+   local d
+   d := sqrt((x - 50) ^ 2 + (z - 50) ^ 2) / 50
+   if d &gt; 1 then d := 1
+   return 42 * noise(x / 24.0 + 3, z / 24.0, 5) * (1 - d * d) - 6
+end
+
+procedure tone(x, y, z, slope)
+   return if y &lt; -4 then &quot;#2f7f9f&quot;                      # deep water
+          else if y &lt; 0.8 then                          # sand
+             mixcolor(&quot;#2f7f9f&quot;, &quot;#d9c68f&quot;, (y + 4) / 4.8)
+          else if slope &gt; 0.3 then &quot;#7d7468&quot;            # rock
+          else if y &gt; 15 then &quot;#eef2f6&quot;                 # snow
+          else mixcolor(&quot;#5f8f3a&quot;, &quot;#3c5f33&quot;, y / 15.0) # grass
+end
+</code></pre>
+<figure class="figure" id="figure-figure-5-an-island-of-193-by-193-points">
+<img src="utr34/island.png" alt="A mountainous island in a blue sea">
+<figcaption>Figure 5: An island of 193 by 193 points.</figcaption>
+</figure>
+<h3 id="sec-noise">
+5.1 Noise and Colors
+</h3>
+<p>
+<code>noise(x, z, octaves)</code>
+ returns a number from 0 to 1 that changes smoothly with 
+<code>x</code>
+ and 
+<code>z</code>
+ and is the same every time. It rises and falls about once from one whole number to the next, so 
+<code>x</code>
+ and 
+<code>z</code>
+ are divided by the size of the hills. Each octave after the first adds hills of half the size and half the height.
+</p>
+<p>
+<code>mixcolor(c1, c2, t)</code>
+ returns the color that is 
+<code>t</code>
+ of the way from 
+<code>c1</code>
+ to 
+<code>c2</code>
+, for 
+<code>t</code>
+ from 0 to 1. Colors are given as for 
+<code>Fg()</code>
+.
+</p>
+<p>
+A map of the noise shows what the octaves add. The colors below come from 
+<code>mixcolor()</code>
+.
+</p>
+<pre><code class="language-unicon"># octaves.icn - noise() with one, two, four and six octaves, in gray and as
+# a map colored with mixcolor().
+#
+#    octaves [out.png]   also write the picture into a file
+#
+import graphics3d
+
+procedure main(argv)
+   local w, i, n, x, y, h
+   w := open(&quot;Octaves&quot;, &quot;g&quot;, &quot;size=640,340&quot;, &quot;bg=white&quot;, &quot;gamma=1.0&quot;,
+             &quot;font=sans,14&quot;) |
+      stop(&quot;no window&quot;)
+   i := 0
+   every n := 1 | 2 | 3 | 6 do {
+      DrawString(w, i * 160 + 8, 14, &quot;octaves: &quot; || n)
+      every x := 0 to 155 do every y := 0 to 155 do {
+         h := noise(x / 40.0, y / 40.0, n)
+         Fg(w, mixcolor(&quot;black&quot;, &quot;white&quot;, h))
+         DrawPoint(w, i * 160 + 2 + x, 20 + y)
+         Fg(w, map_color(h))
+         DrawPoint(w, i * 160 + 2 + x, 180 + y)
+         }
+      Fg(w, &quot;black&quot;)
+      i +:= 1
+      }
+   if *argv &gt; 0 then
+      WriteImage(w, argv[1]) | stop(&quot;cannot write &quot;, argv[1])
+   else Event(w)
+end
+
+# water below 0.45, then from green to brown to white
+procedure map_color(h)
+   return if h &lt; 0.45 then mixcolor(&quot;#12305c&quot;, &quot;#5fa8d0&quot;, h / 0.45)
+          else if h &lt; 0.65 then mixcolor(&quot;#5f9440&quot;, &quot;#8a6f45&quot;, (h - 0.45) / 0.2)
+          else mixcolor(&quot;#8a6f45&quot;, &quot;white&quot;, (h - 0.65) / 0.2)
+end
+</code></pre>
+<figure class="figure" id="figure-figure-6-the-same-place-with-more-and-more-octaves">
+<img src="utr34/octaves.png" alt="Four gray patterns with more and more detail, and four maps">
+<figcaption>Figure 6: The same place with more and more octaves.</figcaption>
+</figure>
+<h2 id="sec-mesh">
+6. Meshes of Many Shapes
+</h2>
+<p>
+A forest drawn tree by tree has thousands of display list entries. 
+<code>MeshBuilder(color)</code>
+ puts shapes that stand still together into one:
+</p>
+<pre><code class="language-text">m := MeshBuilder()
+every !trees do {
+   m.color(&quot;brown&quot;).cone(x, y, z, 1.6, 0.2, 0.15, 6)
+   m.color(&quot;dark green&quot;).cone(x, y + 1.2, z, 2.4, 1.3)
+   }
+m.draw()
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>
+Method
+</th>
+<th>
+What it does
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>color(c)</code>
+</td>
+<td>
+Sets the color of what follows; white at first.
+</td>
+</tr>
+<tr>
+<td>
+<code>box(x, y, z, dx, dy, dz)</code>
+</td>
+<td>
+Adds a box with its middle at the point. It is a cube if only 
+<code>dx</code>
+ is given.
+</td>
+</tr>
+<tr>
+<td>
+<code>cone(x, y, z, h, r1, r2, n)</code>
+</td>
+<td>
+Adds a cone that stands on the point, 
+<code>h</code>
+ high, with radius 
+<code>r1</code>
+ there and 
+<code>r2</code>
+, 0 if omitted, at the top. With equal radii it is a cylinder. It has 
+<code>n</code>
+ sides, 12 if omitted.
+</td>
+</tr>
+<tr>
+<td>
+<code>ball(x, y, z, rx, ry, rz, n)</code>
+</td>
+<td>
+Adds a ball around the point, or an ellipsoid.
+</td>
+</tr>
+<tr>
+<td>
+<code>quad(...)</code>
+, 
+<code>triangle(...)</code>
+</td>
+<td>
+Adds a flat piece with four or three corners, given counterclockwise as seen from its front.
+</td>
+</tr>
+<tr>
+<td>
+<code>vertex(x, y, z, nx, ny, nz)</code>
+</td>
+<td>
+Adds a corner with its normal. Every three make a triangle.
+</td>
+</tr>
+<tr>
+<td>
+<code>draw(w)</code>
+</td>
+<td>
+Draws the mesh in 
+<code>w</code>
+ or 
+<code>&amp;window</code>
+.
+</td>
+</tr>
+<tr>
+<td>
+<code>count()</code>
+, 
+<code>clear()</code>
+</td>
+<td>
+The number of triangles; begin again.
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+All but 
+<code>draw()</code>
+ and 
+<code>count()</code>
+ return the 
+<code>MeshBuilder</code>
+, so that calls can follow each other in one expression. A mesh drawn inside a section can be the shape of any number of objects (
+<a href="utr34.html#sec-moving">section 3</a>
+).
+</p>
+<p>
+A village can be one mesh. Each procedure adds one kind of thing to the 
+<code>MeshBuilder</code>
+ it is given.
+</p>
+<pre><code class="language-unicon"># village.icn - a village of many shapes, drawn as one mesh.  Dragging the
+# mouse looks around, and q ends it.
+#
+#    village [out.png]   draw one frame into a file, or run
+#
+import graphics3d, game
+
+class Visit : GameLoop(cam, middle)
+
+   method update(dt)
+      cam.orbit(6 * dt, 0)
+      cam.follow(middle, dt)
+   end
+
+   method event(e)
+      if e === &quot;q&quot; then quit()
+   end
+
+   method drag(dx, dy, e)
+      cam.orbit(-dx * 0.3, dy * 0.3)
+   end
+
+initially(w)
+   self.GameLoop.initially(w)
+   middle := BasicObject3D(&quot;middle&quot;)
+   cam := Camera()
+   cam.distance := 30
+   cam.orbit(-25, 8)
+end
+
+procedure main(argv)
+   local m, game, i, a, r, x, z
+   &amp;window := open(&quot;Village&quot;, &quot;gl&quot;, &quot;size=640,360&quot;, &quot;fovangle=45&quot;,
+                   &quot;gamma=1.0&quot;, &quot;resize=on&quot;) |
+      stop(&quot;no 3D window: &quot;, &amp;errortext)
+   WAttrib(&quot;light0=on, ambient #687078; diffuse #f0e4cc; from 0.9,0.9,-0.5&quot;)
+   Skybox(&quot;#4a7ab0&quot;, &quot;#d4dee4&quot;, &quot;#7c8c68&quot;)
+   Shadows(0.5, 60)
+   Fg(&quot;#7a9650&quot;)
+   DrawPolygon(-200, 0, 200, 200, 0, 200, 200, 0, -200, -200, 0, -200)
+
+   &amp;random := 5
+   m := MeshBuilder()
+   m.color(&quot;#b8a888&quot;).cone(0, 0, 0, 0.03, 5, 5, 32)     # the square
+   church(m, 0, 0.5)
+   every i := 0 to 10 do {                              # a ring of houses
+      a := i * 2 * &amp;pi / 11
+      house(m, 9.5 * sin(a), 9.5 * cos(a), 1.6 + 0.8 * ?0,
+            ?[&quot;#efe6d2&quot;, &quot;#e3cfa8&quot;, &quot;#d8b8a0&quot;])
+      }
+   every 1 to 110 do {                                  # and a wood
+      a := 2 * &amp;pi * ?0
+      r := 15 + 25 * ?0
+      tree(m, r * sin(a), r * cos(a), 0.8 + 0.7 * ?0)
+      }
+   m.draw()
+   write(m.count(), &quot; triangles in one mesh&quot;)
+
+   game := Visit()
+   if *argv &gt; 0 then {
+      game.update(0.0)
+      Refresh()
+      WriteImage(argv[1]) | stop(&quot;cannot write &quot;, argv[1])
+      }
+   else game.run()
+end
+
+# walls h high, a roof of two slopes and two gables, a door and a chimney
+procedure house(m, x, z, h, walls)
+   local t, x1, x2, z1, z2
+   t := h + 1.3                         # the top of the roof
+   x1 := x - 1.5; x2 := x + 1.5
+   z1 := z - 1.2; z2 := z + 1.2
+   m.color(walls).box(x, h / 2, z, 2.7, h, 2.1)
+   m.triangle(x - 1.35, h, z2 - 0.1, x - 1.35, t, z, x - 1.35, h, z1 + 0.1)
+   m.triangle(x + 1.35, h, z1 + 0.1, x + 1.35, t, z, x + 1.35, h, z2 - 0.1)
+   m.color(&quot;#a8452f&quot;)
+   m.quad(x1, h - 0.1, z2, x2, h - 0.1, z2, x2, t, z, x1, t, z)
+   m.quad(x2, h - 0.1, z1, x1, h - 0.1, z1, x1, t, z, x2, t, z)
+   m.color(&quot;#8a4a3a&quot;).box(x + 0.8, t, z - 0.4, 0.35, 0.9, 0.35)
+   m.color(&quot;#5b3a24&quot;).box(x, 0.6, z1 + 0.14, 0.6, 1.2, 0.06)
+   m.color(&quot;#3c5a74&quot;).box(x - 0.85, h * 0.55, z1 + 0.14, 0.45, 0.5, 0.06).
+      box(x + 0.85, h * 0.55, z1 + 0.14, 0.45, 0.5, 0.06)
+end
+
+procedure church(m, x, z)
+   house(m, x, z, 3.0, &quot;#f0ece0&quot;)
+   m.color(&quot;#f0ece0&quot;).box(x - 2.0, 2.6, z, 1.4, 5.2, 1.4)
+   m.color(&quot;#4c5866&quot;).cone(x - 2.0, 5.2, z, 2.6, 1.1, 0, 4)
+   m.color(&quot;#ffd040&quot;).ball(x - 2.0, 7.9, z, 0.16)
+end
+
+procedure tree(m, x, z, s)
+   m.color(&quot;#5b4030&quot;).cone(x, 0, z, 1.2 * s, 0.18 * s, 0.14 * s, 6)
+   m.color(mixcolor(&quot;#2f6b34&quot;, &quot;#7a9a3a&quot;, ?0))
+   m.ball(x, 2.1 * s, z, 1.0 * s, 1.3 * s, 1.0 * s, 10)
+end
+</code></pre>
+<figure class="figure" id="figure-figure-7-the-village-has-12500-triangles-in-a-single-mesh">
+<img src="utr34/village.png" alt="Houses around a church, among trees">
+<figcaption>Figure 7: The village has 12500 triangles in a single mesh.</figcaption>
+</figure>
+<h2 id="sec-obstacles">
+7. Obstacles
+</h2>
+<p>
+<code>Obstacles(cell)</code>
+ holds circles on the ground: trees, rocks, walls. They are kept by where they are, so a question about one place looks only at what is near it. 
+<code>cell</code>
+ is the size of the squares they are kept in, 8 if omitted; about twice the radius of most obstacles suits it.
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Method
+</th>
+<th>
+What it does
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>add(x, z, r, what)</code>
+</td>
+<td>
+Adds an obstacle of radius 
+<code>r</code>
+ and returns it. 
+<code>what</code>
+ is any value, for the program to know it by.
+</td>
+</tr>
+<tr>
+<td>
+<code>remove(o)</code>
+</td>
+<td>
+Removes what 
+<code>add()</code>
+ returned.
+</td>
+</tr>
+<tr>
+<td>
+<code>near(x, z, r)</code>
+</td>
+<td>
+Generates the obstacles that a circle of radius 
+<code>r</code>
+ touches, with the fields 
+<code>x</code>
+, 
+<code>z</code>
+, 
+<code>r</code>
+ and 
+<code>what</code>
+.
+</td>
+</tr>
+<tr>
+<td>
+<code>slide(x, z, r)</code>
+</td>
+<td>
+Returns where a circle that moves to the point ends up, as a list of x and z: there, or beside what is in the way. An object moved with it slides along obstacles.
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+Two objects that move are compared with 
+<code>is_colliding()</code>
+, which every 
+<code>BasicObject3D</code>
+ has.
+</p>
+<p>
+<code>Obstacles</code>
+ needs no 3D window. This program draws the paths of balls that move to the right, as seen from above.
+</p>
+<pre><code class="language-unicon"># paths.icn - Obstacles seen from above.  Balls cross a field of rocks from
+# left to right, and slide() leads each around what is in its way.
+#
+#    paths [out.png]     also write the picture into a file
+#
+import game
+
+procedure main(argv)
+   local w, rocks, r, x, z, p, i
+   w := open(&quot;Paths&quot;, &quot;g&quot;, &quot;size=640,300&quot;, &quot;bg=#e4dcc4&quot;, &quot;gamma=1.0&quot;) |
+      stop(&quot;no window&quot;)
+   &amp;random := 11
+   rocks := Obstacles(60)
+   every i := 1 to 22 do {
+      x := 70 + 500 * ?0
+      z := 20 + 260 * ?0
+      r := 12 + 22 * ?0
+      if not rocks.near(x, z, r + 26) then rocks.add(x, z, r, &quot;rock &quot; || i)
+      }
+   Fg(w, &quot;#8a8478&quot;)
+   every r := rocks.near(320, 150, 1000) do
+      FillCircle(w, r.x, r.z, r.r)
+
+   # balls with a radius of 8, two units at a time
+   every i := 0 to 8 do {
+      Fg(w, [&quot;#b03a2e&quot;, &quot;#1f618d&quot;, &quot;#1e8449&quot;][i % 3 + 1])
+      x := 0
+      z := 22 + i * 32
+      while x &lt; 640 do {
+         p := rocks.slide(x + 2, z, 8)
+         if abs(p[1] - x) + abs(p[2] - z) &lt; 0.05 then break
+         DrawLine(w, x, z, p[1], p[2])
+         x := p[1]
+         z := p[2]
+         }
+      FillCircle(w, x, z, 8)
+      }
+   if *argv &gt; 0 then
+      WriteImage(w, argv[1]) | stop(&quot;cannot write &quot;, argv[1])
+   else Event(w)
+end
+</code></pre>
+<figure class="figure" id="figure-figure-8-the-paths-of-nine-balls-between-rocks">
+<img src="utr34/paths.png" alt="Lines from left to right that bend around gray circles">
+<figcaption>Figure 8: The paths of nine balls between rocks.</figcaption>
+</figure>
+<h2 id="sec-actor">
+8. Characters
+</h2>
+<p>
+<code>Actor(name, file)</code>
+ is a 
+<code>MovingObject3D</code>
+ that 
+<code>DrawModel()</code>
+ draws from an animated model in a DirectX 
+<code>.x</code>
+ or glTF 2.0 file. The program tells it what to do, and 
+<code>step(dt)</code>
+ does it: the character turns to where it goes, stays on the ground, keeps out of obstacles, and is shown standing, walking or running by how fast it is.
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Method
+</th>
+<th>
+What the character does
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>go_to(x, z, speed)</code>
+</td>
+<td>
+Goes there and stands. It walks if 
+<code>speed</code>
+ is omitted.
+</td>
+</tr>
+<tr>
+<td>
+<code>follow(o, d)</code>
+</td>
+<td>
+Stays within 
+<code>d</code>
+ units of the object 
+<code>o</code>
+, 3 if omitted, and runs when it is far behind.
+</td>
+</tr>
+<tr>
+<td>
+<code>wander(r)</code>
+</td>
+<td>
+Walks about within 
+<code>r</code>
+ units of where it is, and rests in between.
+</td>
+</tr>
+<tr>
+<td>
+<code>patrol(points)</code>
+</td>
+<td>
+Walks from one point of a list to the next, over and over. A point is a list of x and z.
+</td>
+</tr>
+<tr>
+<td>
+<code>play(name, seconds)</code>
+</td>
+<td>
+Plays one of the model's animations once, standing, and then goes on with what it did. Fails if the model has no such animation.
+</td>
+</tr>
+<tr>
+<td>
+<code>halt()</code>
+</td>
+<td>
+Stands where it is.
+</td>
+</tr>
+<tr>
+<td>
+<code>arrived()</code>
+</td>
+<td>
+Succeeds if it stands and has nowhere to go.
+</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>
+Field
+</th>
+<th>
+Default
+</th>
+<th>
+What it is
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>ground</code>
+</td>
+<td>
+null
+</td>
+<td>
+A 
+<code>Terrain</code>
+, or any object with a method 
+<code>height_at(x, z)</code>
+.
+</td>
+</tr>
+<tr>
+<td>
+<code>obstacles</code>
+</td>
+<td>
+null
+</td>
+<td>
+The 
+<code>Obstacles</code>
+ it goes around.
+</td>
+</tr>
+<tr>
+<td>
+<code>walk_speed</code>
+, 
+<code>run_speed</code>
+</td>
+<td>
+1.5, 5
+</td>
+<td>
+In units per second.
+</td>
+</tr>
+<tr>
+<td>
+<code>turn_speed</code>
+</td>
+<td>
+240
+</td>
+<td>
+In degrees per second.
+</td>
+</tr>
+<tr>
+<td>
+<code>facing</code>
+</td>
+<td>
+0
+</td>
+<td>
+Degrees to turn a model whose front is not along the z axis. 
+<code>heading()</code>
+ returns the way its front looks, which is also what 
+<code>follow()</code>
+ of a 
+<code>Camera</code>
+ goes by.
+</td>
+</tr>
+<tr>
+<td>
+<code>radius</code>
+</td>
+<td>
+0.4
+</td>
+<td>
+How close it comes to an obstacle.
+</td>
+</tr>
+<tr>
+<td>
+<code>moves</code>
+</td>
+<td>
+a table
+</td>
+<td>
+The animations for 
+<code>&quot;idle&quot;</code>
+, 
+<code>&quot;walk&quot;</code>
+ and 
+<code>&quot;run&quot;</code>
+. The default for each is the animation of that name, or else one whose name holds it, in upper or lower case.
+</td>
+</tr>
+<tr>
+<td>
+<code>model</code>
+</td>
+<td>
+set by 
+<code>render()</code>
+</td>
+<td>
+The record of 
+<code>DrawModel()</code>
+, for its other fields.
+</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-text">guard := Actor(&quot;guard&quot;, &quot;guard.glb&quot;)
+guard.ground := land
+guard.obstacles := trees
+guard.render()
+guard.patrol([[10, 10], [40, 10], [40, 35]])
+...
+guard.step(dt)
+if guard.is_colliding(player) then guard.play(&quot;Wave&quot;)
+</code></pre>
+<p>
+Five robots share one model in the next program. The loop calls 
+<code>step()</code>
+ for each, and all but the wave follows from the task that each was given.
+</p>
+<pre><code class="language-unicon"># robots.icn - characters with something to do.  One patrols a square, one
+# follows it, one wanders, one waves when another comes by, and one goes to
+# where the ground is clicked.  Dragging the mouse looks around, q ends it.
+#
+#    robots [out.png [model]]   draw one frame into a file, or run
+#
+import graphics3d, game
+
+class Robots : GameLoop(all, greeter, runner, cam, middle)
+
+   method update(dt)
+      local r
+      every r := !all do {
+         r.step(dt)
+         if r ~=== greeter &amp; /greeter.act &amp;
+            r.loc.distance_to(greeter.loc) &lt; 4 then
+            greeter.play(&quot;Wave&quot;)
+         }
+      cam.follow(middle, dt)
+   end
+
+   method event(e)
+      local p
+      case e of {
+         &quot;q&quot;: quit()
+         &amp;lpress:
+            if p := cam.ground_at(&amp;x, &amp;y) then runner.go_to(p.x, p.z, 5.0)
+         }
+   end
+
+   method drag(dx, dy, e)
+      cam.orbit(-dx * 0.3, dy * 0.3)
+   end
+
+   # a robot at x, z that keeps out of the crates
+   method robot(name, x, z, file, crates)
+      local r
+      r := Actor(name, file)
+      r.obstacles := crates
+      r.radius := 0.8
+      r.set_locationxyz(x, 0.0, z)
+      r.scalexyz.setxyz(0.5, 0.5, 0.5)
+      r.render()
+      put(all, r)
+      return r
+   end
+
+initially(file)
+   local crates, m, c, leader
+   self.GameLoop.initially()
+   crates := Obstacles()
+   m := MeshBuilder(&quot;#c4b898&quot;).box(0, 0, 0, 18, 0.06, 16).color(&quot;#b07a40&quot;)
+   every c := [-3, 1] | [3.5, -2] | [2, 3.5] do {
+      m.box(c[1], 0.6, c[2], 1.2)
+      crates.add(c[1], c[2], 0.8)
+      }
+   m.draw()
+
+   all := []
+   leader := robot(&quot;leader&quot;, -6.0, -4.0, file, crates)
+   leader.patrol([[6, -4], [6, 5], [-6, 5], [-6, -4]])
+   robot(&quot;follower&quot;, -8.0, -4.0, file, crates).follow(leader, 2.5)
+   robot(&quot;wanderer&quot;, 0.0, 1.0, file, crates).wander(4)
+   greeter := robot(&quot;greeter&quot;, 0.0, -6.5, file, crates)
+   greeter.rotate(0, 180, 0)
+   runner := robot(&quot;runner&quot;, 6.0, 1.0, file, crates)
+   runner.go_to(-5, 3, 5.0)
+   middle := BasicObject3D(&quot;middle&quot;)
+   cam := Camera()
+   cam.distance := 15
+   cam.orbit(14, 6)
+end
+
+procedure main(argv)
+   local game
+   &amp;window := open(&quot;Robots&quot;, &quot;gl&quot;, &quot;size=640,360&quot;, &quot;fovangle=45&quot;,
+                   &quot;gamma=1.0&quot;, &quot;resize=on&quot;) |
+      stop(&quot;no 3D window: &quot;, &amp;errortext)
+   WAttrib(&quot;light0=on, ambient #70767c; diffuse #e4dcc8; from 0.7,1.0,-0.8&quot;)
+   Skybox(&quot;#4a7ab0&quot;, &quot;#d0dce4&quot;, &quot;#7c8c68&quot;)
+   Shadows(0.5, 34)
+   Fg(&quot;#7a9650&quot;)
+   DrawPolygon(-200, 0, 200, 200, 0, 200, 200, 0, -200, -200, 0, -200)
+   game := Robots(argv[2] | &quot;../../../uni/3d/models/robot.x&quot;)
+   if *argv &gt; 0 then {
+      while game.time &lt; 3.3 do game.frame()
+      WriteImage(argv[1]) | stop(&quot;cannot write &quot;, argv[1])
+      }
+   else game.run()
+end
+</code></pre>
+<figure class="figure" id="figure-figure-9-the-robot-in-front-waves-at-the-two-that-pass">
+<img src="utr34/robots.png" alt="Five robots and three crates, one robot waving">
+<figcaption>Figure 9: The robot in front waves at the two that pass.</figcaption>
+</figure>
+<p>
+A goal inside an obstacle is moved to its edge, and one that the character gets no nearer to for two seconds is given up. There is no search for a way through a maze: 
+<code>patrol()</code>
+ with a list of points leads around larger things.
+</p>
+<p>
+A class made from 
+<code>Actor</code>
+ can replace 
+<code>decide(dt)</code>
+, which chooses where to go next for the task the character has. 
+<code>turn_to(x, z, dt)</code>
+ turns the character towards a point, as one that stands and looks at the player does, and returns the degrees that are left:
+</p>
+<pre><code class="language-unicon">class Guard : Actor(player)
+   method decide(dt)
+      if player.loc.distance_to(loc) &lt; 4 then {
+         goalx := goalz := &amp;null           # stand
+         turn_to(player.loc.x, player.loc.z, dt)
+         }
+      else self.Actor.decide(dt)
+   end
+end
+</code></pre>
+<p>
+<code>angle_between(a, b)</code>
+ returns the turn from heading 
+<code>a</code>
+ to 
+<code>b</code>
+, from -180 to 180 degrees, whichever way is shorter.
+</p>
+<h2 id="sec-diffs">
+9. Differences in Existing Classes
+</h2>
+<ul>
+<li>
+<p>
+<code>Vector3.div(s)</code>
+ divides the vector by 
+<code>s</code>
+.
+</p>
+</li>
+<li>
+<p>
+<code>Vector3.GTOE(v)</code>
+ compares all three components.
+</p>
+</li>
+<li>
+<p>
+<code>Vector4(x, y, z, w)</code>
+ sets its fields.
+</p>
+</li>
+<li>
+<p>
+<code>deepcopy()</code>
+ copies records and objects as well as lists and tables.
+</p>
+</li>
+<li>
+<p>
+<code>matrixRotate()</code>
+ around the y axis returns a rotation.
+</p>
+</li>
+<li>
+<p>
+<code>Terrain.render()</code>
+ draws one entry in the display list instead of one for each row.
+</p>
+</li>
+</ul>
+<h2 id="sec-example">
+10. A Small Game
+</h2>
+<p>
+The game below rolls a ball over hills and picks up golden ones. It uses a 
+<code>GameLoop</code>
+, a 
+<code>Terrain</code>
+ shaped by 
+<code>noise()</code>
+, a wood in one 
+<code>MeshBuilder</code>
+, 
+<code>Obstacles</code>
+, an 
+<code>ObjectPool</code>
+ and a 
+<code>Camera</code>
+.
+</p>
+<pre><code class="language-unicon">#
+# hills.icn - a small game: roll a ball over the hills and pick up the
+# golden ones.  The arrow keys or w, a, s and d drive it, dragging the mouse
+# looks around, p pauses and q ends it.
+#
+#    hills [out.png]     draw one frame into a file, or play
+#
+import graphics3d, game
+
+global land, trees
+
+class Hills : GameLoop(ball, gold, cam, score, hud)
+
+   # move everything on by dt seconds
+   method update(dt)
+      local h, v, p, g
+      if keys.down(&quot;left&quot;, &quot;a&quot;) then ball.rotate(0, 120 * dt, 0)
+      if keys.down(&quot;right&quot;, &quot;d&quot;) then ball.rotate(0, -120 * dt, 0)
+      v := if keys.down(&quot;up&quot;, &quot;w&quot;) then 12.0
+           else if keys.down(&quot;down&quot;, &quot;s&quot;) then -6.0 else 0.0
+      h := dtor(ball.orientation_angles.y)
+      p := trees.slide(ball.loc.x + v * sin(h) * dt,
+                       ball.loc.z + v * cos(h) * dt, 0.7)
+      ball.set_locationxyz(p[1], land.height_at(p[1], p[2]) + 0.7, p[2])
+      every g := gold.collisions(ball) do {
+         score +:= 1
+         place(g)
+         }
+      gold.step(dt)
+      cam.follow(ball, dt)
+      hud.str := &quot;gold: &quot; || score
+   end
+
+   method event(e)
+      case e of {
+         &quot;q&quot; | &quot;\e&quot;: quit()
+         &quot;p&quot;: paused := if /paused then 1 else &amp;null
+         }
+   end
+
+   method drag(dx, dy, e)
+      cam.orbit(-dx * 0.3, dy * 0.3)
+   end
+
+   # put a golden ball somewhere on the land
+   method place(g)
+      local x, z
+      x := 25 + 50 * ?0
+      z := 25 + 50 * ?0
+      g.set_locationxyz(x, land.height_at(x, z) + 0.6, z)
+   end
+
+initially(w)
+   self.GameLoop.initially(w)
+   score := 0
+   ball := MovingObject3D(&quot;ball&quot;, ball_shape())
+   ball.set_locationxyz(50.0, land.height_at(50, 50) + 0.7, 50.0)
+   ball.radius := 0.8
+   ball.render()
+   gold := ObjectPool(golden, 40)
+   while place(gold.take())
+   cam := Camera()
+   cam.ground := land
+   cam.distance := 9.0
+   hud := DrawString(Clone(window, &quot;overlay=on&quot;, &quot;fg=white&quot;, &quot;font=sans,20&quot;),
+                     12, 28, &quot;gold: 0&quot;)
+end
+
+procedure main(argv)
+   local w, game
+   w := &amp;window := open(&quot;Hills&quot;, &quot;gl&quot;, &quot;size=960,540&quot;, &quot;fovangle=50&quot;,
+                        &quot;resize=on&quot;, &quot;gamma=1.0&quot;) |
+      stop(&quot;no 3D window&quot;)
+   WAttrib(&quot;light0=on, ambient #707c88; diffuse #f0e4c8; from 0.6,0.7,-0.4&quot;)
+   Skybox(&quot;#3f78b8&quot;, &quot;#d4e4ee&quot;, &quot;#8a8f80&quot;)
+   Shadows(0.5, 60)
+   &amp;random := 7
+
+   land := Terrain(&quot;land&quot;)
+   land.rows := land.cols := 129
+   land.length := land.width := 100.0
+   land.shape(hill)
+   land.paint(tone)
+   land.smooth()
+   land.render()
+   plant(160)
+
+   game := Hills(w)
+   if *argv &gt; 0 then {
+      game.update(0.0)
+      Refresh()
+      WriteImage(argv[1]) | stop(&quot;cannot write &quot;, argv[1])
+      }
+   else game.run()
+end
+
+procedure hill(x, z)
+   return 14 * noise(x / 22.0, z / 22.0, 4)
+end
+
+# rock where it is steep, else grass that is paler higher up
+procedure tone(x, y, z, slope)
+   if slope &gt; 0.22 then return &quot;#85796a&quot;
+   return mixcolor(&quot;#3d6b2c&quot;, &quot;#a9b765&quot;, y / 14.0)
+end
+
+# n trees, all in one mesh, and where they stand
+procedure plant(n)
+   local m, x, y, z, s
+   m := MeshBuilder()
+   trees := Obstacles()
+   every 1 to n do {
+      # none where the ball starts
+      until sqrt(((x := 100 * ?0) - 50) ^ 2 + ((z := 100 * ?0) - 50) ^ 2) &gt; 12
+      y := land.height_at(x, z) - 0.2
+      s := 0.7 + 0.6 * ?0
+      m.color(&quot;#5b4030&quot;).cone(x, y, z, 1.6 * s, 0.22 * s, 0.16 * s, 6)
+      m.color(mixcolor(&quot;#1f4a24&quot;, &quot;#4c7a31&quot;, ?0))
+      m.cone(x, y + 1.2 * s, z, 2.4 * s, 1.3 * s, , 9)
+      m.cone(x, y + 2.4 * s, z, 2.0 * s, 0.9 * s, , 9)
+      trees.add(x, z, 0.4 * s)
+      }
+   m.draw()
+end
+
+# a section that is drawn only where DrawSection() puts copies of it
+procedure ball_shape()
+   local s
+   s := WSection(&quot;ball shape&quot;)
+   MeshBuilder(&quot;#c43a2f&quot;).ball(0, 0, 0, 0.7, , , 24).color(&quot;white&quot;).
+      box(0, 0.5, 0.45, 0.25, 0.3, 0.3).draw()
+   WSection()
+   s.skip := 1
+   return s
+end
+
+procedure golden(i)
+   local g
+   static s
+   initial {
+      s := WSection(&quot;gold&quot;)
+      MeshBuilder(&quot;#ffc21a&quot;).ball(0, 0, 0, 0.5, , , 16).draw()
+      WSection()
+      s.skip := 1
+      }
+   g := MovingObject3D(&quot;gold&quot; || i, s)
+   g.radius := 0.6
+   g.set_spinxyz(0.0, 90.0, 0.0)
+   return g
+end
+</code></pre>
+<figure class="figure" id="figure-figure-10-the-first-frame-of-the-game">
+<img src="utr34/hills.png" alt="A red ball and a golden one on green hills with trees">
+<figcaption>Figure 10: The first frame of the game.</figcaption>
+</figure>
+<h2 id="sec-tests">
+11. Tests
+</h2>
+<p>
+Two programs of the OpenGL test suite cover the packages. The first needs no window: it checks vectors, noise, the state of the keys, the height and the normals of the land under a location and a scaling, obstacles, the geometry of the camera, the orientation of every triangle of a mesh, and the motion of objects and characters. The second runs a game loop with events, and checks land, meshes, moving objects, a pool and an animated character by the pixels where the camera says they are.
+</p>
+<h2 id="references">
+References
+</h2>
+<div class="bibliography">
+<ol class="bibliography-list">
+<li id="cite-algharaibeh-utr30" value="1">
+Jafar Al-Gharaibeh. &quot;A Shader-Based Renderer for Unicon 3D Graphics&quot;. doc/utr/utr30.rst. 2026.
+</li>
+</ol></div>
+<footer class="footer" role="contentinfo">
+&copy; 2026, Jafar Al-Gharaibeh. | Powered by uscribe | <a href="utr34.pdf">pdf</a> | <a href="_sources/utr34.rst.txt" rel="nofollow">source</a>
+</footer>
+</div></div>
+</body></html>

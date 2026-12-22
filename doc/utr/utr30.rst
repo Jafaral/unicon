@@ -17,8 +17,11 @@
    functions for what only shaders draw: Shading(), which picks
    one of a few built-in looks, Fog(), DrawParticles(), Effect(),
    Skybox() and Shadows(), DrawModel(), which draws animated
-   models from DirectX .x and glTF 2.0 files, and Colors(), which
-   colors vertices.
+   models from DirectX .x and glTF 2.0 files, Colors(), which
+   colors vertices, and DrawSection(), which draws copies of a
+   section. A program can also give Shading() and Effect()
+   shaders of its own, and draw over the scene in the window's
+   pixels.
 :keywords: Unicon, 3D graphics, OpenGL, core profile, shaders, GLSL,
    FreeType, picking, glTF, SDL, macOS, technical report.
 :docclass: report
@@ -50,24 +53,31 @@ connects them to the 3D functions. The tests are in
 --------------------------
 
 Programs written for earlier releases run unchanged. The
-language gains eight functions. Seven of them put a record on
+language gains nine functions. Eight of them put a record on
 the display list and return it, as the other 3D drawing
 functions do; changing a field of the record changes the next
-redraw. ``Colors()`` puts a list there, as ``Normals()`` does.
+redraw, and a field that is not valid then is a run-time error
+at the next ``Refresh()``, as for any display-list record
+(:ref:`section 3 <sec-principles>`). ``Colors()`` puts a list
+there, as ``Normals()`` does.
 
-- ``Shading(W, look, amount, color)``, record ``gl_shading``:
-  draws what follows in a built-in look, ``default``, ``flat``,
-  ``toon`` or ``rim`` (:ref:`section 7.8 <sec-looks>`).
+- ``Shading(W, look, amount, color, params)``, record
+  ``gl_shading``: draws what follows in a built-in look,
+  ``default``, ``flat``, ``toon`` or ``rim``
+  (:ref:`section 7.8 <sec-looks>`), or, when ``look`` is the
+  source of a shader, with that shader, whose settings are in
+  the table ``params`` (:ref:`section 7.16 <sec-shaders>`).
 - ``Fog(W, color, near, far)``, record ``gl_fog``: fades what
   follows into ``color`` with distance; ``Fog(W)`` turns fog
   off (:ref:`section 7.8 <sec-looks>`).
 - ``DrawParticles(W, x, y, z, kind)``, record ``gl_particles``:
   an emitter of smoke, flame, spark, dust, steam, rain or snow
   particles (:ref:`section 7.9 <sec-particles>`).
-- ``Effect(W, kind, amount, color)``, record ``gl_effect``: a
-  pass over the finished frame, ``bloom``, ``outline``,
-  ``blur``, ``grade`` or ``vignette``
-  (:ref:`section 7.10 <sec-effects>`).
+- ``Effect(W, kind, amount, color, params)``, record
+  ``gl_effect``: a pass over the finished frame, ``bloom``,
+  ``outline``, ``blur``, ``grade`` or ``vignette``
+  (:ref:`section 7.10 <sec-effects>`), or a shader
+  (:ref:`section 7.16 <sec-shaders>`).
 - ``Skybox(W, top, horizon, bottom)`` or ``Skybox(W, s)``,
   record ``gl_skybox``: a gradient sky, or a panorama from an
   image file or texture, behind the scene
@@ -86,17 +96,30 @@ redraw. ``Colors()`` puts a list there, as ``Normals()`` does.
   drawn from then on, in place of the diffuse color;
   ``Colors(W)`` turns them off
   (:ref:`section 7.15 <sec-colors>`).
+- ``DrawSection(W, x, y, z, section)``, record ``gl_section``:
+  draws a copy of what a ``WSection()`` holds at another place
+  (:ref:`section 7.17 <sec-sections>`).
 
-Three window attributes change:
+``IdentityMatrix(W)``, which always failed, works.
 
-- ``light0`` to ``light7`` take four more words: ``point x,y,z``
+These window attributes are new or change:
+
+- ``light0`` to ``light7`` take five more words: ``from x,y,z``
+  makes a light come from that direction of the scene wherever
+  the eye looks, ``point x,y,z``
   makes a light a point light at that position, ``spot
   dx,dy,dz`` makes a point light a spot aimed that way,
   ``cutoff`` gives a spot's half angle in degrees, and
   ``attenuation c,l,q`` says how a point light weakens with
   distance. Reading a light back gives them when they are set
   (:ref:`section 7.2 <sec-lighting>`).
-
+- ``overlay``, new, is ``on`` or ``off``. With it on, the 2D
+  drawing functions draw over the scene, in the pixels of the
+  window, and every redraw draws it again
+  (:ref:`section 7.18 <sec-overlay>`).
+- ``layer``, new, is an integer, 0 by default. What is drawn in
+  the overlay, or is see-through, is in front of what is drawn
+  in a lower layer (:ref:`section 7.18 <sec-overlay>`).
 - ``fovangle`` sets the vertical angle of view in degrees; 0
   restores the default view (:ref:`section 9 <sec-view>`).
 - ``fullscreen``, new, is ``on`` or ``off`` and makes a 2D or 3D
@@ -107,6 +130,20 @@ of image strings and GIF files, and draws that are see-through,
 by the alpha of their color or of their texture, are drawn after
 all others, the farthest first
 (:ref:`section 7.14 <sec-seethrough>`).
+
+A 3D window can be drawn in through several bindings, such as
+those that ``Clone()`` makes, each with attributes of its own
+(:ref:`section 7.19 <sec-clones>`). ``EraseArea()`` of a 3D
+window sets back the color and the other attributes that say how
+one thing is drawn, at once
+(:ref:`section 11 <sec-diffs>`). When a window loses the
+keyboard focus, the keys that are down in it are reported as
+released.
+
+Three run-time errors concern the new functions: 156, "section is
+open, or not one of this window", 157, "sections drawn in each
+other too deep", and 205 for a shader that does not compile, with
+the line and the compiler's message in ``&errortext``.
 
 A 3D window needs an OpenGL 3.3 core profile; where there is
 none, ``open()`` fails (:ref:`section 4 <sec-use>`). In the
@@ -154,9 +191,9 @@ effects over the whole frame, such as bloom and outlines
 (:ref:`section 7.10 <sec-effects>`), a sky behind the scene
 (:ref:`section 7.11 <sec-skybox>`), and shadows
 (:ref:`section 7.12 <sec-shadows>`). Animated models are skinned
-by the vertex shader (:ref:`section 7.13 <sec-models>`). Shader code of the
-program's own comes only if built-in effects fall short
-(:ref:`section 13 <sec-future>`).
+by the vertex shader (:ref:`section 7.13 <sec-models>`). Where
+these fall short, a program can write shaders of its own
+(:ref:`section 7.16 <sec-shaders>`).
 
 **A frontend separate from its backend.** The renderer keeps its
 own matrices, lights and meshes, and hands the graphics API only
@@ -187,7 +224,13 @@ their fields, then call ``Refresh()``. The renderer cannot see
 such changes, because Unicon records and lists have no write
 barrier. So it reads every entry on every redraw, and uses
 nothing kept from an earlier redraw that a program could have
-changed since.
+changed since. A field that is not valid when it is read is a
+run-time error, with the number and offending value of the
+check that refuses it: 102 for a coordinate that is not a
+number, for example. Drawing stops at that entry, and the next
+``Refresh()`` raises the error; a redraw that is not asked for
+by ``Refresh()``, such as one after ``Eye()`` or a resize,
+raises none.
 
 **Cache only what depends on parameters alone.** A mesh is kept
 only if it is fully determined by the numbers it was built
@@ -199,10 +242,10 @@ its coordinates.
 
 **The frontend makes no graphics calls.** Matrix arithmetic,
 lighting state, tessellation, polygon triangulation, glyph
-outlines and picking are plain C code. The backend has twenty-four
+outlines and picking are plain C code. The backend has twenty-nine
 entry points: make and free contexts, meshes, models and textures,
-set the viewport, clear, draw, and draw particles, the sky, effects,
-shadows and models.
+set the viewport, clear, draw, draw particles, the sky, effects,
+shadows and models, and compile the shaders of programs.
 
 .. _sec-use:
 
@@ -345,7 +388,7 @@ error 151.
 ---------------
 
 ``rglcore.ri`` is the OpenGL 3.3 core backend. It needs nothing
-newer than OpenGL 1.1 from the system headers. The 43 newer
+newer than OpenGL 1.1 from the system headers. The 45 newer
 functions it calls (shaders, programs, uniforms, buffers,
 vertex arrays, framebuffers, ``glGenerateMipmap``) are looked up by name when
 the first 3D window opens: with ``glXGetProcAddressARB`` on X11
@@ -404,8 +447,8 @@ stream buffer each time.
 A batch of polygons of 64 vertices or more, such as the
 triangles of a terrain or of a model, is kept on the GPU once it
 has been drawn unchanged in two redraws. Its key is three
-word-sized hashes of its coordinates, of the normals and texture
-coordinates it is drawn with, and of how they are read (the
+word-sized hashes of its coordinates, of the normals, texture
+coordinates and colors it is drawn with, and of how they are read (the
 ``meshmode``, the ``dim`` and the ``normode``). A kept batch
 also keeps a copy of those numbers. When a redraw reads a batch
 from arrays it was drawn from before, the arrays are compared
@@ -418,9 +461,7 @@ rewrites the vertices of a mesh in place each frame, or swaps in
 another array, sees the change at the next ``Refresh()``, and
 pays for nothing but the comparison and the hashing. Several
 arrays with the same numbers, such as copies of one model, share
-a batch. A batch drawn with ``Colors()`` has its colors hashed
-with its numbers and is hashed at every redraw, since its colors
-are copied from the display list. A see-through batch
+a batch. A see-through batch
 (:ref:`section 7.14 <sec-seethrough>`) is streamed and not kept.
 Up to 256 batches are kept.
 The one unused longest is replaced first, and a batch that 600
@@ -560,6 +601,19 @@ with distance, and a light blue spot above the right.
 
    A point light, left, and a spot, right, under a dim directional
    light.
+
+**A light of the scene.** The direction that ``position`` gives is
+that of the eye: the light turns with the view, like a lamp on
+the viewer's shoulder. ``from x,y,z`` gives a direction of the
+scene instead, the one the light comes from, so that it stays
+where it is when ``Eye()`` moves, as the sun does. It reads back
+as ``from``, and ``position``, ``point`` or ``from`` each take the
+place of the others. Shadows follow it
+(:ref:`section 7.12 <sec-shadows>`).
+
+::
+
+   WAttrib(W, "light0=on, diffuse white; from 1.0,2.0,0.5")
 
 Colors given by ``Fg()`` and the material attributes go through
 the window's gamma correction exactly as before.
@@ -807,7 +861,8 @@ pose of its ``frame``, or at the start of its animation.
 -----------------
 
 Two new functions give programs some of what shaders can do
-without writing any shader code. Each puts a record on the
+without writing any shader code; shaders of the program's own are
+the subject of :ref:`section 7.16 <sec-shaders>`. Each puts a record on the
 display list and returns it, as the other 3D drawing functions
 do, so ``WindowContents()``, ``WSection()`` and the mutable
 display list apply to them unchanged. What a record sets holds
@@ -844,7 +899,11 @@ turns fog off for what follows.
 Both functions fail on a look they do not know, a color they
 cannot parse, an ``amount`` below 0 (below 2 for ``toon``), or a
 ``far`` that is not beyond ``near``. Colors go through the
-window's gamma correction, as ``Fg()`` does.
+window's gamma correction, as ``Fg()`` does. A field of the
+record that holds such a value at a redraw is a run-time error at
+the next ``Refresh()``: 205, or 103 for a ``look`` or ``color``
+that is not a string and 102 for an ``amount``, ``near`` or
+``far`` that is not a number.
 
 Changing a field of the returned record changes the next redraw,
 as it does for the other display-list records. There is no
@@ -956,8 +1015,11 @@ ones already out live out their lives.
 ``DrawParticles()`` fails on an unknown kind, a color it cannot
 parse, a negative ``rate``, ``burst``, ``size``, ``speed`` or ``area``, a
 ``life`` that is not positive, a ``spread`` outside 0 to 180, or
-a negative ``clock``. Fog applies to particles: smoke fades into
-the fog color, and fire fades out.
+a negative ``clock``. A field that holds such a value at a
+redraw is a run-time error at the next ``Refresh()``: 205, or 103
+for a ``kind`` or ``color`` that is not a string and 102 for any
+other field that is not a number. Fog applies to particles: smoke
+fades into the fog color, and fire fades out.
 
 The first program below is the rocket of the fragment above, made
 whole. It flies for three seconds, or as many as its second
@@ -1037,7 +1099,10 @@ redraw. Picking ignores effects.
    v.color := "dark red"; v.amount := 1     # taking damage
 
 ``Effect()`` fails on an unknown kind, a negative ``amount`` or
-a color it cannot parse.
+a color it cannot parse. A field that holds such a value at a
+redraw is a run-time error at the next ``Refresh()``: 205, or 103
+for a ``kind`` or ``color`` that is not a string and 102 for an
+``amount`` that is not a number.
 
 The program below draws a small scene with the effect that its
 second argument names over it, bloom by default. Bloom picks up
@@ -1135,8 +1200,11 @@ returned, the image is drawn all around as a panorama: its width
 goes once around, and its height from straight down to straight
 up, the usual equirectangular layout. The record has the fields
 ``top``, ``horizon``, ``bottom`` and ``texture``; for a panorama,
-``top`` is null and ``texture`` holds the texture. Changing a
-field shows at the next redraw.
+``top`` is null and ``texture`` holds the record of ``Texture()``,
+or the texture handle made from the image file. Changing a field
+shows at the next redraw; a ``texture`` that is neither is a
+run-time error then, 101 for a value that is not a texture and
+205 for a handle of no texture, which ``Refresh()`` reports.
 
 ::
 
@@ -1149,7 +1217,10 @@ list: it covers only the pixels that nothing else has drawn.
 Moving the eye does not move it; turning the view turns it.
 Fog does not reach it, and picking ignores it. If the list holds
 more than one sky, the last one shows. ``Skybox()`` fails on an
-image it cannot read or a color it cannot parse.
+image it cannot read or a color it cannot parse. A color field
+that holds such a value at a redraw, or a null ``top`` with no
+``texture``, is a run-time error at the next ``Refresh()``: 205,
+or 103 for a value that is not a string.
 
 The program below puts a gradient sky behind a small scene, or
 the panorama in the image file that its second argument names.
@@ -1222,7 +1293,10 @@ shadows off. Picking ignores them.
 
 ``Shadows()`` fails on an ``amount`` that is not from 0 to 1, a
 ``size`` that is not positive, a light that is not from 0 to 7,
-or a list that is empty or has more than four lights.
+or a list that is empty or has more than four lights. A field
+that holds such a value at a redraw is a run-time error at the
+next ``Refresh()``: 205, or 102 for an ``amount`` or ``size``
+that is not a number and 101 for a light that is not an integer.
 
 ::
 
@@ -1313,6 +1387,8 @@ field           default      what it is
 ``fade``        0            seconds a change of animation takes
 ``animations``               a table of the names of the model's
                              animations and their lengths in keys
+``rate``                     how many keys the file plays in a
+                             second
 ``bones``                    a table of the names of the model's
                              bones; a value moves that bone
 ==============  ===========  ======================================
@@ -1440,7 +1516,15 @@ fails. ``frame``,
 ``speed``, ``clock`` and ``fade`` are not negative. A ``frame``
 past the end of an animation that loops counts from its beginning
 again. The keys of ``bones`` are names of the model's bones, and
-their values null or lists of 4 or 16 numbers.
+their values null or lists of 4 or 16 numbers. A field that does
+not hold such a value at a redraw is a run-time error at the
+next ``Refresh()``. The error is 205 for a model that cannot be
+read, an animation, bone name or list the model does not take,
+or a negative number; 102 for a coordinate or a field that is not
+a number, 101 for a ``loop`` that is not an integer, 103 for a
+``model``, ``animation`` or bone name that is not a string, 124
+for ``bones`` that is not a table, and 108 for a value in it
+that is not a list.
 
 The program below draws one model seven times, each record with
 its own animation. One plays at half speed, one falls once and
@@ -1521,7 +1605,9 @@ In a redraw, see-through draws are held back until everything
 else in the display list has been drawn, and are then drawn
 from the farthest to the nearest, by the eye depth of the middle
 of the box around what each draws. Draws at the same depth keep
-the order of the list. They do not write the depth buffer, so
+the order of the list, and those in a lower ``layer`` come before
+the others whatever their depth
+(:ref:`section 7.18 <sec-overlay>`). They do not write the depth buffer, so
 that one never hides another, while the depths of the opaque
 draws still hide them. Particles come after them, and effects
 after both. A see-through draw is one primitive: a shape, the
@@ -1597,8 +1683,7 @@ than vertices is not drawn, as one with fewer normals than
 ``Colors()`` is a run-time error 103 with an argument or element
 that is not a string, and fails on a string that is not a color. A large batch of
 polygons with colors is kept on the GPU like any other
-(:ref:`section 6.4 <sec-cache>`); it is known by the hashes of
-its numbers and colors.
+(:ref:`section 6.4 <sec-cache>`).
 
 The program below colors a terrain by height. Its triangles are
 drawn by one ``FillPolygon()`` with ``meshmode=triangles``, after
@@ -1610,6 +1695,361 @@ one ``Colors()`` with a color for each vertex.
 .. figure:: utr30/colors.png
 
    A terrain colored by height, and lit.
+
+.. _sec-shaders:
+
+7.16 Shaders of the program's own
+---------------------------------
+
+Where the built-in looks and effects do not reach, a program can
+write the shader. Its source, in GLSL :cite:`GLSL330`, is a
+Unicon string given where the name of a look or of an effect
+goes:
+
+::
+
+   Shading(W, source, amount, color, params)
+   Effect(W, source, amount, color, params)
+
+A string that holds a ``{`` is taken as source. It has one or two
+functions that the renderer calls, and whatever else they need:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Function
+     - For
+     - What it does
+   * - ``vec3 shape(vec3 p)``
+     - ``Shading()``
+     - Gives the place of the vertex at ``p``.
+   * - ``vec4 surface(vec4 color)``
+     - ``Shading()``
+     - Gives the color of a point whose color, lit and textured,
+       is ``color``.
+   * - ``vec4 screen(vec4 color, vec2 at)``
+     - ``Effect()``
+     - Gives the color of the point ``at`` of the frame, whose
+       color is ``color``.
+
+A shader for ``Shading()`` has ``shape()``, ``surface()`` or both.
+The rest of the renderer goes on around them: the light and the
+texture are on the color that ``surface()`` gets, and fog goes
+over what it returns; what ``shape()`` moves is lit by the
+normals of the moved surface, which are worked out from
+``shape()`` itself, and casts its shadow from where it is. The
+multiple-line strings of Unicon, between ``"""``, hold the source
+as it is written.
+
+::
+
+   waves := """
+      vec3 shape(vec3 p) {
+         p.y += 0.2 * sin(p.x * 3.0 + time);
+         return p;
+      }
+      vec4 surface(vec4 color) {
+         return mix(color, vec4(1), smoothstep(0.1, 0.2, scene.y));
+      }
+      """
+   Shading(W, waves)
+
+The functions can read these values:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Name
+     - Type
+     - Value
+   * - ``time``
+     - float
+     - Seconds since the window was opened, or the value of
+       ``"time"`` in ``params``.
+   * - ``amount``, ``color``
+     - float, vec3
+     - Those of the record; 1 and white if null.
+   * - ``scene``
+     - vec3
+     - ``shape()``, ``surface()``: the place of the point in the
+       scene.
+   * - ``texcoord``
+     - vec2
+     - ``shape()``, ``surface()``: the texture coordinates, those
+       of ``Texcoord()`` with ``texmode=off`` too.
+   * - ``normal``
+     - vec3
+     - ``shape()``: the normal, in the coordinates of ``p``.
+       ``surface()``: the normal, as seen from the eye.
+   * - ``point``
+     - vec3
+     - ``surface()``: what ``p`` was in ``shape()``.
+   * - ``view``
+     - vec3
+     - ``surface()``: the direction to the eye, as seen from it.
+   * - ``size``
+     - vec2
+     - ``screen()``: the size of the frame, in pixels.
+   * - ``frame(at)``
+     - vec4
+     - ``screen()``: the color of the frame at another point.
+
+``p`` and ``point`` are in the units that the program draws in.
+They are measured from the middle of a shape that is drawn at an
+``x``, ``y`` and ``z``, such as a sphere, from the origin of a
+model, and from the origin of the coordinates for polygons and
+lines. A pattern made from them stays on a sphere that moves, and
+one made from ``scene`` runs on from one thing to the next.
+``at`` goes from 0,0 in the lower left corner of the frame to 1,1
+in the upper right one.
+
+**Settings.** What a shader declares as ``uniform`` can be set
+from the program: ``params`` is a table of values by their names.
+The field ``params`` of the record holds every setting that the
+shader declares, with the value that the declaration gives it, or
+zero, where the program gave none. A value that changes there
+takes effect at the next ``Refresh()``.
+
+::
+
+   lava := """
+      uniform float heat = 0.5;
+      uniform vec3 glow = vec3(1, 0.4, 0);
+      vec4 surface(vec4 color) {
+         return color + vec4(glow, 0) * heat * (0.5 + 0.5 * sin(time));
+      }
+      """
+   hot := Shading(W, lava, , , ["heat": 0.9; "glow": "red"])
+   DrawSphere(W, -1, 0, -4, 0.5)
+   cool := Shading(W, lava)          # the same shader, settings of its own
+   DrawSphere(W, 1, 0, -4, 0.5)
+   ...
+   cool.params["heat"] := 0.2; Refresh(W)
+
+.. list-table::
+   :header-rows: 1
+
+   * - Declared as
+     - Value
+   * - ``float``
+     - A real, or a value convertible to one; error 102 if not.
+   * - ``int``
+     - An integer, or a value convertible to one; error 101 if
+       not.
+   * - ``bool``
+     - 0 or 1; error 101 otherwise.
+   * - ``vec2``, ``vec3``, ``vec4``
+     - A list or an array of as many numbers: error 108 for
+       another type, 205 for another size. Also a color for
+       ``vec3`` and ``vec4``, the latter with its opacity.
+   * - ``sampler2D``
+     - The record of a ``Texture()``, or a texture handle; error
+       101 if not. It is white until it is set. A shader can have
+       eight.
+
+``&null`` stands for the value that the shader gives the setting.
+Uniforms of other types, and arrays, keep what the shader gives
+them. A name in the table that the shader does not declare is
+error 205. One table can be given to several uses of a shader,
+which then change together.
+
+**Building shaders up.** A shader is a string: a procedure or a
+file can supply it, one ``Shading()`` after another can use it, and
+functions that several shaders use can be a string of their own,
+put before each with ``||``.
+
+**Errors.** A source that does not compile is run-time error 205,
+at the call or at the ``Refresh()`` that finds it. ``&errortext``
+has the line within the string and what the compiler says, which
+differs from one driver to another:
+
+::
+
+   Run-time error 205
+   line 3: 'heet' : undeclared identifier
+
+A function that is declared otherwise than above, and a source
+with none of the functions, are reported the same way.
+
+**Limits.** The version of the language is 3.30. The names above,
+``main``, and names that begin with ``u_``, ``v_``, ``a_`` or
+``gl_`` are the renderer's. Clicks go by the vertices before
+``shape()`` moves them. ``surface()`` can ``discard`` a point, or
+return an opacity less than 1; what is behind shows through in
+order when the material is see-through too
+(:ref:`section 7.14 <sec-seethrough>`). Particles, the sky, the
+overlay and 3D text of styles ``pixmap`` and ``bitmap`` are drawn
+without the shader.
+
+The program below has five shaders: lava, water and a flag that
+``shape()`` moves, a robot that dissolves, and hot air over the
+frame.
+
+.. literalinclude:: utr30/shaders.icn
+   :language: unicon
+
+.. figure:: utr30/shaders.png
+
+   Lava at two heats, water, a flag and a dissolving robot.
+
+A shader is compiled when its source is first met, by a window,
+and kept with the window, looked up by the source; the settings
+are sent to it when a redraw reads them. The source goes after
+that of the renderer, in the vertex shader if it has ``shape()``
+and in the fragment shader if it has ``surface()``.
+
+.. _sec-sections:
+
+7.17 Copies of a section
+------------------------
+
+A tree, a lamp or a rock is often drawn many times. A section
+that ``WSection()`` made can be drawn again at other places:
+
+::
+
+   DrawSection(W, x, y, z, section)      # record gl_section
+
+``section`` is what ``WSection()`` returned when the section was
+opened, once it is closed. The copy is drawn as if its entries
+stood in the display list here, moved by ``x``, ``y`` and ``z``:
+with the matrix and the attributes in effect here, which the
+section may change for itself; what it changes ends with it. So
+``Rotate()`` and ``Scale()`` before it turn and size the copy, and a
+section that sets no color takes the one in effect.
+
+::
+
+   tree := WSection(W, "tree")
+   DrawCylinder(W, 0, 0, 0, 1, 0.1, 0.1)
+   DrawSphere(W, 0, 1.4, 0, 0.6)
+   WSection(W)
+   every i := 1 to 100 do
+      DrawSection(W, ?0 * 40 - 20, 0, ?0 * 40 - 20, tree)
+
+A copy holds no entries of its own: a change to the section shows
+in every copy at the next redraw. The record has the fields
+``x``, ``y``, ``z``, ``section`` and ``skip``; a copy whose
+``skip`` is 1 is not drawn. A section that is itself skipped is
+still drawn by its copies. A copy is drawn for picking and into
+shadow maps as any draw is. When it is clicked, ``&pick`` has the
+names of the sections that the copy is in as well as that of the
+section.
+
+A section can hold copies of others, 32 deep; one that draws
+itself is run-time error 157. A section that is still open, or
+that is not in the window's display list, is error 156, and a
+value that is not a section error 107. The entries of
+``Effect()``, ``Skybox()`` and ``Shadows()``, which are for the
+whole frame, are passed by in a copy. Particles in a copy are
+emitted by each copy.
+
+.. _sec-overlay:
+
+7.18 The overlay and layers
+---------------------------
+
+Instruments, scores and menus are drawn over the scene, in pixels.
+With ``overlay=on``, the functions that draw in a 2D window do
+that in a 3D one:
+
+::
+
+   hud := Clone(W, "overlay=on", "font=sans,16", "fg=white")
+   score := DrawString(hud, 20, 30, "Score 0")
+   FillRectangle(hud, 20, 40, 100, 8)
+   ...
+   score.str := "Score " || n; Refresh(W)
+
+Positions are in pixels from the upper left corner of the window,
+as in a 2D window. ``DrawPoint()``, ``DrawLine()``,
+``DrawSegment()``, ``DrawPolygon()``, ``FillPolygon()``,
+``DrawRectangle()``, ``FillRectangle()``, ``DrawCircle()``,
+``FillCircle()``, ``DrawArc()``, ``FillArc()``, ``DrawCurve()`` and
+``DrawString()`` draw there, take the arguments that they take in
+a 2D window, and go on the display list, so that every redraw
+draws them again. Those that take a position and a size return a
+record, whose fields, such as ``x``, ``y``, ``width`` and
+``height``, can be changed; ``DrawString()`` returns one with
+``x``, ``y`` and ``str``, and ``DrawCurve()`` one with ``points``.
+
+What is in the overlay is not lit or fogged. It is drawn after
+the effects, and nothing in the scene hides it. ``Fg()`` with an
+opacity makes it see-through, and with ``texmode=on`` a rectangle
+or a polygon shows the texture upright. ``Translate()``,
+``Rotate()`` and ``Scale()`` move what is drawn in the overlay, in
+pixels, with matrices of its own, and ``PushMatrix()`` and
+``PopMatrix()`` go with them. Text is in the font of
+the binding, which is set and measured there as in a 2D window:
+``TextWidth()``, ``fheight``, ``ascent``, ``descent``, ``leading`` and
+``fwidth`` are in pixels. Sections in the overlay can be picked,
+before those of the scene. The shapes of the scene, such as
+``DrawSphere()``, are run-time error 150 there.
+
+``overlay`` belongs to the binding, as ``fg`` does, so a clone for
+the overlay leaves the rest of the program as it is
+(:ref:`section 7.19 <sec-clones>`).
+
+**Layers.** What is drawn in the overlay covers what was drawn
+there before it. The attribute ``layer``, an integer that is 0
+to begin with, puts things in front of others in another order: a
+higher layer is closer to the viewer. Within a layer the order
+of drawing holds.
+
+::
+
+   WAttrib(hud, "layer=10")              # a menu, over all else
+   WAttrib(hud, "layer=-1")              # a frame behind the rest
+
+In the scene, depth decides what hides what, and ``layer``
+only orders what is see-through and particles, whose own order,
+the farthest first, goes by their middles: a window pane in
+layer 1 is drawn over smoke in layer 0, wherever they are. What
+is opaque in the scene is not affected, and neither is 3D text.
+
+The program below draws a wood of copies of one tree, under a sun
+that stays where it is when the eye moves, with instruments over
+it.
+
+.. literalinclude:: utr30/overlay.icn
+   :language: unicon
+
+.. figure:: utr30/overlay.png
+
+   Copies of a section, and instruments in the overlay.
+
+``DrawImage()``, ``ReadImage()``, ``CopyArea()`` and the attributes
+``clipx``, ``dx``, ``pattern`` and ``drawop`` are not for the overlay;
+a texture shows a picture there.
+
+.. _sec-clones:
+
+7.19 Several bindings of a window
+---------------------------------
+
+``Clone()`` makes another binding of a window, with attributes of
+its own. A 3D window has one display list, one eye and one set of
+lights for all of its bindings. Its color and material, line width,
+``dim``, ``slices``, ``rings``, texture, ``texmode``, ``normode``,
+``meshmode``, ``Normals()``, ``Colors()``, look, fog, font,
+``overlay`` and ``layer`` belong to each binding.
+
+::
+
+   grass := Clone(W, "fg=green", "slices=8")
+   rocks := Clone(W, "fg=gray")
+   Shading(rocks, "toon")
+   DrawSphere(grass, 0, 0, -5, 1)
+   DrawSphere(rocks, 2, 0, -5, 1)
+
+What the bindings draw goes on the display list in the order in
+which it is drawn. Where another binding goes on, a record with
+its attributes, named ``Attribs``, goes on the list first, so that
+a redraw draws each thing with the attributes of the binding that
+drew it. A program that draws through one binding has no such
+records. Look and fog are taken from the records of
+``Shading()`` and ``Fog()``, so a change to one of these holds for
+all that the binding drew with it.
 
 .. _sec-contexts:
 
@@ -1638,6 +2078,12 @@ windows close, and the share group survives them, so a closing
 window first deletes its own buffers, meshes and glyph textures,
 with its context current. The mesh caches stay per graphics
 context.
+
+A window opened with ``canvas=hidden`` has no X window to draw on.
+Its frames go to a GLX pixel buffer of the window's size, which
+``Pixel()``, ``CopyArea()`` and ``WriteImage()`` read, so a program
+can make pictures of 3D scenes without showing anything. When the window is
+shown, it keeps its context and what it has drawn.
 
 .. _sec-sdl:
 
@@ -1798,6 +2244,21 @@ matter to programs.
   rasterization and triangulation, where earlier releases used
   FTGL :cite:`FTGL`. It is available whenever the build has
   FreeType.
+- **EraseArea()** starts a display list, and sets back at once
+  the attributes that say how one thing is drawn: the material,
+  ``dim``, ``linewidth``, the look, fog, ``Colors()`` and the
+  source of texture coordinates. Earlier releases did so at the
+  next redraw, so what was drawn before it differed from what the
+  redraw drew. The attributes that are usually set once stay:
+  ``texmode``, the texture, ``slices``, ``rings``, ``meshmode``,
+  ``normode``, ``Normals()``, the font, ``overlay`` and ``layer``.
+- **A redraw starts from the attributes that the display list
+  began with**, not from those that the last redraw ended with.
+- **DrawString()** with ``buffer=on`` leaves it to ``Refresh()`` to
+  show the frame, as the other drawing functions do. With 3
+  arguments and no string it is run-time error 103.
+- **IdentityMatrix()** undoes the changes to the current matrix
+  since the redraw, or the copy of the section, began.
 - **OpenGL 3.3.** A 3D window needs an OpenGL 3.3 core profile
   (:ref:`section 4 <sec-use>`).
 
@@ -1824,7 +2285,7 @@ but ``fullscreen``.
 
 The tests open 3D windows, subwindows and 2D windows next to
 them, and must run cleanly on any 3D build. ``gl3d`` checks 3D
-drawing by the pixels it reads back. Nineteen tests are new:
+drawing by the pixels it reads back. Twenty-six tests are new:
 
 - ``frames`` draws thirteen scenes, each in a new window:
   shapes, sphere detail, materials, lights, transforms,
@@ -1972,6 +2433,29 @@ drawing by the pixels it reads back. Nineteen tests are new:
   cutoff, that ``spot 0,0,0`` and ``position`` undo it, what the
   light reads back as, and the words and values that are refused.
 
+- ``attribs`` checks that a redraw starts from the attributes
+  that the display list began with, and which ones
+  ``EraseArea()`` sets back.
+- ``clones`` draws in one window by turns through several
+  clones, in and out of sections that are skipped, and checks
+  that each keeps its color, look and font.
+- ``layers`` draws see-through squares and smoke in several
+  layers, near and far, and reads which one is in front.
+- ``overlay`` draws each shape in the overlay and finds the box
+  around its pixels and how many there are. It checks changes to
+  the records, the matrices, the order of the layers, pictures,
+  text and its measures, and what is refused.
+- ``sections`` draws copies of a section, in rows and in each
+  other, moved, skipped, by clones and in the overlay, and
+  checks what is refused.
+- ``shaders`` compiles more than a hundred shaders. It checks
+  each function and value of
+  :ref:`section 7.16 <sec-shaders>`, settings of every type,
+  what light, shadows, fog, textures, copies and other effects
+  do with a shader, and the error and the line of each mistake.
+- ``hidden`` draws in hidden windows, reads their pixels, writes
+  them into a file, changes the size of one, and shows it.
+
 12.2 What has been checked where
 --------------------------------
 
@@ -2090,17 +2574,14 @@ loader that fills the same model data. glTF morph targets would
 need vertices of their own for each target, blended on the GPU
 by weights that the record would set.
 
-**User shaders.** Shader code of a program's own should come
-only if built-in effects fall short. GLSL in Unicon strings
-reads badly in Unicon source, so the code would rather come from
-a file, or from a ``$shader`` block that the preprocessor keeps
-as one string. The runtime would give every program the
-matrices, the material and light uniforms, the texture, and the
-vertex attributes under fixed names, and values of the
-program's own would again be fields of a record. A general way
-to call C from Unicon, which is being looked at separately,
-bears on the same question of how foreign code is kept in
-Unicon programs. None of this is designed in detail yet.
+**Shaders.** The functions that a shader can hold
+(:ref:`section 7.16 <sec-shaders>`) are looked up by name, so
+others can be added without a change to programs: one that lights
+a surface, or one for the sky or for particles. Arrays and
+matrices fit the table of settings. An editor that knows a string
+to be a shader, by the comment ``//shader`` that it begins with,
+can color it and check it with a tool such as
+``glslangValidator``.
 
 **An SDL GPU backend.** The frontend makes no OpenGL calls, so
 a second backend can be written against the SDL GPU API, which
@@ -2111,12 +2592,9 @@ the way SDL already serves 2D.
 
 **The shader language.** OpenGL takes GLSL. SDL GPU takes
 SPIR-V, Metal's shading language or DXIL, depending on the
-driver. The default shader can ship precompiled for each, but
-user shaders need one source language that Unicon accepts and a
-translator, such as SDL_shadercross, for backends that do not
-take it. That choice decides how far a user shader can move
-between backends, and it is to be made with the user-shader
-interface.
+driver. The default shader can ship precompiled for each, but the
+shaders of programs are GLSL, and need a translator, such as
+glslang with SDL_shadercross, for backends that do not take it.
 
 **2D on the same backend.** The OpenGL 2D drawing work could
 later sit on this backend instead of keeping its own OpenGL

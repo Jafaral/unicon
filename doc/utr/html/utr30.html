@@ -84,6 +84,14 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#sec-colors">7.15 Colors of vertices
 </a></li>
+<li class="toc-l2"><a href="#sec-shaders">7.16 Shaders of the program's own
+</a></li>
+<li class="toc-l2"><a href="#sec-sections">7.17 Copies of a section
+</a></li>
+<li class="toc-l2"><a href="#sec-overlay">7.18 The overlay and layers
+</a></li>
+<li class="toc-l2"><a href="#sec-clones">7.19 Several bindings of a window
+</a></li>
 <li class="toc-l1"><a href="#sec-contexts">8. Contexts per window system
 </a></li>
 <li class="toc-l2"><a href="#8-1-x11">8.1 X11
@@ -127,7 +135,7 @@ placeholder="Search..." aria-label="Filter section list">
 <p class="report-pdf"><a href="utr30.pdf">pdf</a> | <a href="_sources/utr30.rst.txt">txt</a></p>
 <div class="report-abstract">
 <p class="report-abstract-label">Abstract</p>
-<p>Unicon 3D graphics are drawn with the OpenGL 3.3 core profile, where everything is drawn by shaders. This report describes that renderer, which is built to take other graphics backends as well. A frontend keeps the matrix stacks, materials and lights, tessellates the built-in shapes, lays out 3D text with FreeType, and does picking on the CPU. A small backend turns that into vertex buffers, textures and a few shader programs. OpenGL 3.3 is the floor; macOS gets 4.1. Existing programs run unchanged. The report also covers the fovangle attribute, which now sets the view angle, the new fullscreen attribute, and new functions for what only shaders draw: Shading(), which picks one of a few built-in looks, Fog(), DrawParticles(), Effect(), Skybox() and Shadows(), DrawModel(), which draws animated models from DirectX .x and glTF 2.0 files, and Colors(), which colors vertices.</p>
+<p>Unicon 3D graphics are drawn with the OpenGL 3.3 core profile, where everything is drawn by shaders. This report describes that renderer, which is built to take other graphics backends as well. A frontend keeps the matrix stacks, materials and lights, tessellates the built-in shapes, lays out 3D text with FreeType, and does picking on the CPU. A small backend turns that into vertex buffers, textures and a few shader programs. OpenGL 3.3 is the floor; macOS gets 4.1. Existing programs run unchanged. The report also covers the fovangle attribute, which now sets the view angle, the new fullscreen attribute, and new functions for what only shaders draw: Shading(), which picks one of a few built-in looks, Fog(), DrawParticles(), Effect(), Skybox() and Shadows(), DrawModel(), which draws animated models from DirectX .x and glTF 2.0 files, Colors(), which colors vertices, and DrawSection(), which draws copies of a section. A program can also give Shading() and Effect() shaders of its own, and draw over the scene in the window's pixels.</p>
 <p class="report-keywords"><span class="report-keywords-label">Keywords:</span> Unicon, 3D graphics, OpenGL, core profile, shaders, GLSL, FreeType, picking, glTF, SDL, macOS, technical report.</p>
 </div>
 </header>
@@ -167,7 +175,11 @@ The frontend is
 1.1 Language-level changes
 </h3>
 <p>
-Programs written for earlier releases run unchanged. The language gains eight functions. Seven of them put a record on the display list and return it, as the other 3D drawing functions do; changing a field of the record changes the next redraw. 
+Programs written for earlier releases run unchanged. The language gains nine functions. Eight of them put a record on the display list and return it, as the other 3D drawing functions do; changing a field of the record changes the next redraw, and a field that is not valid then is a run-time error at the next 
+<code>Refresh()</code>
+, as for any display-list record (
+<a href="utr31.html#sec-principles">section 3</a>
+). 
 <code>Colors()</code>
  puts a list there, as 
 <code>Normals()</code>
@@ -176,7 +188,7 @@ Programs written for earlier releases run unchanged. The language gains eight fu
 <ul>
 <li>
 <p>
-<code>Shading(W, look, amount, color)</code>
+<code>Shading(W, look, amount, color, params)</code>
 , record 
 <code>gl_shading</code>
 : draws what follows in a built-in look, 
@@ -189,6 +201,12 @@ Programs written for earlier releases run unchanged. The language gains eight fu
 <code>rim</code>
  (
 <a href="utr30.html#sec-looks">section 7.8</a>
+), or, when 
+<code>look</code>
+ is the source of a shader, with that shader, whose settings are in the table 
+<code>params</code>
+ (
+<a href="utr30.html#sec-shaders">section 7.16</a>
 ).
 </p>
 </li>
@@ -218,7 +236,7 @@ Programs written for earlier releases run unchanged. The language gains eight fu
 </li>
 <li>
 <p>
-<code>Effect(W, kind, amount, color)</code>
+<code>Effect(W, kind, amount, color, params)</code>
 , record 
 <code>gl_effect</code>
 : a pass over the finished frame, 
@@ -233,6 +251,8 @@ Programs written for earlier releases run unchanged. The language gains eight fu
 <code>vignette</code>
  (
 <a href="utr30.html#sec-effects">section 7.10</a>
+), or a shader (
+<a href="utr30.html#sec-shaders">section 7.16</a>
 ).
 </p>
 </li>
@@ -288,9 +308,25 @@ Programs written for earlier releases run unchanged. The language gains eight fu
 ).
 </p>
 </li>
+<li>
+<p>
+<code>DrawSection(W, x, y, z, section)</code>
+, record 
+<code>gl_section</code>
+: draws a copy of what a 
+<code>WSection()</code>
+ holds at another place (
+<a href="utr30.html#sec-sections">section 7.17</a>
+).
+</p>
+</li>
 </ul>
 <p>
-Three window attributes change:
+<code>IdentityMatrix(W)</code>
+, which always failed, works.
+</p>
+<p>
+These window attributes are new or change:
 </p>
 <ul>
 <li>
@@ -298,7 +334,9 @@ Three window attributes change:
 <code>light0</code>
  to 
 <code>light7</code>
- take four more words: 
+ take five more words: 
+<code>from x,y,z</code>
+ makes a light come from that direction of the scene wherever the eye looks, 
 <code>point x,y,z</code>
  makes a light a point light at that position, 
 <code>spot dx,dy,dz</code>
@@ -308,6 +346,26 @@ Three window attributes change:
 <code>attenuation c,l,q</code>
  says how a point light weakens with distance. Reading a light back gives them when they are set (
 <a href="utr30.html#sec-lighting">section 7.2</a>
+).
+</p>
+</li>
+<li>
+<p>
+<code>overlay</code>
+, new, is 
+<code>on</code>
+ or 
+<code>off</code>
+. With it on, the 2D drawing functions draw over the scene, in the pixels of the window, and every redraw draws it again (
+<a href="utr30.html#sec-overlay">section 7.18</a>
+).
+</p>
+</li>
+<li>
+<p>
+<code>layer</code>
+, new, is an integer, 0 by default. What is drawn in the overlay, or is see-through, is in front of what is drawn in a lower layer (
+<a href="utr30.html#sec-overlay">section 7.18</a>
 ).
 </p>
 </li>
@@ -336,6 +394,22 @@ Three window attributes change:
 Textures keep the alpha of PNG files and the transparent pixels of image strings and GIF files, and draws that are see-through, by the alpha of their color or of their texture, are drawn after all others, the farthest first (
 <a href="utr30.html#sec-seethrough">section 7.14</a>
 ).
+</p>
+<p>
+A 3D window can be drawn in through several bindings, such as those that 
+<code>Clone()</code>
+ makes, each with attributes of its own (
+<a href="utr30.html#sec-clones">section 7.19</a>
+). 
+<code>EraseArea()</code>
+ of a 3D window sets back the color and the other attributes that say how one thing is drawn, at once (
+<a href="utr34.html#sec-diffs">section 11</a>
+). When a window loses the keyboard focus, the keys that are down in it are reported as released.
+</p>
+<p>
+Three run-time errors concern the new functions: 156, &quot;section is open, or not one of this window&quot;, 157, &quot;sections drawn in each other too deep&quot;, and 205 for a shader that does not compile, with the line and the compiler's message in 
+<code>&amp;errortext</code>
+.
 </p>
 <p>
 A 3D window needs an OpenGL 3.3 core profile; where there is none, 
@@ -405,8 +479,8 @@ Shaders.
 <a href="utr30.html#sec-shadows">section 7.12</a>
 ). Animated models are skinned by the vertex shader (
 <a href="utr30.html#sec-models">section 7.13</a>
-). Shader code of the program's own comes only if built-in effects fall short (
-<a href="utr31.html#sec-future">section 13</a>
+). Where these fall short, a program can write shaders of its own (
+<a href="utr30.html#sec-shaders">section 7.16</a>
 ).
 </p>
 <p>
@@ -433,7 +507,13 @@ The display list is still walked on every redraw.
 <code>WindowContents()</code>
 . Programs hold those entries and change their fields, then call 
 <code>Refresh()</code>
-. The renderer cannot see such changes, because Unicon records and lists have no write barrier. So it reads every entry on every redraw, and uses nothing kept from an earlier redraw that a program could have changed since.
+. The renderer cannot see such changes, because Unicon records and lists have no write barrier. So it reads every entry on every redraw, and uses nothing kept from an earlier redraw that a program could have changed since. A field that is not valid when it is read is a run-time error, with the number and offending value of the check that refuses it: 102 for a coordinate that is not a number, for example. Drawing stops at that entry, and the next 
+<code>Refresh()</code>
+ raises the error; a redraw that is not asked for by 
+<code>Refresh()</code>
+, such as one after 
+<code>Eye()</code>
+ or a resize, raises none.
 </p>
 <p>
 <strong>
@@ -445,7 +525,7 @@ Cache only what depends on parameters alone.
 <strong>
 The frontend makes no graphics calls.
 </strong>
- Matrix arithmetic, lighting state, tessellation, polygon triangulation, glyph outlines and picking are plain C code. The backend has twenty-four entry points: make and free contexts, meshes, models and textures, set the viewport, clear, draw, and draw particles, the sky, effects, shadows and models.
+ Matrix arithmetic, lighting state, tessellation, polygon triangulation, glyph outlines and picking are plain C code. The backend has twenty-nine entry points: make and free contexts, meshes, models and textures, set the viewport, clear, draw, draw particles, the sky, effects, shadows and models, and compile the shaders of programs.
 </p>
 <h2 id="sec-use">
 4. Requirements
@@ -665,7 +745,7 @@ live
 </h3>
 <p>
 <code>rglcore.ri</code>
- is the OpenGL 3.3 core backend. It needs nothing newer than OpenGL 1.1 from the system headers. The 43 newer functions it calls (shaders, programs, uniforms, buffers, vertex arrays, framebuffers, 
+ is the OpenGL 3.3 core backend. It needs nothing newer than OpenGL 1.1 from the system headers. The 45 newer functions it calls (shaders, programs, uniforms, buffers, vertex arrays, framebuffers, 
 <code>glGenerateMipmap</code>
 ) are looked up by name when the first 3D window opens: with 
 <code>glXGetProcAddressARB</code>
@@ -719,7 +799,7 @@ Points, lines and polygons (
  and the rest) are read from the program's arrays on every redraw. Points, lines and small batches of polygons are converted to floats and appended to the stream buffer each time.
 </p>
 <p>
-A batch of polygons of 64 vertices or more, such as the triangles of a terrain or of a model, is kept on the GPU once it has been drawn unchanged in two redraws. Its key is three word-sized hashes of its coordinates, of the normals and texture coordinates it is drawn with, and of how they are read (the 
+A batch of polygons of 64 vertices or more, such as the triangles of a terrain or of a model, is kept on the GPU once it has been drawn unchanged in two redraws. Its key is three word-sized hashes of its coordinates, of the normals, texture coordinates and colors it is drawn with, and of how they are read (the 
 <code>meshmode</code>
 , the 
 <code>dim</code>
@@ -727,9 +807,7 @@ A batch of polygons of 64 vertices or more, such as the triangles of a terrain o
 <code>normode</code>
 ). A kept batch also keeps a copy of those numbers. When a redraw reads a batch from arrays it was drawn from before, the arrays are compared with the copy, once per redraw however many passes draw them, and again if a garbage collection has moved them since; other arrays are hashed. A batch whose numbers match is drawn from its vertex buffer, with no vertex converted, triangulated or sent. One that does not match is streamed, so a program that rewrites the vertices of a mesh in place each frame, or swaps in another array, sees the change at the next 
 <code>Refresh()</code>
-, and pays for nothing but the comparison and the hashing. Several arrays with the same numbers, such as copies of one model, share a batch. A batch drawn with 
-<code>Colors()</code>
- has its colors hashed with its numbers and is hashed at every redraw, since its colors are copied from the display list. A see-through batch (
+, and pays for nothing but the comparison and the hashing. Several arrays with the same numbers, such as copies of one model, share a batch. A see-through batch (
 <a href="utr30.html#sec-seethrough">section 7.14</a>
 ) is streamed and not kept. Up to 256 batches are kept. The one unused longest is replaced first, and a batch that 600 redraws have not drawn is freed. Picking reads the arrays themselves.
 </p>
@@ -1049,6 +1127,30 @@ end
 <img src="utr30/lights.png" alt="A point light, left, and a spot, right, under a dim directional">
 <figcaption>Figure 2: A point light, left, and a spot, right, under a dim directional light.</figcaption>
 </figure>
+<p>
+<strong>
+A light of the scene.
+</strong>
+ The direction that 
+<code>position</code>
+ gives is that of the eye: the light turns with the view, like a lamp on the viewer's shoulder. 
+<code>from x,y,z</code>
+ gives a direction of the scene instead, the one the light comes from, so that it stays where it is when 
+<code>Eye()</code>
+ moves, as the sun does. It reads back as 
+<code>from</code>
+, and 
+<code>position</code>
+, 
+<code>point</code>
+ or 
+<code>from</code>
+ each take the place of the others. Shadows follow it (
+<a href="utr30.html#sec-shadows">section 7.12</a>
+).
+</p>
+<pre><code class="language-text">WAttrib(W, &quot;light0=on, diffuse white; from 1.0,2.0,0.5&quot;)
+</code></pre>
 <p>
 Colors given by 
 <code>Fg()</code>
@@ -1505,7 +1607,9 @@ A model of
 7.8 Looks and fog
 </h3>
 <p>
-Two new functions give programs some of what shaders can do without writing any shader code. Each puts a record on the display list and returns it, as the other 3D drawing functions do, so 
+Two new functions give programs some of what shaders can do without writing any shader code; shaders of the program's own are the subject of 
+<a href="utr30.html#sec-shaders">section 7.16</a>
+. Each puts a record on the display list and returns it, as the other 3D drawing functions do, so 
 <code>WindowContents()</code>
 , 
 <code>WSection()</code>
@@ -1581,7 +1685,19 @@ Both functions fail on a look they do not know, a color they cannot parse, an
 <code>near</code>
 . Colors go through the window's gamma correction, as 
 <code>Fg()</code>
- does.
+ does. A field of the record that holds such a value at a redraw is a run-time error at the next 
+<code>Refresh()</code>
+: 205, or 103 for a 
+<code>look</code>
+ or 
+<code>color</code>
+ that is not a string and 102 for an 
+<code>amount</code>
+, 
+<code>near</code>
+ or 
+<code>far</code>
+ that is not a number.
 </p>
 <p>
 Changing a field of the returned record changes the next redraw, as it does for the other display-list records. There is no separate function to set shader values: the record's fields are them.
@@ -1985,7 +2101,13 @@ boom.rate := 0; boom.burst := 300
 <code>spread</code>
  outside 0 to 180, or a negative 
 <code>clock</code>
-. Fog applies to particles: smoke fades into the fog color, and fire fades out.
+. A field that holds such a value at a redraw is a run-time error at the next 
+<code>Refresh()</code>
+: 205, or 103 for a 
+<code>kind</code>
+ or 
+<code>color</code>
+ that is not a string and 102 for any other field that is not a number. Fog applies to particles: smoke fades into the fog color, and fire fades out.
 </p>
 <p>
 The first program below is the rocket of the fragment above, made whole. It flies for three seconds, or as many as its second argument says, at 30 frames a second with 
@@ -2233,7 +2355,15 @@ v.color := &quot;dark red&quot;; v.amount := 1     # taking damage
 <code>Effect()</code>
  fails on an unknown kind, a negative 
 <code>amount</code>
- or a color it cannot parse.
+ or a color it cannot parse. A field that holds such a value at a redraw is a run-time error at the next 
+<code>Refresh()</code>
+: 205, or 103 for a 
+<code>kind</code>
+ or 
+<code>color</code>
+ that is not a string and 102 for an 
+<code>amount</code>
+ that is not a number.
 </p>
 <p>
 The program below draws a small scene with the effect that its second argument names over it, bloom by default. Bloom picks up what is brightest: the ball lit from within and the pale cube.
@@ -2376,7 +2506,13 @@ With colors, the sky goes from
 <code>top</code>
  is null and 
 <code>texture</code>
- holds the texture. Changing a field shows at the next redraw.
+ holds the record of 
+<code>Texture()</code>
+, or the texture handle made from the image file. Changing a field shows at the next redraw; a 
+<code>texture</code>
+ that is neither is a run-time error then, 101 for a value that is not a texture and 205 for a handle of no texture, which 
+<code>Refresh()</code>
+ reports.
 </p>
 <pre><code class="language-text">Skybox(W, &quot;sky blue&quot;)                       # a clear day
 Skybox(W, &quot;black&quot;, &quot;dark blue&quot;, &quot;black&quot;)    # space
@@ -2385,7 +2521,13 @@ Skybox(W, &quot;clouds.jpg&quot;)                     # a photographed sky
 <p>
 The sky lies behind everything, wherever the record is in the list: it covers only the pixels that nothing else has drawn. Moving the eye does not move it; turning the view turns it. Fog does not reach it, and picking ignores it. If the list holds more than one sky, the last one shows. 
 <code>Skybox()</code>
- fails on an image it cannot read or a color it cannot parse.
+ fails on an image it cannot read or a color it cannot parse. A color field that holds such a value at a redraw, or a null 
+<code>top</code>
+ with no 
+<code>texture</code>
+, is a run-time error at the next 
+<code>Refresh()</code>
+: 205, or 103 for a value that is not a string.
 </p>
 <p>
 The program below puts a gradient sky behind a small scene, or the panorama in the image file that its second argument names. 
@@ -2542,7 +2684,13 @@ s.amount := 0                     # night falls
 <code>amount</code>
  that is not from 0 to 1, a 
 <code>size</code>
- that is not positive, a light that is not from 0 to 7, or a list that is empty or has more than four lights.
+ that is not positive, a light that is not from 0 to 7, or a list that is empty or has more than four lights. A field that holds such a value at a redraw is a run-time error at the next 
+<code>Refresh()</code>
+: 205, or 102 for an 
+<code>amount</code>
+ or 
+<code>size</code>
+ that is not a number and 101 for a light that is not an integer.
 </p>
 <pre><code class="language-text">Shadows(W, , , [0, 2])            # from light0 and light2
 </code></pre>
@@ -2757,6 +2905,25 @@ animations and their lengths in keys
 </tr>
 <tr>
 <td>
+<code>rate</code>
+</td>
+<td>
+</td>
+<td>
+how many keys the file plays in a
+</td>
+</tr>
+<tr>
+<td>
+</td>
+<td>
+</td>
+<td>
+second
+</td>
+</tr>
+<tr>
+<td>
 <code>bones</code>
 </td>
 <td>
@@ -2931,7 +3098,17 @@ A glTF material is drawn with the base color factor and base color texture of
 <code>frame</code>
  past the end of an animation that loops counts from its beginning again. The keys of 
 <code>bones</code>
- are names of the model's bones, and their values null or lists of 4 or 16 numbers.
+ are names of the model's bones, and their values null or lists of 4 or 16 numbers. A field that does not hold such a value at a redraw is a run-time error at the next 
+<code>Refresh()</code>
+. The error is 205 for a model that cannot be read, an animation, bone name or list the model does not take, or a negative number; 102 for a coordinate or a field that is not a number, 101 for a 
+<code>loop</code>
+ that is not an integer, 103 for a 
+<code>model</code>
+, 
+<code>animation</code>
+ or bone name that is not a string, 124 for 
+<code>bones</code>
+ that is not a table, and 108 for a value in it that is not a list.
 </p>
 <p>
 The program below draws one model seven times, each record with its own animation. One plays at half speed, one falls once and stays down, and one turns its head aside through 
@@ -3040,7 +3217,11 @@ The
 A draw is see-through when the diffuse color of its material has an alpha less than 1, or when it is textured and its texture has a pixel whose alpha is less than 1. Such a draw blends with what is behind it, so what is behind must be drawn first, whatever order the display list gives.
 </p>
 <p>
-In a redraw, see-through draws are held back until everything else in the display list has been drawn, and are then drawn from the farthest to the nearest, by the eye depth of the middle of the box around what each draws. Draws at the same depth keep the order of the list. They do not write the depth buffer, so that one never hides another, while the depths of the opaque draws still hide them. Particles come after them, and effects after both. A see-through draw is one primitive: a shape, the polygons or lines of one call, or the triangles of one material of a model. Its own triangles are drawn in their own order, so a closed see-through shape may show its far side over its near side in places. 3D text is drawn where it comes in the list.
+In a redraw, see-through draws are held back until everything else in the display list has been drawn, and are then drawn from the farthest to the nearest, by the eye depth of the middle of the box around what each draws. Draws at the same depth keep the order of the list, and those in a lower 
+<code>layer</code>
+ come before the others whatever their depth (
+<a href="utr30.html#sec-overlay">section 7.18</a>
+). They do not write the depth buffer, so that one never hides another, while the depths of the opaque draws still hide them. Particles come after them, and effects after both. A see-through draw is one primitive: a shape, the polygons or lines of one call, or the triangles of one material of a model. Its own triangles are drawn in their own order, so a closed see-through shape may show its far side over its near side in places. 3D text is drawn where it comes in the list.
 </p>
 <pre><code class="language-unicon">Fg(W, &quot;diffuse 0,0,65535,32768&quot;)        # half see-through blue
 DrawSphere(W, 0, 0, -4, 1)              # drawn after the cube
@@ -3140,7 +3321,7 @@ Colors(W)                         # back to the diffuse color
 <code>Colors()</code>
  is a run-time error 103 with an argument or element that is not a string, and fails on a string that is not a color. A large batch of polygons with colors is kept on the GPU like any other (
 <a href="utr30.html#sec-cache">section 6.4</a>
-); it is known by the hashes of its numbers and colors.
+).
 </p>
 <p>
 The program below colors a terrain by height. Its triangles are drawn by one 
@@ -3192,6 +3373,904 @@ end
 <img src="utr30/colors.png" alt="A terrain colored by height, and lit.">
 <figcaption>Figure 16: A terrain colored by height, and lit.</figcaption>
 </figure>
+<h3 id="sec-shaders">
+7.16 Shaders of the program's own
+</h3>
+<p>
+Where the built-in looks and effects do not reach, a program can write the shader. Its source, in GLSL 
+[<a class="cite" href="#cite-glsl330">10</a>], is a Unicon string given where the name of a look or of an effect goes:
+</p>
+<pre><code class="language-text">Shading(W, source, amount, color, params)
+Effect(W, source, amount, color, params)
+</code></pre>
+<p>
+A string that holds a 
+<code>{</code>
+ is taken as source. It has one or two functions that the renderer calls, and whatever else they need:
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Function
+</th>
+<th>
+For
+</th>
+<th>
+What it does
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>vec3 shape(vec3 p)</code>
+</td>
+<td>
+<code>Shading()</code>
+</td>
+<td>
+Gives the place of the vertex at 
+<code>p</code>
+.
+</td>
+</tr>
+<tr>
+<td>
+<code>vec4 surface(vec4 color)</code>
+</td>
+<td>
+<code>Shading()</code>
+</td>
+<td>
+Gives the color of a point whose color, lit and textured, is 
+<code>color</code>
+.
+</td>
+</tr>
+<tr>
+<td>
+<code>vec4 screen(vec4 color, vec2 at)</code>
+</td>
+<td>
+<code>Effect()</code>
+</td>
+<td>
+Gives the color of the point 
+<code>at</code>
+ of the frame, whose color is 
+<code>color</code>
+.
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+A shader for 
+<code>Shading()</code>
+ has 
+<code>shape()</code>
+, 
+<code>surface()</code>
+ or both. The rest of the renderer goes on around them: the light and the texture are on the color that 
+<code>surface()</code>
+ gets, and fog goes over what it returns; what 
+<code>shape()</code>
+ moves is lit by the normals of the moved surface, which are worked out from 
+<code>shape()</code>
+ itself, and casts its shadow from where it is. The multiple-line strings of Unicon, between 
+<code>&quot;&quot;&quot;</code>
+, hold the source as it is written.
+</p>
+<pre><code class="language-text">waves := &quot;&quot;&quot;
+   vec3 shape(vec3 p) {
+      p.y += 0.2 * sin(p.x * 3.0 + time);
+      return p;
+   }
+   vec4 surface(vec4 color) {
+      return mix(color, vec4(1), smoothstep(0.1, 0.2, scene.y));
+   }
+   &quot;&quot;&quot;
+Shading(W, waves)
+</code></pre>
+<p>
+The functions can read these values:
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Name
+</th>
+<th>
+Type
+</th>
+<th>
+Value
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>time</code>
+</td>
+<td>
+float
+</td>
+<td>
+Seconds since the window was opened, or the value of 
+<code>&quot;time&quot;</code>
+ in 
+<code>params</code>
+.
+</td>
+</tr>
+<tr>
+<td>
+<code>amount</code>
+, 
+<code>color</code>
+</td>
+<td>
+float, vec3
+</td>
+<td>
+Those of the record; 1 and white if null.
+</td>
+</tr>
+<tr>
+<td>
+<code>scene</code>
+</td>
+<td>
+vec3
+</td>
+<td>
+<code>shape()</code>
+, 
+<code>surface()</code>
+: the place of the point in the scene.
+</td>
+</tr>
+<tr>
+<td>
+<code>texcoord</code>
+</td>
+<td>
+vec2
+</td>
+<td>
+<code>shape()</code>
+, 
+<code>surface()</code>
+: the texture coordinates, those of 
+<code>Texcoord()</code>
+ with 
+<code>texmode=off</code>
+ too.
+</td>
+</tr>
+<tr>
+<td>
+<code>normal</code>
+</td>
+<td>
+vec3
+</td>
+<td>
+<code>shape()</code>
+: the normal, in the coordinates of 
+<code>p</code>
+. 
+<code>surface()</code>
+: the normal, as seen from the eye.
+</td>
+</tr>
+<tr>
+<td>
+<code>point</code>
+</td>
+<td>
+vec3
+</td>
+<td>
+<code>surface()</code>
+: what 
+<code>p</code>
+ was in 
+<code>shape()</code>
+.
+</td>
+</tr>
+<tr>
+<td>
+<code>view</code>
+</td>
+<td>
+vec3
+</td>
+<td>
+<code>surface()</code>
+: the direction to the eye, as seen from it.
+</td>
+</tr>
+<tr>
+<td>
+<code>size</code>
+</td>
+<td>
+vec2
+</td>
+<td>
+<code>screen()</code>
+: the size of the frame, in pixels.
+</td>
+</tr>
+<tr>
+<td>
+<code>frame(at)</code>
+</td>
+<td>
+vec4
+</td>
+<td>
+<code>screen()</code>
+: the color of the frame at another point.
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+<code>p</code>
+ and 
+<code>point</code>
+ are in the units that the program draws in. They are measured from the middle of a shape that is drawn at an 
+<code>x</code>
+, 
+<code>y</code>
+ and 
+<code>z</code>
+, such as a sphere, from the origin of a model, and from the origin of the coordinates for polygons and lines. A pattern made from them stays on a sphere that moves, and one made from 
+<code>scene</code>
+ runs on from one thing to the next. 
+<code>at</code>
+ goes from 0,0 in the lower left corner of the frame to 1,1 in the upper right one.
+</p>
+<p>
+<strong>
+Settings.
+</strong>
+ What a shader declares as 
+<code>uniform</code>
+ can be set from the program: 
+<code>params</code>
+ is a table of values by their names. The field 
+<code>params</code>
+ of the record holds every setting that the shader declares, with the value that the declaration gives it, or zero, where the program gave none. A value that changes there takes effect at the next 
+<code>Refresh()</code>
+.
+</p>
+<pre><code class="language-unicon">lava := &quot;&quot;&quot;
+   uniform float heat = 0.5;
+   uniform vec3 glow = vec3(1, 0.4, 0);
+   vec4 surface(vec4 color) {
+      return color + vec4(glow, 0) * heat * (0.5 + 0.5 * sin(time));
+   }
+   &quot;&quot;&quot;
+hot := Shading(W, lava, , , [&quot;heat&quot;: 0.9; &quot;glow&quot;: &quot;red&quot;])
+DrawSphere(W, -1, 0, -4, 0.5)
+cool := Shading(W, lava)          # the same shader, settings of its own
+DrawSphere(W, 1, 0, -4, 0.5)
+...
+cool.params[&quot;heat&quot;] := 0.2; Refresh(W)
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>
+Declared as
+</th>
+<th>
+Value
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>float</code>
+</td>
+<td>
+A real, or a value convertible to one; error 102 if not.
+</td>
+</tr>
+<tr>
+<td>
+<code>int</code>
+</td>
+<td>
+An integer, or a value convertible to one; error 101 if not.
+</td>
+</tr>
+<tr>
+<td>
+<code>bool</code>
+</td>
+<td>
+0 or 1; error 101 otherwise.
+</td>
+</tr>
+<tr>
+<td>
+<code>vec2</code>
+, 
+<code>vec3</code>
+, 
+<code>vec4</code>
+</td>
+<td>
+A list or an array of as many numbers: error 108 for another type, 205 for another size. Also a color for 
+<code>vec3</code>
+ and 
+<code>vec4</code>
+, the latter with its opacity.
+</td>
+</tr>
+<tr>
+<td>
+<code>sampler2D</code>
+</td>
+<td>
+The record of a 
+<code>Texture()</code>
+, or a texture handle; error 101 if not. It is white until it is set. A shader can have eight.
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+<code>&amp;null</code>
+ stands for the value that the shader gives the setting. Uniforms of other types, and arrays, keep what the shader gives them. A name in the table that the shader does not declare is error 205. One table can be given to several uses of a shader, which then change together.
+</p>
+<p>
+<strong>
+Building shaders up.
+</strong>
+ A shader is a string: a procedure or a file can supply it, one 
+<code>Shading()</code>
+ after another can use it, and functions that several shaders use can be a string of their own, put before each with 
+<code>||</code>
+.
+</p>
+<p>
+<strong>
+Errors.
+</strong>
+ A source that does not compile is run-time error 205, at the call or at the 
+<code>Refresh()</code>
+ that finds it. 
+<code>&amp;errortext</code>
+ has the line within the string and what the compiler says, which differs from one driver to another:
+</p>
+<pre><code class="language-text">Run-time error 205
+line 3: 'heet' : undeclared identifier
+</code></pre>
+<p>
+A function that is declared otherwise than above, and a source with none of the functions, are reported the same way.
+</p>
+<p>
+<strong>
+Limits.
+</strong>
+ The version of the language is 3.30. The names above, 
+<code>main</code>
+, and names that begin with 
+<code>u_</code>
+, 
+<code>v_</code>
+, 
+<code>a_</code>
+ or 
+<code>gl_</code>
+ are the renderer's. Clicks go by the vertices before 
+<code>shape()</code>
+ moves them. 
+<code>surface()</code>
+ can 
+<code>discard</code>
+ a point, or return an opacity less than 1; what is behind shows through in order when the material is see-through too (
+<a href="utr30.html#sec-seethrough">section 7.14</a>
+). Particles, the sky, the overlay and 3D text of styles 
+<code>pixmap</code>
+ and 
+<code>bitmap</code>
+ are drawn without the shader.
+</p>
+<p>
+The program below has five shaders: lava, water and a flag that 
+<code>shape()</code>
+ moves, a robot that dissolves, and hot air over the frame.
+</p>
+<pre><code class="language-unicon"># Shaders written in the program: lava, water, a flag in the wind, a robot
+# that dissolves, and hot air over the whole frame.  With an argument, an
+# image of the window is written there; otherwise things move until a key
+# is pressed, and + and - change the heat of the lava.
+procedure main(args)
+   local w, noise, lava, water, flag, holo, haze, uses, i, key
+
+   w := open(&quot;shaders&quot;, &quot;gl&quot;, &quot;size=960,360&quot;, &quot;bg=black&quot;, &quot;buffer=on&quot;,
+             &quot;gamma=1.0&quot;) |
+      stop(&quot;no 3D window: &quot;, &amp;errortext)
+   WAttrib(w, &quot;light0=on, diffuse #c0b0a0; ambient #606070; from -1.0,2.0,2.0&quot;,
+           &quot;slices=64&quot;, &quot;rings=64&quot;)
+   Eye(w, 0, 3.6, 13, 0, 1.4, 0)
+   Skybox(w, &quot;#101830&quot;, &quot;#c05020&quot;, &quot;black&quot;)
+
+   # functions that several shaders use
+   noise := &quot;&quot;&quot;
+      float hash(vec3 p) {
+         return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+      }
+      float noise(vec3 p) {
+         vec3 i = floor(p), f = fract(p);
+         f = f * f * (3.0 - 2.0 * f);
+         vec2 o = vec2(0, 1);
+         return mix(mix(mix(hash(i + o.xxx), hash(i + o.yxx), f.x),
+                        mix(hash(i + o.xyx), hash(i + o.yyx), f.x), f.y),
+                    mix(mix(hash(i + o.xxy), hash(i + o.yxy), f.x),
+                        mix(hash(i + o.xyy), hash(i + o.yyy), f.x), f.y), f.z);
+      }
+      &quot;&quot;&quot;
+   lava := noise || &quot;&quot;&quot;//shader
+      uniform float heat = 0.5;
+      uniform vec3 glow = vec3(1, 0.35, 0);
+      vec3 shape(vec3 p) {
+         return p + normal * 0.15 * noise(p * 3.0);
+      }
+      vec4 surface(vec4 color) {
+         float n = noise(point * 3.0) + 0.5 * noise(point * 7.0 + time * 0.3);
+         float crack = smoothstep(0.25, 0.0, abs(n - 0.75) - 0.12 * heat);
+         return vec4(color.rgb + glow * crack * heat * 1.3, 1);
+      }
+      &quot;&quot;&quot;
+   water := &quot;&quot;&quot;//shader
+      uniform float high = 0.12;
+      vec3 shape(vec3 p) {
+         p.y += high * (sin(p.x * 2.0 + time * 2.0) +
+                        sin(p.z * 3.0 + p.x + time * 1.5));
+         return p;
+      }
+      vec4 surface(vec4 color) {
+         float edge = pow(1.0 - max(dot(normal, view), 0.0), 3.0);
+         return vec4(mix(color.rgb, vec3(0.75, 0.35, 0.2), edge), 1);
+      }
+      &quot;&quot;&quot;
+   flag := &quot;&quot;&quot;//shader
+      uniform float wind = 1;
+      vec3 shape(vec3 p) {         // fixed at the pole
+         p.z += wind * 0.25 * p.x * sin(p.x * 4.0 - time * 5.0);
+         return p;
+      }
+      vec4 surface(vec4 color) {
+         return fract(texcoord.y * 3.0) &lt; 0.5 ? color : color.gbra;
+      }
+      &quot;&quot;&quot;
+   holo := noise || &quot;&quot;&quot;//shader
+      uniform float gone = 0.45;
+      vec4 surface(vec4 c) {
+         float n = noise(point * 1.6) - gone;
+         if (n &lt; 0.0) discard;
+         return vec4(mix(color, c.rgb, smoothstep(0.0, 0.08, n)), 1);
+      }
+      &quot;&quot;&quot;
+   haze := &quot;&quot;&quot;//shader effect
+      vec4 screen(vec4 color, vec2 at) {
+         float s = amount * smoothstep(0.8, 0.4, at.y);
+         return frame(at + s * vec2(sin(at.y * 60.0 + time * 6.0), 0) / 900.0);
+      }
+      &quot;&quot;&quot;
+
+   uses := []
+   Fg(w, &quot;diffuse #302824; ambient #302824; specular black&quot;)
+   put(uses, Shading(w, lava, , , [&quot;heat&quot;: 0.9]))
+   DrawSphere(w, -4.6, 1.6, 0, 1.4)
+   put(uses, Shading(w, lava))
+   DrawSphere(w, -1.7, 1.2, 1, 0.8)
+
+   Fg(w, &quot;diffuse #103858; ambient #103858; specular #808080; shininess 60&quot;)
+   put(uses, Shading(w, water))
+   grid(w, 120, 60)
+
+   Fg(w, &quot;diffuse red; ambient red; specular black&quot;)
+   put(uses, Shading(w, flag))
+   WAttrib(w, &quot;meshmode=normal&quot;)
+   cloth(w, 0.8, 1.9, 0)
+   Shading(w, &quot;default&quot;)
+   Fg(w, &quot;diffuse gray; ambient gray&quot;)
+   DrawCylinder(w, 0.75, -0.5, 0, 4, 0.05, 0.05)
+
+   Fg(w, &quot;diffuse light gray; ambient light gray&quot;)
+   put(uses, Shading(w, holo, , &quot;cyan&quot;))
+   PushMatrix(w)
+   Translate(w, 5, 0, 0)
+   Scale(w, 0.75, 0.75, 0.75)
+   DrawModel(w, 0, 0, 0, &quot;../../../uni/3d/models/robot.x&quot;, &quot;Idle&quot;)
+   PopMatrix(w)
+   put(uses, Effect(w, haze))
+
+   if \args[1] then {
+      every i := 1 to *uses do uses[i].params[&quot;time&quot;] := 3.3
+      Refresh(w)
+      WriteImage(w, args[1])
+      return
+      }
+   repeat {
+      Refresh(w)
+      uses[5].params[&quot;gone&quot;] := 0.5 + 0.5 * sin(&amp;time / 1000.0)
+      if *Pending(w) &gt; 0 then
+         case key := Event(w) of {
+            &quot;+&quot; | &quot;=&quot;: uses[2].params[&quot;heat&quot;] +:= 0.1
+            &quot;-&quot;: uses[2].params[&quot;heat&quot;] -:= 0.1
+            default: if type(key) == &quot;string&quot; then break
+            }
+      }
+end
+
+# the water: a flat grid for shape() to move
+procedure grid(w, nx, nz)
+   local v, i, j, x, z, dx, dz
+   dx := 28.0 / nx
+   dz := 14.0 / nz
+   v := []
+   every j := 0 to nz - 1 &amp; i := 0 to nx - 1 do {
+      x := -14 + i * dx
+      z := -9 + j * dz
+      put(v, x, 0, z, x, 0, z + dz, x + dx, 0, z + dz)
+      put(v, x, 0, z, x + dx, 0, z + dz, x + dx, 0, z)
+      }
+   WAttrib(w, &quot;meshmode=triangles&quot;)
+   FillPolygon ! push(v, w)
+end
+
+# the flag, from its pole at x
+procedure cloth(w, x, y, z)
+   local v, t, i, n
+   n := 40
+   v := []
+   t := &quot;&quot;
+   every i := 0 to n - 1 do {
+      put(v, i * 2.0 / n, 0, 0, (i + 1) * 2.0 / n, 0, 0,
+             (i + 1) * 2.0 / n, 1.3, 0)
+      put(v, i * 2.0 / n, 0, 0, (i + 1) * 2.0 / n, 1.3, 0,
+             i * 2.0 / n, 1.3, 0)
+      t ||:= &quot;0,0,1,0,1,1,0,0,1,1,0,1,&quot;
+      }
+   PushMatrix(w)
+   Translate(w, x, y, z)
+   WAttrib(w, &quot;meshmode=triangles&quot;, &quot;texcoord=&quot; || t[1:-1])
+   FillPolygon ! push(v, w)
+   PopMatrix(w)
+end
+</code></pre>
+<figure class="figure" id="figure-figure-17-lava-at-two-heats-water-a-flag-and-a-dissolving-robot">
+<img src="utr30/shaders.png" alt="Lava at two heats, water, a flag and a dissolving robot.">
+<figcaption>Figure 17: Lava at two heats, water, a flag and a dissolving robot.</figcaption>
+</figure>
+<p>
+A shader is compiled when its source is first met, by a window, and kept with the window, looked up by the source; the settings are sent to it when a redraw reads them. The source goes after that of the renderer, in the vertex shader if it has 
+<code>shape()</code>
+ and in the fragment shader if it has 
+<code>surface()</code>
+.
+</p>
+<h3 id="sec-sections">
+7.17 Copies of a section
+</h3>
+<p>
+A tree, a lamp or a rock is often drawn many times. A section that 
+<code>WSection()</code>
+ made can be drawn again at other places:
+</p>
+<pre><code class="language-text">DrawSection(W, x, y, z, section)      # record gl_section
+</code></pre>
+<p>
+<code>section</code>
+ is what 
+<code>WSection()</code>
+ returned when the section was opened, once it is closed. The copy is drawn as if its entries stood in the display list here, moved by 
+<code>x</code>
+, 
+<code>y</code>
+ and 
+<code>z</code>
+: with the matrix and the attributes in effect here, which the section may change for itself; what it changes ends with it. So 
+<code>Rotate()</code>
+ and 
+<code>Scale()</code>
+ before it turn and size the copy, and a section that sets no color takes the one in effect.
+</p>
+<pre><code class="language-unicon">tree := WSection(W, &quot;tree&quot;)
+DrawCylinder(W, 0, 0, 0, 1, 0.1, 0.1)
+DrawSphere(W, 0, 1.4, 0, 0.6)
+WSection(W)
+every i := 1 to 100 do
+   DrawSection(W, ?0 * 40 - 20, 0, ?0 * 40 - 20, tree)
+</code></pre>
+<p>
+A copy holds no entries of its own: a change to the section shows in every copy at the next redraw. The record has the fields 
+<code>x</code>
+, 
+<code>y</code>
+, 
+<code>z</code>
+, 
+<code>section</code>
+ and 
+<code>skip</code>
+; a copy whose 
+<code>skip</code>
+ is 1 is not drawn. A section that is itself skipped is still drawn by its copies. A copy is drawn for picking and into shadow maps as any draw is. When it is clicked, 
+<code>&amp;pick</code>
+ has the names of the sections that the copy is in as well as that of the section.
+</p>
+<p>
+A section can hold copies of others, 32 deep; one that draws itself is run-time error 157. A section that is still open, or that is not in the window's display list, is error 156, and a value that is not a section error 107. The entries of 
+<code>Effect()</code>
+, 
+<code>Skybox()</code>
+ and 
+<code>Shadows()</code>
+, which are for the whole frame, are passed by in a copy. Particles in a copy are emitted by each copy.
+</p>
+<h3 id="sec-overlay">
+7.18 The overlay and layers
+</h3>
+<p>
+Instruments, scores and menus are drawn over the scene, in pixels. With 
+<code>overlay=on</code>
+, the functions that draw in a 2D window do that in a 3D one:
+</p>
+<pre><code class="language-unicon">hud := Clone(W, &quot;overlay=on&quot;, &quot;font=sans,16&quot;, &quot;fg=white&quot;)
+score := DrawString(hud, 20, 30, &quot;Score 0&quot;)
+FillRectangle(hud, 20, 40, 100, 8)
+...
+score.str := &quot;Score &quot; || n; Refresh(W)
+</code></pre>
+<p>
+Positions are in pixels from the upper left corner of the window, as in a 2D window. 
+<code>DrawPoint()</code>
+, 
+<code>DrawLine()</code>
+, 
+<code>DrawSegment()</code>
+, 
+<code>DrawPolygon()</code>
+, 
+<code>FillPolygon()</code>
+, 
+<code>DrawRectangle()</code>
+, 
+<code>FillRectangle()</code>
+, 
+<code>DrawCircle()</code>
+, 
+<code>FillCircle()</code>
+, 
+<code>DrawArc()</code>
+, 
+<code>FillArc()</code>
+, 
+<code>DrawCurve()</code>
+ and 
+<code>DrawString()</code>
+ draw there, take the arguments that they take in a 2D window, and go on the display list, so that every redraw draws them again. Those that take a position and a size return a record, whose fields, such as 
+<code>x</code>
+, 
+<code>y</code>
+, 
+<code>width</code>
+ and 
+<code>height</code>
+, can be changed; 
+<code>DrawString()</code>
+ returns one with 
+<code>x</code>
+, 
+<code>y</code>
+ and 
+<code>str</code>
+, and 
+<code>DrawCurve()</code>
+ one with 
+<code>points</code>
+.
+</p>
+<p>
+What is in the overlay is not lit or fogged. It is drawn after the effects, and nothing in the scene hides it. 
+<code>Fg()</code>
+ with an opacity makes it see-through, and with 
+<code>texmode=on</code>
+ a rectangle or a polygon shows the texture upright. 
+<code>Translate()</code>
+, 
+<code>Rotate()</code>
+ and 
+<code>Scale()</code>
+ move what is drawn in the overlay, in pixels, with matrices of its own, and 
+<code>PushMatrix()</code>
+ and 
+<code>PopMatrix()</code>
+ go with them. Text is in the font of the binding, which is set and measured there as in a 2D window: 
+<code>TextWidth()</code>
+, 
+<code>fheight</code>
+, 
+<code>ascent</code>
+, 
+<code>descent</code>
+, 
+<code>leading</code>
+ and 
+<code>fwidth</code>
+ are in pixels. Sections in the overlay can be picked, before those of the scene. The shapes of the scene, such as 
+<code>DrawSphere()</code>
+, are run-time error 150 there.
+</p>
+<p>
+<code>overlay</code>
+ belongs to the binding, as 
+<code>fg</code>
+ does, so a clone for the overlay leaves the rest of the program as it is (
+<a href="utr30.html#sec-clones">section 7.19</a>
+).
+</p>
+<p>
+<strong>
+Layers.
+</strong>
+ What is drawn in the overlay covers what was drawn there before it. The attribute 
+<code>layer</code>
+, an integer that is 0 to begin with, puts things in front of others in another order: a higher layer is closer to the viewer. Within a layer the order of drawing holds.
+</p>
+<pre><code class="language-unicon">WAttrib(hud, &quot;layer=10&quot;)              # a menu, over all else
+WAttrib(hud, &quot;layer=-1&quot;)              # a frame behind the rest
+</code></pre>
+<p>
+In the scene, depth decides what hides what, and 
+<code>layer</code>
+ only orders what is see-through and particles, whose own order, the farthest first, goes by their middles: a window pane in layer 1 is drawn over smoke in layer 0, wherever they are. What is opaque in the scene is not affected, and neither is 3D text.
+</p>
+<p>
+The program below draws a wood of copies of one tree, under a sun that stays where it is when the eye moves, with instruments over it.
+</p>
+<pre><code class="language-unicon"># A wood of copies of one tree, under a sun that stays where it is, with
+# instruments over the scene.  With an argument, an image of the window is
+# written there; otherwise the eye goes around until a key is pressed.
+procedure main(args)
+   local w, hud, tree, i, x, z, needle, bar, label, a
+
+   w := open(&quot;overlay&quot;, &quot;gl&quot;, &quot;size=640,360&quot;, &quot;bg=black&quot;, &quot;buffer=on&quot;,
+             &quot;gamma=1.0&quot;) | stop(&quot;no 3D window: &quot;, &amp;errortext)
+   WAttrib(w, &quot;light0=on, diffuse #e8d8b0; ambient #505868; from 2.0,2.5,1.0&quot;)
+   Skybox(w, &quot;#3060a0&quot;, &quot;#c0d0e0&quot;)
+   Shadows(w, 0.6)
+   Fg(w, &quot;diffuse #507038; ambient #507038; specular black&quot;)
+   DrawPolygon(w, -30, 0, 30, 30, 0, 30, 30, 0, -30, -30, 0, -30)
+
+   # one tree, and copies of it
+   tree := WSection(w, &quot;tree&quot;)
+   Fg(w, &quot;diffuse #604028; ambient #604028&quot;)
+   DrawCylinder(w, 0, 0, 0, 1, 0.12, 0.15)
+   Fg(w, &quot;diffuse #306030; ambient #306030&quot;)
+   every i := 0 to 2 do
+      DrawCylinder(w, 0, 0.7 + i * 0.6, 0, 1, 0.9 - i * 0.2, 0)
+   WSection(w)
+   &amp;random := 7
+   every 1 to 50 do {
+      x := ?0 * 14 - 7
+      z := ?0 * 14 - 7
+      DrawSection(w, x, 0, z, tree)
+      }
+
+   # the instruments have a clone of their own, with its own font and color
+   hud := Clone(w, &quot;overlay=on&quot;, &quot;font=sans,16&quot;)
+   Fg(hud, &quot;0,0,0,32000&quot;)               # see-through black
+   FillRectangle(hud, 0, 300, 640, 60)
+   Fg(hud, &quot;white&quot;)
+   DrawString(hud, 20, 336, &quot;Fuel&quot;)
+   DrawRectangle(hud, 70, 322, 200, 16)
+   Fg(hud, &quot;orange&quot;)
+   bar := FillRectangle(hud, 72, 324, 140, 12)
+   Fg(hud, &quot;white&quot;)
+   label := DrawString(hud, 290, 336, &quot;70%&quot;)
+   DrawCircle(hud, 590, 330, 22)
+   PushMatrix(hud)
+   Translate(hud, 590, 330, 0)
+   needle := Rotate(hud, 0, 0, 0, 1)
+   Fg(hud, &quot;red&quot;)
+   FillPolygon(hud, 0, -20, 4, 4, -4, 4)
+   PopMatrix(hud)
+
+   a := 0.6
+   repeat {
+      Eye(w, 12 * sin(a), 3.5, 12 * cos(a), 0, 1.2, 0)
+      needle.angle := a * 180 / &amp;pi
+      bar.width := 196 * (0.4 + 0.3 * cos(a / 2))
+      label.str := integer(bar.width / 1.96) || &quot;%&quot;
+      Refresh(w)
+      if \args[1] then {
+         WriteImage(w, args[1])
+         return
+         }
+      if *Pending(w) &gt; 0 then break
+      a +:= 0.01
+      }
+end
+</code></pre>
+<figure class="figure" id="figure-figure-18-copies-of-a-section-and-instruments-in-the-overlay">
+<img src="utr30/overlay.png" alt="Copies of a section, and instruments in the overlay.">
+<figcaption>Figure 18: Copies of a section, and instruments in the overlay.</figcaption>
+</figure>
+<p>
+<code>DrawImage()</code>
+, 
+<code>ReadImage()</code>
+, 
+<code>CopyArea()</code>
+ and the attributes 
+<code>clipx</code>
+, 
+<code>dx</code>
+, 
+<code>pattern</code>
+ and 
+<code>drawop</code>
+ are not for the overlay; a texture shows a picture there.
+</p>
+<h3 id="sec-clones">
+7.19 Several bindings of a window
+</h3>
+<p>
+<code>Clone()</code>
+ makes another binding of a window, with attributes of its own. A 3D window has one display list, one eye and one set of lights for all of its bindings. Its color and material, line width, 
+<code>dim</code>
+, 
+<code>slices</code>
+, 
+<code>rings</code>
+, texture, 
+<code>texmode</code>
+, 
+<code>normode</code>
+, 
+<code>meshmode</code>
+, 
+<code>Normals()</code>
+, 
+<code>Colors()</code>
+, look, fog, font, 
+<code>overlay</code>
+ and 
+<code>layer</code>
+ belong to each binding.
+</p>
+<pre><code class="language-unicon">grass := Clone(W, &quot;fg=green&quot;, &quot;slices=8&quot;)
+rocks := Clone(W, &quot;fg=gray&quot;)
+Shading(rocks, &quot;toon&quot;)
+DrawSphere(grass, 0, 0, -5, 1)
+DrawSphere(rocks, 2, 0, -5, 1)
+</code></pre>
+<p>
+What the bindings draw goes on the display list in the order in which it is drawn. Where another binding goes on, a record with its attributes, named 
+<code>Attribs</code>
+, goes on the list first, so that a redraw draws each thing with the attributes of the binding that drew it. A program that draws through one binding has no such records. Look and fog are taken from the records of 
+<code>Shading()</code>
+ and 
+<code>Fog()</code>
+, so a change to one of these holds for all that the binding drew with it.
+</p>
 <h2 id="sec-contexts">
 8. Contexts per window system
 </h2>
@@ -3202,19 +4281,30 @@ end
 On X11 the visual is still chosen as before. The GLX framebuffer configuration of that visual is looked up, and contexts are made with 
 <code>glXCreateContextAttribsARB</code>
  
-[<a class="cite" href="#cite-glxcreatecontext">10</a>]. It asks for the newest core profile there is, from 4.6 down to 3.3, since some drivers, NVIDIA's among them, give exactly the version asked for. A failure is reported as an X error, which is caught, and a window that cannot have a core context fails to open.
+[<a class="cite" href="#cite-glxcreatecontext">11</a>]. It asks for the newest core profile there is, from 4.6 down to 3.3, since some drivers, NVIDIA's among them, give exactly the version asked for. A failure is reported as an X error, which is caught, and a window that cannot have a core context fails to open.
 </p>
 <p>
 Texture names come from the display's table and are made with 
 <code>glGenTextures()</code>
  in whatever context was current. A core profile binds only names made in its own share group. So the core contexts of a display all share with one extra context of that display, and with its version. That context is never made current and lives as long as the display. Window contexts are destroyed when their windows close, and the share group survives them, so a closing window first deletes its own buffers, meshes and glyph textures, with its context current. The mesh caches stay per graphics context.
 </p>
+<p>
+A window opened with 
+<code>canvas=hidden</code>
+ has no X window to draw on. Its frames go to a GLX pixel buffer of the window's size, which 
+<code>Pixel()</code>
+, 
+<code>CopyArea()</code>
+ and 
+<code>WriteImage()</code>
+ read, so a program can make pictures of 3D scenes without showing anything. When the window is shown, it keeps its context and what it has drawn.
+</p>
 <h3 id="sec-sdl">
 8.2 SDL
 </h3>
 <p>
 SDL builds 
-[<a class="cite" href="#cite-sdl3">11</a>] already drew 3D windows differently. There is one hidden window with a root context that is never deleted. Each 3D window has its own context, which shares objects with the root context and renders into a framebuffer object the size of the window. An on-screen 3D window is an OpenGL window, and a finished frame is copied straight to it. It is read back into the window's canvas only when something needs the canvas, so 
+[<a class="cite" href="#cite-sdl3">12</a>] already drew 3D windows differently. There is one hidden window with a root context that is never deleted. Each 3D window has its own context, which shares objects with the root context and renders into a framebuffer object the size of the window. An on-screen 3D window is an OpenGL window, and a finished frame is copied straight to it. It is read back into the window's canvas only when something needs the canvas, so 
 <code>Pixel()</code>
 , 
 <code>WriteImage()</code>
@@ -3242,7 +4332,7 @@ As before, SDL builds open 3D windows only on the main thread.
 macOS has no core profile older than 3.2. The SDL build asks for a core profile, forward compatible, and gets 4.1. The shader source declares 
 <code>#version 330 core</code>
  
-[<a class="cite" href="#cite-glsl330">12</a>], which 4.1 accepts, so one source serves every platform. On Apple silicon 
+[<a class="cite" href="#cite-glsl330">10</a>], which 4.1 accepts, so one source serves every platform. On Apple silicon 
 <code>WAttrib(w, &quot;glversion&quot;)</code>
  then reports a version that begins 
 <code>4.1 Metal</code>
@@ -3441,6 +4531,64 @@ Wide lines
 <li>
 <p>
 <strong>
+EraseArea()
+</strong>
+ starts a display list, and sets back at once the attributes that say how one thing is drawn: the material, 
+<code>dim</code>
+, 
+<code>linewidth</code>
+, the look, fog, 
+<code>Colors()</code>
+ and the source of texture coordinates. Earlier releases did so at the next redraw, so what was drawn before it differed from what the redraw drew. The attributes that are usually set once stay: 
+<code>texmode</code>
+, the texture, 
+<code>slices</code>
+, 
+<code>rings</code>
+, 
+<code>meshmode</code>
+, 
+<code>normode</code>
+, 
+<code>Normals()</code>
+, the font, 
+<code>overlay</code>
+ and 
+<code>layer</code>
+.
+</p>
+</li>
+<li>
+<p>
+<strong>
+A redraw starts from the attributes that the display list began with
+</strong>
+, not from those that the last redraw ended with.
+</p>
+</li>
+<li>
+<p>
+<strong>
+DrawString()
+</strong>
+ with 
+<code>buffer=on</code>
+ leaves it to 
+<code>Refresh()</code>
+ to show the frame, as the other drawing functions do. With 3 arguments and no string it is run-time error 103.
+</p>
+</li>
+<li>
+<p>
+<strong>
+IdentityMatrix()
+</strong>
+ undoes the changes to the current matrix since the redraw, or the copy of the section, began.
+</p>
+</li>
+<li>
+<p>
+<strong>
 OpenGL 3.3.
 </strong>
  A 3D window needs an OpenGL 3.3 core profile (
@@ -3479,7 +4627,7 @@ What programs can observe stays the same: the display list, matrix and light sem
 <p>
 The tests open 3D windows, subwindows and 2D windows next to them, and must run cleanly on any 3D build. 
 <code>gl3d</code>
- checks 3D drawing by the pixels it reads back. Nineteen tests are new:
+ checks 3D drawing by the pixels it reads back. Twenty-six tests are new:
 </p>
 <ul>
 <li>
@@ -3714,6 +4862,52 @@ The tests open 3D windows, subwindows and 2D windows next to them, and must run 
  undo it, what the light reads back as, and the words and values that are refused.
 </p>
 </li>
+<li>
+<p>
+<code>attribs</code>
+ checks that a redraw starts from the attributes that the display list began with, and which ones 
+<code>EraseArea()</code>
+ sets back.
+</p>
+</li>
+<li>
+<p>
+<code>clones</code>
+ draws in one window by turns through several clones, in and out of sections that are skipped, and checks that each keeps its color, look and font.
+</p>
+</li>
+<li>
+<p>
+<code>layers</code>
+ draws see-through squares and smoke in several layers, near and far, and reads which one is in front.
+</p>
+</li>
+<li>
+<p>
+<code>overlay</code>
+ draws each shape in the overlay and finds the box around its pixels and how many there are. It checks changes to the records, the matrices, the order of the layers, pictures, text and its measures, and what is refused.
+</p>
+</li>
+<li>
+<p>
+<code>sections</code>
+ draws copies of a section, in rows and in each other, moved, skipped, by clones and in the overlay, and checks what is refused.
+</p>
+</li>
+<li>
+<p>
+<code>shaders</code>
+ compiles more than a hundred shaders. It checks each function and value of 
+<a href="utr30.html#sec-shaders">section 7.16</a>
+, settings of every type, what light, shadows, fog, textures, copies and other effects do with a shader, and the error and the line of each mistake.
+</p>
+</li>
+<li>
+<p>
+<code>hidden</code>
+ draws in hidden windows, reads their pixels, writes them into a file, changes the size of one, and shows it.
+</p>
+</li>
 </ul>
 <h3 id="12-2-what-has-been-checked-where">
 12.2 What has been checked where
@@ -3768,7 +4962,7 @@ Windows.
 <p>
 <code>gltour</code>
  (
-<a href="utr30.html#sec-example">section 5</a>
+<a href="utr34.html#sec-example">section 5</a>
 ) writes the frame rate it averaged over its 58 seconds, and in each of its stages. These are from one Linux machine: an AMD Ryzen 9 9950X with an NVIDIA GeForce RTX 4060 (driver 595.84), Ubuntu 24.04 in an X11 session, and a 75 Hz screen. The window is 960 by 540.
 </p>
 <table>
@@ -3900,11 +5094,15 @@ Models.
 </p>
 <p>
 <strong>
-User shaders.
+Shaders.
 </strong>
- Shader code of a program's own should come only if built-in effects fall short. GLSL in Unicon strings reads badly in Unicon source, so the code would rather come from a file, or from a 
-<code>$shader</code>
- block that the preprocessor keeps as one string. The runtime would give every program the matrices, the material and light uniforms, the texture, and the vertex attributes under fixed names, and values of the program's own would again be fields of a record. A general way to call C from Unicon, which is being looked at separately, bears on the same question of how foreign code is kept in Unicon programs. None of this is designed in detail yet.
+ The functions that a shader can hold (
+<a href="utr30.html#sec-shaders">section 7.16</a>
+) are looked up by name, so others can be added without a change to programs: one that lights a surface, or one for the sky or for particles. Arrays and matrices fit the table of settings. An editor that knows a string to be a shader, by the comment 
+<code>//shader</code>
+ that it begins with, can color it and check it with a tool such as 
+<code>glslangValidator</code>
+.
 </p>
 <p>
 <strong>
@@ -3916,7 +5114,7 @@ An SDL GPU backend.
 <strong>
 The shader language.
 </strong>
- OpenGL takes GLSL. SDL GPU takes SPIR-V, Metal's shading language or DXIL, depending on the driver. The default shader can ship precompiled for each, but user shaders need one source language that Unicon accepts and a translator, such as SDL_shadercross, for backends that do not take it. That choice decides how far a user shader can move between backends, and it is to be made with the user-shader interface.
+ OpenGL takes GLSL. SDL GPU takes SPIR-V, Metal's shading language or DXIL, depending on the driver. The default shader can ship precompiled for each, but the shaders of programs are GLSL, and need a translator, such as glslang with SDL_shadercross, for backends that do not take it.
 </p>
 <p>
 <strong>
@@ -3962,14 +5160,14 @@ David Turner and Robert Wilhelm and Werner Lemberg. &quot;The FreeType Project&q
 <li id="cite-eberly-earclipping" value="9">
 David Eberly. &quot;Triangulation by Ear Clipping&quot;. Geometric Tools. 2002.
 </li>
-<li id="cite-glxcreatecontext" value="10">
+<li id="cite-glsl330" value="10">
+John Kessenich. &quot;The OpenGL Shading Language, Language Version 3.30&quot;. Khronos Group. 2010.
+</li>
+<li id="cite-glxcreatecontext" value="11">
 Khronos Group. &quot;GLX_ARB_create_context and GLX_ARB_create_context_profile&quot;. OpenGL extension specifications, OpenGL Registry. 2009.
 </li>
-<li id="cite-sdl3" value="11">
+<li id="cite-sdl3" value="12">
 Sam Lantinga and others. &quot;Simple DirectMedia Layer, version 3&quot;. Cross-platform multimedia library.
-</li>
-<li id="cite-glsl330" value="12">
-John Kessenich. &quot;The OpenGL Shading Language, Language Version 3.30&quot;. Khronos Group. 2010.
 </li>
 <li id="cite-ewmh" value="13">
 freedesktop.org. &quot;Extended Window Manager Hints&quot;. Window manager specification.
