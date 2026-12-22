@@ -1,11 +1,11 @@
 :title: Native Unicode Support in the Unicon Runtime
 :author: Jafar Al-Gharaibeh
+:author: Bruce Rennie
 :trnumber: 25
-:date: August 2026
-:copyright: 2026, Jafar Al-Gharaibeh
-:abstract: Unicon strings historically have no concept of Unicode: a
-   string is a byte sequence, and operations like subscripting,
-   length, and concatenation operate on bytes. This report describes a
+:date: December 2026
+:copyright: 2026, Jafar Al-Gharaibeh and Bruce Rennie
+:abstract: A Unicon string is a byte sequence: subscripting, length,
+   and concatenation operate on bytes. This report describes a
    native implementation that gives strings and csets a Unicode view
    of their UTF-8 bytes while preserving the memory layout and the
    cost of content that is pure ASCII. The approach -- tagging a
@@ -24,48 +24,172 @@
 1. Introduction
 ===============
 
-This report describes native Unicode support in the Unicon
-runtime: how a string is tagged as Unicode text, how literals and
-input become tagged, which operations then count codepoints, and what
-stays byte-oriented. It is formatted as a Unicon Technical Report
-:cite:`Jeffery:UTR15`. :ref:`Section 8 <sec-examples>` collects short
-programs by operation, :ref:`section 9 <sec-status>` lists what each
-operation does on a tagged string, and :ref:`section 10 <sec-perf>`
-records interpreter timings. Automated tests live under
-``tests/unicode/``.
+This report describes native Unicode support in the Unicon runtime:
+how a string is tagged as Unicode text, how literals and input become
+tagged, which operations then count codepoints, and what stays
+byte-oriented. It is formatted as a Unicon Technical Report
+:cite:`Jeffery:UTR15`. :ref:`Section 1.1 <sec-summary>` lists the
+changes to the language, :ref:`section 8 <sec-examples>` collects
+short programs by operation, :ref:`section 9 <sec-status>` lists what
+each operation does on a tagged string, and
+:ref:`section 10 <sec-perf>` records interpreter timings.
 
-The feature is optional and off by default. A build configured
-with ``--enable-unicode``, on 64-bit or 32-bit words, reports
-``Unicode`` in ``&features`` and predefines the preprocessor symbol
-``_UNICODE``. It adds three functions, ``unicode()``, ``uchar()``
-and ``uord()``, the ``open()`` mode letter ``i``, and the
-``Attrib()`` attribute ``unicode=``. A build without the switch has
-none of these: the functions do not exist, ``i`` is not a mode letter
+.. _sec-summary:
+
+1.1 Summary of language changes
+-------------------------------
+
+The feature is optional and off by default. The changes below apply
+to a build configured with ``--enable-unicode``, on 64-bit or 32-bit
+words. A build without the switch has only the entries marked *every
+build*: the other functions do not exist, ``i`` is not a mode letter
 (run-time error 209), ``unicode=`` is not an attribute (error 1309),
-and strings and csets are bytes. ``bytes()`` exists in every build; without the switch it
-returns its argument converted as ``string()`` does, or the cset it
-was given. ``unicon``, ``icont`` and ``iconc`` accept the ``-b``
-option (:ref:`section 3.2 <sec-bytelits>`) in every build; it changes
-nothing without the switch.
+and strings and csets are bytes.
 
-In a Unicode build a string is text only when it is *tagged*, and a
-string becomes tagged in three ways:
+New functions:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Function
+     - Description
+   * - ``unicode(s)``
+     - The text view of ``s``: the same bytes, tagged when they hold a
+       multi-byte character, so ``*`` and ``[]`` count codepoints. On a
+       cset, the same members as codepoints
+       (:ref:`section 7 <sec-api>`).
+   * - ``bytes(s)``
+     - The byte view of ``s``: the same bytes untagged, so ``*`` and
+       ``[]`` count bytes. On a cset, the same members as bytes.
+       *Every build*: without the feature it returns ``s`` converted
+       as ``string()`` does, or the cset it was given.
+   * - ``uchar(i)``
+     - The one-character string of codepoint ``i``, encoded as UTF-8
+       (:ref:`section 4 <sec-uchar>`).
+   * - ``uord(s)``
+     - The codepoint of the one character in ``s``.
+
+Changed functions:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Function
+     - Change
+   * - ``open()``
+     - The mode letter ``i``: what is read from the file, pipe, socket
+       or messaging connection is tagged
+       (:ref:`section 6.2 <sec-io-mode>`).
+   * - ``Attrib()``
+     - The attribute ``unicode=``: ``Attrib(f, "unicode=yes")`` and
+       ``"unicode=no"`` turn tagged reads on or off for a file that is
+       already open, ``&input`` included
+       (:ref:`section 6.3 <sec-io-attrib>`).
+   * - ``read()``, ``reads()``, ``ready()``, ``receive()``
+     - On a file in mode ``i`` the result is tagged when it holds a
+       multi-byte character; for ``receive()``, the ``msg`` field.
+   * - ``cset()``
+     - A tagged string gives a cset of codepoints, with members above
+       255 (:ref:`section 7.3 <sec-csets>`).
+   * - String and scanning functions
+     - On a tagged string, positions and lengths are in characters;
+       the list is below.
+
+``char()`` and ``ord()`` are unchanged and stay byte-oriented, and
+``type()`` is ``"string"`` for both views of a string.
+
+Other changes:
+
+- **Library package** ``unicode``: character sets for each supported
+  language, for the Unicode general categories and for each emoji
+  group, ``number()`` for decimal digits of any script, case mapping
+  per language, and grapheme scanning with ``grapheme()``,
+  ``graphemes()`` and ``glen()`` (:ref:`section 7.5 <sec-package>`).
+- **Translator option** ``-b`` for ``unicon``, ``icont`` and
+  ``iconc``: literals stay bytes
+  (:ref:`section 3.2 <sec-bytelits>`). *Every build*; it changes
+  nothing without the feature.
+- **Keywords**: there are no new keywords. ``&features`` generates
+  ``"Unicode"``, and ``&pos`` counts characters when ``&subject`` is
+  tagged.
+- **Predefined symbol**: the preprocessor defines ``_UNICODE``.
+- **Syntax**: there are no new operators. A regular expression
+  literal may hold characters outside ASCII
+  (:ref:`section 9.2 <sec-op-scan>`). A string
+  literal that holds a non-ASCII byte is tagged. A cset literal that
+  holds a well-formed multi-byte UTF-8 sequence is a codepoint cset
+  and can have members above 255; any other cset literal is a byte
+  cset (:ref:`section 3 <sec-promo>`,
+  :ref:`section 7.3 <sec-csets>`).
+
+A string is text only when it is *tagged*, and a string becomes
+tagged in four ways:
 
 - A string literal that holds a non-ASCII byte is tagged by the
   translator (:ref:`section 3 <sec-promo>`).
 - ``unicode(s)`` tags a value on demand
   (:ref:`section 7 <sec-api>`).
+- ``uchar(i)`` returns a tagged character for a codepoint above 127
+  (:ref:`section 4 <sec-uchar>`).
 - A file, pipe or socket opened with mode ``i``, or switched with
   ``Attrib(f, "unicode=yes")``, tags what is read from it
   (:ref:`section 6 <sec-io>`).
 
-Everything else stays a byte string until the program asks. A program
-whose text is ASCII has no tagged strings and runs as it does in a
-build without the feature.
+The operations listed below keep the view: a result of theirs that
+holds a multi-byte character is tagged. Everything else stays a byte
+string until the program asks: a read without ``i``, program
+arguments, environment variables, and what ``char()`` builds.
+
+Operations that count characters on a tagged string, with positions
+in codepoints (:ref:`section 9 <sec-status>`):
+
+- ``*s``, ``s[i]``, ``s[i:j]``, ``s[i+:n]``, ``!s``, ``?s``, and
+  assignment to a subscript or section;
+- ``||``, ``reverse``, ``repl``, ``left``, ``right``, ``center``,
+  ``trim``, ``map``, ``detab`` and ``entab``;
+- scanning: ``&pos``, ``move``, ``tab``, ``pos``, ``many``, ``any``,
+  ``upto``, ``bal``, ``find``, ``match`` and ``=s``;
+- csets: ``cset(s)``, ``++``, ``--``, ``**``, ``~`` and ``*c``, with
+  members above 255 (:ref:`section 7.3 <sec-csets>`);
+- patterns: ``Len``, ``Pos``, ``Rpos``, ``Tab``, ``Rtab``, ``Any``,
+  ``NotAny``, ``Span``, ``Nspan``, ``Break``, ``Breakx``, ``Arb``,
+  ``Bal``, the cursor assignment ``.>``, the results of ``=p``,
+  ``??``, ``->`` and ``=>``, and regular expression literals.
+
+Comparison and sorting order strings by codepoint, which is their
+UTF-8 byte order, in both views.
+
+.. _sec-existing:
+
+1.2 Existing programs
+---------------------
+
+In a build without ``--enable-unicode`` nothing changes. In a Unicode
+build a program whose strings are all ASCII has no tagged strings and
+runs as it does without the feature. A program behaves differently
+only where it has a tagged string:
+
+- A string literal with a non-ASCII byte is text: ``*"café"`` is 4,
+  not 5. A source file that steps through such literals by byte is
+  translated with ``-b`` (:ref:`section 3.2 <sec-bytelits>`).
+- A literal of binary data written with escapes above ``\x7f`` is
+  tagged, and a string it is concatenated into is counted by
+  character. ``bytes()`` or ``-b`` gives the byte view.
+- A cset literal that holds UTF-8 has one member for each character,
+  not one for each byte (:ref:`section 7.3 <sec-csets>`).
+- ``ord(s[i])`` is error 205 when the character is multi-byte;
+  ``uord()`` gives its codepoint.
+- Data read without ``i``, program arguments, environment variables
+  and strings built with ``char()`` stay bytes.
+
+Library procedures that are defined on bytes take the byte view of a
+tagged argument (:ref:`section 9.6 <sec-limits>`). Icode is not
+interchangeable between the two builds
+(:ref:`section 3.1 <sec-compile>`).
 
 .. _sec-term:
 
-1.1 Terminology: Unicode vs. UTF-8
+1.3 Terminology: Unicode vs. UTF-8
 ----------------------------------
 
 The two words are not interchangeable here.
@@ -79,8 +203,7 @@ and the feature itself (``&features`` reports ``Unicode``;
 **UTF-8** is the encoding of the payload :cite:`Unicode:Standard`:
 the bytes in string space, ``open()`` ``i``-mode decoding, lead-byte
 width scans, and well-formedness. ASCII is a subset of UTF-8; a plain
-(untagged) string is a byte string. ``type()`` is ``"string"`` for
-both views.
+(untagged) string is a byte string.
 
 The runtime names the tag ``F_UniQual`` / ``IsUniQual``. The class
 library ``UTF8``/``UTF8Set`` is a separate, byte-walking encoding
@@ -88,7 +211,7 @@ layer. Native support is the Unicode view of those same bytes.
 
 .. _sec-scope:
 
-1.2 Scope: codepoints, not graphemes or glyphs
+1.4 Scope: codepoints, not graphemes or glyphs
 ----------------------------------------------
 
 A character of a tagged string is one Unicode codepoint. ``*s``
@@ -107,9 +230,9 @@ codepoint. The runtime does not go further than that:
 - **Case and collation.** ``map(s)`` with its default arguments maps
   the ASCII letters only; the ``unicode`` package's ``upper()`` and
   ``lower()`` map the letters of a language
-  (:ref:`section 7.5 <sec-package>`). Comparison and ``sort`` order strings by
-  codepoint, which is also their UTF-8 byte order; there is no
-  locale-sensitive collation.
+  (:ref:`section 7.5 <sec-package>`). Comparison and ``sort`` order
+  strings by codepoint, which is also their UTF-8 byte order; there is
+  no locale-sensitive collation.
 - **Display.** Output functions write the bytes of a string
   unchanged. How those bytes look -- the glyphs, right-to-left
   layout, the width of a wide or combining character -- is decided by
@@ -117,84 +240,6 @@ codepoint. The runtime does not go further than that:
   text drawing in the graphics facilities are outside this design.
   ``detab``, ``entab``, ``left``, ``right`` and ``center`` count one
   column per codepoint.
-
-.. _sec-summary:
-
-1.3 Summary of language changes
--------------------------------
-
-The changes below apply to a build configured with
-``--enable-unicode``, except where an entry says otherwise. A program
-whose strings are all ASCII sees no difference.
-
-New functions:
-
-.. list-table::
-   :header-rows: 1
-
-   * - Function
-     - Description
-   * - ``unicode(s)``
-     - The text view of ``s``: the same bytes, tagged when they hold a
-       multi-byte character, so ``*`` and ``[]`` count codepoints. On a
-       cset, the same members as codepoints (:ref:`section 7 <sec-api>`).
-   * - ``bytes(s)``
-     - The byte view of ``s``: the same bytes untagged, so ``*`` and
-       ``[]`` count bytes. On a cset, the same members as bytes. Exists
-       in every build.
-   * - ``uchar(i)``
-     - The one-character string of codepoint ``i``, encoded as UTF-8
-       (:ref:`section 4 <sec-uchar>`).
-   * - ``uord(s)``
-     - The codepoint of the one character in ``s``.
-
-``unicode()`` and ``bytes()`` return a new descriptor; neither changes
-its argument. ``char()`` and ``ord()`` are unchanged and stay
-byte-oriented.
-
-Other additions:
-
-- **Library package** ``unicode``: character sets for each supported
-  language, for the Unicode general categories and for each emoji
-  group, ``number()`` for decimal digits of any script, case mapping
-  per language, and grapheme scanning with ``grapheme()``,
-  ``graphemes()`` and ``glen()`` (:ref:`section 7.5 <sec-package>`).
-- **Mode letter** ``i`` in ``open()``: reads from the file, pipe,
-  socket or messaging connection are tagged, and so are the results
-  of ``ready()`` and the ``msg`` field from ``receive()``
-  (:ref:`section 6.2 <sec-io-mode>`).
-- **Attribute** ``unicode=`` in ``Attrib()``: ``Attrib(f,
-  "unicode=yes")`` and ``"unicode=no"`` turn tagged reads on or off for
-  a file that is already open, ``&input`` included
-  (:ref:`section 6.3 <sec-io-attrib>`).
-- **Translator option** ``-b`` for ``unicon``, ``icont`` and ``iconc``:
-  literals stay bytes (:ref:`section 3.2 <sec-bytelits>`). Accepted in
-  every build.
-- **Feature and predefined symbol**: ``&features`` generates
-  ``"Unicode"``, and the preprocessor predefines ``_UNICODE``.
-
-There are no new keywords, operators or syntax. A string or cset
-literal that holds a non-ASCII byte is tagged, and a cset literal can
-hold codepoints above 255 (:ref:`section 3 <sec-promo>`).
-
-Operations that count characters on a tagged string, with positions
-in codepoints (:ref:`section 9 <sec-status>`):
-
-- ``*s``, ``s[i]``, ``s[i:j]``, ``s[i+:n]``, ``!s``, ``?s``, and
-  assignment to a subscript or section;
-- ``||``, ``reverse``, ``repl``, ``left``, ``right``, ``center``,
-  ``trim``, ``map``, ``detab`` and ``entab``;
-- scanning: ``&pos``, ``move``, ``tab``, ``pos``, ``many``, ``any``,
-  ``upto``, ``bal``, ``find``, ``match`` and ``=s``;
-- csets: ``cset(s)``, ``++``, ``--``, ``**``, ``~`` and ``*c``, with
-  members above 255 (:ref:`section 7.3 <sec-csets>`);
-- patterns: ``Len``, ``Pos``, ``Rpos``, ``Tab``, ``Rtab``, ``Any``,
-  ``NotAny``, ``Span``, ``Nspan``, ``Break``, ``Breakx``, ``Arb``,
-  ``Bal``, the cursor assignment ``.>``, and the results of ``=p``,
-  ``??``, ``->`` and ``=>``.
-
-Comparison and sorting order strings by codepoint, which is their
-UTF-8 byte order, as before. ``type()`` is ``"string"`` for both views.
 
 .. _sec-design:
 
@@ -252,8 +297,9 @@ default layout that takes a string of more than 2^30-1 codepoints.
 The byte length field sets the maximum string length (``MaxStrLen``)
 of the build: ``||`` and the functions that check the maximum
 (``repl``, ``left``, ``right``, ``center``, ``string(a, b, ...)``)
-raise error 306 past it. Any other operation whose result would be
-longer stops the program with error 306; no length is truncated.
+raise run-time error 306 past it, which error conversion (``&error``)
+can turn into failure. Any other operation whose result would be
+longer terminates the program with error 306; no length is truncated.
 
 The split between the two fields is one compile-time number,
 ``UqLenBits``, the bits kept for the byte length. It is 32 by default
@@ -407,11 +453,10 @@ Everything that knows about UTF-8 exists only inside
 ``#ifdef UniconUnicode``: ``SetUniQual``, the count macros, the
 ``uq_`` helpers, the codepoint ranges of a cset, the position cache,
 ``unicode()``, ``uchar()``, ``uord()``, the body of ``bytes()``, and
-the tagged branch of each operation (typically ``if (IsUniQual(s)) { ... }`` ahead of the byte code). The
-tagged branches are blocks of statements with their own declarations
-and control flow, which a macro would hide; and with the ``#ifdef``
-the build without the feature contains none of that code, rather than
-branches that are never taken. :ref:`Section 10.2 <sec-ascii-bench>`
+the tagged branch of each operation (typically
+``if (IsUniQual(s)) { ... }`` ahead of the byte code), so the build
+without the feature contains none of that code.
+:ref:`Section 10.2 <sec-ascii-bench>`
 measures what remains in the path of an untagged string when the
 feature is compiled in.
 
@@ -496,8 +541,8 @@ byte cset, exactly as in a build without the feature. ``icont``
 records the choice with each literal in the ``.u`` file, so a file
 translated with ``-b`` keeps byte literals when it is linked with
 files that were not. ``iconc`` translates the whole program at once,
-so its ``-b`` applies to every file. Strings read in ``i`` mode and the results of
-``unicode()`` and ``uchar()`` are still tagged.
+so its ``-b`` applies to every file. Strings read in ``i`` mode and
+the results of ``unicode()`` and ``uchar()`` are still tagged.
 
 ``-b`` suits a source file written for byte strings: one that holds
 UTF-8 literals and steps through them with byte positions, or one
@@ -547,8 +592,8 @@ already adjacent in string space, in-place extension when the left
 operand ends the string region or the room kept after a long result,
 and a general copying path otherwise). Every path sets the result's
 tag and count the same way, after the result's length
-(:ref:`section 2.3 <sec-strlen>`), and ``string(a, b, ...)`` applies
-the same rule to each argument it appends:
+(:ref:`section 2.3 <sec-strlen>`), and ``string(a, b, ...)`` follows
+the same rule for each argument it appends:
 
 - The result is tagged if either operand is tagged.
 - The result's count is the sum of the two sides' counts when both
@@ -574,34 +619,24 @@ past it ``||`` raises error 306.
 
 Data arriving through ``read()``, ``reads()``, and the equivalent
 socket operations is not scanned or tagged automatically, regardless
-of content. Read operations process new bytes on every call, with no
-repeated-execution structure to amortize a scan against. A mandatory
-scan would charge every I/O call in every program, whether or not the
-data ever contains non-ASCII. Measured in isolation, a combined
-copy-and-scan was roughly sixteen times slower than copy-only at a
-typical line-read size (128 bytes), and remained an order of magnitude
-or more slower from tens of bytes to several kilobytes: a modern
-``memcpy`` is substantially better optimized than an equivalent
-scanning loop. ASCII content should not pay that cost, so reads stay
-copy-only unless the program asks for tagging.
+of content: a read copies bytes, and a program that reads ASCII or
+binary data pays nothing for the feature.
 
 An untagged string is a byte string whatever its bytes are. A program
 that reads UTF-8 and applies ``*``, subscripting or scanning without
-tagging it sees byte-oriented results, as it always has: no data is
-lost or changed, and the view becomes Unicode when one of the two
-mechanisms below tags the value: ``unicode()`` on a value, or the
-mode of the file it is read from.
+tagging it sees byte-oriented results. No data is lost or changed,
+and the view becomes Unicode when the program asks for it in one of
+two ways: ``unicode()`` on a value, or the mode of the file it is read
+from.
 
 .. _sec-io-unicode:
 
 6.1 ``unicode(s)``
 ------------------
 
-``unicode(s)`` tags a value on demand. An untagged ``s`` is scanned
-once; if it holds a multi-byte sequence the result is tagged and its
-codepoint count cached, and otherwise ``s`` is returned unchanged. A
-tagged ``s`` with no cached count gets one. It is the way to tag data
-from a source that does not tag its reads: ``unicode(read())``.
+``unicode(s)`` tags a value on demand (:ref:`section 7 <sec-api>`).
+It is the way to tag data from a source that does not tag its reads:
+``unicode(read())``.
 
 .. _sec-io-mode:
 
@@ -616,9 +651,7 @@ and an untagged one otherwise. The letter sets one file-status flag,
 return. It has no effect on output: ``write()`` and ``writes()`` put
 out a string's bytes whether or not it is tagged.
 
-The letter is ``i``, for international text. ``u`` already means
-untranslated mode, and UDP in a network open; ``t`` is translated
-mode; and ``i`` was unused by every kind of file. It combines with the
+The letter is ``i``, for international text. It combines with the
 other letters in any order and either case, as they do.
 
 ``i`` is accepted for:
@@ -658,7 +691,9 @@ Strings passed to C through ``loadfunc()`` prototypes and ``$C``
 Strings that come back from C, as a result or in a field of a structure
 that C filled, are byte strings; ``unicode()`` tags them. A string
 field of a record passed to C by pointer keeps its descriptor, and its
-tag, when C left its bytes unchanged.
+tag, when C left its bytes unchanged. A C function with the descriptor
+interface, ``int f(int argc, descriptor argv[])``, receives a tagged
+string argument as a byte string of its byte length.
 
 .. _sec-io-attrib:
 
@@ -668,18 +703,24 @@ tag, when C left its bytes unchanged.
 ``Attrib(f, "unicode=yes")`` sets the same flag as ``i`` on a file
 that is already open, and ``Attrib(f, "unicode=no")`` clears it. Each
 produces the value it assigned. The change applies to reads made after
-it; strings read before it keep the view they were returned with. It
-is how a program tags the standard files, which the runtime opens:
+it, the next line of a ``!f`` in progress included; strings read
+before it keep the view they were returned with. It is how a program tags the standard files, which the runtime opens:
 
 .. code-block:: unicon
 
    Attrib(&input, "unicode=yes")
    s := read()           # a tagged line when it holds a multi-byte character
 
-``unicode=`` is accepted for the kinds of file that accept ``i``, and
-error 174 for the others and for a closed file. A value other than
+``unicode=`` is accepted for the kinds of file that accept ``i``:
+ordinary and compressed files, directories, pipes, sockets and
+messaging connections. The standard files are among them. It is error
+174 for every other kind of file -- a pseudo-terminal, a DBM or SQL
+database, an SSH channel or SFTP file, a cryptographic handle or
+transform, a graphics window, a voice session -- and for a closed
+file. A value other than
 ``yes`` or ``no`` is error 205. It combines with ``binary=`` in one
-call, and on a socket with the socket attributes. Like ``binary=``, it
+call, and on a socket with the socket attributes, where it is applied
+only when the other attributes of the call succeed. Like ``binary=``, it
 has no query form. In a build without Unicode the attribute does not
 exist and is error 1309.
 
@@ -691,7 +732,10 @@ exist and is error 1309.
 ``type()`` is ``"string"`` for both views. There is no ``"unicode"``
 type, and a tagged value is accepted wherever a string is.
 
-``unicode(s)`` is the text view: ``*`` and ``[]`` are codepoints.
+``unicode(s)`` is the text view: ``*`` and ``[]`` are codepoints. An
+untagged ``s`` is scanned once; if it holds a multi-byte sequence the
+result is tagged and its codepoint count cached, and otherwise ``s``
+is returned unchanged. A tagged ``s`` with no cached count gets one.
 ``bytes(s)`` is its inverse, the byte view: the same UTF-8 bytes with
 the tag cleared, with no allocation, so ``*`` and ``[]`` mean bytes.
 Both convert their argument as ``string()`` does, so ``bytes(2026)``
@@ -727,17 +771,23 @@ JSON and YAML writers in ``uni/lib``, calls ``bytes()`` on it. It
 reaches the builtin as ``proc("bytes", 0)``, so a program's own
 procedure named ``bytes`` does not replace it.
 
+``image()`` writes a non-ASCII character as the ``\x`` escapes of its
+bytes, in both views. ``integer()``, ``real()`` and ``numeric()`` read
+ASCII digits only; ``number()`` in the ``unicode`` package reads the
+digits of other scripts (:ref:`section 7.5 <sec-package>`). Strings
+that the system supplies, such as the program's arguments and the
+result of ``getenv()``, are byte strings, and ``unicode()`` tags them.
+
 .. _sec-string:
 
-7.1 ``string()`` is not the inverse
------------------------------------
+7.1 ``string()`` keeps the view
+-------------------------------
 
 ``string(x)`` converts to string or fails. On a string it is
 identity, including the tag. ``string(a, b, ...)`` concatenates and
-keeps the tag, the same as ``||``. That identity matters:
-``s := string(x) | fail`` is the usual coercion, in the Unicon library
-and in Icon programs alike, and stripping the tag there would make
-later ``*`` / ``[]`` byte-oriented on ``"café"``.
+keeps the tag, the same as ``||``. ``s := string(x) | fail`` is the
+usual coercion in the Unicon library and in programs, and it leaves
+``*`` and ``[]`` counting characters on ``"café"``.
 
 The two conversions are named for the view they give: ``unicode(s)``
 reads ``s`` as text and ``bytes(s)`` reads it as bytes.
@@ -790,7 +840,7 @@ whichever view ``s`` arrived in.
 ------------------
 
 A cset in the Unicode build holds codepoints, not only bytes. The
-block keeps the 256-bit bitmap for 0-255 where it always was and adds
+block keeps the 256-bit bitmap for 0-255 in its usual place and adds
 a tag word, a range count, and a sorted list of codepoint ranges for
 members above 255. The ranges are disjoint and never adjacent, so a
 set of members has exactly one form. The block has no pointers, so
@@ -798,11 +848,12 @@ the collector only needs its size, which it reads from the block the
 way it does for a large integer.
 
 The tag (``Cs_Uni``) decides how a cset is presented, not what it
-contains. An untagged cset presents its bitmap as bytes, exactly as
-before. A tagged cset presents all its members in ascending codepoint
-order as UTF-8: ``*c`` counts them, and ``!c``, ``?c``, ``c[i]``,
-``string(c)``, and ``image(c)`` go by character. Converting a tagged
-cset gives a string that is tagged if any member is above 127. A
+contains. An untagged cset presents its bitmap as bytes, as a cset
+does in a build without the feature. A tagged cset presents all its
+members in ascending codepoint order as UTF-8: ``*c`` counts them, and
+``!c``, ``?c``, ``c[i]``, ``string(c)``, and ``image(c)`` go by
+character. Converting a tagged cset gives a string that is tagged if
+any member is above 127. A
 tagged cset that holds more than half of all codepoints images as the
 complement of its non-members, ``~unicode('...')``, which evaluates
 back to the same cset.
@@ -815,10 +866,10 @@ A cset becomes tagged in five ways:
   sequence becomes the member with its byte value
   (:ref:`section 7.4 <sec-malformed>`). A tagged string whose only
   high bytes are of that kind, such as the event codes in
-  ``evdefs.icn`` (``"\243"``), gives a byte cset, as before.
+  ``evdefs.icn`` (``"\243"``), gives a byte cset.
 - A cset literal that holds at least one well-formed multi-byte UTF-8
-  sequence, decoded by ``icont`` the same way. Any other literal is a
-  byte cset, as before. Since the decision is made on the bytes,
+  sequence, decoded by the translator the same way. Any other literal is a
+  byte cset. Since the decision is made on the bytes,
   ``'\xc3\xa9'`` written with escapes reads the same as a typed
   ``'é'``. A file translated with ``-b`` has only byte cset
   literals (:ref:`section 3.2 <sec-bytelits>`).
@@ -833,14 +884,14 @@ A cset becomes tagged in five ways:
   U+10FFFF that ``c`` lacks and stays tagged.
 
 The complement follows the tag. ``~`` of an untagged cset is the
-256-character complement, as before, and ``&cset`` is unchanged, so
+256-character complement, and ``&cset`` is unchanged, so
 existing programs see no difference. ``~' '`` therefore has 255
 members and matches no character above 255 on tagged text, while
 ``~unicode(' ')`` has 1,114,111 and matches every character but a
 space.
 
 Membership depends on the subject, not on the cset's tag. On an
-untagged string every byte is tested in the bitmap, as before, so a
+untagged string every byte is tested in the bitmap, so a
 byte cset built from UTF-8 bytes still matches those bytes. On a
 tagged string every character is tested once: a one-byte character by
 its byte value; a multi-byte character by its codepoint, in the bitmap
@@ -929,7 +980,17 @@ conversion (``&error``), is one such check.
 The ``unicode`` package in the class library names the characters of
 the common scripts and adds the operations that text in them needs,
 so that a program does not spell out codepoint ranges. It needs a
-Unicode build.
+Unicode build: in a build without the feature the package is still
+compiled, and a program that uses any of it stops with a message that
+names the missing feature. ``import unicode`` makes its procedures
+available by their short names, and ``unicode::number(s)`` names one
+explicitly where a program has a procedure of the same name.
+
+Every procedure and method of the package reads its string arguments
+as text: an untagged string that holds UTF-8, such as a line read
+without ``i``, is treated as ``unicode()`` of it, and the results are
+tagged. A byte that belongs to no character counts as one character,
+as it does in scanning (:ref:`section 7.4 <sec-malformed>`).
 
 **Languages.** ``language(code)`` returns the object for an ISO 639-1
 code, and fails for any other code; ``languages()`` generates the
@@ -955,9 +1016,9 @@ codes:
      - ``zh`` Chinese, ``ja`` Japanese, ``ko`` Korean
    * - Thai
      - ``th`` Thai
- Each language is created once,
-on first use. Every language has the same fields, so code written for
-one works for any other.
+
+Each language is created once, on first use. Every language has the
+same fields, so code written for one works for any other.
 
 .. list-table::
    :header-rows: 1
@@ -977,11 +1038,20 @@ one works for any other.
      - The combining marks the script uses.
    * - ``punct``
      - ASCII punctuation and the script's own.
+   * - ``joiners``
+     - The characters that stand inside a word and are neither letters
+       nor marks: the zero width non-joiner and joiner in the Arabic
+       and Indic scripts, and tatweel in the Arabic script; empty
+       elsewhere.
    * - ``ucase``, ``lcase``
      - The upper and lower case letters, as csets like ``&ucase`` and
-       ``&lcase``; empty in a script without case.
+       ``&lcase``; empty in a script without case. A lower case
+       letter whose capital is not one character, German ``ß`` and
+       Greek ``ΐ`` and ``ΰ``, is in ``lcase``.
    * - ``number(s)``
-     - ``s``, written only in the language's digits, as an integer.
+     - ``s``, written only in the language's digits, as an integer;
+       it fails on any other string. An integer ``s`` is read as its
+       digits.
    * - ``strip(s, c)``
      - ``s`` without the characters of ``c``; ``c`` defaults to
        ``marks``.
@@ -993,13 +1063,16 @@ one works for any other.
        ``ß``. Greek ``lower()`` gives ``σ`` for every ``Σ``; final
        sigma depends on the next character.
    * - ``words(s)``
-     - Generates the runs of letters, with their marks, in ``s``.
+     - Generates the words of ``s``. A word starts at a letter and
+       runs over the letters, marks and ``joiners`` that follow, so
+       Farsi ``می‌خواهم`` is one word. An apostrophe ends a word.
 
 Languages also have the fields their readers expect: ``harakat`` in
 Arabic, Farsi and Urdu; ``niqqud`` and ``finals`` in Hebrew;
 ``matras`` in Hindi, Bengali and Tamil; ``tonos`` in Greek;
 ``vowels`` in Russian and Ukrainian; ``han`` in Chinese, Japanese
-and Korean; ``hiragana``, ``katakana`` and ``kanji`` in Japanese;
+and Korean, the ideographs with the iteration mark ``々``, ``〆`` and
+the ideographic zero ``〇``; ``hiragana``, ``katakana`` and ``kanji`` in Japanese;
 ``syllables`` and ``jamo`` in Korean. The classes follow the
 scripts: ``Farsi`` is a subclass of ``Arabic`` with its added
 letters and its own digits, ``Urdu`` a subclass of ``Farsi``,
@@ -1059,24 +1132,36 @@ in these sets; ``grapheme()`` takes it whole.
 Output::
 
    🍕 🐱 😂 
-   171 2 ``number(s)`` reads
-the decimal digits of any one script, and fails on an empty string, on
-anything that is not a digit, and on digits of two scripts.
-``strip(s, c)`` is the procedure behind the method, and ``ucset(lo,
-hi, ...)`` is the cset of the codepoints ``lo`` to ``hi`` for each pair
-of arguments. The categories come from the Unicode Character Database
+   164 2
+
+**Other procedures.** ``number(s)`` reads the decimal digits of any
+one script as an integer; an integer argument is read as its digits.
+It fails on an empty string, on a string with any character that is
+not a digit, and on digits of two scripts. ``strip(s, c)`` is the
+procedure behind the method, and ``ucset(lo, hi, ...)`` is the cset
+of the codepoints ``lo`` to ``hi`` for each pair of arguments.
+
+**Data.** The categories come from the Unicode Character Database
 :cite:`Unicode:Standard`; the package records them as codepoint
-ranges, generated from ``UnicodeData.txt`` (Unicode 13.0) and
-``emoji-test.txt`` (Emoji 18.0), so a program reads no data file.
+ranges, generated from ``UnicodeData.txt`` of Unicode 13.0 and
+``emoji-test.txt`` of Emoji 18.0, so a program reads no data file.
+The category sets hold the characters of Unicode 13.0, so an emoji
+added after that version is in the emoji sets and not in
+``symbols()``.
 
 **Graphemes.** ``grapheme()`` is a scanning function like
 ``move(1)`` that takes one user-perceived character: a base character
 and the combining marks after it, an emoji sequence joined by zero
-width joiners, a Hangul syllable written as jamo, a pair of regional
-indicators (a flag), a Devanagari or Bengali conjunct, or CR LF. These are the
+width joiners or spelled with tag characters, a Hangul syllable
+written as jamo, a pair of regional indicators (a flag), a Devanagari
+or Bengali conjunct, or CR LF. A control character is a cluster
+alone, and a zero width joiner joins only two emoji. These are the
 rules of Unicode Standard Annex #29 for extended grapheme clusters
-:cite:`Unicode:UAX29`, without its prepend and emoji-property rules.
-``grapheme()`` restores ``&pos`` when it is resumed.
+:cite:`Unicode:UAX29`, without its prepend rule; the emoji that a
+joiner joins are the one-character emoji of ``emoji()``.
+``grapheme()`` scans the subject as it is, so in an untagged subject
+each byte of a character outside ASCII is taken alone, and it
+restores ``&pos`` when it is resumed.
 ``graphemes(s)`` generates the clusters of ``s``, and ``glen(s)``
 counts them. ``*s`` still counts codepoints:
 
@@ -1143,7 +1228,7 @@ bytes, which for ASCII are the same as codepoints.
 .. _sec-ex-convert:
 
 8.2 ``unicode()``, ``uchar()``, and ``uord()``
----------------------------------------------
+----------------------------------------------
 
 ``unicode(s)`` tags non-ASCII UTF-8 and ``bytes(s)`` clears the tag.
 ``uchar`` / ``uord`` are the codepoint pair; ``char`` / ``ord`` stay
@@ -1196,8 +1281,7 @@ Output::
    9
    9
 
-``string(a, b, ...)`` concatenates too and **keeps** the tag, the
-same as ``||``. It is not a byte-view switch
+``string(a, b, ...)`` concatenates too and keeps the tag
 (:ref:`section 7.1 <sec-string>`).
 
 .. _sec-ex-scan:
@@ -1271,7 +1355,8 @@ Output::
 
 Untagged UTF-8 from a file, or built from ``char()`` bytes, has
 byte ``*``. ``unicode()`` is the text view and ``bytes()`` the byte
-view. The two disagree exactly when the payload is multi-byte
+view, and ``string()`` leaves the view as it is. The two sizes
+disagree exactly when the payload is multi-byte
 (:ref:`section 7.2 <sec-tests>`), whichever view ``s`` is in:
 
 .. code-block:: unicon
@@ -1294,8 +1379,6 @@ Output::
    text
    text
    ascii
-
-``string(s)`` on ``"café"`` also keeps the tag: ``*string(s) = *s``.
 
 .. _sec-ex-cset:
 
@@ -1363,7 +1446,7 @@ Output::
 ---------------------
 
 The runtime counts codepoints, so a letter with its combining marks
-is several characters (:ref:`section 1.2 <sec-scope>`). A program
+is several characters (:ref:`section 1.4 <sec-scope>`). A program
 that wants them together scans for a base character followed by any
 marks, with the marks as a cset. Here the marks are the combining
 diacritical marks U+0300 to U+036F and the Arabic vowel marks U+064B
@@ -1764,7 +1847,10 @@ from a scan of the assembled string rather than from its three parts,
 since the assigned text can complete or break a sequence where the
 parts meet. As for byte strings, the assignment produces the variable
 ``s[i]``, which covers the assigned text and can be assigned
-again. Assigning the empty string to all of a tagged string leaves an
+again. ``!s[i:j]`` generates the characters of the section as
+variables, and when they are assigned in turn, as in
+``every !s[i:j] := x``, the section keeps its length in characters.
+Assigning the empty string to all of a tagged string leaves an
 empty tagged string, which behaves as the empty string.
 
 .. _sec-op-scan:
@@ -1810,7 +1896,15 @@ character of the subject, so the cursor is always on a character
 boundary. The substrings that ``=p`` and ``??`` produce,
 and the values that ``->`` and ``=>`` assign, are tagged, with their
 counts, when they hold a multi-byte character. A procedure called
-during the match sees ``&pos`` in characters.
+during the match sees ``&pos`` in characters, and so does a monitor
+that receives the ``E_Spos`` events. When the text that ``??`` matched
+is assigned to, the search goes on after the new text.
+
+A regular expression literal, ``<...>``, may hold characters outside
+ASCII. Each is one item, so in ``<aï+>`` the ``+`` repeats ``ï``, and a
+range in brackets, such as ``<[ا-ي]+>``, covers the codepoints between
+its ends. With ``-b``, and in a build without Unicode, such a
+character is a syntax error.
 
 .. _sec-op-strfunc:
 
@@ -1828,7 +1922,7 @@ on well-formed UTF-8 (for malformed input see
 codepoints, and a pad string is repeated character by character, so
 ``left("a", 4, "·")`` is four characters of valid UTF-8. ``detab``
 and ``entab`` count each codepoint as one column
-(:ref:`section 1.2 <sec-scope>`). ``map`` pairs the second and third
+(:ref:`section 1.4 <sec-scope>`). ``map`` pairs the second and third
 arguments by codepoint, so their codepoint counts must be equal
 (error 208 otherwise), and a later duplicate in the second argument
 overrides an earlier one, as with bytes. A result is tagged only if
@@ -1878,70 +1972,55 @@ remembered string in step with the string region.
 
 .. _sec-limits:
 
-9.6 Limits and future work
---------------------------
+9.6 Limits
+----------
 
 **Input.** Mode ``i`` is not available for pseudo-terminals, DBM
-databases, SSH and SFTP handles, or cryptographic handles, and there is no
-default that makes ``open()`` tag without it
+databases, SSH and SFTP handles, or cryptographic handles, and there
+is no default that makes ``open()`` tag without it
 (:ref:`section 6.2 <sec-io-mode>`).
 
 **Text beyond codepoints.** Normalization, case mapping that is not
 one character for one, and display width are not handled
-(:ref:`section 1.2 <sec-scope>`); the ``unicode`` package maps case
-one character for one, per language. Grapheme clusters are scanned by the
-``unicode`` package, which leaves out the prepend and emoji-property
-rules of UAX #29 (:ref:`section 7.5 <sec-package>`).
+(:ref:`section 1.4 <sec-scope>`); the ``unicode`` package maps case
+one character for one, per language. Grapheme clusters are scanned by
+the ``unicode`` package, which leaves out the prepend rule of UAX #29
+(:ref:`section 7.5 <sec-package>`).
 
 **Byte-oriented library code.** Library procedures that are defined
 on bytes take the byte view of what they are given with ``bytes()``
-(:ref:`section 7 <sec-api>`): the JSON and YAML writers, URL, MD5,
-base64, quoted-printable and hex encoding, ``PacketSpec``, and the
-EBCDIC tables. Other code that walks UTF-8 a byte at a time, such as
-``uni/lib/utf8.icn`` :cite:`Unicon:utf8lib`, assumes that indexing is
-byte-oriented, which does not hold for a tagged string. Such code
-takes the byte view the same way and keeps its own UTF-8 constants
-untagged: built from ``char()`` bytes, as in uscribe's LaTeX writer,
-or translated with ``-b``. The ``UTF8`` library has not been adapted; its tests are skipped when the feature
-is enabled, and it remains usable in a build without it. It provides
-scanning primitives with no native equivalent.
+(:ref:`section 7 <sec-api>`): the JSON and YAML writers, the XML
+parser, URL, MD5, base64, quoted-printable and hex encoding, the
+crypto classes, ``format_escape()``, ``hash_code()``, the binary
+packing and conversion procedures (``binary``, ``bincvt``,
+``signed``, ``unsigned`` and ``packunpk``), sending by the network
+client classes, the ``Content-Length`` of the HTTP and SOAP code,
+``PacketSpec``, and the EBCDIC tables. Their results are bytes: the
+XML parser returns content as untagged UTF-8, and ``unicode()`` gives
+its text view. Other code that
+walks UTF-8 a byte at a time, such as the ``UTF8`` class library
+:cite:`Unicon:utf8lib`, assumes that indexing is byte-oriented, which
+does not hold for a tagged string. Such code takes the byte view the
+same way and keeps its own UTF-8 constants untagged: built from
+``char()`` bytes, as in uscribe's LaTeX writer, or translated with
+``-b``. The ``UTF8`` library is not adapted; its tests are skipped
+when the feature is enabled, and it remains usable in a build without
+it. It provides scanning primitives with no native equivalent.
 
-**An index for random access.** The position cache serves sequential
-and nearly sequential access. Random access to a long tagged string
-would need an index from codepoint positions to byte offsets, held in
-an allocated block beside the string. Isolated benchmarks of the
-algorithms (not the interpreter), on a 100,000-codepoint string with
-mixed single- and multi-byte content, compare a walk from the start
-with a single-entry position cache plus a bucketed index:
-
-.. list-table::
-   :header-rows: 1
-
-   * - access pattern
-     - walk (no cache)
-     - indexed
-     - ratio
-   * - bursty, front-biased (typical tokenizer access)
-     - 41.9 us
-     - 0.070 us
-     - ~600x
-   * - sequential scan (typical tokenizing walk)
-     - 245.4 us
-     - 0.133 us
-     - ~1,850x
-
-Such an index is not implemented. The open question is when to build
-one: a length threshold does not identify the strings that need it,
-and observed access cost during use is the more promising trigger.
+**Random access.** There is no index from codepoint positions to
+byte offsets. Random access to a long tagged string, or alternating
+between two long strings, walks the distance between positions
+(:ref:`section 9.5 <sec-poscache>`).
 
 .. _sec-perf:
 
 10. Performance
 ===============
 
-:ref:`Section 2 <sec-design>` requires that pure ASCII keep the
-historic string cost. :ref:`Section 10.1 <sec-bench-suite>` compares
-Unicon master with this implementation built with ``--enable-unicode``.
+:ref:`Section 2 <sec-design>` requires that ASCII content cost what
+it costs without the feature. :ref:`Section 10.1 <sec-bench-suite>`
+compares Unicon before this feature with Unicon built with
+``--enable-unicode``.
 :ref:`Section 10.2 <sec-ascii-bench>` isolates ASCII string and cset
 operations with the feature compiled out versus compiled in.
 :ref:`Section 10.3 <sec-utf8-bench>` measures what tagged text costs
@@ -1966,7 +2045,7 @@ Sequential elapsed times, seconds:
    :header-rows: 1
 
    * - program
-     - master
+     - before
      - Unicode compiled in
      - difference
    * - concord
@@ -1980,7 +2059,7 @@ Sequential elapsed times, seconds:
    * - ipxref
      - 0.524
      - 0.491
-     - -6.2%
+     - -6.3%
    * - queens
      - 0.716
      - 0.736
@@ -1988,7 +2067,7 @@ Sequential elapsed times, seconds:
    * - rsg
      - 0.749
      - 0.770
-     - +2.7%
+     - +2.8%
    * - binary-trees
      - 1.203
      - 1.274
@@ -2012,11 +2091,11 @@ Sequential elapsed times, seconds:
    * - meteor-contest
      - 0.877
      - 0.849
-     - -3.1%
+     - -3.2%
    * - n-body
      - 0.681
      - 0.651
-     - -4.5%
+     - -4.4%
    * - pidigits
      - 1.128
      - 1.119
@@ -2028,7 +2107,7 @@ Sequential elapsed times, seconds:
    * - reverse-complement
      - 1.328
      - 1.365
-     - +2.9%
+     - +2.8%
    * - spectral-norm
      - 0.483
      - 0.482
@@ -2057,7 +2136,7 @@ within 1% and vary more between runs than that.
 -------------------------------------
 
 ``tests/bench/strascii/`` times one untagged ASCII operation per
-program. The two interpreters are this implementation without
+program. The two interpreters are built from the same source without
 ``--enable-unicode`` and with it; the strings and csets stay untagged
 either way. ``cpu`` is milliseconds from ``&time``, the mean of three
 runs on each side; wall time matched it to within 1%.
@@ -2129,7 +2208,7 @@ runs on each side; wall time matched it to within 1%.
      - 1,500
      - 86
      - 90
-     - +4%
+     - +5%
    * - ``tab(many(c))``
      - 4,000
      - 712
@@ -2151,11 +2230,11 @@ arm64 (clang 21), every program in this suite was within 3%, with
 ``s[i]`` at +1% and ``!s`` at 0%.
 
 None of the extra instructions walk UTF-8: untagged ASCII never
-takes a tagged branch. They come from work that rtt deletes from the
-off-build:
+takes a tagged branch. They come from work that a build without the
+feature does not contain:
 
-- ``StrLen`` is ``(q).dword & ByteLenMask`` rather than the historic
-  dword, so every length read pays an extra AND, and ``SetStrLen``
+- ``StrLen`` is ``(q).dword & ByteLenMask`` rather than the whole
+  word, so every length read pays an extra AND, and ``SetStrLen``
   writes a masked length.
 - ``IsUniQual`` tests stay in the code. Their tagged bodies do not
   run, but the branches are there.
@@ -2260,10 +2339,11 @@ and the position cache (:ref:`section 9.5 <sec-poscache>`) carries the
 byte offset from one access to the next. ``s[i:j]`` walks to both
 ends of the section and then scans the section to decide its tag, and
 ``find()`` steps one character at a time to compare at each character
-boundary, so they cost more than bytes.
-``many()`` tests each character by codepoint, and the cset operations
-work on codepoint ranges, so they cost about twice as much.
-
+boundary, so they cost more than bytes. ``many()`` tests each
+character by codepoint (1.7), the cset operations work on codepoint
+ranges as well as the bitmap (2.0), and ``reverse()`` finds the width
+of each character and copies it as a unit where the byte version
+copies single bytes (2.2).
 
 These numbers depend on the cached count. A tagged literal gets its
 count the first time it runs (:ref:`section 3.1 <sec-compile>`), and
@@ -2281,12 +2361,15 @@ Automated tests specific to this feature live under
 ``tests/unicode/``, one program per concern (``size``, ``subsc``,
 ``subsc_loop``, ``concat``, ``convert``, ``scan``, ``section``,
 ``bang``, ``many``, ``match``, ``find``, ``reverse``, ``strfuncs``,
-``scanfns``, ``file_i``, ``socket_i``, ``malformed``, ``edges``,
-``bytes``, ``bytelits``, ``poscache``, ``patterns``, the ``cset_*``
-programs, plus ``ascii_*`` and ``languages``). The suite is skipped in
-a build without the feature. Compiled with ``iconc``, it runs every
-program except ``cset_compl``, which calls ``display()``; a compiled
-program has ``display()`` only when it is compiled with ``-fd``.
+``scanfns``, ``file_i``, ``pipe_i``, ``socket_i``, ``attrib_i``,
+``malformed``, ``edges``, ``bytes``, ``bytelits``, ``libbytes``,
+``poscache``, ``patterns``, ``regex``, ``upackage``, the ``cset_*``
+programs, plus ``ascii_*``, ``languages`` and ``scripts``). A build
+without the feature runs only ``nounicode``, which checks the message
+of the ``unicode`` package. Compiled with ``iconc``, it
+runs every program except ``cset_compl``, which calls ``display()``;
+a compiled program has ``display()`` only when it is compiled with
+``-fd``.
 ``tests/lib/jsonutf8`` and ``tests/ulsp`` run the JSON writer on
 tagged text. ``tests/general/Makefile`` excludes the ``utf8`` and
 ``utf8_ovld`` tests of the ``UTF8`` library

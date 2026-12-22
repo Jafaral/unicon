@@ -32,11 +32,13 @@ placeholder="Search..." aria-label="Filter section list">
 <ol id="nav-toc">
 <li class="toc-l1"><a href="#sec-intro">1. Introduction
 </a></li>
-<li class="toc-l2"><a href="#sec-term">1.1 Terminology: Unicode vs. UTF-8
+<li class="toc-l2"><a href="#sec-summary">1.1 Summary of language changes
 </a></li>
-<li class="toc-l2"><a href="#sec-scope">1.2 Scope: codepoints, not graphemes or glyphs
+<li class="toc-l2"><a href="#sec-existing">1.2 Existing programs
 </a></li>
-<li class="toc-l2"><a href="#sec-summary">1.3 Summary of language changes
+<li class="toc-l2"><a href="#sec-term">1.3 Terminology: Unicode vs. UTF-8
+</a></li>
+<li class="toc-l2"><a href="#sec-scope">1.4 Scope: codepoints, not graphemes or glyphs
 </a></li>
 <li class="toc-l1"><a href="#sec-design">2. Design principle and representation
 </a></li>
@@ -83,7 +85,7 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#sec-string">7.1 
 <code>string()</code>
- is not the inverse
+ keeps the view
 </a></li>
 <li class="toc-l2"><a href="#sec-tests">7.2 Content test vs. tag test
 </a></li>
@@ -99,7 +101,14 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#sec-ex-size">8.1 Length and subscript
 </a></li>
-<li class="toc-l2"><a href="#sec-ex-convert">8.3 Concatenation
+<li class="toc-l2"><a href="#sec-ex-convert">8.2 
+<code>unicode()</code>
+, 
+<code>uchar()</code>
+, and 
+<code>uord()</code>
+</a></li>
+<li class="toc-l2"><a href="#sec-ex-concat">8.3 Concatenation
 </a></li>
 <li class="toc-l2"><a href="#sec-ex-scan">8.4 Scanning
 </a></li>
@@ -128,7 +137,7 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#sec-poscache">9.5 The position cache
 </a></li>
-<li class="toc-l2"><a href="#sec-limits">9.6 Limits and future work
+<li class="toc-l2"><a href="#sec-limits">9.6 Limits
 </a></li>
 <li class="toc-l1"><a href="#sec-perf">10. Performance
 </a></li>
@@ -150,13 +159,13 @@ placeholder="Search..." aria-label="Filter section list">
 <div class="main">
 <header class="report-masthead">
 <h1 class="report-title">Native Unicode Support in the Unicon Runtime</h1>
-<p class="report-authors">Jafar Al-Gharaibeh</p>
+<p class="report-authors">Jafar Al-Gharaibeh, Bruce Rennie</p>
 <p class="report-tr">Unicon Technical Report: 25</p>
-<p class="report-date">August 2026</p>
+<p class="report-date">December 2026</p>
 <p class="report-pdf"><a href="utr25.pdf">pdf</a> | <a href="_sources/utr25.rst.txt">txt</a></p>
 <div class="report-abstract">
 <p class="report-abstract-label">Abstract</p>
-<p>Unicon strings historically have no concept of Unicode: a string is a byte sequence, and operations like subscripting, length, and concatenation operate on bytes. This report describes a native implementation that gives strings and csets a Unicode view of their UTF-8 bytes while preserving the memory layout and the cost of content that is pure ASCII. The approach -- tagging a string's existing descriptor rather than introducing a new allocated representation -- is the tagged-qualifier design. The report covers the bit-level representation, how literals and input become tagged, the language API, codepoint character sets, the treatment of malformed UTF-8, the operations that work in codepoints, examples, limits, and measurements against Unicon without the feature.</p>
+<p>A Unicon string is a byte sequence: subscripting, length, and concatenation operate on bytes. This report describes a native implementation that gives strings and csets a Unicode view of their UTF-8 bytes while preserving the memory layout and the cost of content that is pure ASCII. The approach -- tagging a string's existing descriptor rather than introducing a new allocated representation -- is the tagged-qualifier design. The report covers the bit-level representation, how literals and input become tagged, the language API, codepoint character sets, the treatment of malformed UTF-8, the operations that work in codepoints, examples, limits, and measurements against Unicon without the feature.</p>
 <p class="report-keywords"><span class="report-keywords-label">Keywords:</span> Unicon, Unicode, UTF-8, strings, runtime, technical report.</p>
 </div>
 </header>
@@ -166,231 +175,30 @@ placeholder="Search..." aria-label="Filter section list">
 <p>
 This report describes native Unicode support in the Unicon runtime: how a string is tagged as Unicode text, how literals and input become tagged, which operations then count codepoints, and what stays byte-oriented. It is formatted as a Unicon Technical Report 
 [<a class="cite" href="#cite-jeffery-utr15">1</a>]. 
-<a href="utr32.html#sec-examples">Section 8</a>
+<a href="utr32.html#sec-summary">Section 1.1</a>
+ lists the changes to the language, 
+<a href="utr32.html#sec-examples">section 8</a>
  collects short programs by operation, 
 <a href="utr29.html#sec-status">section 9</a>
  lists what each operation does on a tagged string, and 
 <a href="utr25.html#sec-perf">section 10</a>
- records interpreter timings. Automated tests live under 
-<code>tests/unicode/</code>
-.
+ records interpreter timings.
 </p>
+<h3 id="sec-summary">
+1.1 Summary of language changes
+</h3>
 <p>
-The feature is optional and off by default. A build configured with 
+The feature is optional and off by default. The changes below apply to a build configured with 
 <code>--enable-unicode</code>
-, on 64-bit or 32-bit words, reports 
-<code>Unicode</code>
- in 
-<code>&amp;features</code>
- and predefines the preprocessor symbol 
-<code>_UNICODE</code>
-. It adds three functions, 
-<code>unicode()</code>
-, 
-<code>uchar()</code>
- and 
-<code>uord()</code>
-, the 
-<code>open()</code>
- mode letter 
-<code>i</code>
-, and the 
-<code>Attrib()</code>
- attribute 
-<code>unicode=</code>
-. A build without the switch has none of these: the functions do not exist, 
+, on 64-bit or 32-bit words. A build without the switch has only the entries marked 
+<em>
+every build
+</em>
+: the other functions do not exist, 
 <code>i</code>
  is not a mode letter (run-time error 209), 
 <code>unicode=</code>
- is not an attribute (error 1309), and strings and csets are bytes. 
-<code>bytes()</code>
- exists in every build; without the switch it returns its argument converted as 
-<code>string()</code>
- does, or the cset it was given. 
-<code>unicon</code>
-, 
-<code>icont</code>
- and 
-<code>iconc</code>
- accept the 
-<code>-b</code>
- option (
-<a href="utr25.html#sec-bytelits">section 3.2</a>
-) in every build; it changes nothing without the switch.
-</p>
-<p>
-In a Unicode build a string is text only when it is 
-<em>
-tagged
-</em>
-, and a string becomes tagged in three ways:
-</p>
-<ul>
-<li>
-<p>
-A string literal that holds a non-ASCII byte is tagged by the translator (
-<a href="utr25.html#sec-promo">section 3</a>
-).
-</p>
-</li>
-<li>
-<p>
-<code>unicode(s)</code>
- tags a value on demand (
-<a href="utr25.html#sec-api">section 7</a>
-).
-</p>
-</li>
-<li>
-<p>
-A file, pipe or socket opened with mode 
-<code>i</code>
-, or switched with 
-<code>Attrib(f, &quot;unicode=yes&quot;)</code>
-, tags what is read from it (
-<a href="utr29.html#sec-io">section 6</a>
-).
-</p>
-</li>
-</ul>
-<p>
-Everything else stays a byte string until the program asks. A program whose text is ASCII has no tagged strings and runs as it does in a build without the feature.
-</p>
-<h3 id="sec-term">
-1.1 Terminology: Unicode vs. UTF-8
-</h3>
-<p>
-The two words are not interchangeable here.
-</p>
-<p>
-<strong>
-Unicode
-</strong>
- is the language-facing idea: codepoints, text semantics, and the feature itself (
-<code>&amp;features</code>
- reports 
-<code>Unicode</code>
-; 
-<code>_UNICODE</code>
-; 
-<code>UniconUnicode</code>
-; 
-<code>unicode()</code>
-, 
-<code>uchar()</code>
-, 
-<code>uord()</code>
-; 
-<code>*</code>
- / 
-<code>s[i]</code>
- on a tagged string). 
-<code>unicode(s)</code>
- means &quot;treat these bytes as Unicode text,&quot; not &quot;encode as Unicode.&quot;
-</p>
-<p>
-<strong>
-UTF-8
-</strong>
- is the encoding of the payload 
-[<a class="cite" href="#cite-unicode-standard">2</a>]: the bytes in string space, 
-<code>open()</code>
- 
-<code>i</code>
--mode decoding, lead-byte width scans, and well-formedness. ASCII is a subset of UTF-8; a plain (untagged) string is a byte string. 
-<code>type()</code>
- is 
-<code>&quot;string&quot;</code>
- for both views.
-</p>
-<p>
-The runtime names the tag 
-<code>F_UniQual</code>
- / 
-<code>IsUniQual</code>
-. The class library 
-<code>UTF8</code>
-/
-<code>UTF8Set</code>
- is a separate, byte-walking encoding layer. Native support is the Unicode view of those same bytes.
-</p>
-<h3 id="sec-scope">
-1.2 Scope: codepoints, not graphemes or glyphs
-</h3>
-<p>
-A character of a tagged string is one Unicode codepoint. 
-<code>*s</code>
- counts codepoints, 
-<code>s[i]</code>
- is one codepoint, and a cset member is a codepoint. The runtime does not go further than that:
-</p>
-<ul>
-<li>
-<p>
-<strong>
-Graphemes.
-</strong>
- What a reader sees as one character can be several codepoints: a base letter followed by combining marks, or an emoji sequence. The runtime does not group them. 
-<code>&quot;e&quot; || uchar(16r301)</code>
- is two characters and is not equal to the one-character 
-<code>&quot;é&quot;</code>
-; there is no normalization. A program that needs user-perceived characters scans for them with 
-<code>grapheme()</code>
- from the 
-<code>unicode</code>
- package (
-<a href="utr25.html#sec-package">section 7.5</a>
-), or with its own scanning expression over codepoint csets (
-<a href="utr25.html#sec-ex-grapheme">section 8.8</a>
-).
-</p>
-</li>
-<li>
-<p>
-<strong>
-Case and collation.
-</strong>
- 
-<code>map(s)</code>
- with its default arguments maps the ASCII letters only; the 
-<code>unicode</code>
- package's 
-<code>upper()</code>
- and 
-<code>lower()</code>
- map the letters of a language (
-<a href="utr25.html#sec-package">section 7.5</a>
-). Comparison and 
-<code>sort</code>
- order strings by codepoint, which is also their UTF-8 byte order; there is no locale-sensitive collation.
-</p>
-</li>
-<li>
-<p>
-<strong>
-Display.
-</strong>
- Output functions write the bytes of a string unchanged. How those bytes look -- the glyphs, right-to-left layout, the width of a wide or combining character -- is decided by the terminal, the editor, or the font that shows them. Fonts and text drawing in the graphics facilities are outside this design. 
-<code>detab</code>
-, 
-<code>entab</code>
-, 
-<code>left</code>
-, 
-<code>right</code>
- and 
-<code>center</code>
- count one column per codepoint.
-</p>
-</li>
-</ul>
-<h3 id="sec-summary">
-1.3 Summary of language changes
-</h3>
-<p>
-The changes below apply to a build configured with 
-<code>--enable-unicode</code>
-, except where an entry says otherwise. A program whose strings are all ASCII sees no difference.
+ is not an attribute (error 1309), and strings and csets are bytes.
 </p>
 <p>
 New functions:
@@ -434,7 +242,15 @@ The byte view of
 <code>*</code>
  and 
 <code>[]</code>
- count bytes. On a cset, the same members as bytes. Exists in every build.
+ count bytes. On a cset, the same members as bytes. 
+<em>
+Every build
+</em>
+: without the feature it returns 
+<code>s</code>
+ converted as 
+<code>string()</code>
+ does, or the cset it was given.
 </td>
 </tr>
 <tr>
@@ -462,17 +278,102 @@ The codepoint of the one character in
 </tbody>
 </table>
 <p>
-<code>unicode()</code>
+Changed functions:
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Function
+</th>
+<th>
+Change
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>open()</code>
+</td>
+<td>
+The mode letter 
+<code>i</code>
+: what is read from the file, pipe, socket or messaging connection is tagged (
+<a href="utr25.html#sec-io-mode">section 6.2</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+<code>Attrib()</code>
+</td>
+<td>
+The attribute 
+<code>unicode=</code>
+: 
+<code>Attrib(f, &quot;unicode=yes&quot;)</code>
  and 
-<code>bytes()</code>
- return a new descriptor; neither changes its argument. 
+<code>&quot;unicode=no&quot;</code>
+ turn tagged reads on or off for a file that is already open, 
+<code>&amp;input</code>
+ included (
+<a href="utr25.html#sec-io-attrib">section 6.3</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+<code>read()</code>
+, 
+<code>reads()</code>
+, 
+<code>ready()</code>
+, 
+<code>receive()</code>
+</td>
+<td>
+On a file in mode 
+<code>i</code>
+ the result is tagged when it holds a multi-byte character; for 
+<code>receive()</code>
+, the 
+<code>msg</code>
+ field.
+</td>
+</tr>
+<tr>
+<td>
+<code>cset()</code>
+</td>
+<td>
+A tagged string gives a cset of codepoints, with members above 255 (
+<a href="utr25.html#sec-csets">section 7.3</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+String and scanning functions
+</td>
+<td>
+On a tagged string, positions and lengths are in characters; the list is below.
+</td>
+</tr>
+</tbody>
+</table>
+<p>
 <code>char()</code>
  and 
 <code>ord()</code>
- are unchanged and stay byte-oriented.
+ are unchanged and stay byte-oriented, and 
+<code>type()</code>
+ is 
+<code>&quot;string&quot;</code>
+ for both views of a string.
 </p>
 <p>
-Other additions:
+Other changes:
 </p>
 <ul>
 <li>
@@ -498,46 +399,6 @@ Library package
 <li>
 <p>
 <strong>
-Mode letter
-</strong>
- 
-<code>i</code>
- in 
-<code>open()</code>
-: reads from the file, pipe, socket or messaging connection are tagged, and so are the results of 
-<code>ready()</code>
- and the 
-<code>msg</code>
- field from 
-<code>receive()</code>
- (
-<a href="utr25.html#sec-io-mode">section 6.2</a>
-).
-</p>
-</li>
-<li>
-<p>
-<strong>
-Attribute
-</strong>
- 
-<code>unicode=</code>
- in 
-<code>Attrib()</code>
-: 
-<code>Attrib(f, &quot;unicode=yes&quot;)</code>
- and 
-<code>&quot;unicode=no&quot;</code>
- turn tagged reads on or off for a file that is already open, 
-<code>&amp;input</code>
- included (
-<a href="utr25.html#sec-io-attrib">section 6.3</a>
-).
-</p>
-</li>
-<li>
-<p>
-<strong>
 Translator option
 </strong>
  
@@ -550,28 +411,103 @@ Translator option
 <code>iconc</code>
 : literals stay bytes (
 <a href="utr25.html#sec-bytelits">section 3.2</a>
-). Accepted in every build.
+). 
+<em>
+Every build
+</em>
+; it changes nothing without the feature.
 </p>
 </li>
 <li>
 <p>
 <strong>
-Feature and predefined symbol
+Keywords
 </strong>
-: 
+: there are no new keywords. 
 <code>&amp;features</code>
  generates 
 <code>&quot;Unicode&quot;</code>
-, and the preprocessor predefines 
+, and 
+<code>&amp;pos</code>
+ counts characters when 
+<code>&amp;subject</code>
+ is tagged.
+</p>
+</li>
+<li>
+<p>
+<strong>
+Predefined symbol
+</strong>
+: the preprocessor defines 
 <code>_UNICODE</code>
 .
 </p>
 </li>
+<li>
+<p>
+<strong>
+Syntax
+</strong>
+: there are no new operators. A regular expression literal may hold characters outside ASCII (
+<a href="utr25.html#sec-op-scan">section 9.2</a>
+). A string literal that holds a non-ASCII byte is tagged. A cset literal that holds a well-formed multi-byte UTF-8 sequence is a codepoint cset and can have members above 255; any other cset literal is a byte cset (
+<a href="utr25.html#sec-promo">section 3</a>
+, 
+<a href="utr25.html#sec-csets">section 7.3</a>
+).
+</p>
+</li>
 </ul>
 <p>
-There are no new keywords, operators or syntax. A string or cset literal that holds a non-ASCII byte is tagged, and a cset literal can hold codepoints above 255 (
+A string is text only when it is 
+<em>
+tagged
+</em>
+, and a string becomes tagged in four ways:
+</p>
+<ul>
+<li>
+<p>
+A string literal that holds a non-ASCII byte is tagged by the translator (
 <a href="utr25.html#sec-promo">section 3</a>
 ).
+</p>
+</li>
+<li>
+<p>
+<code>unicode(s)</code>
+ tags a value on demand (
+<a href="utr25.html#sec-api">section 7</a>
+).
+</p>
+</li>
+<li>
+<p>
+<code>uchar(i)</code>
+ returns a tagged character for a codepoint above 127 (
+<a href="utr25.html#sec-uchar">section 4</a>
+).
+</p>
+</li>
+<li>
+<p>
+A file, pipe or socket opened with mode 
+<code>i</code>
+, or switched with 
+<code>Attrib(f, &quot;unicode=yes&quot;)</code>
+, tags what is read from it (
+<a href="utr29.html#sec-io">section 6</a>
+).
+</p>
+</li>
+</ul>
+<p>
+The operations listed below keep the view: a result of theirs that holds a multi-byte character is tagged. Everything else stays a byte string until the program asks: a read without 
+<code>i</code>
+, program arguments, environment variables, and what 
+<code>char()</code>
+ builds.
 </p>
 <p>
 Operations that count characters on a tagged string, with positions in codepoints (
@@ -695,7 +631,7 @@ patterns:
 <code>Bal</code>
 , the cursor assignment 
 <code>.&gt;</code>
-, and the results of 
+, the results of 
 <code>=p</code>
 , 
 <code>??</code>
@@ -703,17 +639,200 @@ patterns:
 <code>-&gt;</code>
  and 
 <code>=&gt;</code>
-.
+, and regular expression literals.
 </p>
 </li>
 </ul>
 <p>
-Comparison and sorting order strings by codepoint, which is their UTF-8 byte order, as before. 
-<code>type()</code>
- is 
-<code>&quot;string&quot;</code>
- for both views.
+Comparison and sorting order strings by codepoint, which is their UTF-8 byte order, in both views.
 </p>
+<h3 id="sec-existing">
+1.2 Existing programs
+</h3>
+<p>
+In a build without 
+<code>--enable-unicode</code>
+ nothing changes. In a Unicode build a program whose strings are all ASCII has no tagged strings and runs as it does without the feature. A program behaves differently only where it has a tagged string:
+</p>
+<ul>
+<li>
+<p>
+A string literal with a non-ASCII byte is text: 
+<code>*&quot;café&quot;</code>
+ is 4, not 5. A source file that steps through such literals by byte is translated with 
+<code>-b</code>
+ (
+<a href="utr25.html#sec-bytelits">section 3.2</a>
+).
+</p>
+</li>
+<li>
+<p>
+A literal of binary data written with escapes above 
+<code>\x7f</code>
+ is tagged, and a string it is concatenated into is counted by character. 
+<code>bytes()</code>
+ or 
+<code>-b</code>
+ gives the byte view.
+</p>
+</li>
+<li>
+<p>
+A cset literal that holds UTF-8 has one member for each character, not one for each byte (
+<a href="utr25.html#sec-csets">section 7.3</a>
+).
+</p>
+</li>
+<li>
+<p>
+<code>ord(s[i])</code>
+ is error 205 when the character is multi-byte; 
+<code>uord()</code>
+ gives its codepoint.
+</p>
+</li>
+<li>
+<p>
+Data read without 
+<code>i</code>
+, program arguments, environment variables and strings built with 
+<code>char()</code>
+ stay bytes.
+</p>
+</li>
+</ul>
+<p>
+Library procedures that are defined on bytes take the byte view of a tagged argument (
+<a href="utr31.html#sec-limits">section 9.6</a>
+). Icode is not interchangeable between the two builds (
+<a href="utr25.html#sec-compile">section 3.1</a>
+).
+</p>
+<h3 id="sec-term">
+1.3 Terminology: Unicode vs. UTF-8
+</h3>
+<p>
+The two words are not interchangeable here.
+</p>
+<p>
+<strong>
+Unicode
+</strong>
+ is the language-facing idea: codepoints, text semantics, and the feature itself (
+<code>&amp;features</code>
+ reports 
+<code>Unicode</code>
+; 
+<code>_UNICODE</code>
+; 
+<code>UniconUnicode</code>
+; 
+<code>unicode()</code>
+, 
+<code>uchar()</code>
+, 
+<code>uord()</code>
+; 
+<code>*</code>
+ / 
+<code>s[i]</code>
+ on a tagged string). 
+<code>unicode(s)</code>
+ means &quot;treat these bytes as Unicode text,&quot; not &quot;encode as Unicode.&quot;
+</p>
+<p>
+<strong>
+UTF-8
+</strong>
+ is the encoding of the payload 
+[<a class="cite" href="#cite-unicode-standard">2</a>]: the bytes in string space, 
+<code>open()</code>
+ 
+<code>i</code>
+-mode decoding, lead-byte width scans, and well-formedness. ASCII is a subset of UTF-8; a plain (untagged) string is a byte string.
+</p>
+<p>
+The runtime names the tag 
+<code>F_UniQual</code>
+ / 
+<code>IsUniQual</code>
+. The class library 
+<code>UTF8</code>
+/
+<code>UTF8Set</code>
+ is a separate, byte-walking encoding layer. Native support is the Unicode view of those same bytes.
+</p>
+<h3 id="sec-scope">
+1.4 Scope: codepoints, not graphemes or glyphs
+</h3>
+<p>
+A character of a tagged string is one Unicode codepoint. 
+<code>*s</code>
+ counts codepoints, 
+<code>s[i]</code>
+ is one codepoint, and a cset member is a codepoint. The runtime does not go further than that:
+</p>
+<ul>
+<li>
+<p>
+<strong>
+Graphemes.
+</strong>
+ What a reader sees as one character can be several codepoints: a base letter followed by combining marks, or an emoji sequence. The runtime does not group them. 
+<code>&quot;e&quot; || uchar(16r301)</code>
+ is two characters and is not equal to the one-character 
+<code>&quot;é&quot;</code>
+; there is no normalization. A program that needs user-perceived characters scans for them with 
+<code>grapheme()</code>
+ from the 
+<code>unicode</code>
+ package (
+<a href="utr25.html#sec-package">section 7.5</a>
+), or with its own scanning expression over codepoint csets (
+<a href="utr25.html#sec-ex-grapheme">section 8.8</a>
+).
+</p>
+</li>
+<li>
+<p>
+<strong>
+Case and collation.
+</strong>
+ 
+<code>map(s)</code>
+ with its default arguments maps the ASCII letters only; the 
+<code>unicode</code>
+ package's 
+<code>upper()</code>
+ and 
+<code>lower()</code>
+ map the letters of a language (
+<a href="utr25.html#sec-package">section 7.5</a>
+). Comparison and 
+<code>sort</code>
+ order strings by codepoint, which is also their UTF-8 byte order; there is no locale-sensitive collation.
+</p>
+</li>
+<li>
+<p>
+<strong>
+Display.
+</strong>
+ Output functions write the bytes of a string unchanged. How those bytes look -- the glyphs, right-to-left layout, the width of a wide or combining character -- is decided by the terminal, the editor, or the font that shows them. Fonts and text drawing in the graphics facilities are outside this design. 
+<code>detab</code>
+, 
+<code>entab</code>
+, 
+<code>left</code>
+, 
+<code>right</code>
+ and 
+<code>center</code>
+ count one column per codepoint.
+</p>
+</li>
+</ul>
 <h2 id="sec-design">
 2. Design principle and representation
 </h2>
@@ -776,7 +895,9 @@ The byte length field sets the maximum string length (
 <code>center</code>
 , 
 <code>string(a, b, ...)</code>
-) raise error 306 past it. Any other operation whose result would be longer stops the program with error 306; no length is truncated.
+) raise run-time error 306 past it, which error conversion (
+<code>&amp;error</code>
+) can turn into failure. Any other operation whose result would be longer terminates the program with error 306; no length is truncated.
 </p>
 <p>
 The split between the two fields is one compile-time number, 
@@ -977,9 +1098,7 @@ Everything that knows about UTF-8 exists only inside
 <code>bytes()</code>
 , and the tagged branch of each operation (typically 
 <code>if (IsUniQual(s)) { ... }</code>
- ahead of the byte code). The tagged branches are blocks of statements with their own declarations and control flow, which a macro would hide; and with the 
-<code>#ifdef</code>
- the build without the feature contains none of that code, rather than branches that are never taken. 
+ ahead of the byte code), so the build without the feature contains none of that code. 
 <a href="utr25.html#sec-ascii-bench">Section 10.2</a>
  measures what remains in the path of an untagged string when the feature is compiled in.
 </p>
@@ -1163,7 +1282,7 @@ The
 <a href="utr25.html#sec-strlen">section 2.3</a>
 ), and 
 <code>string(a, b, ...)</code>
- applies the same rule to each argument it appends:
+ follows the same rule for each argument it appends:
 </p>
 <ul>
 <li>
@@ -1206,14 +1325,12 @@ Data arriving through
 <code>read()</code>
 , 
 <code>reads()</code>
-, and the equivalent socket operations is not scanned or tagged automatically, regardless of content. Read operations process new bytes on every call, with no repeated-execution structure to amortize a scan against. A mandatory scan would charge every I/O call in every program, whether or not the data ever contains non-ASCII. Measured in isolation, a combined copy-and-scan was roughly sixteen times slower than copy-only at a typical line-read size (128 bytes), and remained an order of magnitude or more slower from tens of bytes to several kilobytes: a modern 
-<code>memcpy</code>
- is substantially better optimized than an equivalent scanning loop. ASCII content should not pay that cost, so reads stay copy-only unless the program asks for tagging.
+, and the equivalent socket operations is not scanned or tagged automatically, regardless of content: a read copies bytes, and a program that reads ASCII or binary data pays nothing for the feature.
 </p>
 <p>
 An untagged string is a byte string whatever its bytes are. A program that reads UTF-8 and applies 
 <code>*</code>
-, subscripting or scanning without tagging it sees byte-oriented results, as it always has: no data is lost or changed, and the view becomes Unicode when one of the two mechanisms below tags the value: 
+, subscripting or scanning without tagging it sees byte-oriented results. No data is lost or changed, and the view becomes Unicode when the program asks for it in one of two ways: 
 <code>unicode()</code>
  on a value, or the mode of the file it is read from.
 </p>
@@ -1223,13 +1340,9 @@ An untagged string is a byte string whatever its bytes are. A program that reads
 </h3>
 <p>
 <code>unicode(s)</code>
- tags a value on demand. An untagged 
-<code>s</code>
- is scanned once; if it holds a multi-byte sequence the result is tagged and its codepoint count cached, and otherwise 
-<code>s</code>
- is returned unchanged. A tagged 
-<code>s</code>
- with no cached count gets one. It is the way to tag data from a source that does not tag its reads: 
+ tags a value on demand (
+<a href="utr25.html#sec-api">section 7</a>
+). It is the way to tag data from a source that does not tag its reads: 
 <code>unicode(read())</code>
 .
 </p>
@@ -1258,13 +1371,7 @@ An untagged string is a byte string whatever its bytes are. A program that reads
 <p>
 The letter is 
 <code>i</code>
-, for international text. 
-<code>u</code>
- already means untranslated mode, and UDP in a network open; 
-<code>t</code>
- is translated mode; and 
-<code>i</code>
- was unused by every kind of file. It combines with the other letters in any order and either case, as they do.
+, for international text. It combines with the other letters in any order and either case, as they do.
 </p>
 <p>
 <code>i</code>
@@ -1365,7 +1472,9 @@ Strings passed to C through
  
 [<a class="cite" href="#cite-algharaibeh-utr31">4</a>] are passed as their bytes, tagged or not. Strings that come back from C, as a result or in a field of a structure that C filled, are byte strings; 
 <code>unicode()</code>
- tags them. A string field of a record passed to C by pointer keeps its descriptor, and its tag, when C left its bytes unchanged.
+ tags them. A string field of a record passed to C by pointer keeps its descriptor, and its tag, when C left its bytes unchanged. A C function with the descriptor interface, 
+<code>int f(int argc, descriptor argv[])</code>
+, receives a tagged string argument as a byte string of its byte length.
 </p>
 <h3 id="sec-io-attrib">
 6.3 Changing the mode of an open file
@@ -1376,7 +1485,9 @@ Strings passed to C through
 <code>i</code>
  on a file that is already open, and 
 <code>Attrib(f, &quot;unicode=no&quot;)</code>
- clears it. Each produces the value it assigned. The change applies to reads made after it; strings read before it keep the view they were returned with. It is how a program tags the standard files, which the runtime opens:
+ clears it. Each produces the value it assigned. The change applies to reads made after it, the next line of a 
+<code>!f</code>
+ in progress included; strings read before it keep the view they were returned with. It is how a program tags the standard files, which the runtime opens:
 </p>
 <pre><code class="language-unicon">Attrib(&amp;input, &quot;unicode=yes&quot;)
 s := read()           # a tagged line when it holds a multi-byte character
@@ -1385,13 +1496,13 @@ s := read()           # a tagged line when it holds a multi-byte character
 <code>unicode=</code>
  is accepted for the kinds of file that accept 
 <code>i</code>
-, and error 174 for the others and for a closed file. A value other than 
+: ordinary and compressed files, directories, pipes, sockets and messaging connections. The standard files are among them. It is error 174 for every other kind of file -- a pseudo-terminal, a DBM or SQL database, an SSH channel or SFTP file, a cryptographic handle or transform, a graphics window, a voice session -- and for a closed file. A value other than 
 <code>yes</code>
  or 
 <code>no</code>
  is error 205. It combines with 
 <code>binary=</code>
- in one call, and on a socket with the socket attributes. Like 
+ in one call, and on a socket with the socket attributes, where it is applied only when the other attributes of the call succeed. Like 
 <code>binary=</code>
 , it has no query form. In a build without Unicode the attribute does not exist and is error 1309.
 </p>
@@ -1412,7 +1523,13 @@ s := read()           # a tagged line when it holds a multi-byte character
 <code>*</code>
  and 
 <code>[]</code>
- are codepoints. 
+ are codepoints. An untagged 
+<code>s</code>
+ is scanned once; if it holds a multi-byte sequence the result is tagged and its codepoint count cached, and otherwise 
+<code>s</code>
+ is returned unchanged. A tagged 
+<code>s</code>
+ with no cached count gets one. 
 <code>bytes(s)</code>
  is its inverse, the byte view: the same UTF-8 bytes with the tag cleared, with no allocation, so 
 <code>*</code>
@@ -1479,10 +1596,32 @@ Library code that walks the bytes of what it is given, such as the JSON and YAML
 <code>bytes</code>
  does not replace it.
 </p>
+<p>
+<code>image()</code>
+ writes a non-ASCII character as the 
+<code>\x</code>
+ escapes of its bytes, in both views. 
+<code>integer()</code>
+, 
+<code>real()</code>
+ and 
+<code>numeric()</code>
+ read ASCII digits only; 
+<code>number()</code>
+ in the 
+<code>unicode</code>
+ package reads the digits of other scripts (
+<a href="utr25.html#sec-package">section 7.5</a>
+). Strings that the system supplies, such as the program's arguments and the result of 
+<code>getenv()</code>
+, are byte strings, and 
+<code>unicode()</code>
+ tags them.
+</p>
 <h3 id="sec-string">
 7.1 
 <code>string()</code>
- is not the inverse
+ keeps the view
 </h3>
 <p>
 <code>string(x)</code>
@@ -1490,13 +1629,13 @@ Library code that walks the bytes of what it is given, such as the JSON and YAML
 <code>string(a, b, ...)</code>
  concatenates and keeps the tag, the same as 
 <code>||</code>
-. That identity matters: 
+. 
 <code>s := string(x) | fail</code>
- is the usual coercion, in the Unicon library and in Icon programs alike, and stripping the tag there would make later 
+ is the usual coercion in the Unicon library and in programs, and it leaves 
 <code>*</code>
- / 
+ and 
 <code>[]</code>
- byte-oriented on 
+ counting characters on 
 <code>&quot;café&quot;</code>
 .
 </p>
@@ -1608,12 +1747,12 @@ The content question has a derived form that works in either view:
 7.3 Character sets
 </h3>
 <p>
-A cset in the Unicode build holds codepoints, not only bytes. The block keeps the 256-bit bitmap for 0-255 where it always was and adds a tag word, a range count, and a sorted list of codepoint ranges for members above 255. The ranges are disjoint and never adjacent, so a set of members has exactly one form. The block has no pointers, so the collector only needs its size, which it reads from the block the way it does for a large integer.
+A cset in the Unicode build holds codepoints, not only bytes. The block keeps the 256-bit bitmap for 0-255 in its usual place and adds a tag word, a range count, and a sorted list of codepoint ranges for members above 255. The ranges are disjoint and never adjacent, so a set of members has exactly one form. The block has no pointers, so the collector only needs its size, which it reads from the block the way it does for a large integer.
 </p>
 <p>
 The tag (
 <code>Cs_Uni</code>
-) decides how a cset is presented, not what it contains. An untagged cset presents its bitmap as bytes, exactly as before. A tagged cset presents all its members in ascending codepoint order as UTF-8: 
+) decides how a cset is presented, not what it contains. An untagged cset presents its bitmap as bytes, as a cset does in a build without the feature. A tagged cset presents all its members in ascending codepoint order as UTF-8: 
 <code>*c</code>
  counts them, and 
 <code>!c</code>
@@ -1642,14 +1781,12 @@ A cset becomes tagged in five ways:
 <code>evdefs.icn</code>
  (
 <code>&quot;\243&quot;</code>
-), gives a byte cset, as before.
+), gives a byte cset.
 </p>
 </li>
 <li>
 <p>
-A cset literal that holds at least one well-formed multi-byte UTF-8 sequence, decoded by 
-<code>icont</code>
- the same way. Any other literal is a byte cset, as before. Since the decision is made on the bytes, 
+A cset literal that holds at least one well-formed multi-byte UTF-8 sequence, decoded by the translator the same way. Any other literal is a byte cset. Since the decision is made on the bytes, 
 <code>'\xc3\xa9'</code>
  written with escapes reads the same as a typed 
 <code>'é'</code>
@@ -1696,7 +1833,7 @@ A cset literal that holds at least one well-formed multi-byte UTF-8 sequence, de
 <p>
 The complement follows the tag. 
 <code>~</code>
- of an untagged cset is the 256-character complement, as before, and 
+ of an untagged cset is the 256-character complement, and 
 <code>&amp;cset</code>
  is unchanged, so existing programs see no difference. 
 <code>~' '</code>
@@ -1705,7 +1842,7 @@ The complement follows the tag.
  has 1,114,111 and matches every character but a space.
 </p>
 <p>
-Membership depends on the subject, not on the cset's tag. On an untagged string every byte is tested in the bitmap, as before, so a byte cset built from UTF-8 bytes still matches those bytes. On a tagged string every character is tested once: a one-byte character by its byte value; a multi-byte character by its codepoint, in the bitmap below 256 and in the ranges above. The bitmap therefore has a Latin-1 view on tagged text: bit E9 is 
+Membership depends on the subject, not on the cset's tag. On an untagged string every byte is tested in the bitmap, so a byte cset built from UTF-8 bytes still matches those bytes. On a tagged string every character is tested once: a one-byte character by its byte value; a multi-byte character by its codepoint, in the bitmap below 256 and in the ranges above. The bitmap therefore has a Latin-1 view on tagged text: bit E9 is 
 <code>é</code>
 , as 
 <code>char(233)</code>
@@ -1875,7 +2012,20 @@ Strict conversion.
 <p>
 The 
 <code>unicode</code>
- package in the class library names the characters of the common scripts and adds the operations that text in them needs, so that a program does not spell out codepoint ranges. It needs a Unicode build.
+ package in the class library names the characters of the common scripts and adds the operations that text in them needs, so that a program does not spell out codepoint ranges. It needs a Unicode build: in a build without the feature the package is still compiled, and a program that uses any of it stops with a message that names the missing feature. 
+<code>import unicode</code>
+ makes its procedures available by their short names, and 
+<code>unicode::number(s)</code>
+ names one explicitly where a program has a procedure of the same name.
+</p>
+<p>
+Every procedure and method of the package reads its string arguments as text: an untagged string that holds UTF-8, such as a line read without 
+<code>i</code>
+, is treated as 
+<code>unicode()</code>
+ of it, and the results are tagged. A byte that belongs to no character counts as one character, as it does in scanning (
+<a href="utr25.html#sec-malformed">section 7.4</a>
+).
 </p>
 <p>
 <strong>
@@ -1989,7 +2139,7 @@ Thai
 </tbody>
 </table>
 <p>
- Each language is created once, on first use. Every language has the same fields, so code written for one works for any other.
+Each language is created once, on first use. Every language has the same fields, so code written for one works for any other.
 </p>
 <table>
 <thead>
@@ -2055,6 +2205,14 @@ ASCII punctuation and the script's own.
 </tr>
 <tr>
 <td>
+<code>joiners</code>
+</td>
+<td>
+The characters that stand inside a word and are neither letters nor marks: the zero width non-joiner and joiner in the Arabic and Indic scripts, and tatweel in the Arabic script; empty elsewhere.
+</td>
+</tr>
+<tr>
+<td>
 <code>ucase</code>
 , 
 <code>lcase</code>
@@ -2064,7 +2222,15 @@ The upper and lower case letters, as csets like
 <code>&amp;ucase</code>
  and 
 <code>&amp;lcase</code>
-; empty in a script without case.
+; empty in a script without case. A lower case letter whose capital is not one character, German 
+<code>ß</code>
+ and Greek 
+<code>ΐ</code>
+ and 
+<code>ΰ</code>
+, is in 
+<code>lcase</code>
+.
 </td>
 </tr>
 <tr>
@@ -2073,7 +2239,9 @@ The upper and lower case letters, as csets like
 </td>
 <td>
 <code>s</code>
-, written only in the language's digits, as an integer.
+, written only in the language's digits, as an integer; it fails on any other string. An integer 
+<code>s</code>
+ is read as its digits.
 </td>
 </tr>
 <tr>
@@ -2125,9 +2293,13 @@ The upper and lower case letters, as csets like
 <code>words(s)</code>
 </td>
 <td>
-Generates the runs of letters, with their marks, in 
+Generates the words of 
 <code>s</code>
-.
+. A word starts at a letter and runs over the letters, marks and 
+<code>joiners</code>
+ that follow, so Farsi 
+<code>می‌خواهم</code>
+ is one word. An apostrophe ends a word.
 </td>
 </tr>
 </tbody>
@@ -2147,7 +2319,13 @@ Languages also have the fields their readers expect:
 <code>vowels</code>
  in Russian and Ukrainian; 
 <code>han</code>
- in Chinese, Japanese and Korean; 
+ in Chinese, Japanese and Korean, the ideographs with the iteration mark 
+<code>々</code>
+, 
+<code>〆</code>
+ and the ideographic zero 
+<code>〇</code>
+; 
 <code>hiragana</code>
 , 
 <code>katakana</code>
@@ -2264,10 +2442,15 @@ end
 Output:
 </p>
 <pre><code class="language-text">🍕 🐱 😂
-171 2 ``number(s)`` reads
+164 2
 </code></pre>
 <p>
-the decimal digits of any one script, and fails on an empty string, on anything that is not a digit, and on digits of two scripts. 
+<strong>
+Other procedures.
+</strong>
+ 
+<code>number(s)</code>
+ reads the decimal digits of any one script as an integer; an integer argument is read as its digits. It fails on an empty string, on a string with any character that is not a digit, and on digits of two scripts. 
 <code>strip(s, c)</code>
  is the procedure behind the method, and 
 <code>ucset(lo, hi, ...)</code>
@@ -2275,12 +2458,20 @@ the decimal digits of any one script, and fails on an empty string, on anything 
 <code>lo</code>
  to 
 <code>hi</code>
- for each pair of arguments. The categories come from the Unicode Character Database 
+ for each pair of arguments.
+</p>
+<p>
+<strong>
+Data.
+</strong>
+ The categories come from the Unicode Character Database 
 [<a class="cite" href="#cite-unicode-standard">2</a>]; the package records them as codepoint ranges, generated from 
 <code>UnicodeData.txt</code>
- (Unicode 13.0) and 
+ of Unicode 13.0 and 
 <code>emoji-test.txt</code>
- (Emoji 18.0), so a program reads no data file.
+ of Emoji 18.0, so a program reads no data file. The category sets hold the characters of Unicode 13.0, so an emoji added after that version is in the emoji sets and not in 
+<code>symbols()</code>
+.
 </p>
 <p>
 <strong>
@@ -2290,10 +2481,12 @@ Graphemes.
 <code>grapheme()</code>
  is a scanning function like 
 <code>move(1)</code>
- that takes one user-perceived character: a base character and the combining marks after it, an emoji sequence joined by zero width joiners, a Hangul syllable written as jamo, a pair of regional indicators (a flag), a Devanagari or Bengali conjunct, or CR LF. These are the rules of Unicode Standard Annex #29 for extended grapheme clusters 
-[<a class="cite" href="#cite-unicode-uax29">6</a>], without its prepend and emoji-property rules. 
+ that takes one user-perceived character: a base character and the combining marks after it, an emoji sequence joined by zero width joiners or spelled with tag characters, a Hangul syllable written as jamo, a pair of regional indicators (a flag), a Devanagari or Bengali conjunct, or CR LF. A control character is a cluster alone, and a zero width joiner joins only two emoji. These are the rules of Unicode Standard Annex #29 for extended grapheme clusters 
+[<a class="cite" href="#cite-unicode-uax29">6</a>], without its prepend rule; the emoji that a joiner joins are the one-character emoji of 
+<code>emoji()</code>
+. 
 <code>grapheme()</code>
- restores 
+ scans the subject as it is, so in an untagged subject each byte of a character outside ASCII is taken alone, and it restores 
 <code>&amp;pos</code>
  when it is resumed. 
 <code>graphemes(s)</code>
@@ -2379,15 +2572,14 @@ s[4] = é
 <code>[]</code>
  still mean bytes, which for ASCII are the same as codepoints.
 </p>
-<p>
+<h3 id="sec-ex-convert">
 8.2 
 <code>unicode()</code>
 , 
 <code>uchar()</code>
 , and 
 <code>uord()</code>
- ---------------------------------------------
-</p>
+</h3>
 <p>
 <code>unicode(s)</code>
  tags non-ASCII UTF-8 and 
@@ -2429,7 +2621,7 @@ A 65
 <code>uord</code>
  on more than one codepoint is error 205.
 </p>
-<h3 id="sec-ex-convert">
+<h3 id="sec-ex-concat">
 8.3 Concatenation
 </h3>
 <p>
@@ -2453,13 +2645,7 @@ Output:
 </code></pre>
 <p>
 <code>string(a, b, ...)</code>
- concatenates too and 
-<strong>
-keeps
-</strong>
- the tag, the same as 
-<code>||</code>
-. It is not a byte-view switch (
+ concatenates too and keeps the tag (
 <a href="utr25.html#sec-string">section 7.1</a>
 ).
 </p>
@@ -2552,7 +2738,9 @@ Untagged UTF-8 from a file, or built from
 <code>unicode()</code>
  is the text view and 
 <code>bytes()</code>
- the byte view. The two disagree exactly when the payload is multi-byte (
+ the byte view, and 
+<code>string()</code>
+ leaves the view as it is. The two sizes disagree exactly when the payload is multi-byte (
 <a href="utr32.html#sec-tests">section 7.2</a>
 ), whichever view 
 <code>s</code>
@@ -2578,14 +2766,6 @@ text
 text
 ascii
 </code></pre>
-<p>
-<code>string(s)</code>
- on 
-<code>&quot;café&quot;</code>
- also keeps the tag: 
-<code>*string(s) = *s</code>
-.
-</p>
 <h3 id="sec-ex-cset">
 8.7 Character sets
 </h3>
@@ -2655,7 +2835,7 @@ Output:
 </h3>
 <p>
 The runtime counts codepoints, so a letter with its combining marks is several characters (
-<a href="utr25.html#sec-scope">section 1.2</a>
+<a href="utr25.html#sec-scope">section 1.4</a>
 ). A program that wants them together scans for a base character followed by any marks, with the marks as a cset. Here the marks are the combining diacritical marks U+0300 to U+036F and the Arabic vowel marks U+064B to U+0652; a program adds the ranges of the scripts it handles:
 </p>
 <pre><code class="language-unicon">procedure main()
@@ -3103,7 +3283,11 @@ Substring assignment (
 <code>x</code>
  was tagged, and its count is taken from a scan of the assembled string rather than from its three parts, since the assigned text can complete or break a sequence where the parts meet. As for byte strings, the assignment produces the variable 
 <code>s[i]</code>
-, which covers the assigned text and can be assigned again. Assigning the empty string to all of a tagged string leaves an empty tagged string, which behaves as the empty string.
+, which covers the assigned text and can be assigned again. 
+<code>!s[i:j]</code>
+ generates the characters of the section as variables, and when they are assigned in turn, as in 
+<code>every !s[i:j] := x</code>
+, the section keeps its length in characters. Assigning the empty string to all of a tagged string leaves an empty tagged string, which behaves as the empty string.
 </p>
 <h3 id="sec-op-scan">
 9.2 Scanning and string analysis
@@ -3209,7 +3393,26 @@ Pattern matching (
 <code>=&gt;</code>
  assign, are tagged, with their counts, when they hold a multi-byte character. A procedure called during the match sees 
 <code>&amp;pos</code>
- in characters.
+ in characters, and so does a monitor that receives the 
+<code>E_Spos</code>
+ events. When the text that 
+<code>??</code>
+ matched is assigned to, the search goes on after the new text.
+</p>
+<p>
+A regular expression literal, 
+<code>&lt;...&gt;</code>
+, may hold characters outside ASCII. Each is one item, so in 
+<code>&lt;aï+&gt;</code>
+ the 
+<code>+</code>
+ repeats 
+<code>ï</code>
+, and a range in brackets, such as 
+<code>&lt;[ا-ي]+&gt;</code>
+, covers the codepoints between its ends. With 
+<code>-b</code>
+, and in a build without Unicode, such a character is a syntax error.
 </p>
 <h3 id="sec-op-strfunc">
 9.3 String functions
@@ -3243,7 +3446,7 @@ Pattern matching (
  and 
 <code>entab</code>
  count each codepoint as one column (
-<a href="utr25.html#sec-scope">section 1.2</a>
+<a href="utr25.html#sec-scope">section 1.4</a>
 ). 
 <code>map</code>
  pairs the second and third arguments by codepoint, so their codepoint counts must be equal (error 208 otherwise), and a later duplicate in the second argument overrides an earlier one, as with bytes. A result is tagged only if it contains a multi-byte character.
@@ -3294,7 +3497,7 @@ The cache holds one string per thread: alternating between two long strings, or 
  is walked from the start instead. The collector keeps the remembered string in step with the string region.
 </p>
 <h3 id="sec-limits">
-9.6 Limits and future work
+9.6 Limits
 </h3>
 <p>
 <strong>
@@ -3313,12 +3516,12 @@ Input.
 Text beyond codepoints.
 </strong>
  Normalization, case mapping that is not one character for one, and display width are not handled (
-<a href="utr25.html#sec-scope">section 1.2</a>
+<a href="utr25.html#sec-scope">section 1.4</a>
 ); the 
 <code>unicode</code>
  package maps case one character for one, per language. Grapheme clusters are scanned by the 
 <code>unicode</code>
- package, which leaves out the prepend and emoji-property rules of UAX #29 (
+ package, which leaves out the prepend rule of UAX #29 (
 <a href="utr25.html#sec-package">section 7.5</a>
 ).
 </p>
@@ -3330,84 +3533,53 @@ Byte-oriented library code.
 <code>bytes()</code>
  (
 <a href="utr25.html#sec-api">section 7</a>
-): the JSON and YAML writers, URL, MD5, base64, quoted-printable and hex encoding, 
+): the JSON and YAML writers, the XML parser, URL, MD5, base64, quoted-printable and hex encoding, the crypto classes, 
+<code>format_escape()</code>
+, 
+<code>hash_code()</code>
+, the binary packing and conversion procedures (
+<code>binary</code>
+, 
+<code>bincvt</code>
+, 
+<code>signed</code>
+, 
+<code>unsigned</code>
+ and 
+<code>packunpk</code>
+), sending by the network client classes, the 
+<code>Content-Length</code>
+ of the HTTP and SOAP code, 
 <code>PacketSpec</code>
-, and the EBCDIC tables. Other code that walks UTF-8 a byte at a time, such as 
-<code>uni/lib/utf8.icn</code>
- 
+, and the EBCDIC tables. Their results are bytes: the XML parser returns content as untagged UTF-8, and 
+<code>unicode()</code>
+ gives its text view. Other code that walks UTF-8 a byte at a time, such as the 
+<code>UTF8</code>
+ class library 
 [<a class="cite" href="#cite-unicon-utf8lib">7</a>], assumes that indexing is byte-oriented, which does not hold for a tagged string. Such code takes the byte view the same way and keeps its own UTF-8 constants untagged: built from 
 <code>char()</code>
  bytes, as in uscribe's LaTeX writer, or translated with 
 <code>-b</code>
 . The 
 <code>UTF8</code>
- library has not been adapted; its tests are skipped when the feature is enabled, and it remains usable in a build without it. It provides scanning primitives with no native equivalent.
+ library is not adapted; its tests are skipped when the feature is enabled, and it remains usable in a build without it. It provides scanning primitives with no native equivalent.
 </p>
 <p>
 <strong>
-An index for random access.
+Random access.
 </strong>
- The position cache serves sequential and nearly sequential access. Random access to a long tagged string would need an index from codepoint positions to byte offsets, held in an allocated block beside the string. Isolated benchmarks of the algorithms (not the interpreter), on a 100,000-codepoint string with mixed single- and multi-byte content, compare a walk from the start with a single-entry position cache plus a bucketed index:
-</p>
-<table>
-<thead>
-<tr>
-<th>
-access pattern
-</th>
-<th>
-walk (no cache)
-</th>
-<th>
-indexed
-</th>
-<th>
-ratio
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>
-bursty, front-biased (typical tokenizer access)
-</td>
-<td>
-41.9 us
-</td>
-<td>
-0.070 us
-</td>
-<td>
-~600x
-</td>
-</tr>
-<tr>
-<td>
-sequential scan (typical tokenizing walk)
-</td>
-<td>
-245.4 us
-</td>
-<td>
-0.133 us
-</td>
-<td>
-~1,850x
-</td>
-</tr>
-</tbody>
-</table>
-<p>
-Such an index is not implemented. The open question is when to build one: a length threshold does not identify the strings that need it, and observed access cost during use is the more promising trigger.
+ There is no index from codepoint positions to byte offsets. Random access to a long tagged string, or alternating between two long strings, walks the distance between positions (
+<a href="utr25.html#sec-poscache">section 9.5</a>
+).
 </p>
 <h2 id="sec-perf">
 10. Performance
 </h2>
 <p>
 <a href="utr25.html#sec-design">Section 2</a>
- requires that pure ASCII keep the historic string cost. 
+ requires that ASCII content cost what it costs without the feature. 
 <a href="utr25.html#sec-bench-suite">Section 10.1</a>
- compares Unicon master with this implementation built with 
+ compares Unicon before this feature with Unicon built with 
 <code>--enable-unicode</code>
 . 
 <a href="utr25.html#sec-ascii-bench">Section 10.2</a>
@@ -3438,7 +3610,7 @@ All three ran on one 64-bit Linux host (Intel Xeon, 4 cores, 2.7 GHz, gcc 13.3.0
 program
 </th>
 <th>
-master
+before
 </th>
 <th>
 Unicode compiled in
@@ -3488,7 +3660,7 @@ ipxref
 0.491
 </td>
 <td>
--6.2%
+-6.3%
 </td>
 </tr>
 <tr>
@@ -3516,7 +3688,7 @@ rsg
 0.770
 </td>
 <td>
-+2.7%
++2.8%
 </td>
 </tr>
 <tr>
@@ -3600,7 +3772,7 @@ meteor-contest
 0.849
 </td>
 <td>
--3.1%
+-3.2%
 </td>
 </tr>
 <tr>
@@ -3614,7 +3786,7 @@ n-body
 0.651
 </td>
 <td>
--4.5%
+-4.4%
 </td>
 </tr>
 <tr>
@@ -3656,7 +3828,7 @@ reverse-complement
 1.365
 </td>
 <td>
-+2.9%
++2.8%
 </td>
 </tr>
 <tr>
@@ -3718,7 +3890,7 @@ The concurrent programs (
 </h3>
 <p>
 <code>tests/bench/strascii/</code>
- times one untagged ASCII operation per program. The two interpreters are this implementation without 
+ times one untagged ASCII operation per program. The two interpreters are built from the same source without 
 <code>--enable-unicode</code>
  and with it; the strings and csets stay untagged either way. 
 <code>cpu</code>
@@ -3948,7 +4120,7 @@ difference
 90
 </td>
 <td>
-+4%
++5%
 </td>
 </tr>
 <tr>
@@ -4010,7 +4182,7 @@ The shell
  at 0%.
 </p>
 <p>
-None of the extra instructions walk UTF-8: untagged ASCII never takes a tagged branch. They come from work that rtt deletes from the off-build:
+None of the extra instructions walk UTF-8: untagged ASCII never takes a tagged branch. They come from work that a build without the feature does not contain:
 </p>
 <ul>
 <li>
@@ -4018,7 +4190,7 @@ None of the extra instructions walk UTF-8: untagged ASCII never takes a tagged b
 <code>StrLen</code>
  is 
 <code>(q).dword &amp; ByteLenMask</code>
- rather than the historic dword, so every length read pays an extra AND, and 
+ rather than the whole word, so every length read pays an extra AND, and 
 <code>SetStrLen</code>
  writes a masked length.
 </p>
@@ -4324,7 +4496,9 @@ Where the tagged string's codepoint count is cached and nothing needs a byte off
 <code>find()</code>
  steps one character at a time to compare at each character boundary, so they cost more than bytes. 
 <code>many()</code>
- tests each character by codepoint, and the cset operations work on codepoint ranges, so they cost about twice as much.
+ tests each character by codepoint (1.7), the cset operations work on codepoint ranges as well as the bitmap (2.0), and 
+<code>reverse()</code>
+ finds the width of each character and copies it as a unit where the byte version copies single bytes (2.2).
 </p>
 <p>
 These numbers depend on the cached count. A tagged literal gets its count the first time it runs (
@@ -4372,7 +4546,11 @@ Automated tests specific to this feature live under
 , 
 <code>file_i</code>
 , 
+<code>pipe_i</code>
+, 
 <code>socket_i</code>
+, 
+<code>attrib_i</code>
 , 
 <code>malformed</code>
 , 
@@ -4382,16 +4560,28 @@ Automated tests specific to this feature live under
 , 
 <code>bytelits</code>
 , 
+<code>libbytes</code>
+, 
 <code>poscache</code>
 , 
 <code>patterns</code>
+, 
+<code>regex</code>
+, 
+<code>upackage</code>
 , the 
 <code>cset_*</code>
  programs, plus 
 <code>ascii_*</code>
- and 
+, 
 <code>languages</code>
-). The suite is skipped in a build without the feature. Compiled with 
+ and 
+<code>scripts</code>
+). A build without the feature runs only 
+<code>nounicode</code>
+, which checks the message of the 
+<code>unicode</code>
+ package. Compiled with 
 <code>iconc</code>
 , it runs every program except 
 <code>cset_compl</code>
