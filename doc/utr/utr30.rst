@@ -1892,8 +1892,8 @@ The functions can read these values:
        ``suncolor`` is black when there is none.
    * - ``ambient``
      - vec3
-     - ``surface()``: the ambient light at the point, from all the
-       lights together.
+     - ``surface()``: the ambient light at the point: the 0.2 that is
+       everywhere (:ref:`section 7.2 <sec-lighting>`) and what the lights add.
    * - ``fogcolor``
      - vec3
      - ``surface()``: the color of the fog, or black without fog.
@@ -1903,6 +1903,10 @@ The functions can read these values:
    * - ``frame(at)``
      - vec4
      - ``screen()``: the color of the frame at another point.
+
+These names are taken. A shader that declares a ``uniform`` or
+another global of its own with one of them does not compile; a
+function may use them for its own variables.
 
 ``p`` and ``point`` are in the units that the program draws in.
 They are measured from the middle of a shape that is drawn at an
