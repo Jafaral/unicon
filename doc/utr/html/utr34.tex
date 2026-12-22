@@ -2395,10 +2395,12 @@ Method & What it does \\
 \hline
 \endlastfoot
 \texttt{heading(\allowbreak{}title)} & Adds a title over the rows that follow \\
-\texttt{note(\allowbreak{}title,\allowbreak{}\uscribettsp{}text)} & Adds a line of small text. Without \texttt{text} it is the title. \\
+\texttt{note(\allowbreak{}title,\allowbreak{}\uscribettsp{}text)} & Adds small text, in as many lines as it needs. Without \texttt{text} it is the title. \\
 \texttt{toggle(\allowbreak{}title,\allowbreak{}\uscribettsp{}key,\allowbreak{}\uscribettsp{}value)} & Adds something that is on or off. It is on when \texttt{value} is not null. \\
 \texttt{choice(\allowbreak{}title,\allowbreak{}\uscribettsp{}key,\allowbreak{}\uscribettsp{}values,\allowbreak{}\uscribettsp{}value)} & Adds a choice from the list \texttt{values}. It starts with \texttt{value}, or with the first of them. \\
 \texttt{action(\allowbreak{}title,\allowbreak{}\uscribettsp{}key)} & Adds something to do. Choosing it hides the menu. \\
+\texttt{disable(\allowbreak{}title,\allowbreak{}\uscribettsp{}why)} & Shows a row dimmed, with the reason \texttt{why} at the right. It cannot be chosen until \texttt{enable(\allowbreak{}title)}. \\
+\texttt{clear(\allowbreak{})} & Takes all the rows away, so that others can be added \\
 \texttt{value(\allowbreak{}title)} & Returns 1 or null for a toggle, the value of a choice, or the text of a note \\
 \texttt{set(\allowbreak{}title,\allowbreak{}\uscribettsp{}v)} & Gives a row another value. It fails when there is no such row or \texttt{v} is not in the list of the choice. \\
 \texttt{show(\allowbreak{})}, \texttt{show(\allowbreak{}x,\allowbreak{}\uscribettsp{}y)} & Opens the menu at a side of the window, or at a point of it, such as \texttt{show(\allowbreak{}\&x,\allowbreak{}\uscribettsp{}\&y)} for the menu of a right click. A menu always opens inside the window. \\
@@ -2409,7 +2411,7 @@ Method & What it does \\
 \end{longtable}
 
 
-A row is known by its title, so no two rows of a menu have the same one. The key of a row does the same as choosing it, also while the menu is closed. It is optional, and named as in \texttt{Keys} (\hyperref[utr34-sec-keys]{section 2.1}): \texttt{"c"}, \texttt{"f11"}, \texttt{"home"}.
+A row is known by its title, so no two rows of a menu have the same one. The key of a row does the same as choosing it, also while the menu is closed. It is optional, and named as in \texttt{Keys} (\hyperref[utr34-sec-keys]{section 2.1}): \texttt{"c"}, \texttt{"f11"}, \texttt{"home"}. With the field \texttt{numbered}, the keys 1 to 9 choose the rows as well, but only while the menu is open.
 
 
 In an open menu, the up and down arrows go from row to row, the left and right arrows step through a choice, Enter and the space bar choose the row, and Escape closes the menu. With the mouse, a click chooses a row, and on the left half of a choice it steps back. The wheel steps through the choice under it. When there are more rows than the window has room for, the wheel or a drag scrolls them. A click outside closes the menu, and \texttt{event(\allowbreak{})} fails for it, so that the scene gets the click.
@@ -2434,10 +2436,26 @@ Field & Default & What it is \\
 \texttt{side} & \texttt{"left"} & Where \texttt{show(\allowbreak{})} opens it: \texttt{"left"}, \texttt{"right"} or \texttt{"center"} \\
 \texttt{away} & null & The seconds after which a menu that nobody uses hides. Null leaves it open. \\
 \texttt{glass} & 1 & The scene behind it is blurred. Null gives a plain dark pane, which costs less to draw. \\
+\texttt{numbered} & null & The first nine rows that can be chosen have the numbers 1 to 9, and those keys choose them \\
 \texttt{on}, \texttt{off} & \texttt{"on"}, \texttt{"off"} & The words for the state of a toggle \\
 \texttt{fg}, \texttt{accent}, \texttt{dim} & white and two blues & The colors of the rows, of the headings, and of notes and keys \\
 \texttt{layer} & 10 & The layer of the overlay that it is in \\
 \end{longtable}
+
+
+One menu can serve many things. The program fills it for the thing that was clicked and opens it there:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+menu.clear()
+menu.numbered := 1
+menu.heading("Kettle")
+menu.action("Fill it")
+menu.action("Drink")
+if water = 0 then menu.disable("Drink", "it is empty")
+menu.show(&x, &y)
+\end{Verbatim}
+\end{uscribeshaded}
 
 
 The program below has one menu at the side of the window and another that the right mouse button opens where it is pressed.

@@ -1448,7 +1448,8 @@ which they show, and asks the menu about each event:
    * - ``heading(title)``
      - Adds a title over the rows that follow
    * - ``note(title, text)``
-     - Adds a line of small text. Without ``text`` it is the title.
+     - Adds small text, in as many lines as it needs. Without ``text``
+       it is the title.
    * - ``toggle(title, key, value)``
      - Adds something that is on or off. It is on when ``value`` is not
        null.
@@ -1457,6 +1458,11 @@ which they show, and asks the menu about each event:
        ``value``, or with the first of them.
    * - ``action(title, key)``
      - Adds something to do. Choosing it hides the menu.
+   * - ``disable(title, why)``
+     - Shows a row dimmed, with the reason ``why`` at the right. It cannot
+       be chosen until ``enable(title)``.
+   * - ``clear()``
+     - Takes all the rows away, so that others can be added
    * - ``value(title)``
      - Returns 1 or null for a toggle, the value of a choice, or the text
        of a note
@@ -1483,7 +1489,8 @@ which they show, and asks the menu about each event:
 A row is known by its title, so no two rows of a menu have the same one.
 The key of a row does the same as choosing it, also while the menu is
 closed. It is optional, and named as in ``Keys`` (:ref:`section 2.1
-<sec-keys>`): ``"c"``, ``"f11"``, ``"home"``.
+<sec-keys>`): ``"c"``, ``"f11"``, ``"home"``. With the field ``numbered``,
+the keys 1 to 9 choose the rows as well, but only while the menu is open.
 
 In an open menu, the up and down arrows go from row to row, the left and
 right arrows step through a choice, Enter and the space bar choose the
@@ -1518,6 +1525,10 @@ it opens the menu:
      - 1
      - The scene behind it is blurred. Null gives a plain dark pane, which
        costs less to draw.
+   * - ``numbered``
+     - null
+     - The first nine rows that can be chosen have the numbers 1 to 9, and
+       those keys choose them
    * - ``on``, ``off``
      - ``"on"``, ``"off"``
      - The words for the state of a toggle
@@ -1527,6 +1538,19 @@ it opens the menu:
    * - ``layer``
      - 10
      - The layer of the overlay that it is in
+
+One menu can serve many things. The program fills it for the thing that
+was clicked and opens it there:
+
+::
+
+   menu.clear()
+   menu.numbered := 1
+   menu.heading("Kettle")
+   menu.action("Fill it")
+   menu.action("Drink")
+   if water = 0 then menu.disable("Drink", "it is empty")
+   menu.show(&x, &y)
 
 The program below has one menu at the side of the window and another that
 the right mouse button opens where it is pressed.
