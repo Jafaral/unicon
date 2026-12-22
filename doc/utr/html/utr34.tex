@@ -2397,14 +2397,15 @@ Method & What it does \\
 \texttt{heading(\allowbreak{}title)} & Adds a title over the rows that follow \\
 \texttt{note(\allowbreak{}title,\allowbreak{}\uscribettsp{}text)} & Adds small text, in as many lines as it needs. Without \texttt{text} it is the title. \\
 \texttt{toggle(\allowbreak{}title,\allowbreak{}\uscribettsp{}key,\allowbreak{}\uscribettsp{}value)} & Adds something that is on or off. It is on when \texttt{value} is not null. \\
-\texttt{choice(\allowbreak{}title,\allowbreak{}\uscribettsp{}key,\allowbreak{}\uscribettsp{}values,\allowbreak{}\uscribettsp{}value)} & Adds a choice from the list \texttt{values}. It starts with \texttt{value}, or with the first of them. \\
+\texttt{choice(\allowbreak{}title,\allowbreak{}\uscribettsp{}key,\allowbreak{}\uscribettsp{}values,\allowbreak{}\uscribettsp{}value)} & Adds a choice from the list \texttt{values}. It starts with \texttt{value}, or with the first of them. Without a list, the program sets each value. \\
 \texttt{action(\allowbreak{}title,\allowbreak{}\uscribettsp{}key)} & Adds something to do. Choosing it hides the menu. \\
 \texttt{disable(\allowbreak{}title,\allowbreak{}\uscribettsp{}why)} & Shows a row dimmed, with the reason \texttt{why} at the right. It cannot be chosen until \texttt{enable(\allowbreak{}title)}. \\
 \texttt{clear(\allowbreak{})} & Takes all the rows away, so that others can be added \\
 \texttt{value(\allowbreak{}title)} & Returns 1 or null for a toggle, the value of a choice, or the text of a note \\
-\texttt{set(\allowbreak{}title,\allowbreak{}\uscribettsp{}v)} & Gives a row another value. It fails when there is no such row or \texttt{v} is not in the list of the choice. \\
+\texttt{set(\allowbreak{}title,\allowbreak{}\uscribettsp{}v)} & Gives a row another value. It fails when there is no such row or \texttt{v} is not in the list that the choice has. \\
 \texttt{show(\allowbreak{})}, \texttt{show(\allowbreak{}x,\allowbreak{}\uscribettsp{}y)} & Opens the menu at a side of the window, or at a point of it, such as \texttt{show(\allowbreak{}\&x,\allowbreak{}\uscribettsp{}\&y)} for the menu of a right click. A menu always opens inside the window. \\
 \texttt{hide(\allowbreak{})} & Closes it \\
+\texttt{fits(\allowbreak{})} & Succeeds if the open menu shows all of its rows, and fails if it scrolls \\
 \texttt{event(\allowbreak{}e)} & Gives it an event of the window. Returns the title of the row that the event chose, or an empty string when the event did something else to the menu. Fails when the event is not for the menu. \\
 \texttt{update(\allowbreak{})} & Called once a frame, slides the menu in and out, marks the row under the mouse, follows the size of the window and hides the menu after \texttt{away} seconds \\
 \texttt{draw(\allowbreak{})} & Puts the menu on the display list again after \texttt{EraseArea(\allowbreak{})} \\
@@ -2415,6 +2416,23 @@ A row is known by its title, so no two rows of a menu have the same one. The key
 
 
 In an open menu, the up and down arrows go from row to row, the left and right arrows step through a choice, Enter and the space bar choose the row, and Escape closes the menu. With the mouse, a click chooses a row, and on the left half of a choice it steps back. The wheel steps through the choice under it. When there are more rows than the window has room for, the wheel or a drag scrolls them. A click outside closes the menu, and \texttt{event(\allowbreak{})} fails for it, so that the scene gets the click.
+
+
+Some choices have no fixed list, such as a speed that stops at both ends. The program adds such a choice without \texttt{values} and gives it each new value. The field \texttt{way} is -1 when the last event stepped a choice back, and otherwise 1:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+menu.choice("Speed", "s")
+menu.set("Speed", speed)
+...
+if menu.event(e) == "Speed" then \{
+   speed +:= menu.way
+   speed >:= 10
+   speed <:= 1
+   menu.set("Speed", speed)
+   \}
+\end{Verbatim}
+\end{uscribeshaded}
 
 
 These fields say how a menu looks and behaves. A program sets them before it opens the menu:
@@ -2434,6 +2452,8 @@ Field & Default & What it is \\
 \endlastfoot
 \texttt{font}, \texttt{size} & \texttt{"sans"}, 13 & The family and the size of the text. The rows are as high, and the menu as wide, as the text needs. \\
 \texttt{side} & \texttt{"left"} & Where \texttt{show(\allowbreak{})} opens it: \texttt{"left"}, \texttt{"right"} or \texttt{"center"} \\
+\texttt{above}, \texttt{below} & 0 & The pixels that \texttt{show(\allowbreak{})} leaves free at the top and at the bottom of the window, for a title line or a bar of keys \\
+\texttt{apart} & null & The pixels from one row to the next. The rows move closer when the window is low, but no closer than the text needs, as with null. \\
 \texttt{away} & null & The seconds after which a menu that nobody uses hides. Null leaves it open. \\
 \texttt{glass} & 1 & The scene behind it is blurred. Null gives a plain dark pane, which costs less to draw. \\
 \texttt{numbered} & null & The first nine rows that can be chosen have the numbers 1 to 9, and those keys choose them \\

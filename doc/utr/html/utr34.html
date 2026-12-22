@@ -4086,7 +4086,7 @@ Adds a choice from the list
 <code>values</code>
 . It starts with 
 <code>value</code>
-, or with the first of them.
+, or with the first of them. Without a list, the program sets each value.
 </td>
 </tr>
 <tr>
@@ -4132,7 +4132,7 @@ Returns 1 or null for a toggle, the value of a choice, or the text of a note
 <td>
 Gives a row another value. It fails when there is no such row or 
 <code>v</code>
- is not in the list of the choice.
+ is not in the list that the choice has.
 </td>
 </tr>
 <tr>
@@ -4153,6 +4153,14 @@ Opens the menu at a side of the window, or at a point of it, such as
 </td>
 <td>
 Closes it
+</td>
+</tr>
+<tr>
+<td>
+<code>fits()</code>
+</td>
+<td>
+Succeeds if the open menu shows all of its rows, and fails if it scrolls
 </td>
 </tr>
 <tr>
@@ -4205,6 +4213,23 @@ In an open menu, the up and down arrows go from row to row, the left and right a
  fails for it, so that the scene gets the click.
 </p>
 <p>
+Some choices have no fixed list, such as a speed that stops at both ends. The program adds such a choice without 
+<code>values</code>
+ and gives it each new value. The field 
+<code>way</code>
+ is -1 when the last event stepped a choice back, and otherwise 1:
+</p>
+<pre><code class="language-text">menu.choice(&quot;Speed&quot;, &quot;s&quot;)
+menu.set(&quot;Speed&quot;, speed)
+...
+if menu.event(e) == &quot;Speed&quot; then {
+   speed +:= menu.way
+   speed &gt;:= 10
+   speed &lt;:= 1
+   menu.set(&quot;Speed&quot;, speed)
+   }
+</code></pre>
+<p>
 These fields say how a menu looks and behaves. A program sets them before it opens the menu:
 </p>
 <table>
@@ -4252,6 +4277,32 @@ Where
 <code>&quot;right&quot;</code>
  or 
 <code>&quot;center&quot;</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>above</code>
+, 
+<code>below</code>
+</td>
+<td>
+0
+</td>
+<td>
+The pixels that 
+<code>show()</code>
+ leaves free at the top and at the bottom of the window, for a title line or a bar of keys
+</td>
+</tr>
+<tr>
+<td>
+<code>apart</code>
+</td>
+<td>
+null
+</td>
+<td>
+The pixels from one row to the next. The rows move closer when the window is low, but no closer than the text needs, as with null.
 </td>
 </tr>
 <tr>

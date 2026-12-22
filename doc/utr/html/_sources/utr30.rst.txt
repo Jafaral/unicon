@@ -1907,9 +1907,9 @@ The functions can read these values:
      - vec4
      - ``screen()``: the color of the frame at another point.
 
-These names are taken. A shader that declares a ``uniform`` or
-another global of its own with one of them does not compile; a
-function may use them for its own variables.
+A shader may use one of these names for something of its own: a
+``uniform``, a constant, a function or a variable. Its own then hides
+the one it is given.
 
 ``p`` and ``point`` are in the units that the program draws in.
 They are measured from the middle of a shape that is drawn at an

@@ -1455,7 +1455,8 @@ which they show, and asks the menu about each event:
        null.
    * - ``choice(title, key, values, value)``
      - Adds a choice from the list ``values``. It starts with
-       ``value``, or with the first of them.
+       ``value``, or with the first of them. Without a list, the program
+       sets each value.
    * - ``action(title, key)``
      - Adds something to do. Choosing it hides the menu.
    * - ``disable(title, why)``
@@ -1468,13 +1469,16 @@ which they show, and asks the menu about each event:
        of a note
    * - ``set(title, v)``
      - Gives a row another value. It fails when there is no such row or
-       ``v`` is not in the list of the choice.
+       ``v`` is not in the list that the choice has.
    * - ``show()``, ``show(x, y)``
      - Opens the menu at a side of the window, or at a point of it, such
        as ``show(&x, &y)`` for the menu of a right click. A menu always
        opens inside the window.
    * - ``hide()``
      - Closes it
+   * - ``fits()``
+     - Succeeds if the open menu shows all of its rows, and fails if it
+       scrolls
    * - ``event(e)``
      - Gives it an event of the window. Returns the title of the row that
        the event chose, or an empty string when the event did something
@@ -1500,6 +1504,23 @@ the choice under it. When there are more rows than the window has room
 for, the wheel or a drag scrolls them. A click outside closes the menu,
 and ``event()`` fails for it, so that the scene gets the click.
 
+Some choices have no fixed list, such as a speed that stops at both ends.
+The program adds such a choice without ``values`` and gives it each new
+value. The field ``way`` is -1 when the last event stepped a choice back,
+and otherwise 1:
+
+::
+
+   menu.choice("Speed", "s")
+   menu.set("Speed", speed)
+   ...
+   if menu.event(e) == "Speed" then {
+      speed +:= menu.way
+      speed >:= 10
+      speed <:= 1
+      menu.set("Speed", speed)
+      }
+
 These fields say how a menu looks and behaves. A program sets them before
 it opens the menu:
 
@@ -1517,6 +1538,14 @@ it opens the menu:
      - ``"left"``
      - Where ``show()`` opens it: ``"left"``, ``"right"`` or
        ``"center"``
+   * - ``above``, ``below``
+     - 0
+     - The pixels that ``show()`` leaves free at the top and at the bottom
+       of the window, for a title line or a bar of keys
+   * - ``apart``
+     - null
+     - The pixels from one row to the next. The rows move closer when the
+       window is low, but no closer than the text needs, as with null.
    * - ``away``
      - null
      - The seconds after which a menu that nobody uses hides. Null leaves
