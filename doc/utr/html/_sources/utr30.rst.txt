@@ -1976,7 +1976,8 @@ takes effect at the next ``Refresh()``.
    * - ``sampler2D``
      - The record of a ``Texture()``, or a texture handle; error
        101 if not. It is white until it is set. A shader can have
-       eight.
+       eight. ``texture()`` mixes the four pixels around a place, and
+       ``texelFetch()`` gives a single one.
 
 ``&null`` stands for the value that the shader gives the setting.
 Uniforms of other types, and arrays, keep what the shader gives
