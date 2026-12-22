@@ -490,9 +490,8 @@ int pushmatrix_rd(wbp w, dptr f)
 int section_length(wbp w)
 {
    wsp ws = w->window;
-   int i, tmp, flag=0;
-   tended struct descrip flist, save_flist, fname;
-   tended struct b_list *funclist;
+   int i, flag=0;
+   tended struct descrip flist, save_flist;
    tended struct b_list *hp;
    tended struct b_lelem *bp;
    tended struct b_record *rp;
@@ -523,13 +522,7 @@ int section_length(wbp w)
       }
       if (is:record(flist)) {
          rp = BlkD(flist, Record);
-         fname = rp->fields[0];
-         tmp=si_s2i(redraw3Dnames, StrLoc(fname));
-
-         if (tmp == -1) {
-            return Failed;
-            }
-         if ((tmp & ~0xf)==REDRAW_MARK) {
+         if (!is:null(gl_mark) && rp->recdesc == BlkLoc(gl_mark)) {
              /* the last section that is still open; one that is closed
                 has its count, which is 0 if it is empty */
              if (is:null(rp->fields[4])) {
@@ -582,7 +575,6 @@ int setdim(wbp w, char* s)
 /* this set the eyeup, eyedir, and the eyepos attributes */
 int seteye(wbp w, char *s)
 {
-   wcp wc = w->context;
 
    if (sscanf(s, " %lf , %lf , %lf , %lf , %lf , %lf , %lf , %lf , %lf ",
               &(w->window->eyeposx), &(w->window->eyeposy), &(w->window->eyeposz),
@@ -600,7 +592,6 @@ int seteye(wbp w, char *s)
 int seteyedir(wbp w, char *s)
 {
    char *s2 = s;
-   wcp wc = w->context;
 
    while (isspace(*s2)) s2++;
    /* find the x-coordinate of eyedir */
@@ -646,7 +637,6 @@ int seteyedir(wbp w, char *s)
 int seteyepos(wbp w, char *s)
 {
    char *s2 =s;
-   wcp wc = w->context;
 
    /* parse string */
    while (isspace(*s2)) s2++;
@@ -696,7 +686,6 @@ int seteyepos(wbp w, char *s)
 int seteyeup(wbp w, char *s)
 {
    char *s2 = s;
-   wcp wc = w->context;
 
    while (isspace(*s2)) s2++;
 
@@ -1122,6 +1111,7 @@ int create_display_list(wbp w, int size)
 
    w->window->funclist.dword = D_List;
    w->window->listserial = w->context->serial;
+   w->context->listwindow = w->window;
    w->window->listshared = 0;
    w->window->listordered = (w->context->layer != 0 || w->context->overlay);
 
@@ -1217,11 +1207,13 @@ void dlist_put(wbp w, dptr f)
 {
    wsp ws = w->window;
 
-   if (ws->listserial != w->context->serial) {
+   /* a context may have changed since, on the list of another window */
+   if (ws->listserial != w->context->serial || w->context->listwindow != ws) {
       if (ws->listserial != 0)
          ws->listshared = 1;
       dlist_attribs(w);
       ws->listserial = w->context->serial;
+      w->context->listwindow = ws;
       }
    c_put(&(ws->funclist), f);
 }

@@ -685,6 +685,7 @@ typedef struct _wcontext {
      struct u3d_attrs a3d;              /* all of them at once */
      struct { U3D_ATTRS };              /* or by name: wc->dim */
      };
+  struct _wstate *listwindow;           /* whose list it was put on last */
 #endif                                  /* Graphics3D */
 } wcontext, *wcp;
 
@@ -835,6 +836,7 @@ typedef struct _wstate {
   GLXContext    ctx;                    /* context for "gl" windows */
   GLXPbuffer    pbuf;                   /* what a hidden one draws on */
   int           pbufw, pbufh;           /* and its size */
+  int           readw, readh;           /* the size when last read back */
 #endif                                  /* XWindows */
 #ifdef MSWindows
   HGLRC         ctx;
