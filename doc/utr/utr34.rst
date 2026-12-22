@@ -224,7 +224,7 @@ such as a window that was dragged, ``dt`` is no more than ``maxdt``.
    * - ``time``
      - The seconds that ``update()`` has been given so far.
    * - ``fps``
-     - The frames drawn per second, lately.
+     - The frames drawn per second, over the last half second.
    * - ``maxfps``
      - No more frames are drawn in a second than this. The default
        is null, for no limit but that of the display.

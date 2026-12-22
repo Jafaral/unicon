@@ -3739,6 +3739,86 @@ vec3
 </tr>
 <tr>
 <td>
+<code>scenenormal</code>
+</td>
+<td>
+vec3
+</td>
+<td>
+<code>surface()</code>
+: the normal, in the scene.
+</td>
+</tr>
+<tr>
+<td>
+<code>depth</code>
+</td>
+<td>
+float
+</td>
+<td>
+<code>surface()</code>
+: the distance to the eye.
+</td>
+</tr>
+<tr>
+<td>
+<code>albedo</code>
+</td>
+<td>
+vec4
+</td>
+<td>
+<code>surface()</code>
+: the color of the surface and its texture before any light, with its opacity.
+</td>
+</tr>
+<tr>
+<td>
+<code>sun</code>
+, 
+<code>suncolor</code>
+</td>
+<td>
+vec3
+</td>
+<td>
+<code>surface()</code>
+: the direction to the sun, as seen from the eye, and its diffuse color. The sun is the first light that is on and far away, one with 
+<code>from</code>
+ or 
+<code>position</code>
+. 
+<code>suncolor</code>
+ is black when there is none.
+</td>
+</tr>
+<tr>
+<td>
+<code>ambient</code>
+</td>
+<td>
+vec3
+</td>
+<td>
+<code>surface()</code>
+: the ambient light at the point, from all the lights together.
+</td>
+</tr>
+<tr>
+<td>
+<code>fogcolor</code>
+</td>
+<td>
+vec3
+</td>
+<td>
+<code>surface()</code>
+: the color of the fog, or black without fog.
+</td>
+</tr>
+<tr>
+<td>
 <code>size</code>
 </td>
 <td>
@@ -3779,6 +3859,25 @@ vec4
 <code>at</code>
  goes from 0,0 in the lower left corner of the frame to 1,1 in the upper right one.
 </p>
+<p>
+A direction that is told as seen from the eye goes with others of that kind: 
+<code>dot(normal, sun)</code>
+ is how much a surface faces the sun, and 
+<code>dot(view, -sun)</code>
+ how much the eye looks towards it. Shadows are on the color that 
+<code>surface()</code>
+ gets, and not on 
+<code>suncolor</code>
+. The shader below lets the sun through leaves that it is behind:
+</p>
+<pre><code class="language-text">leaves := &quot;&quot;&quot;
+   vec4 surface(vec4 color) {
+      float through = max(dot(view, -sun), 0.0);
+      return vec4(color.rgb + albedo.rgb * suncolor * through,
+                  color.a);
+   }
+   &quot;&quot;&quot;
+</code></pre>
 <p>
 <strong>
 Settings.

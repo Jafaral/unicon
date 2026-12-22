@@ -1874,6 +1874,29 @@ The functions can read these values:
    * - ``view``
      - vec3
      - ``surface()``: the direction to the eye, as seen from it.
+   * - ``scenenormal``
+     - vec3
+     - ``surface()``: the normal, in the scene.
+   * - ``depth``
+     - float
+     - ``surface()``: the distance to the eye.
+   * - ``albedo``
+     - vec4
+     - ``surface()``: the color of the surface and its texture
+       before any light, with its opacity.
+   * - ``sun``, ``suncolor``
+     - vec3
+     - ``surface()``: the direction to the sun, as seen from the
+       eye, and its diffuse color. The sun is the first light that
+       is on and far away, one with ``from`` or ``position``.
+       ``suncolor`` is black when there is none.
+   * - ``ambient``
+     - vec3
+     - ``surface()``: the ambient light at the point, from all the
+       lights together.
+   * - ``fogcolor``
+     - vec3
+     - ``surface()``: the color of the fog, or black without fog.
    * - ``size``
      - vec2
      - ``screen()``: the size of the frame, in pixels.
@@ -1889,6 +1912,23 @@ lines. A pattern made from them stays on a sphere that moves, and
 one made from ``scene`` runs on from one thing to the next.
 ``at`` goes from 0,0 in the lower left corner of the frame to 1,1
 in the upper right one.
+
+A direction that is told as seen from the eye goes with others of
+that kind: ``dot(normal, sun)`` is how much a surface faces the
+sun, and ``dot(view, -sun)`` how much the eye looks towards it.
+Shadows are on the color that ``surface()`` gets, and not on
+``suncolor``. The shader below lets the sun through leaves that
+it is behind:
+
+::
+
+   leaves := """
+      vec4 surface(vec4 color) {
+         float through = max(dot(view, -sun), 0.0);
+         return vec4(color.rgb + albedo.rgb * suncolor * through,
+                     color.a);
+      }
+      """
 
 **Settings.** What a shader declares as ``uniform`` can be set
 from the program: ``params`` is a table of values by their names.

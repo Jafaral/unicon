@@ -1896,12 +1896,33 @@ Name & Type & Value \\
 \texttt{normal} & vec3 & \texttt{shape(\allowbreak{})}: the normal, in the coordinates of \texttt{p}. \texttt{surface(\allowbreak{})}: the normal, as seen from the eye. \\
 \texttt{point} & vec3 & \texttt{surface(\allowbreak{})}: what \texttt{p} was in \texttt{shape(\allowbreak{})}. \\
 \texttt{view} & vec3 & \texttt{surface(\allowbreak{})}: the direction to the eye, as seen from it. \\
+\texttt{scenenormal} & vec3 & \texttt{surface(\allowbreak{})}: the normal, in the scene. \\
+\texttt{depth} & float & \texttt{surface(\allowbreak{})}: the distance to the eye. \\
+\texttt{albedo} & vec4 & \texttt{surface(\allowbreak{})}: the color of the surface and its texture before any light, with its opacity. \\
+\texttt{sun}, \texttt{suncolor} & vec3 & \texttt{surface(\allowbreak{})}: the direction to the sun, as seen from the eye, and its diffuse color. The sun is the first light that is on and far away, one with \texttt{from} or \texttt{position}. \texttt{suncolor} is black when there is none. \\
+\texttt{ambient} & vec3 & \texttt{surface(\allowbreak{})}: the ambient light at the point, from all the lights together. \\
+\texttt{fogcolor} & vec3 & \texttt{surface(\allowbreak{})}: the color of the fog, or black without fog. \\
 \texttt{size} & vec2 & \texttt{screen(\allowbreak{})}: the size of the frame, in pixels. \\
 \texttt{frame(\allowbreak{}at)} & vec4 & \texttt{screen(\allowbreak{})}: the color of the frame at another point. \\
 \end{longtable}
 
 
 \texttt{p} and \texttt{point} are in the units that the program draws in. They are measured from the middle of a shape that is drawn at an \texttt{x}, \texttt{y} and \texttt{z}, such as a sphere, from the origin of a model, and from the origin of the coordinates for polygons and lines. A pattern made from them stays on a sphere that moves, and one made from \texttt{scene} runs on from one thing to the next. \texttt{at} goes from 0,0 in the lower left corner of the frame to 1,1 in the upper right one.
+
+
+A direction that is told as seen from the eye goes with others of that kind: \texttt{dot(\allowbreak{}normal,\allowbreak{}\uscribettsp{}sun)} is how much a surface faces the sun, and \texttt{dot(\allowbreak{}view,\allowbreak{}\uscribettsp{}-\allowbreak{}sun)} how much the eye looks towards it. Shadows are on the color that \texttt{surface(\allowbreak{})} gets, and not on \texttt{suncolor}. The shader below lets the sun through leaves that it is behind:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+leaves := """
+   vec4 surface(vec4 color) \{
+      float through = max(dot(view, -sun), 0.0);
+      return vec4(color.rgb + albedo.rgb * suncolor * through,
+                  color.a);
+   \}
+   """
+\end{Verbatim}
+\end{uscribeshaded}
 
 
 \textbf{Settings.} What a shader declares as \texttt{uniform} can be set from the program: \texttt{params} is a table of values by their names. The field \texttt{params} of the record holds every setting that the shader declares, with the value that the declaration gives it, or zero, where the program gave none. A value that changes there takes effect at the next \texttt{Refresh(\allowbreak{})}.
