@@ -89,8 +89,11 @@ there, as ``Normals()`` does.
   ``gl_model``: an animated model from a DirectX ``.x`` text
   file or a glTF 2.0 file (``.gltf`` or ``.glb``), whose fields
   select the animation and its frame, speed, looping and fades,
-  and move single bones
+  and move single bones, and say how large the model is
   (:ref:`section 7.13 <sec-models>`).
+- ``MultMatrix(W, model, bone)``, new with these arguments, goes to
+  the place of a bone of a ``DrawModel()`` record, so that a figure
+  carries what is drawn next (:ref:`section 7.13 <sec-models>`).
 - ``Colors(W, c1, c2, ...)`` or ``Colors(W, L)``: colors of
   their own for the vertices of the polygons, lines and points
   drawn from then on, in place of the diffuse color;
@@ -1473,6 +1476,9 @@ field           default      what it is
                              second
 ``bones``                    a table of the names of the model's
                              bones; a value moves that bone
+``bounds``                   a list of six numbers: the least
+                             ``x``, ``y`` and ``z`` of the model
+                             and the greatest
 ==============  ===========  ======================================
 
 The field ``instance`` is the renderer's own.
@@ -1534,6 +1540,32 @@ animation plays:
    guard.bones["Head"] := [40, 0, 1, 0]      # look aside
    guard.bones["Spine"] := [-10, 1, 0, 0]    # and lean
    guard.bones["Head"] := &null        # as the animation has it
+
+``MultMatrix(W, model, bone)`` goes to the place of a bone, where
+``model`` is the record and ``bone`` the name of one of its bones.
+What is drawn next has its origin at the bone's joint and turns with
+it, but keeps its own size. Every redraw finds the bone in the pose
+that the model has then, so the program makes the call only once,
+after ``DrawModel()``, and what it draws there goes along with every
+animation. A name that the model does not have is run-time error 205,
+at the call or at the next redraw:
+
+::
+
+   guard := DrawModel(W, x, 0, z, "guard.x", "Walk")
+   PushMatrix(W)
+   MultMatrix(W, guard, "RightHand")
+   DrawModel(W, 0, 0, 0, "lantern.x")
+   PopMatrix(W)
+
+``bounds`` holds the size of the model in the pose it was made in, in
+its own units and from its own origin. A model that is to be two units
+high is drawn after a ``Scale()`` by two over its height:
+
+::
+
+   b := guard.bounds
+   high := 2.0 / (b[5] - b[2])
 
 A model is placed like any other shape: at ``x``, ``y``, ``z``
 under the transformations in effect, so ``Rotate()`` turns it and
@@ -1628,8 +1660,8 @@ file.
 
 .. figure:: utr30/models.png
 
-   Wave, ThumbsUp, Dance, Punch, Jump, Idle with the head turned,
-   and Death.
+   Wave with a ball in the hand, ThumbsUp, Dance with a hat, Punch,
+   Jump, Idle with the head turned, and Death.
 
 The loader keeps a model as one array of vertices, each with up
 to four bones and their weights, triangles grouped by material,

@@ -291,7 +291,17 @@ Programs written for earlier releases run unchanged. The language gains nine fun
 <code>.gltf</code>
  or 
 <code>.glb</code>
-), whose fields select the animation and its frame, speed, looping and fades, and move single bones (
+), whose fields select the animation and its frame, speed, looping and fades, and move single bones, and say how large the model is (
+<a href="utr30.html#sec-models">section 7.13</a>
+).
+</p>
+</li>
+<li>
+<p>
+<code>MultMatrix(W, model, bone)</code>
+, new with these arguments, goes to the place of a bone of a 
+<code>DrawModel()</code>
+ record, so that a figure carries what is drawn next (
 <a href="utr30.html#sec-models">section 7.13</a>
 ).
 </p>
@@ -3083,6 +3093,39 @@ a table of the names of the model's
 bones; a value moves that bone
 </td>
 </tr>
+<tr>
+<td>
+<code>bounds</code>
+</td>
+<td>
+</td>
+<td>
+a list of six numbers: the least
+</td>
+</tr>
+<tr>
+<td>
+</td>
+<td>
+</td>
+<td>
+<code>x</code>
+, 
+<code>y</code>
+ and 
+<code>z</code>
+ of the model
+</td>
+</tr>
+<tr>
+<td>
+</td>
+<td>
+</td>
+<td>
+and the greatest
+</td>
+</tr>
 </tbody>
 </table>
 <p>
@@ -3152,6 +3195,31 @@ every write(key(guard.bones))       # Hips, Spine, Head, ...
 guard.bones[&quot;Head&quot;] := [40, 0, 1, 0]      # look aside
 guard.bones[&quot;Spine&quot;] := [-10, 1, 0, 0]    # and lean
 guard.bones[&quot;Head&quot;] := &amp;null        # as the animation has it
+</code></pre>
+<p>
+<code>MultMatrix(W, model, bone)</code>
+ goes to the place of a bone, where 
+<code>model</code>
+ is the record and 
+<code>bone</code>
+ the name of one of its bones. What is drawn next has its origin at the bone's joint and turns with it, but keeps its own size. Every redraw finds the bone in the pose that the model has then, so the program makes the call only once, after 
+<code>DrawModel()</code>
+, and what it draws there goes along with every animation. A name that the model does not have is run-time error 205, at the call or at the next redraw:
+</p>
+<pre><code class="language-unicon">guard := DrawModel(W, x, 0, z, &quot;guard.x&quot;, &quot;Walk&quot;)
+PushMatrix(W)
+MultMatrix(W, guard, &quot;RightHand&quot;)
+DrawModel(W, 0, 0, 0, &quot;lantern.x&quot;)
+PopMatrix(W)
+</code></pre>
+<p>
+<code>bounds</code>
+ holds the size of the model in the pose it was made in, in its own units and from its own origin. A model that is to be two units high is drawn after a 
+<code>Scale()</code>
+ by two over its height:
+</p>
+<pre><code class="language-text">b := guard.bounds
+high := 2.0 / (b[5] - b[2])
 </code></pre>
 <p>
 A model is placed like any other shape: at 
@@ -3301,6 +3369,18 @@ procedure main(args)
    figs[7].loop := 0                    # falls once and stays down
    figs[6].bones[&quot;Head&quot;] := [35, 0, 0, 1]       # the idler looks aside
 
+   # a ball in the hand of the first one, and a hat for the dancer
+   Fg(w, &quot;diffuse yellow; ambient yellow&quot;)
+   PushMatrix(w)
+   MultMatrix(w, figs[1], &quot;Palm1_R&quot;)
+   DrawSphere(w, 0, 0.6, 0, 0.35)
+   PopMatrix(w)
+   Fg(w, &quot;diffuse red; ambient red&quot;)
+   PushMatrix(w)
+   MultMatrix(w, figs[3], &quot;Head&quot;)
+   DrawCylinder(w, 0, 1.3, 0, 1.2, 0.7, 0)
+   PopMatrix(w)
+
    if \args[2] then {
       every i := 1 to *figs do
          figs[i].frame := poses[i][2] * figs[i].animations[poses[i][1]]
@@ -3321,9 +3401,9 @@ procedure main(args)
       }
 end
 </code></pre>
-<figure class="figure" id="figure-figure-15-wave-thumbsup-dance-punch-jump-idle-with-the-head-turned-and-death">
-<img src="utr30/models.png" alt="Wave, ThumbsUp, Dance, Punch, Jump, Idle with the head turned,">
-<figcaption>Figure 15: Wave, ThumbsUp, Dance, Punch, Jump, Idle with the head turned, and Death.</figcaption>
+<figure class="figure" id="figure-figure-15-wave-with-a-ball-in-the-hand-thumbsup-dance-with-a-hat-punch-jump-idle-with-the-head-turned-and-death">
+<img src="utr30/models.png" alt="Wave with a ball in the hand, ThumbsUp, Dance with a hat, Punch,">
+<figcaption>Figure 15: Wave with a ball in the hand, ThumbsUp, Dance with a hat, Punch, Jump, Idle with the head turned, and Death.</figcaption>
 </figure>
 <p>
 The loader keeps a model as one array of vertices, each with up to four bones and their weights, triangles grouped by material, the frames of the skeleton and the keys of each animation set. Posing gives one matrix for each bone: its keys, or the frame's own transformation where the animation has none, are interpolated at the time asked, multiplied down the skeleton, and combined with the bone's offset matrix. Keys may be matrices or separate rotations, scalings and translations; rotations are interpolated as quaternions. A glTF file is read into the same model, and its keys are kept as glTF gives them: a rotation, a scaling and a translation, each blended on its own and then put together as glTF puts a node's transformation together. Its images are kept as their bytes and decoded, through a private temporary file that is removed at once, the first time a display needs the texture. During a fade the matrix a bone has in its parent is taken apart into a position, a rotation and a scaling, each is blended with the part of the pose the fade started from, and the matrix is put together again. The matrices of 

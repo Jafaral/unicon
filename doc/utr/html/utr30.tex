@@ -116,7 +116,12 @@ Programs written for earlier releases run unchanged. The language gains nine fun
 
 \item 
 
-\texttt{DrawModel(\allowbreak{}W,\allowbreak{}\uscribettsp{}x,\allowbreak{}\uscribettsp{}y,\allowbreak{}\uscribettsp{}z,\allowbreak{}\uscribettsp{}model,\allowbreak{}\uscribettsp{}animation)}, record \texttt{gl\_\allowbreak{}model}: an animated model from a DirectX \texttt{.\allowbreak{}x} text file or a glTF 2.0 file (\texttt{.\allowbreak{}gltf} or \texttt{.\allowbreak{}glb}), whose fields select the animation and its frame, speed, looping and fades, and move single bones (\hyperref[utr30-sec-models]{section 7.13}).
+\texttt{DrawModel(\allowbreak{}W,\allowbreak{}\uscribettsp{}x,\allowbreak{}\uscribettsp{}y,\allowbreak{}\uscribettsp{}z,\allowbreak{}\uscribettsp{}model,\allowbreak{}\uscribettsp{}animation)}, record \texttt{gl\_\allowbreak{}model}: an animated model from a DirectX \texttt{.\allowbreak{}x} text file or a glTF 2.0 file (\texttt{.\allowbreak{}gltf} or \texttt{.\allowbreak{}glb}), whose fields select the animation and its frame, speed, looping and fades, and move single bones, and say how large the model is (\hyperref[utr30-sec-models]{section 7.13}).
+
+
+\item 
+
+\texttt{MultMatrix(\allowbreak{}W,\allowbreak{}\uscribettsp{}model,\allowbreak{}\uscribettsp{}bone)}, new with these arguments, goes to the place of a bone of a \texttt{DrawModel(\allowbreak{})} record, so that a figure carries what is drawn next (\hyperref[utr30-sec-models]{section 7.13}).
 
 
 \item 
@@ -1559,6 +1564,9 @@ field & default & what it is \\
  &  & second \\
 \texttt{bones} &  & a table of the names of the model's \\
  &  & bones; a value moves that bone \\
+\texttt{bounds} &  & a list of six numbers: the least \\
+ &  & \texttt{x}, \texttt{y} and \texttt{z} of the model \\
+ &  & and the greatest \\
 \end{longtable}
 
 
@@ -1593,6 +1601,29 @@ every write(key(guard.bones))       # Hips, Spine, Head, ...
 guard.bones["Head"] := [40, 0, 1, 0]      # look aside
 guard.bones["Spine"] := [-10, 1, 0, 0]    # and lean
 guard.bones["Head"] := &null        # as the animation has it
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+\texttt{MultMatrix(\allowbreak{}W,\allowbreak{}\uscribettsp{}model,\allowbreak{}\uscribettsp{}bone)} goes to the place of a bone, where \texttt{model} is the record and \texttt{bone} the name of one of its bones. What is drawn next has its origin at the bone's joint and turns with it, but keeps its own size. Every redraw finds the bone in the pose that the model has then, so the program makes the call only once, after \texttt{DrawModel(\allowbreak{})}, and what it draws there goes along with every animation. A name that the model does not have is run-time error 205, at the call or at the next redraw:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+guard := DrawModel(W, x, 0, z, "guard.x", "Walk")
+PushMatrix(W)
+MultMatrix(W, guard, "RightHand")
+DrawModel(W, 0, 0, 0, "lantern.x")
+PopMatrix(W)
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+\texttt{bounds} holds the size of the model in the pose it was made in, in its own units and from its own origin. A model that is to be two units high is drawn after a \texttt{Scale(\allowbreak{})} by two over its height:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+b := guard.bounds
+high := 2.0 / (b[5] - b[2])
 \end{Verbatim}
 \end{uscribeshaded}
 
@@ -1651,6 +1682,18 @@ procedure main(args)
    figs[7].loop := 0                    # falls once and stays down
    figs[6].bones["Head"] := [35, 0, 0, 1]       # the idler looks aside
 
+   # a ball in the hand of the first one, and a hat for the dancer
+   Fg(w, "diffuse yellow; ambient yellow")
+   PushMatrix(w)
+   MultMatrix(w, figs[1], "Palm1_R")
+   DrawSphere(w, 0, 0.6, 0, 0.35)
+   PopMatrix(w)
+   Fg(w, "diffuse red; ambient red")
+   PushMatrix(w)
+   MultMatrix(w, figs[3], "Head")
+   DrawCylinder(w, 0, 1.3, 0, 1.2, 0.7, 0)
+   PopMatrix(w)
+
    if \textbackslash{}args[2] then \{
       every i := 1 to *figs do
          figs[i].frame := poses[i][2] * figs[i].animations[poses[i][1]]
@@ -1676,7 +1719,7 @@ end
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=0.9\linewidth]{utr30/models.png}
-\caption{Wave, ThumbsUp, Dance, Punch, Jump, Idle with the head turned, and Death.}
+\caption{Wave with a ball in the hand, ThumbsUp, Dance with a hat, Punch, Jump, Idle with the head turned, and Death.}
 \end{figure}
 
 
