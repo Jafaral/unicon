@@ -977,6 +977,9 @@ one works for any other.
      - The combining marks the script uses.
    * - ``punct``
      - ASCII punctuation and the script's own.
+   * - ``ucase``, ``lcase``
+     - The upper and lower case letters, as csets like ``&ucase`` and
+       ``&lcase``; empty in a script without case.
    * - ``number(s)``
      - ``s``, written only in the language's digits, as an integer.
    * - ``strip(s, c)``
