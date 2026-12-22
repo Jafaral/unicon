@@ -566,6 +566,10 @@ functions report no error message: an error, such as the size of
 ``&null``, is their answer, and ``unicon_status()`` gives its
 number and text.
 
+When there is no memory for a value or its text, a function that
+makes or reads it returns NULL, 0 or -1 in the same way, and
+``unicon_status()`` is ``UNICON_ERROR``.
+
 ``unicon_global()`` returns the value of a global variable of the
 program, or NULL if there is none.
 
