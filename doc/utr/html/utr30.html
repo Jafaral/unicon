@@ -64,7 +64,7 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#sec-lines">7.5 Lines and points
 </a></li>
-<li class="toc-l2"><a href="#7-6-3d-text">7.6 3D text
+<li class="toc-l2"><a href="#sec-text">7.6 3D text
 </a></li>
 <li class="toc-l2"><a href="#sec-picking">7.7 Picking
 </a></li>
@@ -323,7 +323,11 @@ Programs written for earlier releases run unchanged. The language gains nine fun
 </ul>
 <p>
 <code>DrawString()</code>
- on a 3D window returns its display-list record, as the other 3D drawing functions do.
+ on a 3D window returns its display-list record, as the other 3D drawing functions do. It joins the letters of scripts such as Arabic, and draws them from right to left. 
+<code>Font()</code>
+ takes the families of the system's fonts and the names of font files there, and fails when a file does not exist (
+<a href="utr30.html#sec-text">section 7.6</a>
+).
 </p>
 <p>
 The sound functions have one form in every build (
@@ -1520,7 +1524,7 @@ end
 <img src="utr30/lines.png" alt="Wide lines. The strip keeps its width as it goes away.">
 <figcaption>Figure 5: Wide lines. The strip keeps its width as it goes away.</figcaption>
 </figure>
-<h3 id="7-6-3d-text">
+<h3 id="sec-text">
 7.6 3D text
 </h3>
 <p>
@@ -1595,8 +1599,56 @@ Outlines are read in font units. Curves are flattened into 3 to 12 line segments
 [<a class="cite" href="#cite-eberly-earclipping">9</a>]. Glyph images for the texture style are rendered at 48 pixels per em into 1024 by 1024 single-channel textures, and the pixmap and bitmap styles get their own pages at the font's size. Outlines and glyph images are made the first time a glyph is drawn and kept with the font, which holds the glyph images of the eight sizes and styles drawn most recently.
 </p>
 <p>
-Strings are UTF-8. A byte that does not start a well-formed UTF-8 sequence is taken as a Latin-1 character, so existing Latin-1 strings still draw. Text is not shaped: there is one glyph per character, from left to right, with the font's kerning applied. The string's position is multiplied by 64 before layout, as in earlier releases, so programs place text with the same numbers as before.
+Strings are UTF-8. A byte that does not start a well-formed UTF-8 sequence is taken as a Latin-1 character, so existing Latin-1 strings still draw. The string's position is multiplied by 64 before layout, as in earlier releases, so programs place text with the same numbers as before.
 </p>
+<p>
+The font can be one of Unicon's four portable families, which are drawn from the TrueType fonts that Unicon ships, any other family that the system has, or the name of a TrueType or OpenType file:
+</p>
+<pre><code class="language-text">Font(W, &quot;sans,24&quot;)
+Font(W, &quot;DejaVu Sans,24,bold,texture&quot;)
+Font(W, &quot;fonts/Amiri-Regular.ttf,24&quot;)
+</code></pre>
+<p>
+<code>Font()</code>
+ fails when there is no such file. A family is found as it is for 2D text. A character that the font lacks is drawn from a font of the system that has it, at the same size, so a string in several scripts needs no change of font.
+</p>
+<p>
+Letters of Arabic, Hebrew, Devanagari and other scripts that join, change or stack are chosen and placed by HarfBuzz 
+[<a class="cite" href="#cite-harfbuzz">10</a>], in builds that have the library. These builds also order each line by the Unicode Bidirectional Algorithm 
+[<a class="cite" href="#cite-uax9">11</a>]. The string holds its characters in reading order, and the first letter in it tells the direction of the line. An Arabic line runs from right to left, and the numbers and the Latin words in it from left to right. The marks U+200E and U+200F, which draw nothing, set the direction where the first letter does not. The characters that embed, override or isolate a direction have no effect.
+</p>
+<p>
+The position is always that of the left end of the line. 
+<code>TextWidth()</code>
+ gives the width of the text as drawn, in the overlay, and so where to start a line that ends at the right:
+</p>
+<pre><code class="language-unicon">s := &quot;مرحبا بكم في Unicon&quot;
+DrawString(hud, WAttrib(hud, &quot;width&quot;) - 20 - TextWidth(hud, s), 40, s)
+</code></pre>
+<p>
+Without HarfBuzz there is one glyph per character, from left to right. Letters of Latin, Greek, Cyrillic and East Asian scripts are drawn that way in every build, with the font's kerning.
+</p>
+<pre><code class="language-unicon"># Lines in several scripts, drawn in one font.
+procedure main(args)
+   local w, hud, s, y
+   w := open(&quot;shaping&quot;, &quot;gl&quot;, &quot;size=480,250&quot;, &quot;bg=black&quot;) |
+      stop(&quot;no 3D window: &quot;, &amp;errortext)
+   hud := Clone(w, &quot;overlay=on&quot;, &quot;font=sans,24&quot;, &quot;fg=white&quot;)
+   y := 40
+   every s := &quot;السلام عليكم&quot; | &quot;مَرْحَبًا بِكُم في Unicon&quot; |
+         &quot;النتيجة: 12 من 20&quot; | &quot;שלום Unicon&quot; | &quot;नमस्ते Unicon&quot; do {
+      DrawString(hud, 20, y, s)
+      y +:= 44
+      }
+   Refresh(w)
+   if \args[1] then WriteImage(w, args[1])
+   else Event(w)
+end
+</code></pre>
+<figure class="figure" id="figure-figure-6-lines-in-several-scripts-drawn-in-one-font">
+<img src="utr30/shaping.png" alt="Lines in several scripts, drawn in one font.">
+<figcaption>Figure 6: Lines in several scripts, drawn in one font.</figcaption>
+</figure>
 <p>
 <code>DrawString()</code>
  on a 3D window returns its display-list record, as the other 3D drawing functions do.
@@ -1624,9 +1676,9 @@ procedure main(args)
    else Event(w)
 end
 </code></pre>
-<figure class="figure" id="figure-figure-6-the-five-styles-drawn-extrude-draws-as-polygon">
+<figure class="figure" id="figure-figure-7-the-five-styles-drawn-extrude-draws-as-polygon">
 <img src="utr30/text3d.png" alt="The five styles drawn. ``extrude`` draws as ``polygon``.">
-<figcaption>Figure 6: The five styles drawn. ``extrude`` draws as ``polygon``.</figcaption>
+<figcaption>Figure 7: The five styles drawn. ``extrude`` draws as ``polygon``.</figcaption>
 </figure>
 <h3 id="sec-picking">
 7.7 Picking
@@ -1791,9 +1843,9 @@ procedure main(args)
    else Event(w)
 end
 </code></pre>
-<figure class="figure" id="figure-figure-7-the-default-flat-toon-and-rim-looks-from-the-left-in-front-of-cubes-in-fog">
+<figure class="figure" id="figure-figure-8-the-default-flat-toon-and-rim-looks-from-the-left-in-front-of-cubes-in-fog">
 <img src="utr30/looks.png" alt="The default, flat, toon and rim looks, from the left, in front of cubes in fog.">
-<figcaption>Figure 7: The default, flat, toon and rim looks, from the left, in front of cubes in fog.</figcaption>
+<figcaption>Figure 8: The default, flat, toon and rim looks, from the left, in front of cubes in fog.</figcaption>
 </figure>
 <p>
 The renderer draws all of this in its one shader program; the look and fog are a few more uniforms.
@@ -2208,9 +2260,9 @@ procedure main(args)
    else Event(w)
 end
 </code></pre>
-<figure class="figure" id="figure-figure-8-the-rocket-after-1-5-seconds-left-and-after-2-4-right">
+<figure class="figure" id="figure-figure-9-the-rocket-after-1-5-seconds-left-and-after-2-4-right">
 <img src="utr30/rocket.png" alt="The rocket after 1.5 seconds, left, and after 2.4, right.">
-<figcaption>Figure 8: The rocket after 1.5 seconds, left, and after 2.4, right.</figcaption>
+<figcaption>Figure 9: The rocket after 1.5 seconds, left, and after 2.4, right.</figcaption>
 </figure>
 <pre><code class="language-unicon"># Every kind of particles, each from an emitter of its own.
 procedure main(args)
@@ -2240,9 +2292,9 @@ procedure main(args)
    else Event(w)
 end
 </code></pre>
-<figure class="figure" id="figure-figure-9-smoke-flame-spark-dust-steam-rain-and-snow-from-the-left-after-five-seconds">
+<figure class="figure" id="figure-figure-10-smoke-flame-spark-dust-steam-rain-and-snow-from-the-left-after-five-seconds">
 <img src="utr30/particle-kinds.png" alt="Smoke, flame, spark, dust, steam, rain and snow, from the left, after five seconds.">
-<figcaption>Figure 9: Smoke, flame, spark, dust, steam, rain and snow, from the left, after five seconds.</figcaption>
+<figcaption>Figure 10: Smoke, flame, spark, dust, steam, rain and snow, from the left, after five seconds.</figcaption>
 </figure>
 <p>
 The frontend keeps only when and where each particle started and a number to vary it by, and forgets particles that have lived 1.25 lives. An emitter that a redraw passes by is forgotten after the next. During a redraw, particles are drawn after everything else, so that what is drawn later in the list shows through them; they are depth tested but do not write depth. The backend draws each emitter with one instanced draw of a second, small shader program, which works out every particle's motion, size, color and fading from its age.
@@ -2466,9 +2518,9 @@ procedure main(args)
    else Event(w)
 end
 </code></pre>
-<figure class="figure" id="figure-figure-10-the-scene-with-no-effect-and-with-each-kind-at-its-defaults">
+<figure class="figure" id="figure-figure-11-the-scene-with-no-effect-and-with-each-kind-at-its-defaults">
 <img src="utr30/effects.png" alt="The scene with no effect, and with each kind at its defaults.">
-<figcaption>Figure 10: The scene with no effect, and with each kind at its defaults.</figcaption>
+<figcaption>Figure 11: The scene with no effect, and with each kind at its defaults.</figcaption>
 </figure>
 <p>
 <strong>
@@ -2636,9 +2688,9 @@ procedure main(args)
    else Event(w)
 end
 </code></pre>
-<figure class="figure" id="figure-figure-11-the-gradient-sky-left-and-the-panorama-right">
+<figure class="figure" id="figure-figure-12-the-gradient-sky-left-and-the-panorama-right">
 <img src="utr30/skybox.png" alt="The gradient sky, left, and the panorama, right.">
-<figcaption>Figure 11: The gradient sky, left, and the panorama, right.</figcaption>
+<figcaption>Figure 12: The gradient sky, left, and the panorama, right.</figcaption>
 </figure>
 <p>
 The backend draws one triangle that covers the window, with a fourth small shader program, at the far end of the depth range and with the depth test passing only where the depth is still the cleared one. Each pixel turns its place on the screen into a direction through the projection and the rotation of the view, and picks its color from that direction: by height for the colors, or by longitude and latitude in the panorama.
@@ -2803,9 +2855,9 @@ procedure main(args)
    else Event(w)
 end
 </code></pre>
-<figure class="figure" id="figure-figure-12-the-scene-left-and-turned-with-the-amount-at-0-4-right">
+<figure class="figure" id="figure-figure-13-the-scene-left-and-turned-with-the-amount-at-0-4-right">
 <img src="utr30/shadows.png" alt="The scene, left, and turned with the amount at 0.4, right.">
-<figcaption>Figure 12: The scene, left, and turned with the amount at 0.4, right.</figcaption>
+<figcaption>Figure 13: The scene, left, and turned with the amount at 0.4, right.</figcaption>
 </figure>
 <p>
 The program below casts shadows from a dim directional light and from a white spot above the scene.
@@ -2831,9 +2883,9 @@ procedure main(args)
    else Event(w)
 end
 </code></pre>
-<figure class="figure" id="figure-figure-13-shadows-from-a-spot-in-its-pool-of-light-and-from-a-directional-light">
+<figure class="figure" id="figure-figure-14-shadows-from-a-spot-in-its-pool-of-light-and-from-a-directional-light">
 <img src="utr30/spotshadows.png" alt="Shadows from a spot, in its pool of light, and from a directional">
-<figcaption>Figure 13: Shadows from a spot, in its pool of light, and from a directional light.</figcaption>
+<figcaption>Figure 14: Shadows from a spot, in its pool of light, and from a directional light.</figcaption>
 </figure>
 <p>
 For each light that casts shadows, the backend makes a shadow map, a 2048 by 2048 depth texture. A directional light's shadows are those of the sun, so its map is made from an orthographic view along the light; a spot's map is made in perspective from where the spot is, along its direction, a little wider than its cone. Before the frame is drawn, the display list is walked once more for each map, as seen from its light, drawing only depths into the map; the frame then looks up, at every pixel and for each of those lights, whether the map holds something nearer the light, over the 3 by 3 texels around it for softer edges. The lights' views take in a box around everything the last redraw drew, kept in scene coordinates so that moving the eye does not change it, with a little room for what moves, or around the point the eye looks at if 
@@ -3259,9 +3311,9 @@ procedure main(args)
       }
 end
 </code></pre>
-<figure class="figure" id="figure-figure-14-wave-thumbsup-dance-punch-jump-idle-with-the-head-turned-and-death">
+<figure class="figure" id="figure-figure-15-wave-thumbsup-dance-punch-jump-idle-with-the-head-turned-and-death">
 <img src="utr30/models.png" alt="Wave, ThumbsUp, Dance, Punch, Jump, Idle with the head turned,">
-<figcaption>Figure 14: Wave, ThumbsUp, Dance, Punch, Jump, Idle with the head turned, and Death.</figcaption>
+<figcaption>Figure 15: Wave, ThumbsUp, Dance, Punch, Jump, Idle with the head turned, and Death.</figcaption>
 </figure>
 <p>
 The loader keeps a model as one array of vertices, each with up to four bones and their weights, triangles grouped by material, the frames of the skeleton and the keys of each animation set. Posing gives one matrix for each bone: its keys, or the frame's own transformation where the animation has none, are interpolated at the time asked, multiplied down the skeleton, and combined with the bone's offset matrix. Keys may be matrices or separate rotations, scalings and translations; rotations are interpolated as quaternions. A glTF file is read into the same model, and its keys are kept as glTF gives them: a rotation, a scaling and a translation, each blended on its own and then put together as glTF puts a node's transformation together. Its images are kept as their bytes and decoded, through a private temporary file that is removed at once, the first time a display needs the texture. During a fade the matrix a bone has in its parent is taken apart into a position, a rotation and a scaling, each is blended with the part of the pose the fade started from, and the matrix is put together again. The matrices of 
@@ -3346,9 +3398,9 @@ procedure main(args)
    else Event(w)
 end
 </code></pre>
-<figure class="figure" id="figure-figure-15-see-through-spheres-and-a-fence-with-transparent-gaps">
+<figure class="figure" id="figure-figure-16-see-through-spheres-and-a-fence-with-transparent-gaps">
 <img src="utr30/seethru.png" alt="See-through spheres and a fence with transparent gaps.">
-<figcaption>Figure 15: See-through spheres and a fence with transparent gaps.</figcaption>
+<figcaption>Figure 16: See-through spheres and a fence with transparent gaps.</figcaption>
 </figure>
 <h3 id="sec-colors">
 7.15 Colors of vertices
@@ -3454,16 +3506,16 @@ procedure vertex(pts, cols, n, x, z)
              else if h &lt; 0.4 then &quot;forest green&quot; else &quot;white&quot;)
 end
 </code></pre>
-<figure class="figure" id="figure-figure-16-a-terrain-colored-by-height-and-lit">
+<figure class="figure" id="figure-figure-17-a-terrain-colored-by-height-and-lit">
 <img src="utr30/colors.png" alt="A terrain colored by height, and lit.">
-<figcaption>Figure 16: A terrain colored by height, and lit.</figcaption>
+<figcaption>Figure 17: A terrain colored by height, and lit.</figcaption>
 </figure>
 <h3 id="sec-shaders">
 7.16 Shaders of the program's own
 </h3>
 <p>
 Where the built-in looks and effects do not reach, a program can write the shader. Its source, in GLSL 
-[<a class="cite" href="#cite-glsl330">10</a>], is a Unicon string given where the name of a look or of an effect goes:
+[<a class="cite" href="#cite-glsl330">12</a>], is a Unicon string given where the name of a look or of an effect goes:
 </p>
 <pre><code class="language-text">Shading(W, source, amount, color, params)
 Effect(W, source, amount, color, params)
@@ -4043,9 +4095,9 @@ procedure cloth(w, x, y, z)
    PopMatrix(w)
 end
 </code></pre>
-<figure class="figure" id="figure-figure-17-lava-at-two-heats-water-a-flag-and-a-dissolving-robot">
+<figure class="figure" id="figure-figure-18-lava-at-two-heats-water-a-flag-and-a-dissolving-robot">
 <img src="utr30/shaders.png" alt="Lava at two heats, water, a flag and a dissolving robot.">
-<figcaption>Figure 17: Lava at two heats, water, a flag and a dissolving robot.</figcaption>
+<figcaption>Figure 18: Lava at two heats, water, a flag and a dissolving robot.</figcaption>
 </figure>
 <p>
 A shader is compiled when its source is first met, by a window, and kept with the window, looked up by the source; the settings are sent to it when a redraw reads them. The source goes after that of the renderer, in the vertex shader if it has 
@@ -4298,9 +4350,9 @@ procedure main(args)
       }
 end
 </code></pre>
-<figure class="figure" id="figure-figure-18-copies-of-a-section-and-instruments-in-the-overlay">
+<figure class="figure" id="figure-figure-19-copies-of-a-section-and-instruments-in-the-overlay">
 <img src="utr30/overlay.png" alt="Copies of a section, and instruments in the overlay.">
-<figcaption>Figure 18: Copies of a section, and instruments in the overlay.</figcaption>
+<figcaption>Figure 19: Copies of a section, and instruments in the overlay.</figcaption>
 </figure>
 <p>
 <code>DrawImage()</code>
@@ -4536,7 +4588,7 @@ All sounds are mixed by the runtime and given to SDL 3 or OpenAL as one stream, 
 On X11 the visual is still chosen as before. The GLX framebuffer configuration of that visual is looked up, and contexts are made with 
 <code>glXCreateContextAttribsARB</code>
  
-[<a class="cite" href="#cite-glxcreatecontext">11</a>]. It asks for the newest core profile there is, from 4.6 down to 3.3, since some drivers, NVIDIA's among them, give exactly the version asked for. A failure is reported as an X error, which is caught, and a window that cannot have a core context fails to open.
+[<a class="cite" href="#cite-glxcreatecontext">13</a>]. It asks for the newest core profile there is, from 4.6 down to 3.3, since some drivers, NVIDIA's among them, give exactly the version asked for. A failure is reported as an X error, which is caught, and a window that cannot have a core context fails to open.
 </p>
 <p>
 Texture names come from the display's table and are made with 
@@ -4559,7 +4611,7 @@ A window opened with
 </h3>
 <p>
 SDL builds 
-[<a class="cite" href="#cite-sdl3">12</a>] draw 3D windows differently. There is one hidden window with a root context that is never deleted. Each 3D window has its own context, which shares objects with the root context and renders into a framebuffer object the size of the window. An on-screen 3D window is an OpenGL window, and a finished frame is copied straight to it. It is read back into the window's canvas only when something needs the canvas, so 
+[<a class="cite" href="#cite-sdl3">14</a>] draw 3D windows differently. There is one hidden window with a root context that is never deleted. Each 3D window has its own context, which shares objects with the root context and renders into a framebuffer object the size of the window. An on-screen 3D window is an OpenGL window, and a finished frame is copied straight to it. It is read back into the window's canvas only when something needs the canvas, so 
 <code>Pixel()</code>
 , 
 <code>WriteImage()</code>
@@ -4587,7 +4639,7 @@ As before, SDL builds open 3D windows only on the main thread.
 macOS has no core profile older than 3.2. The SDL build asks for a core profile, forward compatible, and gets 4.1. The shader source declares 
 <code>#version 330 core</code>
  
-[<a class="cite" href="#cite-glsl330">10</a>], which 4.1 accepts, so one source serves every platform. On Apple silicon 
+[<a class="cite" href="#cite-glsl330">12</a>], which 4.1 accepts, so one source serves every platform. On Apple silicon 
 <code>WAttrib(w, &quot;glversion&quot;)</code>
  then reports a version that begins 
 <code>4.1 Metal</code>
@@ -4673,7 +4725,7 @@ X11
  asks the window manager with the 
 <code>_NET_WM_STATE_FULLSCREEN</code>
  state 
-[<a class="cite" href="#cite-ewmh">13</a>] when the window manager lists it as supported. A window that is not resizable has its size limits lifted while it is fullscreen. Without such a window manager, the window covers the screen itself: it moves to the top-left corner and takes the size of the display, and 
+[<a class="cite" href="#cite-ewmh">15</a>] when the window manager lists it as supported. A window that is not resizable has its size limits lifted while it is fullscreen. Without such a window manager, the window covers the screen itself: it moves to the top-left corner and takes the size of the display, and 
 <code>fullscreen=off</code>
  restores the old place and size.
 </p>
@@ -4821,6 +4873,10 @@ A redraw starts from the attributes that the display list began with
 <li>
 <p>
 <strong>
+EraseArea()
+</strong>
+, 
+<strong>
 DrawString()
 </strong>
 , 
@@ -4922,6 +4978,12 @@ The tests open 3D windows, subwindows and 2D windows next to them, and must run 
  draws an 
 <code>H</code>
  in each 3D text style and counts lit pixels in and around the letter. It checks that bitmap and pixmap text face the screen however the scene is turned, that UTF-8 and Latin-1 strings draw the same characters, and that a character beyond Latin-1 draws. It draws pixmap text at more sizes than glyph images are kept for, and the first size again.
+</p>
+</li>
+<li>
+<p>
+<code>shaping</code>
+ measures and draws lines that run from right to left and letters that join, and opens a font by the name of its file.
 </p>
 </li>
 <li>
@@ -5395,16 +5457,22 @@ David Turner and Robert Wilhelm and Werner Lemberg. &quot;The FreeType Project&q
 <li id="cite-eberly-earclipping" value="9">
 David Eberly. &quot;Triangulation by Ear Clipping&quot;. Geometric Tools. 2002.
 </li>
-<li id="cite-glsl330" value="10">
+<li id="cite-harfbuzz" value="10">
+&quot;HarfBuzz Manual&quot;. https://harfbuzz.github.io. 2024.
+</li>
+<li id="cite-uax9" value="11">
+Mark Davis. &quot;Unicode Bidirectional Algorithm&quot;. 2023.
+</li>
+<li id="cite-glsl330" value="12">
 John Kessenich. &quot;The OpenGL Shading Language, Language Version 3.30&quot;. Khronos Group. 2010.
 </li>
-<li id="cite-glxcreatecontext" value="11">
+<li id="cite-glxcreatecontext" value="13">
 Khronos Group. &quot;GLX_ARB_create_context and GLX_ARB_create_context_profile&quot;. OpenGL extension specifications, OpenGL Registry. 2009.
 </li>
-<li id="cite-sdl3" value="12">
+<li id="cite-sdl3" value="14">
 Sam Lantinga and others. &quot;Simple DirectMedia Layer, version 3&quot;. Cross-platform multimedia library.
 </li>
-<li id="cite-ewmh" value="13">
+<li id="cite-ewmh" value="15">
 freedesktop.org. &quot;Extended Window Manager Hints&quot;. Window manager specification.
 </li>
 </ol></div>

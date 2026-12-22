@@ -131,7 +131,7 @@ Programs written for earlier releases run unchanged. The language gains nine fun
 
 \end{itemize}
 
-\texttt{DrawString(\allowbreak{})} on a 3D window returns its display-list record, as the other 3D drawing functions do.
+\texttt{DrawString(\allowbreak{})} on a 3D window returns its display-list record, as the other 3D drawing functions do. It joins the letters of scripts such as Arabic, and draws them from right to left. \texttt{Font(\allowbreak{})} takes the families of the system's fonts and the names of font files there, and fails when a file does not exist (\hyperref[utr30-sec-text]{section 7.6}).
 
 
 The sound functions have one form in every build (\hyperref[utr30-sec-sound]{section 7.20}):
@@ -789,7 +789,7 @@ end
 \subsection*{7.6 3D text}
 \phantomsection
 \addcontentsline{toc}{subsection}{7.6 3D text}
-\label{utr30-7-6-3d-text}
+\label{utr30-sec-text}
 
 3D text is drawn with FreeType. A 3D font names one of six styles, as before:
 
@@ -818,7 +818,64 @@ Style & How it is drawn \\
 Outlines are read in font units. Curves are flattened into 3 to 12 line segments depending on their length. Each filled contour is joined with the holes inside it into a single ring, which is then cut into triangles by ear clipping [9]. Glyph images for the texture style are rendered at 48 pixels per em into 1024 by 1024 single-channel textures, and the pixmap and bitmap styles get their own pages at the font's size. Outlines and glyph images are made the first time a glyph is drawn and kept with the font, which holds the glyph images of the eight sizes and styles drawn most recently.
 
 
-Strings are UTF-8. A byte that does not start a well-formed UTF-8 sequence is taken as a Latin-1 character, so existing Latin-1 strings still draw. Text is not shaped: there is one glyph per character, from left to right, with the font's kerning applied. The string's position is multiplied by 64 before layout, as in earlier releases, so programs place text with the same numbers as before.
+Strings are UTF-8. A byte that does not start a well-formed UTF-8 sequence is taken as a Latin-1 character, so existing Latin-1 strings still draw. The string's position is multiplied by 64 before layout, as in earlier releases, so programs place text with the same numbers as before.
+
+
+The font can be one of Unicon's four portable families, which are drawn from the TrueType fonts that Unicon ships, any other family that the system has, or the name of a TrueType or OpenType file:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+Font(W, "sans,24")
+Font(W, "DejaVu Sans,24,bold,texture")
+Font(W, "fonts/Amiri-Regular.ttf,24")
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+\texttt{Font(\allowbreak{})} fails when there is no such file. A family is found as it is for 2D text. A character that the font lacks is drawn from a font of the system that has it, at the same size, so a string in several scripts needs no change of font.
+
+
+Letters of Arabic, Hebrew, Devanagari and other scripts that join, change or stack are chosen and placed by HarfBuzz [10], in builds that have the library. These builds also order each line by the Unicode Bidirectional Algorithm [11]. The string holds its characters in reading order, and the first letter in it tells the direction of the line. An Arabic line runs from right to left, and the numbers and the Latin words in it from left to right. The marks U+200E and U+200F, which draw nothing, set the direction where the first letter does not. The characters that embed, override or isolate a direction have no effect.
+
+
+The position is always that of the left end of the line. \texttt{TextWidth(\allowbreak{})} gives the width of the text as drawn, in the overlay, and so where to start a line that ends at the right:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+s := "مرحبا بكم في Unicon"
+DrawString(hud, WAttrib(hud, "width") - 20 - TextWidth(hud, s), 40, s)
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+Without HarfBuzz there is one glyph per character, from left to right. Letters of Latin, Greek, Cyrillic and East Asian scripts are drawn that way in every build, with the font's kerning.
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+# Lines in several scripts, drawn in one font.
+procedure main(args)
+   local w, hud, s, y
+   w := open("shaping", "gl", "size=480,250", "bg=black") |
+      stop("no 3D window: ", &errortext)
+   hud := Clone(w, "overlay=on", "font=sans,24", "fg=white")
+   y := 40
+   every s := "السلام عليكم" | "مَرْحَبًا بِكُم في Unicon" |
+         "النتيجة: 12 من 20" | "שלום Unicon" | "नमस्ते Unicon" do \{
+      DrawString(hud, 20, y, s)
+      y +:= 44
+      \}
+   Refresh(w)
+   if \textbackslash{}args[1] then WriteImage(w, args[1])
+   else Event(w)
+end
+\end{Verbatim}
+\end{uscribeshaded}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\linewidth]{utr30/shaping.png}
+\caption{Lines in several scripts, drawn in one font.}
+\end{figure}
 
 
 \texttt{DrawString(\allowbreak{})} on a 3D window returns its display-list record, as the other 3D drawing functions do.
@@ -1768,7 +1825,7 @@ end
 \addcontentsline{toc}{subsection}{7.16 Shaders of the program's own}
 \label{utr30-sec-shaders}
 
-Where the built-in looks and effects do not reach, a program can write the shader. Its source, in GLSL [10], is a Unicon string given where the name of a look or of an effect goes:
+Where the built-in looks and effects do not reach, a program can write the shader. Its source, in GLSL [12], is a Unicon string given where the name of a look or of an effect goes:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -2332,7 +2389,7 @@ All sounds are mixed by the runtime and given to SDL 3 or OpenAL as one stream, 
 \addcontentsline{toc}{subsection}{8.1 X11}
 \label{utr30-8-1-x11}
 
-On X11 the visual is still chosen as before. The GLX framebuffer configuration of that visual is looked up, and contexts are made with \texttt{glXCreateContextAttribsARB} [11]. It asks for the newest core profile there is, from 4.6 down to 3.3, since some drivers, NVIDIA's among them, give exactly the version asked for. A failure is reported as an X error, which is caught, and a window that cannot have a core context fails to open.
+On X11 the visual is still chosen as before. The GLX framebuffer configuration of that visual is looked up, and contexts are made with \texttt{glXCreateContextAttribsARB} [13]. It asks for the newest core profile there is, from 4.6 down to 3.3, since some drivers, NVIDIA's among them, give exactly the version asked for. A failure is reported as an X error, which is caught, and a window that cannot have a core context fails to open.
 
 
 Texture names come from the display's table and are made with \texttt{glGenTextures(\allowbreak{})} in whatever context was current. A core profile binds only names made in its own share group. So the core contexts of a display all share with one extra context of that display, and with its version. That context is never made current and lives as long as the display. Window contexts are destroyed when their windows close, and the share group survives them, so a closing window first deletes its own buffers, meshes and glyph textures, with its context current. The mesh caches are kept per window.
@@ -2345,7 +2402,7 @@ A window opened with \texttt{canvas=\allowbreak{}hidden} has no X window to draw
 \addcontentsline{toc}{subsection}{8.2 SDL}
 \label{utr30-sec-sdl}
 
-SDL builds [12] draw 3D windows differently. There is one hidden window with a root context that is never deleted. Each 3D window has its own context, which shares objects with the root context and renders into a framebuffer object the size of the window. An on-screen 3D window is an OpenGL window, and a finished frame is copied straight to it. It is read back into the window's canvas only when something needs the canvas, so \texttt{Pixel(\allowbreak{})}, \texttt{WriteImage(\allowbreak{})} and \texttt{CopyArea(\allowbreak{})} see what was drawn. Subwindows, and every window with \texttt{UNICON\_\allowbreak{}GLDIRECT=\allowbreak{}0}, read each frame back.
+SDL builds [14] draw 3D windows differently. There is one hidden window with a root context that is never deleted. Each 3D window has its own context, which shares objects with the root context and renders into a framebuffer object the size of the window. An on-screen 3D window is an OpenGL window, and a finished frame is copied straight to it. It is read back into the window's canvas only when something needs the canvas, so \texttt{Pixel(\allowbreak{})}, \texttt{WriteImage(\allowbreak{})} and \texttt{CopyArea(\allowbreak{})} see what was drawn. Subwindows, and every window with \texttt{UNICON\_\allowbreak{}GLDIRECT=\allowbreak{}0}, read each frame back.
 
 
 The root context is made with the newest core profile there is, from 4.6 down to 3.3, forward compatible on macOS, and every window context with the same version. The context attributes are set again before every context is made, because SDL's own 2D renderers change them. If no core profile root context can be made, no 3D window opens.
@@ -2361,7 +2418,7 @@ As before, SDL builds open 3D windows only on the main thread.
 \addcontentsline{toc}{subsection}{8.3 macOS}
 \label{utr30-8-3-macos}
 
-macOS has no core profile older than 3.2. The SDL build asks for a core profile, forward compatible, and gets 4.1. The shader source declares \texttt{\#version\uscribettsp{}330\uscribettsp{}core} [10], which 4.1 accepts, so one source serves every platform. On Apple silicon \texttt{WAttrib(\allowbreak{}w,\allowbreak{}\uscribettsp{}"glversion")} then reports a version that begins \texttt{4.\allowbreak{}1\uscribettsp{}Metal}.
+macOS has no core profile older than 3.2. The SDL build asks for a core profile, forward compatible, and gets 4.1. The shader source declares \texttt{\#version\uscribettsp{}330\uscribettsp{}core} [12], which 4.1 accepts, so one source serves every platform. On Apple silicon \texttt{WAttrib(\allowbreak{}w,\allowbreak{}\uscribettsp{}"glversion")} then reports a version that begins \texttt{4.\allowbreak{}1\uscribettsp{}Metal}.
 
 \subsection*{8.4 Windows}
 \phantomsection
@@ -2398,7 +2455,7 @@ The two kinds of view behave differently when a window is resized. With the defa
 
 \item 
 
-\textbf{X11} asks the window manager with the \texttt{\_\allowbreak{}NET\_\allowbreak{}WM\_\allowbreak{}STATE\_\allowbreak{}FULLSCREEN} state [13] when the window manager lists it as supported. A window that is not resizable has its size limits lifted while it is fullscreen. Without such a window manager, the window covers the screen itself: it moves to the top-left corner and takes the size of the display, and \texttt{fullscreen=\allowbreak{}off} restores the old place and size.
+\textbf{X11} asks the window manager with the \texttt{\_\allowbreak{}NET\_\allowbreak{}WM\_\allowbreak{}STATE\_\allowbreak{}FULLSCREEN} state [15] when the window manager lists it as supported. A window that is not resizable has its size limits lifted while it is fullscreen. Without such a window manager, the window covers the screen itself: it moves to the top-left corner and takes the size of the display, and \texttt{fullscreen=\allowbreak{}off} restores the old place and size.
 
 
 \item 
@@ -2470,7 +2527,7 @@ Images are not pixel-identical to those of earlier releases. The differences bel
 
 \item 
 
-\textbf{DrawString()}, \textbf{DrawLine()}, \textbf{DrawPoint()}, \textbf{DrawPolygon()} and \textbf{DrawSegment()} with \texttt{buffer=\allowbreak{}on} leave it to \texttt{Refresh(\allowbreak{})} to show the frame, as the other drawing functions do; earlier releases showed it at each of these calls. \texttt{DrawString(\allowbreak{})} with 3 arguments and no string is run-time error 103.
+\textbf{EraseArea()}, \textbf{DrawString()}, \textbf{DrawLine()}, \textbf{DrawPoint()}, \textbf{DrawPolygon()} and \textbf{DrawSegment()} with \texttt{buffer=\allowbreak{}on} leave it to \texttt{Refresh(\allowbreak{})} to show the frame, as the other drawing functions do; earlier releases showed it at each of these calls. \texttt{DrawString(\allowbreak{})} with 3 arguments and no string is run-time error 103.
 
 
 \item 
@@ -2510,6 +2567,11 @@ The tests open 3D windows, subwindows and 2D windows next to them, and must run 
 \item 
 
 \texttt{font3d} draws an \texttt{H} in each 3D text style and counts lit pixels in and around the letter. It checks that bitmap and pixmap text face the screen however the scene is turned, that UTF-8 and Latin-1 strings draw the same characters, and that a character beyond Latin-1 draws. It draws pixmap text at more sizes than glyph images are kept for, and the first size again.
+
+
+\item 
+
+\texttt{shaping} measures and draws lines that run from right to left and letters that join, and opens a font by the name of its file.
 
 
 \item 
@@ -2749,16 +2811,22 @@ David Turner and Robert Wilhelm and Werner Lemberg. "The FreeType Project". Font
 \bibitem[9]{cite-eberly-earclipping}
 David Eberly. "Triangulation by Ear Clipping". Geometric Tools. 2002.
 
-\bibitem[10]{cite-glsl330}
+\bibitem[10]{cite-harfbuzz}
+"HarfBuzz Manual". https://harfbuzz.github.io. 2024.
+
+\bibitem[11]{cite-uax9}
+Mark Davis. "Unicode Bidirectional Algorithm". 2023.
+
+\bibitem[12]{cite-glsl330}
 John Kessenich. "The OpenGL Shading Language, Language Version 3.30". Khronos Group. 2010.
 
-\bibitem[11]{cite-glxcreatecontext}
+\bibitem[13]{cite-glxcreatecontext}
 Khronos Group. "GLX\_ARB\_create\_context and GLX\_ARB\_create\_context\_profile". OpenGL extension specifications, OpenGL Registry. 2009.
 
-\bibitem[12]{cite-sdl3}
+\bibitem[14]{cite-sdl3}
 Sam Lantinga and others. "Simple DirectMedia Layer, version 3". Cross-platform multimedia library.
 
-\bibitem[13]{cite-ewmh}
+\bibitem[15]{cite-ewmh}
 freedesktop.org. "Extended Window Manager Hints". Window manager specification.
 
 \end{thebibliography}
