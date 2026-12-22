@@ -134,6 +134,26 @@ Programs written for earlier releases run unchanged. The language gains nine fun
 \texttt{DrawString(\allowbreak{})} on a 3D window returns its display-list record, as the other 3D drawing functions do.
 
 
+The sound functions have one form in every build (\hyperref[utr30-sec-sound]{section 7.20}):
+
+\begin{itemize}
+\item 
+
+\texttt{PlayAudio(\allowbreak{}W,\allowbreak{}\uscribettsp{}x,\allowbreak{}\uscribettsp{}attributes.\allowbreak{}.\allowbreak{}.\allowbreak{})} plays a sound file, or a list of samples, and returns the number of the sound. \texttt{W}, a 3D window, can be left out. The attributes are \texttt{loop}, \texttt{volume}, \texttt{pitch}, \texttt{rate}, and \texttt{at} and \texttt{reach}, which place the sound in the scene.
+
+
+\item 
+
+\texttt{VAttrib(\allowbreak{}n,\allowbreak{}\uscribettsp{}attributes.\allowbreak{}.\allowbreak{}.\allowbreak{})} sets or gets the attributes of the sound \texttt{n} while it plays, and fails once it has ended.
+
+
+\item 
+
+\texttt{StopAudio(\allowbreak{}n)} stops the sound \texttt{n}; \texttt{StopAudio(\allowbreak{})} stops all that loop.
+
+
+\end{itemize}
+
 These window attributes are new or change:
 
 \begin{itemize}
@@ -2237,6 +2257,71 @@ DrawSphere(rocks, 2, 0, -5, 1)
 
 
 What the bindings draw goes on the display list in the order in which it is drawn. Where another binding goes on, a record with its attributes, named \texttt{Attribs}, goes on the list first, so that a redraw draws each thing with the attributes of the binding that drew it. A program that draws through one binding has no such records. Look and fog are taken from the records of \texttt{Shading(\allowbreak{})} and \texttt{Fog(\allowbreak{})}, so a change to one of these holds for all that the binding drew with it.
+
+\subsection*{7.20 Sound in the scene}
+\phantomsection
+\addcontentsline{toc}{subsection}{7.20 Sound in the scene}
+\label{utr30-sec-sound}
+
+\texttt{PlayAudio(\allowbreak{})} starts a sound and returns its number, with which \texttt{VAttrib(\allowbreak{})} changes the sound while it plays and \texttt{StopAudio(\allowbreak{})} ends it. A sound with a place is heard from the eye of the window, louder as the eye comes near and on the side where it is:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+fire := PlayAudio(W, "fire.wav", "loop=on", "at=12,0,-30")
+shot := PlayAudio("shot.wav", "volume=0.6")
+...
+VAttrib(fire, "at=" || x || "," || y || "," || z)
+if VAttrib(shot) then write("it is still playing")
+StopAudio(fire)
+\end{Verbatim}
+\end{uscribeshaded}
+
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}}
+\hline
+Attribute & Default & What it is \\
+\hline
+\endfirsthead
+\hline
+Attribute & Default & What it is \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+\texttt{loop} & \texttt{off} & \texttt{on} plays the sound over and over. Any number of sounds can loop. Set to \texttt{off}, the sound plays to its end. \\
+\texttt{volume} & 1 & From 0 to 1. \\
+\texttt{pitch} & 1 & How many times as fast it plays, from 0.01 to 100; 2 is an octave higher. \\
+\texttt{at} & \texttt{off} & \texttt{x,\allowbreak{}y,\allowbreak{}z}, the place of the sound in the coordinates of the scene, or \texttt{off} for none. \\
+\texttt{reach} & 8 & How far from its place it is half as loud. \\
+\texttt{rate} & 44100 & Samples a second of a list; for \texttt{PlayAudio(\allowbreak{})} alone. \\
+\end{longtable}
+
+
+A placed sound at distance \emph{d} has the volume \emph{v} / (1 + (\emph{d} / \emph{reach})\textsuperscript{2}), as a lamp whose attenuation is \texttt{1,\allowbreak{}0,\allowbreak{}q}. It is heard as one channel, and its side is that of the eye's right and left. A redraw moves the ear to where the eye is, so what is heard goes with what is shown. The window is \texttt{W}, or the subject window \texttt{\&window} if \texttt{W} is left out; with neither, the ear is at 0,0,0 and looks towards negative z.
+
+
+The sound comes from a WAV file of 8 to 32 bits a sample or of reals, from an Ogg Vorbis file where the library for it is present, or from a list or array of numbers from -1 to 1:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+beep := list(4410)
+every i := 1 to *beep do beep[i] := 0.3 * sin(i * 0.0627)
+PlayAudio(beep)                   # 440 Hz for a tenth of a second
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+A MIDI file plays where the system has a sequencer, macOS and Windows, one at a time and always looping, with no place and no pitch; its volume can be set on Windows.
+
+
+\texttt{VAttrib(\allowbreak{}n,\allowbreak{}\uscribettsp{}"volume")}, with a name and no value, returns the value, and \texttt{VAttrib(\allowbreak{}n)} returns \texttt{n}; both fail when the sound has ended. The number of a sound is not given to another one, so \texttt{StopAudio(\allowbreak{}n)} never stops a sound that began later.
+
+
+32 sounds can play together. One more takes the place of the oldest that does not loop, and \texttt{PlayAudio(\allowbreak{})} fails if all of them do. It also fails for a file that is not there or is no sound, for a number out of range, and where there is no audio device or Unicon was built without audio. A value of the wrong type is error 103, or 102 in a list of samples, and an unknown attribute or word error 205.
+
+
+All sounds are mixed by the runtime and given to SDL 3 or OpenAL as one stream, so that they are the same with both.
 
 \section*{8. Contexts per window system}
 \phantomsection
