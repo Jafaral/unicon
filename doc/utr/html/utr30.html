@@ -428,6 +428,16 @@ These window attributes are new or change:
 </li>
 <li>
 <p>
+<code>resolution</code>
+, new, sets with how many pixels the scene of a 3D window with 
+<code>buffer=on</code>
+ is drawn, before it is enlarged to the window's size (
+<a href="utr30.html#sec-view">section 9</a>
+).
+</p>
+</li>
+<li>
+<p>
 <code>fullscreen</code>
 , new, is 
 <code>on</code>
@@ -4798,6 +4808,29 @@ The two kinds of view behave differently when a window is resized. With the defa
  gives the default view, since 
 <code>tan(53.13/2)</code>
  is 0.5.
+</p>
+<p>
+<code>resolution</code>
+ draws the scene with fewer pixels than the window has and enlarges it, which is faster where each pixel takes long to color: in a large window, on a phone, and with shadows, effects or shaders of the program's own. A value above 1 is how many pixels the shorter side gets, and one up to 1 is a part of the width and height.
+</p>
+<pre><code class="language-unicon">WAttrib(w, &quot;resolution=720&quot;)     # 1280 by 720 in a 16:9 window
+WAttrib(w, &quot;resolution=0.5&quot;)     # a quarter of the pixels
+WAttrib(w, &quot;resolution=1&quot;)       # every pixel, the default
+</code></pre>
+<p>
+A window whose shorter side has no more pixels than the value asks for draws every pixel. The overlay, with its text and menus, always has all of the window's pixels. 
+<code>linewidth</code>
+ stays in pixels of the window, but a line is at least one of the scene's pixels wide. The attribute may also be given in 
+<code>open()</code>
+, and 
+<code>WAttrib(w, &quot;resolution&quot;)</code>
+ reports it. It takes effect at the next 
+<code>Refresh()</code>
+ of a window with 
+<code>buffer=on</code>
+; with 
+<code>buffer=off</code>
+ every pixel is drawn. A value that is 0 or less, or that is not a number, makes the assignment fail.
 </p>
 <h2 id="sec-fullscreen">
 10. The 

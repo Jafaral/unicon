@@ -179,6 +179,11 @@ These window attributes are new or change:
 
 \item 
 
+\texttt{resolution}, new, sets with how many pixels the scene of a 3D window with \texttt{buffer=\allowbreak{}on} is drawn, before it is enlarged to the window's size (\hyperref[utr30-sec-view]{section 9}).
+
+
+\item 
+
 \texttt{fullscreen}, new, is \texttt{on} or \texttt{off} and makes a 2D or 3D window fill the screen (\hyperref[utr30-sec-fullscreen]{section 10}).
 
 
@@ -2463,6 +2468,20 @@ The default viewing volume has not changed. The near plane is at distance 0.25 a
 
 
 The two kinds of view behave differently when a window is resized. With the default, the width always spans the same view, so a taller window shows more above and below. With an angle, the height always spans the same view, so a wider window shows more at the sides. In a square window, \texttt{fovangle=\allowbreak{}53.\allowbreak{}130102} gives the default view, since \texttt{tan(\allowbreak{}53.\allowbreak{}13/\allowbreak{}2)} is 0.5.
+
+
+\texttt{resolution} draws the scene with fewer pixels than the window has and enlarges it, which is faster where each pixel takes long to color: in a large window, on a phone, and with shadows, effects or shaders of the program's own. A value above 1 is how many pixels the shorter side gets, and one up to 1 is a part of the width and height.
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+WAttrib(w, "resolution=720")     # 1280 by 720 in a 16:9 window
+WAttrib(w, "resolution=0.5")     # a quarter of the pixels
+WAttrib(w, "resolution=1")       # every pixel, the default
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+A window whose shorter side has no more pixels than the value asks for draws every pixel. The overlay, with its text and menus, always has all of the window's pixels. \texttt{linewidth} stays in pixels of the window, but a line is at least one of the scene's pixels wide. The attribute may also be given in \texttt{open(\allowbreak{})}, and \texttt{WAttrib(\allowbreak{}w,\allowbreak{}\uscribettsp{}"resolution")} reports it. It takes effect at the next \texttt{Refresh(\allowbreak{})} of a window with \texttt{buffer=\allowbreak{}on}; with \texttt{buffer=\allowbreak{}off} every pixel is drawn. A value that is 0 or less, or that is not a number, makes the assignment fail.
 
 \section*{10. The \texttt{fullscreen} attribute}
 \phantomsection
