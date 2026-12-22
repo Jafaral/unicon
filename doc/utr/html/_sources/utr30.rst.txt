@@ -2148,8 +2148,9 @@ heard goes with what is shown. The window is ``W``, or the
 subject window ``&window`` if ``W`` is left out; with neither,
 the ear is at 0,0,0 and looks towards negative z.
 
-The sound comes from a WAV file of 8 to 32 bits a sample or of
-reals, from an Ogg Vorbis file where the library for it is
+The sound comes from a WAV file (8 to 32 bits a sample, reals,
+A-law, mu-law, and the ADPCM of IMA and of Microsoft), from an
+Ogg Vorbis file where the library for it is
 present, or from a list or array of numbers from -1 to 1:
 
 ::
