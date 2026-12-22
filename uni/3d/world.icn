@@ -1,0 +1,1080 @@
+# world.icn - a whole scene, put together by calls or read from a file, in
+# which the scripts of a Story play
+#
+#  Author : Jafar Al-Gharaibeh
+#
+
+package game
+
+import graphics3d
+
+# a place in the scene, and the level ground around it
+record Spot(name, x, z, r)
+
+#
+# World(w): the land and all that stands and walks on it, in the window w,
+# which it makes the &window, or in &window.  A scene belongs to the
+# &window, which stays the window of the World while the scene is built
+# and played.  It is a Story, so its scripts speak and wait as those of
+# any other.  Each of the methods from seed() to particles() adds one
+# thing.  include(file) reads them from a file, with one word to a line:
+#
+#    sky      #3f78b8 #d4e4ee #8a8f80
+#    sun      0.6 0.7 -0.4  ambient=#8c98ac
+#    spot     camp 0 0 6  label="The Camp"
+#    land     100 high=14 hills=22
+#    shape    tree
+#      color  #5b4030
+#      cone   0 0 0  1.6 0.22 0.16 6
+#      color  #1f4a24..#4c7a31          # each tree has one of its own
+#      cone   0 1.2 0  2.4 1.3
+#    shape    statue statue.gltf solid=0.5
+#    place    statue 2 3 turn=90
+#    scatter  tree 160 0.7 1.3
+#    actor    guard robot.x 4 5 says="Halt!" patrol=camp,gate
+#
+# Blanks end a value, and quotes keep one with blanks together.  The values
+# are those of the method of that name, in its order; name=value gives the
+# one of that name, as up=3 or name="the door".  On spot, place and actor a
+# name that the method does not have is a property, which about() returns.
+# What follows a "#" and a blank is a comment.  The lines can be in any
+# order, but for those of a shape, which follow it.
+#
+# Things that have a name can be found, moved and discarded.  All others
+# become one mesh, so that thousands of them are drawn fast.
+#
+# A method that cannot do what it is told fails, and problem says why.
+#
+class World : Story(
+   terrain,          # the land, once something stands on it
+   obstacles,        # and what is in the way there
+   shapes,           # the MeshBuilders and the models of the shapes, by name
+   spots,            # the Spots, by name
+   things,           # the objects and actors that have a name
+   tags,             # sets of things, by tag
+   cells,            # how many squares the land has along each side
+   problem,          # why a method failed
+   land_size, land_hills, land_high, land_tones, land_paths,
+   land_shift, scene_dice,       # what seed() sets
+   land_sealevel, land_seacolor, # of the water
+   land_sheet,       # its color, its section and its polygon, once drawn
+   scene_still,      # the mesh of all that has no name
+   scene_blocks,     # the Obstacles that things are, by thing
+   scene_order,      # the things, as they came
+   scene_facts,      # the tables that about() returns, by thing or Spot
+   scene_clone,      # the clone of window that the scene is drawn with
+   shape_models,     # the names of the shapes that are models
+   shape_solids,     # the radius that was given for a shape, by name
+   shape_last,
+   shape_feet, shape_ranges,     # what was found out about a shape
+   scene_count,      # of the names that were made up
+   scene_specs,      # the values that each word of a file takes
+   air_fog, air_sky, air_shadows, air_effects,   # the records of these
+   air_sun,          # the color and the ambient light of the sun
+   scene_lights      # the numbers of the lamps
+   )
+
+   #
+   # include(file) - add what the file says.  Fails if the file cannot be
+   # read or a line makes no sense; problem then begins with the name of the
+   # file and the number of the line.  The lines before that one may have
+   # been carried out.
+   #
+   method include(file)
+      local lines, l, pass, tasks, lands
+      lines := []
+      scene_read(file, lines, [], "") | fail
+      # the paths and the land need the spots, what stands on the land needs
+      # all of these, what is scattered keeps off what stands, and the
+      # characters go to work when all is there
+      tasks := []
+      lands := 0
+      every pass := 1 to 4 do
+         every l := !lines do
+            if scene_pass(l[3]) = pass then {
+               problem := &null
+               if l[3] == "land" & (lands +:= 1) > 1 then
+                  problem := "a second land"
+               else if scene_word(l, tasks) then next
+               /problem := l[3] || " failed"
+               return scene_fail(l[1] || ":" || l[2] || ": " || problem)
+               }
+      every l := !tasks do {
+         problem := &null
+         if not scene_task(l[2], l[3], l[4]) then {
+            /problem := l[3] || " failed"
+            return scene_fail(l[1][1] || ":" || l[1][2] || ": " || problem)
+            }
+         }
+      draw_still()
+      return
+   end
+
+   method scene_fail(why)
+      problem := why
+      fail
+   end
+
+   # put the lines of a file, and of those that it includes, into lines,
+   # each with its file, its number, its word, its values and the directory
+   # of the file
+   method scene_read(file, lines, above, from)
+      local f, n, l, line, dir, s
+      if file == !above then return scene_fail(from || file || " includes itself")
+      if *above >= 16 then return scene_fail(from || "more than 16 files deep")
+      f := open(file) | return scene_fail(if *from > 0 then
+         from || "no file \"" || file || "\"" else file || ": cannot be read")
+      dir := ""
+      file ? while dir ||:= tab(upto('/\\')) || move(1)
+      n := 0
+      while line := read(f) do {
+         n +:= 1
+         if not (l := scene_split(line)) then {
+            close(f)
+            return scene_fail(file || ":" || n || ": " || problem)
+            }
+         if *l = 0 then next
+         if l[1] == "include" then {
+            if not (*l = 2 & type(l[2]) == "string") then {
+               close(f)
+               return scene_fail(file || ":" || n || ": include needs a file")
+               }
+            # beside this file, or as it is written
+            s := if stat(dir || l[2]) then dir || l[2] else l[2]
+            if not scene_read(s, lines, above ||| [file],
+                              file || ":" || n || ": ") then {
+               close(f)
+               fail
+               }
+            }
+         else put(lines, [file, n, l[1], l[2:0], dir])
+         }
+      close(f)
+      return
+   end
+
+   # the word and the values in a line; one with a name is a list of the
+   # name and the value.  Fails for a quote that is not closed.
+   method scene_split(line)
+      local l, s, name
+      l := []
+      line ? repeat {
+         tab(many(' \t\r'))
+         if pos(0) | (="#" & (pos(0) | any(' \t\r'))) then return l
+         name := &null
+         if *l > 0 & any(&letters) then
+            name := 1(tab(many(&letters ++ &digits ++ '_')), ="=")
+         if ="\"" then {
+            s := tab(upto('"')) | return scene_fail("a quote is not closed")
+            move(1)
+            }
+         else s := tab(upto(' \t\r') | 0)
+         put(l, if \name then [name, s] else s)
+         }
+   end
+
+   method scene_pass(w)
+      return case w of {
+         "seed" | "spot" | "sky" | "sun" | "fog" | "shadows" | "effect": 1
+         "land" | "water" | "path" | "shape" | "color" | "box" | "cone" |
+         "ball" | "roof": 2
+         "scatter": 4
+         default: 3
+         }
+   end
+
+   #
+   # scene_word(l, tasks) - do what a line of a file says.  For each word
+   # there is the number of values that it needs, and the name of each one
+   # and what it is: a number, a color, a range of colors, a string, a file,
+   # or a picture or a color.  "+" is for a word that takes properties, "*"
+   # for one that takes more values like its last.  What a character is to
+   # do is put into tasks.
+   #
+   method scene_word(l, tasks)
+      local w, names, kinds, need, plus, star, args, props, x, i, j, r, k
+      w := l[3]
+      props := table()
+      if /scene_specs[w] then {
+         # a word of the program
+         args := []
+         every x := !l[4] do
+            if type(x) == "list" then {
+               if member(props, x[1]) then
+                  return scene_fail(w || " has \"" || x[1] || "\" twice")
+               props[x[1]] := x[2]
+               }
+            else put(args, x)
+         return other_word(w, args, props)
+         }
+      names := []
+      kinds := []
+      scene_specs[w] ? {
+         need := integer(tab(upto(' ')))
+         while tab(many(' ')) do
+            if ="+" then plus := 1
+            else if ="*" then star := 1
+            else {
+               put(names, tab(upto(':')))
+               move(1)
+               put(kinds, move(1))
+               }
+         }
+      args := list(*names)
+      i := 0
+      every x := !l[4] do
+         if type(x) == "string" then {
+            i +:= 1
+            if i <= *names then args[i] := x
+            else if \star then {
+               put(args, x)
+               put(kinds, kinds[-1])
+               }
+            else return scene_fail(w || " takes " || *names || " values at most")
+            }
+      every x := !l[4] do
+         if type(x) == "list" then {
+            if names[j := 1 to *names] == x[1] then {
+               if \args[j] then
+                  return scene_fail(w || " has \"" || x[1] || "\" twice")
+               if *x[2] = 0 then
+                  return scene_fail(w || " has an empty \"" || x[1] || "\"")
+               args[j] := x[2]
+               }
+            else if /plus then
+               return scene_fail(w || " has no \"" || x[1] || "\"")
+            else if member(props, x[1]) then
+               return scene_fail(w || " has \"" || x[1] || "\" twice")
+            else props[x[1]] := x[2]
+            }
+      every i := 1 to need do
+         if /args[i] then return scene_fail(w || " needs \"" || names[i] || "\"")
+      every i := 1 to *args do
+         if \args[i] then args[i] := scene_value(kinds[i], args[i], l[5]) | fail
+      if /shape_last & w == ("color" | "box" | "cone" | "ball" | "roof") then
+         return scene_fail(w || " is not below a shape")
+      case w of {
+         "seed":      return seed ! args
+         "sky":       return sky ! args
+         "sun":       return sun ! args
+         "fog":       return fog ! args
+         "shadows":   return shadows ! args
+         "effect":    return effect ! args
+         "light":     return light ! args
+         "path":      return path ! args
+         "land":      return land ! args
+         "water":     return water ! args
+         "shape":     return shape ! args
+         "color":     return shape_last.color ! args
+         "box":       return shape_last.box ! args
+         "cone":      return shape_last.cone ! args
+         "ball":      return shape_last.ball ! args
+         "roof":      return shape_last.roof ! args
+         "scatter":   return scatter ! args
+         "particles": return particles ! args
+         "spot":      r := spot ! args | fail
+         "place": {
+            # one that is told more about is a thing
+            if *props > 0 then /args[6] := scene_name(args[1])
+            r := place ! args | fail
+            }
+         "actor": {
+            r := actor ! args | fail
+            every k := "wander" | "patrol" | "follow" do
+               if member(props, k) then put(tasks, [l, r, k, props[k]])
+            }
+         }
+      every k := key(props) do about(r)[k] := props[k]
+      return
+   end
+
+   # s as a value of that kind
+   method scene_value(kind, s, dir)
+      local c
+      case kind of {
+         "n": return numeric(s) | scene_fail("\"" || s || "\" is not a number")
+         "c": return (ColorValue(s) & s) | scene_fail("no color \"" || s || "\"")
+         "r": {
+            every c := scene_range(s) do scene_value("c", c) | fail
+            return s
+            }
+         "p": return (ColorValue(s) & s) | scene_value("f", s, dir)
+         "f": return (stat(dir || s) & dir || s) | (stat(s) & s) |
+                     scene_fail("no file \"" || s || "\"")
+         default: return s
+         }
+   end
+
+   # the colors in "c1..c2", or the one that there is
+   method scene_range(s)
+      local i
+      if i := find("..", s) then suspend s[1:i] | s[i + 2:0]
+      else return s
+   end
+
+   # what a character is told to do in a file
+   method scene_task(a, what, s)
+      local l, n
+      case what of {
+         "wander":
+            return a.wander(numeric(s) |
+                            return scene_fail("\"" || s || "\" is not a number"))
+         "patrol": {
+            l := []
+            s ? repeat {
+               n := tab(upto(',') | 0)
+               put(l, at(n)) | fail
+               move(1) | break
+               }
+            return a.patrol(l)
+            }
+         "follow": return a.follow(named(s) | fail)
+         }
+   end
+
+   # a name for a thing that was given none
+   method scene_name(shape)
+      local s
+      repeat {
+         scene_count +:= 1
+         s := shape || " " || scene_count
+         if /things[s] then return s
+         }
+   end
+
+   #
+   # other_word(word, values, named) - called for a line of a file whose
+   # word World does not have, when the land and the shapes are there, with
+   # the list of its values and the table of those that have a name, all
+   # strings.  It fails; a class of its own replaces it to have words of
+   # its own.
+   #
+   method other_word(word, values, named)
+      return scene_fail("no word \"" || word || "\"")
+   end
+
+   #
+   # seed(n) - another land and other places for what is scattered, for each
+   # whole number n; 0 at first.  The same n always gives the same scene.
+   #
+   method seed(n)
+      if \terrain then return scene_fail("the land is there already")
+      land_shift := n * 97.3
+      scene_dice := abs(integer(n)) % 2147483646 + 1
+      every 1 to 5 do scene_roll()
+      return
+   end
+
+   # a random number from 0 to 1.  The program's own ?0 is left alone, so
+   # that a scene does not depend on what was drawn from it before.
+   method scene_roll()
+      scene_dice := scene_dice * 16807 % 2147483647
+      return scene_dice / 2147483647.0
+   end
+
+   #
+   # The light and the air: sky(top, horizon, bottom) or sky(picture),
+   # sun(x, y, z, color, ambient) shining from x, y, z,
+   # fog(color, near, far), shadows(amount, size) and
+   # effect(kind, amount, color).  Each can be called again at any time, and
+   # changes what there is: so a script lets evening fall.  fog() is no fog.
+   #
+   method sky(top, horizon, bottom)
+      local t
+      if /air_sky then
+         return air_sky := Skybox(top, horizon, bottom) |
+            scene_fail("no sky \"" || (\top | "") || "\"")
+      if /top | ColorValue(top) then t := &null
+      else t := Texture(top) | return scene_fail("no picture \"" || top || "\"")
+      air_sky.texture := t
+      if \t then top := &null
+      air_sky.top := top
+      air_sky.horizon := horizon
+      air_sky.bottom := bottom
+      return air_sky
+   end
+
+   method sun(x, y, z, color, ambient)
+      # a color that is omitted stays as it is
+      air_sun[1] := \color
+      air_sun[2] := \ambient
+      return WAttrib("light0=on, diffuse " || air_sun[1] ||
+                     "; ambient " || air_sun[2] ||
+                     "; from " || x || "," || y || "," || z)
+   end
+
+   method fog(color, near, far)
+      air_fog.color := color
+      air_fog.near := near
+      air_fog.far := far
+      return air_fog
+   end
+
+   method shadows(amount, size)
+      if /air_shadows then return air_shadows := Shadows(amount, size)
+      air_shadows.amount := amount
+      air_shadows.size := size
+      return air_shadows
+   end
+
+   method effect(kind, amount, color)
+      local e
+      if e := \air_effects[kind] then {
+         e.amount := amount
+         e.color := color
+         return e
+         }
+      return air_effects[kind] := Effect(kind, amount, color)
+   end
+
+   #
+   # light(x, z, up, color, reach) - a lamp up units above the ground at
+   # x, z, 2.5 if omitted, that is half as bright reach units away, 8 if
+   # omitted.  There can be seven.  Returns the number n of its light, so
+   # that WAttrib("light" || n || "=off") puts it out.
+   #
+   method light(x, z, up, color, reach)
+      local n
+      n := *scene_lights + 1
+      if n > 7 then return scene_fail("there are seven lights already")
+      /reach := 8
+      if reach <= 0 then return scene_fail("reach must be more than 0")
+      WAttrib("light" || n || "=on, diffuse " || (\color | "#ffd890") ||
+              "; ambient black; point " || x || "," ||
+              ground().height_at(x, z) + (\up | 2.5) || "," || z ||
+              "; attenuation 1,0," || 1.0 / (reach * reach)) |
+         return scene_fail("no light " || n)
+      put(scene_lights, n)
+      return n
+   end
+
+   #
+   # spot(name, x, z, r) - a place that has a name.  The land is level within
+   # r units of it, and nothing is scattered there.
+   #
+   method spot(name, x, z, r)
+      /r := 0
+      if \spots[name] then return scene_fail("a second spot \"" || name || "\"")
+      if \terrain & r > 0 then return scene_fail("the land is there already")
+      return spots[name] := Spot(name, x, z, r)
+   end
+
+   #
+   # path(color, width, name1, name2, ...) - a path from spot to spot, 2
+   # units wide if width is omitted.
+   #
+   method path(color, width, names[])
+      local i, l, n
+      if \terrain then return scene_fail("the land is there already")
+      /width := 2
+      l := []
+      every n := !names do put(l, at(n) | fail)
+      every i := 2 to *l do put(land_paths, [color, width, l[i - 1], l[i]])
+      return
+   end
+
+   #
+   # land(size, high, hills, low, top, steep) - a land with its middle at
+   # 0, 0, size units long and wide.  Its hills are up to high units high and
+   # about hills units apart.  It has color low in the valleys, top on the
+   # hills, and steep where it is steep.
+   #
+   method land(size, high, hills, low, top, steep)
+      if \terrain then return scene_fail("the land is there already")
+      if size <= 0 then return scene_fail("size must be more than 0")
+      if \hills <= 0 then return scene_fail("hills must be more than 0")
+      land_size := real(size)
+      land_high := real(\high | 0)
+      land_hills := real(\hills | 25)
+      land_tones := [\low | "#3d6b2c", \top | "#a9b765", \steep | "#85796a"]
+      return
+   end
+
+   #
+   # water(y, color) - water as high as y, all over the land.  Called
+   # again, it changes the water that there is; a color that is omitted
+   # stays as it is.
+   #
+   method water(y, color)
+      land_sealevel := y
+      land_seacolor := \color
+      if \terrain then land_sea()
+      return
+   end
+
+   method land_sea()
+      local p, s, l
+      s := land_size / 2
+      if l := \land_sheet then {
+         if l[1] == land_seacolor then {
+            # the corners of the polygon that is drawn
+            every l[3][3][2 to 11 by 3] := land_sealevel
+            return
+            }
+         l[2].skip := 1
+         }
+      p := scene_pen()
+      l := [land_seacolor, WSection(p, "water")]
+      Fg(p, "diffuse translucent " || land_seacolor ||
+            "; specular white; shininess 60")
+      put(l, FillPolygon(p, -s, land_sealevel, s, s, land_sealevel, s,
+                         s, land_sealevel, -s, -s, land_sealevel, -s))
+      WSection(p)
+      land_sheet := l
+   end
+
+   # how high the hills are at x, z
+   method land_hill(x, z)
+      return land_high * noise((x + land_shift) / land_hills,
+                               (z + land_shift) / land_hills, 4)
+   end
+
+   # how high the land is there, with the spots level
+   method land_level(x, z)
+      local y, s, d, u
+      y := land_hill(x, z)
+      every s := !spots do {
+         d := sqrt((x - s.x) ^ 2 + (z - s.z) ^ 2)
+         if d < 2 * s.r then {
+            u := if d < s.r then 0.0 else real(d - s.r) / s.r
+            u := u * u * (3 - 2 * u)
+            y := u * y + (1 - u) * land_hill(s.x, s.z)
+            }
+         }
+      return y
+   end
+
+   # the color of the land at x, y, z
+   method land_tone(x, y, z, slope)
+      local p
+      every p := !land_paths do
+         if land_away(x, z, p) < p[2] / 2.0 then return p[1]
+      return if slope > 0.22 then land_tones[3]
+             else mixcolor(land_tones[1], land_tones[2], y / (land_high + 0.01))
+   end
+
+   # how far x, z is from a path
+   method land_away(x, z, p)
+      local ax, az, dx, dz, u
+      ax := p[3][1]; az := p[3][2]
+      dx := p[4][1] - ax; dz := p[4][2] - az
+      u := ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz + 0.0001)
+      u <:= 0.0
+      u >:= 1.0
+      return sqrt((x - ax - u * dx) ^ 2 + (z - az - u * dz) ^ 2)
+   end
+
+   #
+   # ground() - the land, a Terrain, which is made when it is first needed.
+   #
+   method ground()
+      local t, i, j, v, x, z, size
+      if /terrain then {
+         size := land_size
+         cells <:= 1
+         t := Terrain("land")
+         t.rows := t.cols := cells + 1
+         t.length := t.width := size
+         t.set_locationxyz(-size / 2, 0, -size / 2)
+         t.base := list(t.rows)
+         every i := 0 to cells do {
+            t.base[i + 1] := list(t.cols)
+            x := size * i / cells
+            every j := 0 to cells do {
+               z := size * j / cells
+               t.base[i + 1][j + 1] :=
+                  Vector3(x, land_level(x - size / 2, z - size / 2), z)
+               }
+            }
+         t.terrain_colors := list(t.rows)
+         every i := 1 to t.rows do {
+            t.terrain_colors[i] := list(t.cols)
+            every j := 1 to t.cols do {
+               v := t.base[i][j]
+               t.terrain_colors[i][j] := land_tone(v.x - size / 2, v.y, v.z - size / 2,
+                                           1 - t.point_normal(i, j).y)
+               }
+            }
+         t.smooth()
+         # a Terrain draws in the &window and sets its foreground
+         &window := scene_pen()
+         t.render()
+         &window := window
+         terrain := t
+         if \land_sealevel then land_sea()
+         }
+      return terrain
+   end
+
+   #
+   # shape(name, file, solid) - begin a shape, and return its MeshBuilder.
+   # In a file, the words color, box, cone, ball and roof below it add to
+   # it, as the methods of a MeshBuilder do.  A color given as "c1..c2" is
+   # another one between the two for each copy.  With a file the shape is
+   # the model in it, and its section is returned.  solid is the radius of
+   # what is in the way where a copy stands, 0 for nothing.  If it is
+   # omitted, that is as far as a shape reaches below the height of 1, and
+   # nothing for a model.
+   #
+   method shape(name, file, solid)
+      local s, m
+      shape_last := &null
+      delete(shape_models, name)
+      delete(shapes, name)
+      shape_solids[name] := solid
+      if /file then return shapes[name] := shape_last := MeshBuilder()
+      if not stat(file) then return scene_fail("no file \"" || file || "\"")
+      s := WSection(name || " shape")
+      m := DrawModel(0, 0, 0, file)
+      WSection()
+      s.skip := 1
+      if /m then return scene_fail("no model in \"" || file || "\"")
+      insert(shape_models, name)
+      return shapes[name] := s
+   end
+
+   #
+   # place(name, x, z, turn, scale, own, tag, up) - a copy of a shape on the
+   # ground at x, z, turned by turn degrees, or up units above it.  With a
+   # name of its own, or a tag, it is a MovingObject3D, which is returned
+   # and which named(own) finds.
+   #
+   method place(name, x, z, turn, scale, own, tag, up)
+      local m, o, y
+      m := \shapes[name] | return scene_fail("no shape \"" || name || "\"")
+      if \things[\own] then return scene_fail("a second \"" || own || "\"")
+      /turn := 0
+      /scale := 1
+      /up := 0
+      if \tag then /own := scene_name(name)
+      y := ground().height_at(x, z) + up
+      if /own then {
+         scene_copy(name, x, y, z, turn, scale)
+         scene_block(name, x, z, scale, up)
+         return
+         }
+      o := MovingObject3D(own, if member(shape_models, name) then m
+                               else scene_section(m, own))
+      o.set_locationxyz(x, y, z)
+      o.set_orientationxyz(0, turn, 0)
+      o.scalexyz.setxyz(scale, scale, scale)
+      o.radius := scene_foot(name, scale, up)
+      o.render()
+      scene_blocks[o] := scene_block(name, x, z, scale, up)
+      return add(own, o, tag)
+   end
+
+   # a copy that has no name
+   method scene_copy(name, x, y, z, turn, scale)
+      local m
+      m := shapes[name]
+      if member(shape_models, name) then {
+         PushMatrix()
+         Translate(x, y, z)
+         Rotate(turn, 0, 1, 0)
+         Scale(scale, scale, scale)
+         DrawSection(0, 0, 0, m)
+         PopMatrix()
+         }
+      else scene_still.add(m, x, y, z, turn, scale, scene_colors(m))
+   end
+
+   #
+   # scatter(name, n, small, large, clear, around, reach) - n copies of a
+   # shape all over the land, turned and sized at random, from small to
+   # large.  They keep off the spots, the paths, the water, each other and
+   # all else that stands there, and clear units, 0 if omitted, from the
+   # edge.  With around, a place as at() takes it, they are within reach
+   # units of it, 10 if omitted.  Returns how many found room.
+   #
+   method scatter(name, n, small, large, clear, around, reach)
+      local x, z, y, s, f, r, misses, c, a, d, done
+      \shapes[name] | return scene_fail("no shape \"" || name || "\"")
+      if \around then c := at(around) | fail
+      ground()
+      /small := 1
+      /large := small
+      /reach := 10
+      f := scene_foot(name, 1, 0)
+      r := land_size / 2 - (\clear | 0) - 1
+      misses := done := 0
+      while done < n & misses < 500 do {
+         if \c then {
+            a := 2 * &pi * scene_roll()
+            d := reach * sqrt(scene_roll())
+            x := c[1] + d * cos(a)
+            z := c[2] + d * sin(a)
+            }
+         else {
+            x := r * (2 * scene_roll() - 1)
+            z := r * (2 * scene_roll() - 1)
+            }
+         s := small + (large - small) * scene_roll()
+         if abs(x) > r | abs(z) > r |
+            (y := terrain.height_at(x, z), y < \land_sealevel + 0.2) |
+            land_taken(x, z, f * s) then {
+            misses +:= 1
+            next
+            }
+         # a little into the ground, which may slope
+         scene_copy(name, x, y - 0.05, z, 360 * scene_roll(), s)
+         scene_block(name, x, z, s, 0)
+         done +:= 1
+         misses := 0
+         }
+      return done
+   end
+
+   # whether a spot, a path or a thing is within r of x, z
+   method land_taken(x, z, r)
+      local s, p
+      every s := !spots do
+         if (x - s.x) ^ 2 + (z - s.z) ^ 2 < (s.r + r) ^ 2 then return
+      every p := !land_paths do
+         if land_away(x, z, p) < p[2] / 2.0 + r + 0.3 then return
+      if obstacles.near(x, z, r) then return
+   end
+
+   # how far a copy of a shape reaches where one who walks would touch it,
+   # when it is up units above the ground
+   method scene_foot(name, scale, up)
+      local m, i, r, v, k, t, y
+      if r := \shape_solids[name] then return r * scale
+      if member(shape_models, name) then return 0.0
+      m := shapes[name]
+      v := m.mesh_verts
+      # how far the shape reaches at each height that it has a corner at
+      k := name || "," || *v
+      if /(t := shape_feet[k]) then {
+         t := table(0.0)
+         every i := 1 to *v by 3 do
+            t[v[i + 1]] <:= sqrt(v[i] ^ 2 + v[i + 2] ^ 2)
+         shape_feet[k] := t
+         }
+      r := 0.0
+      every y := key(t) do
+         if y * scale + up < 1.0 then r <:= t[y] * scale
+      return r
+   end
+
+   method scene_block(name, x, z, scale, up)
+      local r
+      r := scene_foot(name, scale, up)
+      if r > 0 then return obstacles.add(x, z, r, shapes[name])
+   end
+
+   # the clone of the window that the scene is drawn with, so that the
+   # foreground of the window stays what the program made it.  It has the
+   # material of shapes, whose colors are those of their corners.
+   method scene_pen()
+      /scene_clone := Clone(window)
+      Fg(scene_clone, "diffuse white; ambient #303030; specular black")
+      return scene_clone
+   end
+
+   # a color for each range of colors in m
+   method scene_colors(m)
+      local t, c, l
+      l := shape_ranges[m]
+      if /l | l[1] ~= *m.mesh_tints then {
+         l := [*m.mesh_tints]
+         every c := !set(m.mesh_tints) do
+            if find("..", c) then put(l, c)
+         l := l[1:2] ||| sort(l[2:0])
+         shape_ranges[m] := l
+         }
+      t := table()
+      every c := l[2 to *l] do
+         t[c] := mixcolor(c[1:find("..", c)], c[find("..", c) + 2:0],
+                          scene_roll())
+      return t
+   end
+
+   # a section with a copy of m, for DrawSection()
+   method scene_section(m, name)
+      local s, p
+      p := scene_pen()
+      s := WSection(p, name || " shape")
+      MeshBuilder().add(m, 0, 0, 0, 0, 1, scene_colors(m)).draw(p)
+      WSection(p)
+      s.skip := 1
+      return s
+   end
+
+   #
+   # actor(name, file, x, z, turn, scale, tag) - an Actor with the model in
+   # file, which stands on the ground and goes around what is in its way.
+   #
+   method actor(name, file, x, z, turn, scale, tag)
+      local a
+      if \things[name] then return scene_fail("a second \"" || name || "\"")
+      if not stat(file) then return scene_fail("no file \"" || file || "\"")
+      a := Actor(name, file)
+      a.ground := ground()
+      a.obstacles := obstacles
+      /scale := 1
+      a.scalexyz.setxyz(scale, scale, scale)
+      a.set_orientationxyz(0, \turn | 0, 0)
+      a.set_locationxyz(x, terrain.height_at(x, z), z)
+      a.render()
+      return add(name, a, tag)
+   end
+
+   #
+   # particles(kind, x, z, up) - smoke, a flame or the like, up units above
+   # the ground at x, z.  Returns the record of DrawParticles().
+   #
+   method particles(kind, x, z, up)
+      return DrawParticles(x, ground().height_at(x, z) + (\up | 0), z, kind)
+   end
+
+   #
+   # draw_still() - draw what has been placed and scattered without a name
+   # since the last time.  include() and step() call it.
+   #
+   method draw_still()
+      if scene_still.count() > 0 then {
+         scene_still.draw(scene_pen())
+         scene_still := MeshBuilder()
+         }
+      return
+   end
+
+   #
+   # add(name, o, tag) - take an object of the program into the world, such
+   # as one of a class made from Actor.  It is then found and moved like all
+   # others, and has a name made up if name is null.  The program gives an
+   # Actor its ground and its obstacles, and calls render().  Returns o.
+   #
+   method add(name, o, tag)
+      /name := scene_name("thing")
+      if \things[name] then return scene_fail("a second \"" || name || "\"")
+      things[name] := o
+      put(scene_order, o)
+      if \tag then {
+         /tags[tag] := set()
+         insert(tags[tag], o)
+         }
+      return o
+   end
+
+   #
+   # named(name) - the thing with that name; tagged(tag) generates those with
+   # a tag; near(x, z, r, tag) generates those within r units of x, z, all or
+   # the ones with a tag.
+   #
+   method named(name)
+      return \things[name] | scene_fail("no thing \"" || name || "\"")
+   end
+
+   method tagged(tag)
+      local o
+      every o := !scene_order do
+         if member(\tags[tag], o) then suspend o
+   end
+
+   method near(x, z, r, tag)
+      local o
+      every o := if \tag then tagged(tag) else !scene_order do
+         if (o.loc.x - x) ^ 2 + (o.loc.z - z) ^ 2 <= r * r then suspend o
+   end
+
+   #
+   # about(x) - the table of what is known about a thing or a spot, which is
+   # given itself or by its name: the properties that its line in a file
+   # has, as strings, and what the program puts there.
+   #
+   method about(x)
+      if type(x) == "string" then
+         x := \spots[x] | \things[x] |
+            return scene_fail("no spot or thing \"" || x || "\"")
+      /scene_facts[x] := table()
+      return scene_facts[x]
+   end
+
+   #
+   # discard(o) - take a thing, or the one of that name, out of the world.
+   # A thing that is only hidden stays in the world and is not in the way,
+   # from the next step until it is shown again.
+   #
+   method discard(o)
+      local k, l, x, b
+      if type(o) == "string" then o := named(o) | fail
+      every k := key(things) do
+         if things[k] === o then { delete(things, k); break }
+      l := []
+      every x := !scene_order do if x ~=== o then put(l, x)
+      scene_order := l
+      every delete(!tags, o)
+      delete(scene_facts, o)
+      if b := \scene_blocks[o] then {
+         if \b.x then obstacles.discard(b)
+         delete(scene_blocks, o)
+         }
+      if \o.visible_section then o.hide()
+      return o
+   end
+
+   #
+   # at(where) - the x and z of a place, as a list.  where is the name of a
+   # spot or a thing, a Spot, a thing, or a list of x and z.
+   #
+   method at(where)
+      local s
+      if type(where) == "list" then return where
+      if s := scene_spot(where) then return [s.x, s.z]
+      if type(where) == "string" then
+         where := \things[where] |
+            return scene_fail("no spot or thing \"" || where || "\"")
+      return [where.loc.x, where.loc.z]
+   end
+
+   # the Spot that x is or names
+   method scene_spot(x)
+      static spot
+      initial spot := type(Spot())
+      return case type(x) of {
+         "string": \spots[x]
+         spot: x
+         }
+   end
+
+   #
+   # inside(o, where, r) - whether the thing o, or the one of that name, is
+   # within r units of a place, as at() takes it.  If r is omitted, it is
+   # the radius of a spot that has one, and 1 for any other place.
+   # Returns o.
+   #
+   method inside(o, where, r)
+      local p
+      if type(o) == "string" then o := named(o) | fail
+      p := at(where) | fail
+      /r := (0 < scene_spot(where).r) | 1
+      if (o.loc.x - p[1]) ^ 2 + (o.loc.z - p[2]) ^ 2 <= r * r then return o
+   end
+
+   #
+   # clear() - empty the window and forget the scene: the land, the shapes,
+   # the spots, the things, the lamps, the fog and the sky.  The scripts go
+   # on, and what they say stays.  So one World shows one scene after the
+   # other.
+   #
+   method clear()
+      every WAttrib("light" || !scene_lights || "=off")
+      EraseArea()
+      scene_new()
+      redraw()
+      return
+   end
+
+   method scene_new()
+      terrain := shape_last := land_sealevel := land_sheet := &null
+      air_sky := air_shadows := &null
+      land_seacolor := "#2a5a78"
+      air_sun := ["#f0e4c8", "#707c88"]
+      obstacles := Obstacles(4)
+      shapes := table()
+      spots := table()
+      things := table()
+      tags := table()
+      scene_blocks := table()
+      scene_facts := table()
+      shape_solids := table()
+      shape_feet := table()
+      shape_ranges := table()
+      air_effects := table()
+      shape_models := set()
+      scene_order := []
+      scene_lights := []
+      land_paths := []
+      scene_still := MeshBuilder()
+      scene_count := 0
+      # the fog is for all that is drawn after it, the clone has it too
+      Uncouple(\scene_clone)
+      scene_clone := &null
+      air_fog := Fog()
+      seed(0)
+      land(200)
+   end
+
+   #
+   # step(dt) - move all things that have a name on by dt seconds, and then
+   # the scripts.
+   #
+   method step(dt)
+      local o, b
+      every (!scene_order).step(dt)
+      # what is in the way moves with its thing, and is not in the way while
+      # that is hidden; its x is null then
+      every o := key(scene_blocks) do {
+         b := scene_blocks[o]
+         if o.is_hidden() then {
+            if \b.x then {
+               obstacles.discard(b)
+               b.x := &null
+               }
+            }
+         else if /b.x | b.x ~= o.loc.x | b.z ~= o.loc.z then {
+            if \b.x then obstacles.discard(b)
+            scene_blocks[o] := obstacles.add(o.loc.x, o.loc.z, b.r, b.what)
+            }
+         }
+      self.Story.step(dt)
+      draw_still()
+      return
+   end
+
+   #
+   # walk(who, where, fast) - in a script, send an Actor, or the one of that
+   # name, to a place, as at() takes it, and wait until it stands.  Fails if
+   # it did not get there, as when something is in its way, or when it is
+   # taken out of the world on its way.  As with go_to(), what the actor
+   # did before, such as to wander or to patrol, is over.
+   #
+   method walk(who, where, fast)
+      local p, mine
+      if type(who) == "string" then who := named(who) | fail
+      p := at(where) | fail
+      # beside what stands there
+      p := (\who.obstacles).slide(p[1], p[2], who.radius)
+      if who === !scene_order then mine := 1
+      who.go_to(p[1], p[2], fast)
+      until who.arrived() do {
+         pause()
+         # nobody moves one that was discarded or cleared away
+         if \mine & not (who === !scene_order) then
+            return scene_fail(who.label || " is gone")
+         }
+      if (who.loc.x - p[1]) ^ 2 + (who.loc.z - p[2]) ^ 2 > 0.0625 then
+         return scene_fail(who.label || " did not get there")
+      return who
+   end
+
+initially(w)
+   self.Story.initially(w)
+   &window := window
+   cells := 160
+   scene_specs := table()
+   scene_specs["seed"]      := "1 n:n"
+   scene_specs["sky"]       := "1 top:p horizon:c bottom:c"
+   scene_specs["sun"]       := "3 x:n y:n z:n color:c ambient:c"
+   scene_specs["fog"]       := "0 color:c near:n far:n"
+   scene_specs["shadows"]   := "0 amount:n size:n"
+   scene_specs["effect"]    := "1 kind:s amount:n color:c"
+   scene_specs["light"]     := "2 x:n z:n up:n color:c reach:n"
+   scene_specs["spot"]      := "3 name:s x:n z:n r:n +"
+   scene_specs["path"]      := "4 color:c width:n from:s to:s *"
+   scene_specs["land"]      := "1 size:n high:n hills:n low:c top:c steep:c"
+   scene_specs["water"]     := "1 y:n color:c"
+   scene_specs["shape"]     := "1 name:s file:f solid:n"
+   scene_specs["color"]     := "1 c:r"
+   scene_specs["box"]       := "4 x:n y:n z:n dx:n dy:n dz:n"
+   scene_specs["cone"]      := "5 x:n y:n z:n h:n r1:n r2:n n:n"
+   scene_specs["ball"]      := "4 x:n y:n z:n rx:n ry:n rz:n n:n"
+   scene_specs["roof"]      := "6 x:n y:n z:n dx:n dy:n dz:n"
+   scene_specs["place"]     := "3 shape:s x:n z:n turn:n scale:n name:s tag:s up:n +"
+   scene_specs["scatter"]   := "2 shape:s n:n small:n large:n clear:n around:s reach:n"
+   scene_specs["actor"]     := "4 name:s file:f x:n z:n turn:n scale:n tag:s +"
+   scene_specs["particles"] := "3 kind:s x:n z:n up:n"
+   scene_new()
+end
