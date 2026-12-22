@@ -474,7 +474,7 @@ Each parameter is converted to a Unicon value before the call, and the procedure
 
 \item 
 
-\textbf{Strings.} \texttt{char\uscribettsp{}*} and \texttt{const\uscribettsp{}char\uscribettsp{}*} are Unicon strings; a NULL argument is \texttt{\&null}. A string result is declared \texttt{const\uscribettsp{}char\uscribettsp{}*} in the header. It remains valid until the same thread calls another exported function of the library that returns a string, or ends, so a caller that keeps it copies it. A C string ends at its first NUL byte, so a result that contains NUL bytes is seen up to the first; such data is better passed as a \texttt{unicon\_\allowbreak{}value} and read with \texttt{unicon\_\allowbreak{}getstring(\allowbreak{})}.
+\textbf{Strings.} \texttt{char\uscribettsp{}*} and \texttt{const\uscribettsp{}char\uscribettsp{}*} are Unicon strings; a NULL argument is \texttt{\&null}. A string result is declared \texttt{const\uscribettsp{}char\uscribettsp{}*} in the header. It remains valid until the same thread calls another exported function of the library that returns a string, or ends, so a caller that keeps it copies it. A C string ends at its first NUL byte, so a result that contains NUL bytes is seen up to the first; such data is better passed as a \texttt{unicon\_\allowbreak{}value} and read with \texttt{unicon\_\allowbreak{}getstring(\allowbreak{})}. The bytes cross unchanged in both directions, and an argument is a byte string (\hyperref[utr33-sec-api-values]{section 4.2}).
 
 
 \item 
@@ -743,6 +743,21 @@ unicon_value unicon_subscript(unicon_value v, unicon_value key);
 When there is no memory for a value or its text, a function that makes or reads it returns NULL, 0 or -1 in the same way, and \texttt{unicon\_\allowbreak{}status(\allowbreak{})} is \texttt{UNICON\_\allowbreak{}ERROR}.
 
 
+A string crosses the interface as bytes. In a build with Unicode strings (\texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}unicode}) [3], a string made by the host is a byte string, as program arguments are, and \texttt{unicon\_\allowbreak{}getstring(\allowbreak{})} returns the UTF-8 bytes of a Unicode string, or of a cset with members above 255, with their number in \texttt{len}. \texttt{unicon\_\allowbreak{}size(\allowbreak{})} and \texttt{unicon\_\allowbreak{}index(\allowbreak{})} are Unicon operations: they count bytes in a byte string and characters in a Unicode string. A host that passes text to be handled by character calls \texttt{unicode(\allowbreak{})} on it:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+unicon_value uc = unicon_proc(prog, "unicode");
+unicon_value s = unicon_string("café");   /* unicon_size(s) is 5 */
+unicon_value t;
+unicon_call(uc, &s, 1, &t);               /* unicon_size(t) is 4 */
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+A Unicon procedure can do the same with its own arguments, such as the strings that reach an exported procedure. Without \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}unicode}, \texttt{unicon\_\allowbreak{}proc(\allowbreak{})} returns NULL for \texttt{"unicode"}.
+
+
 \texttt{unicon\_\allowbreak{}global(\allowbreak{})} returns the value of a global variable of the program, or NULL if there is none.
 
 \subsection*{4.3 Calling}
@@ -907,6 +922,9 @@ Jafar Al-Gharaibeh and Don Ward. "A Foreign Function Interface for Unicon". doc/
 
 \bibitem[2]{cite-jeffery-utr15}
 Clinton Jeffery. "How to Write a Unicon Technical Report". doc/utr/utr15.tex. 2013.
+
+\bibitem[3]{cite-utr25}
+Jafar Al-Gharaibeh and Bruce Rennie. "Native Unicode Support in the Unicon Runtime". doc/utr/utr25.rst. 2026.
 
 \end{thebibliography}
 \endgroup

@@ -718,7 +718,9 @@ Strings.
 <code>unicon_value</code>
  and read with 
 <code>unicon_getstring()</code>
-.
+. The bytes cross unchanged in both directions, and an argument is a byte string (
+<a href="utr33.html#sec-api-values">section 4.2</a>
+).
 </p>
 </li>
 <li>
@@ -1112,6 +1114,36 @@ When there is no memory for a value or its text, a function that makes or reads 
 .
 </p>
 <p>
+A string crosses the interface as bytes. In a build with Unicode strings (
+<code>--enable-unicode</code>
+) 
+[<a class="cite" href="#cite-utr25">3</a>], a string made by the host is a byte string, as program arguments are, and 
+<code>unicon_getstring()</code>
+ returns the UTF-8 bytes of a Unicode string, or of a cset with members above 255, with their number in 
+<code>len</code>
+. 
+<code>unicon_size()</code>
+ and 
+<code>unicon_index()</code>
+ are Unicon operations: they count bytes in a byte string and characters in a Unicode string. A host that passes text to be handled by character calls 
+<code>unicode()</code>
+ on it:
+</p>
+<pre><code class="language-c">unicon_value uc = unicon_proc(prog, &quot;unicode&quot;);
+unicon_value s = unicon_string(&quot;café&quot;);   /* unicon_size(s) is 5 */
+unicon_value t;
+unicon_call(uc, &amp;s, 1, &amp;t);               /* unicon_size(t) is 4 */
+</code></pre>
+<p>
+A Unicon procedure can do the same with its own arguments, such as the strings that reach an exported procedure. Without 
+<code>--enable-unicode</code>
+, 
+<code>unicon_proc()</code>
+ returns NULL for 
+<code>&quot;unicode&quot;</code>
+.
+</p>
+<p>
 <code>unicon_global()</code>
  returns the value of a global variable of the program, or NULL if there is none.
 </p>
@@ -1438,6 +1470,9 @@ Jafar Al-Gharaibeh and Don Ward. &quot;A Foreign Function Interface for Unicon&q
 </li>
 <li id="cite-jeffery-utr15" value="2">
 Clinton Jeffery. &quot;How to Write a Unicon Technical Report&quot;. doc/utr/utr15.tex. 2013.
+</li>
+<li id="cite-utr25" value="3">
+Jafar Al-Gharaibeh and Bruce Rennie. &quot;Native Unicode Support in the Unicon Runtime&quot;. doc/utr/utr25.rst. 2026.
 </li>
 </ol></div>
 <footer class="footer" role="contentinfo">

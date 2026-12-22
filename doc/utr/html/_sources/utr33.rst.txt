@@ -327,10 +327,12 @@ after it:
   declared ``const char *`` in the header. It remains valid until
   the same thread calls another exported function of the library
   that returns a string, or ends, so a caller that keeps it copies
-  it. A
-  C string ends at its first NUL byte, so a result that contains
-  NUL bytes is seen up to the first; such data is better passed
-  as a ``unicon_value`` and read with ``unicon_getstring()``.
+  it. A C string ends at its first NUL byte, so a result that
+  contains NUL bytes is seen up to the first; such data is better
+  passed as a ``unicon_value`` and read with
+  ``unicon_getstring()``. The bytes cross unchanged in both
+  directions, and an argument is a byte string
+  (:ref:`section 4.2 <sec-api-values>`).
 
 - **Unicon values.** ``unicon_value`` passes a handle of the C
   interface (:ref:`section 4.2 <sec-api-values>`) in either
@@ -569,6 +571,28 @@ number and text.
 When there is no memory for a value or its text, a function that
 makes or reads it returns NULL, 0 or -1 in the same way, and
 ``unicon_status()`` is ``UNICON_ERROR``.
+
+A string crosses the interface as bytes. In a build with Unicode
+strings (``--enable-unicode``) :cite:`UTR25`, a string
+made by the host is a byte string, as program arguments are, and
+``unicon_getstring()`` returns the UTF-8 bytes of a Unicode string,
+or of a cset with members above 255, with their number in ``len``.
+``unicon_size()`` and ``unicon_index()`` are Unicon operations: they
+count bytes in a byte string and characters in a Unicode string. A
+host that passes text to be handled by character calls ``unicode()``
+on it:
+
+.. code-block:: c
+
+   unicon_value uc = unicon_proc(prog, "unicode");
+   unicon_value s = unicon_string("café");   /* unicon_size(s) is 5 */
+   unicon_value t;
+   unicon_call(uc, &s, 1, &t);               /* unicon_size(t) is 4 */
+
+A Unicon procedure can do the same with its own arguments, such as
+the strings that reach an exported procedure. Without
+``--enable-unicode``, ``unicon_proc()`` returns NULL for
+``"unicode"``.
 
 ``unicon_global()`` returns the value of a global variable of the
 program, or NULL if there is none.
