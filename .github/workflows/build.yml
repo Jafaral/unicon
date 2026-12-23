@@ -218,6 +218,13 @@ jobs:
       id: build
       run: make -j$(sysctl -n hw.ncpu)
 
+    # DIAGNOSTIC, to be taken out again
+    - name: Diagnose 3D drawing
+      if: ${{ matrix.cfg.os == 'macos-latest' }}
+      continue-on-error: true
+      timeout-minutes: 5
+      run: PATH="$PWD/bin:$PATH" sh tests/opengl/macdiag.sh
+
     - name: Install
       run: sudo make install
 

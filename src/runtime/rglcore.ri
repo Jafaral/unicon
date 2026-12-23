@@ -184,6 +184,12 @@
 #passthru static void (U3DB_API *gl_BindSampler)(GLuint, GLuint);
 #passthru static void (U3DB_API *gl_SamplerParameteri)(GLuint, GLenum, GLint);
 
+#passthru static void (U3DB_API *gl_GenQueries)(GLsizei, GLuint *);
+#passthru static void (U3DB_API *gl_BeginQuery)(GLenum, GLuint);
+#passthru static void (U3DB_API *gl_EndQuery)(GLenum);
+#passthru static void (U3DB_API *gl_GetQueryObjectuiv)(GLuint, GLenum, GLuint *);
+#passthru static void (U3DB_API *gl_ValidateProgram)(GLuint);
+
 typedef void (*u3db_proc)(void);
 
 static struct {
@@ -241,6 +247,11 @@ static struct {
    {"glDeleteSamplers",          (u3db_proc *)&gl_DeleteSamplers},
    {"glBindSampler",             (u3db_proc *)&gl_BindSampler},
    {"glSamplerParameteri",       (u3db_proc *)&gl_SamplerParameteri},
+   {"glGenQueries", (u3db_proc *)&gl_GenQueries},
+   {"glBeginQuery", (u3db_proc *)&gl_BeginQuery},
+   {"glEndQuery", (u3db_proc *)&gl_EndQuery},
+   {"glGetQueryObjectuiv", (u3db_proc *)&gl_GetQueryObjectuiv},
+   {"glValidateProgram", (u3db_proc *)&gl_ValidateProgram},
    {NULL, NULL}
    };
 
@@ -537,6 +548,15 @@ static char *u3db_fragmentshader[] = {
    "}\n",
    "void main()\n",
    "{\n",
+   "   if (u_extra >= 64) {\n",
+   "      fragcolor = u_extra == 64 ? vec4(1.0) :\n",
+   "         u_extra == 128 ? vec4(abs(v_normal), 1.0) :\n",
+   "         u_extra == 192 ? vec4(u_material[1].rgb, 1.0) :\n",
+   "         u_extra == 256 ? vec4(float(u_lighton[0]), abs(u_lightpos[0].z),\n",
+   "                               u_lightdiffuse[0].g, 1.0) :\n",
+   "         vec4(texture(u_texture, v_texcoord).rgb, 1.0);\n",
+   "      return;\n",
+   "      }\n",
    "   float len = length(v_normal);\n",
    "   vec3 n = len > 0.0 ? v_normal / len : vec3(0.0, 0.0, 1.0);\n",
    "   if ((u_extra & 2) != 0) n = u_bumped(n);\n",
@@ -1084,6 +1104,71 @@ static void u3db_noarray(int i, float x)
 {
    gl_DisableVertexAttribArray(i);
    gl_VertexAttrib4f(i, x, x, x, x);
+}
+
+/* DIAGNOSTIC: U3DIAG=n changes how things are drawn; 20 more reports it */
+
+static int u3db_diag(void)
+{
+   static int mode = -1;
+   if (mode < 0) {
+      char *e = getenv("U3DIAG");
+      mode = e ? atoi(e) : 0;
+      }
+   return mode;
+}
+
+static void u3db_diagdraw(int prim, long first, int n, GLint extra)
+{
+   int m = u3db_diag() % 20, i;
+   static GLuint q;
+   GLuint got = 0;
+   GLint prog = 0, ok = 0;
+   char log[400];
+
+   if (m == 1)
+      glFinish();
+   if (m == 2)
+      glDrawArrays(prim, (GLint)first, n);
+   if (m == 3)
+      glDisable(GL_BLEND);
+   if (m == 4)
+      glDepthFunc(GL_ALWAYS);
+   if (m >= 5 && m <= 9 && extra >= 0)
+      gl_Uniform1i(extra, 64 * (m - 4));
+   if (m == 10)
+      glFlush();
+   if (m == 11)
+      for (i = 0; i < n; i += 3)
+         glDrawArrays(prim, (GLint)first + i, 3);
+   if (u3db_diag() >= 20) {
+      if (q == 0) {
+         gl_GenQueries(1, &q);
+         }
+      glGetIntegerv(0x8B8D, &prog);
+      gl_ValidateProgram(prog);
+      gl_GetProgramiv(prog, 0x8B83, &ok);
+      log[0] = 0;
+      if (!ok)
+         gl_GetProgramInfoLog(prog, sizeof(log), NULL, log);
+      gl_BeginQuery(0x8914, q);
+      }
+   if (m == 12)
+      gl_DrawArraysInstanced(prim, (GLint)first, n, 1);
+   else
+      glDrawArrays(prim, (GLint)first, n);
+   if (u3db_diag() >= 20) {
+      gl_EndQuery(0x8914);
+      gl_GetQueryObjectuiv(q, 0x8866, &got);
+      printf("[p%d n%d s%u e%x v%d%s]", (int)prog, n, got, glGetError(), ok, log);
+      fflush(stdout);
+      }
+   if (m == 1)
+      glFinish();
+   if (m == 3)
+      glEnable(GL_BLEND);
+   if (m == 4)
+      glDepthFunc(GL_LESS);
 }
 
 /* a complete texture for a sampler that this draw does not use */
@@ -1911,7 +1996,8 @@ void u3db_drawmesh(void *bp, struct u3d_mesh *m, struct u3d_draw *d)
 {
    u3db_state((struct u3db_context *)bp, d);
    u3db_vertices(m->handle, d->vcolors);
-   glDrawArrays(GL_TRIANGLES, 0, m->nverts);
+   u3db_diagdraw(GL_TRIANGLES, 0, m->nverts,
+                 ((struct u3db_context *)bp)->cur->extra);
    if (d->vcolors)
       u3db_noarray(5, 1.0);
 }
@@ -1962,8 +2048,8 @@ void u3db_draw(void *bp, struct u3d_vertex *v, int n, int prim,
       return;
    u3db_state(b, d);
    u3db_vertices(b->vbo, d->vcolors);
-   glDrawArrays(prim, (GLint)(u3db_stream(b, v, bytes) /
-                              sizeof(struct u3d_vertex)), n);
+   u3db_diagdraw(prim, u3db_stream(b, v, bytes) /
+                       (long)sizeof(struct u3d_vertex), n, b->cur->extra);
    b->pos += bytes;
    if (d->vcolors)
       u3db_noarray(5, 1.0);
@@ -2157,7 +2243,7 @@ void u3db_skybox(void *bp, struct u3d_draw *d, struct u3d_skyparams *sky)
    glDisable(GL_BLEND);
    for (i = 0; i < 3; i++)
       gl_DisableVertexAttribArray(i);
-   glDrawArrays(GL_TRIANGLES, 0, 3);
+   u3db_diagdraw(GL_TRIANGLES, 0, 3, -1);
    for (i = 0; i < 3; i++)
       gl_EnableVertexAttribArray(i);
    if (blend) glEnable(GL_BLEND);
@@ -2277,7 +2363,7 @@ static void u3db_ownpass(struct u3db_context *b, GLuint fbo, GLint frame,
    gl_Uniform3fv(u->color, 1, fx->color);
    u3db_settings(b, u, fx->use);
    glBindTexture(GL_TEXTURE_2D, b->etex[src]);
-   glDrawArrays(GL_TRIANGLES, 0, 3);
+   u3db_diagdraw(GL_TRIANGLES, 0, 3, -1);
    gl_UseProgram(b->eprogram);
 }
 
@@ -2307,7 +2393,7 @@ static void u3db_epass(struct u3db_context *b, GLuint fbo, GLint frame,
    gl_Uniform1f(b->eamount, (GLfloat)amount);
    gl_Uniform3fv(b->ecolor, 1, c);
    gl_Uniform2fv(b->estep, 1, step);
-   glDrawArrays(GL_TRIANGLES, 0, 3);
+   u3db_diagdraw(GL_TRIANGLES, 0, 3, -1);
 }
 
 /*

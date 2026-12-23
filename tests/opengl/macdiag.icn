@@ -1,0 +1,115 @@
+#
+# DIAGNOSTIC: what the draws that come out black on a Mac without a GPU of
+# its own have in common.  Each line says what it should be in ().
+# W white, K black (drawn, but dark), . the green background (not drawn).
+#
+global canvas
+
+procedure main(a)
+   local w, s, i, t, e, x
+
+   canvas := if &features == "X Windows" then "canvas=normal"
+             else "canvas=hidden"
+   # the wall of lights.icn, redrawn 30 times, and then moved
+   w := win("a")
+   wall(w, 10, 5)
+   s := ""
+   every 1 to 30 do s ||:= at(w, 80, 60)
+   say("wall (30 W)", s)
+   every x := 0.001 | 0.1 | 2 | 0 do {
+      Eye(w, x, 0, 0, x, 0, -5)
+      say("eye at " || x || " (W)", at(w, 80, 60))
+      }
+   close(w)
+   if a[1] == "short" then return
+
+   # walls of other sizes, each the first draw of its window
+   every x := 0.5 | 1 | 2 | 3 | 5 | 20 do {
+      w := win("b")
+      wall(w, x, 5)
+      s := ""
+      every i := 0 to 7 do s ||:= at(w, 10 + 20 * i, 60)
+      every i := 0 to 5 do s ||:= at(w, 80, 10 + 20 * i)
+      say("half width " || x, s)
+      close(w)
+      }
+   # after a second, and turned a little
+   w := win("c")
+   delay(1000)
+   wall(w, 10, 5)
+   say("a second later (W)", at(w, 80, 60))
+   EraseArea(w)
+   Rotate(w, 1, 0, 0, 1)
+   wall(w, 10, 5)
+   say("turned (W)", at(w, 80, 60))
+   delay(1000)
+   say("and a second later (W)", at(w, 80, 60))
+   close(w)
+
+   # a cube, then a polygon, with a texture and without
+   w := win("d")
+   Fg(w, "white")
+   DrawCube(w, 0, 0, -3, 0.5)
+   say("cube (W)", at(w, 80, 60))
+   EraseArea(w)
+   WAttrib(w, "texmode=on")
+   Texture(w, "4,g2,1111111111111111") | write("no texture")
+   Texcoord(w, 0,0, 1,0, 1,1, 0,1)
+   FillPolygon(w, -4,-4,-1, 4,-4,-1, 4,4,-1, -4,4,-1)
+   s := ""
+   every 1 to 5 do s ||:= at(w, 80, 60)
+   say("texture (5 W)", s)
+   WAttrib(w, "texmode=off")
+   EraseArea(w)
+   Fg(w, "emission white")
+   DrawCube(w, 0, -6, -5, 10)
+   say("big cube (W)", at(w, 80, 92))
+   close(w)
+
+   # two frames of layers.icn: red glass behind blue
+   w := open("e", "gl", "size=160,120", "bg=dark green", "buffer=on", canvas)
+   every 1 to 3 do {
+      EraseArea(w)
+      every i := "red" | "blue" do {
+         Fg(w, "diffuse translucent " || i || "; ambient black; emission " ||
+            i)
+         s := if i == "red" then -5 else -4
+         FillPolygon(w, -9, -9, s, 9, -9, s, 9, 9, s, -9, 9, s)
+         }
+      Refresh(w)
+      say("glass (r < b)", Pixel(w, 80, 60, 1, 1))
+      }
+
+   # an effect of one color over it
+   e := Effect(w, "vec4 screen(vec4 c, vec2 at) { return vec4(1.0); }")
+   every 1 to 3 do {
+      Refresh(w)
+      say("effect (W)", at(w, 80, 60))
+      }
+   close(w)
+end
+
+procedure win(s)
+   return open(s, "gl", "size=160,120", "bg=dark green", canvas) |
+      stop("no 3D window: ", &errortext)
+end
+
+procedure wall(w, h, z)
+   Fg(w, "diffuse white; ambient white")
+   FillPolygon(w, -h, -h, -z, h, -h, -z, h, h, -z, -h, h, -z)
+end
+
+procedure at(w, x, y)
+   local r, g
+   Refresh(w)
+   Pixel(w, x, y, 1, 1) ? {
+      r := tab(many(&digits)); move(1)
+      g := tab(many(&digits))
+      }
+   return if r > 30000 then "W" else if g > 15000 then "." else "K"
+end
+
+procedure say(what, s)
+   write(what, ": ", s)
+   flush(&output)
+end
