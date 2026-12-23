@@ -187,6 +187,14 @@ in degrees. An object that is turned by 0 degrees around the y axis
 faces along the z axis, and one turned by ``h`` degrees faces along
 ``sin(h)``, 0, ``cos(h)``. Times are in seconds.
 
+A subclass shares the fields of its superclass by name. The fields and
+methods that the new classes keep for themselves therefore begin with
+``actor_``, ``camera_``, ``grid_``, ``keys_``, ``loop_``, ``menu_``,
+``mesh_``, ``pool_`` or ``terrain_``, and those of ``Story`` and
+``World`` with ``script_``, ``told_``, ``text_``, ``note_``,
+``scene_``, ``shape_``, ``land_`` or ``air_``. The other names are for
+programs to use.
+
 .. _sec-loop:
 
 2. The Game Loop
@@ -899,6 +907,11 @@ the player does, and returns the degrees that are left:
       self.Actor.initially(name, file)
       player := p
    end
+
+``goalx`` and ``goalz`` are where the character goes, and ``goalspeed``
+how fast. ``speed`` is its speed now, ``playing`` the animation that
+``play()`` shows, or the null value, and ``playtime`` the seconds of it
+that are left.
 
 ``angle_between(a, b)`` returns the turn from heading ``a`` to ``b``,
 from -180 to 180 degrees, whichever way is shorter.
