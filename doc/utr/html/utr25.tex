@@ -71,7 +71,7 @@ A Unicon string is a byte sequence: subscripting, length, and concatenation oper
 \addcontentsline{toc}{section}{1. Introduction}
 \label{utr25-sec-intro}
 
-This report describes native Unicode support in the Unicon runtime: how a string is tagged as Unicode text, how literals and input become tagged, which operations then count codepoints, and what stays byte-oriented. It is formatted as a Unicon Technical Report [1]. \hyperref[utr34-sec-summary]{Section 1.1} lists the changes to the language, \hyperref[utr32-sec-examples]{section 8} collects short programs by operation, \hyperref[utr29-sec-status]{section 9} lists what each operation does on a tagged string, and \hyperref[utr25-sec-perf]{section 10} records interpreter timings.
+This report describes native Unicode support in the Unicon runtime: how a string is tagged as Unicode text, how literals and input become tagged, which operations then count codepoints, and what stays byte-oriented. It is formatted as a Unicon Technical Report [1]. \hyperref[utr33-sec-summary]{Section 1.1} lists the changes to the language, \hyperref[utr32-sec-examples]{section 8} collects short programs by operation, \hyperref[utr29-sec-status]{section 9} lists what each operation does on a tagged string, and \hyperref[utr25-sec-perf]{section 10} records interpreter timings.
 
 \subsection*{1.1 Summary of language changes}
 \phantomsection
@@ -96,7 +96,7 @@ Function & Description \\
 \endfoot
 \hline
 \endlastfoot
-\texttt{unicode(\allowbreak{}s)} & The text view of \texttt{s}: the same bytes, tagged when they hold a multi-byte character, so \texttt{*} and \texttt{[\allowbreak{}]\allowbreak{}} count codepoints. On a cset, the same members as codepoints (\hyperref[utr25-sec-api]{section 7}). \\
+\texttt{unicode(\allowbreak{}s)} & The text view of \texttt{s}: the same bytes, tagged when they hold a multi-byte character, so \texttt{*} and \texttt{[\allowbreak{}]\allowbreak{}} count codepoints. On a cset, the same members as codepoints (\hyperref[utr33-sec-api]{section 7}). \\
 \texttt{bytes(\allowbreak{}s)} & The byte view of \texttt{s}: the same bytes untagged, so \texttt{*} and \texttt{[\allowbreak{}]\allowbreak{}} count bytes. On a cset, the same members as bytes. \emph{Every build}: without the feature it returns \texttt{s} converted as \texttt{string(\allowbreak{})} does, or the cset it was given. \\
 \texttt{uchar(\allowbreak{}i)} & The one-character string of codepoint \texttt{i}, encoded as UTF-8 (\hyperref[utr25-sec-uchar]{section 4}). \\
 \texttt{uord(\allowbreak{}s)} & The codepoint of the one character in \texttt{s}. \\
@@ -169,7 +169,7 @@ A string literal that holds a non-ASCII byte is tagged by the translator (\hyper
 
 \item 
 
-\texttt{unicode(\allowbreak{}s)} tags a value on demand (\hyperref[utr25-sec-api]{section 7}).
+\texttt{unicode(\allowbreak{}s)} tags a value on demand (\hyperref[utr33-sec-api]{section 7}).
 
 
 \item 
@@ -254,7 +254,7 @@ Data read without \texttt{i}, program arguments, environment variables and strin
 
 \end{itemize}
 
-Library procedures that are defined on bytes take the byte view of a tagged argument (\hyperref[utr31-sec-limits]{section 9.6}). Icode is not interchangeable between the two builds (\hyperref[utr25-sec-compile]{section 3.1}).
+Library procedures that are defined on bytes take the byte view of a tagged argument (\hyperref[utr33-sec-limits]{section 9.6}). Icode is not interchangeable between the two builds (\hyperref[utr25-sec-compile]{section 3.1}).
 
 \subsection*{1.3 Terminology: Unicode vs. UTF-8}
 \phantomsection
@@ -558,7 +558,7 @@ An untagged string is a byte string whatever its bytes are. A program that reads
 \addcontentsline{toc}{subsection}{6.1 \texttt{unicode(\allowbreak{}s)}}
 \label{utr25-sec-io-unicode}
 
-\texttt{unicode(\allowbreak{}s)} tags a value on demand (\hyperref[utr25-sec-api]{section 7}). It is the way to tag data from a source that does not tag its reads: \texttt{unicode(\allowbreak{}read(\allowbreak{}))}.
+\texttt{unicode(\allowbreak{}s)} tags a value on demand (\hyperref[utr33-sec-api]{section 7}). It is the way to tag data from a source that does not tag its reads: \texttt{unicode(\allowbreak{}read(\allowbreak{}))}.
 
 \subsection*{6.2 The \texttt{open(\allowbreak{})} mode letter \texttt{i}}
 \phantomsection
@@ -1805,7 +1805,7 @@ The cache holds one string per thread: alternating between two long strings, or 
 \textbf{Text beyond codepoints.} Normalization, case mapping that is not one character for one, and display width are not handled (\hyperref[utr25-sec-scope]{section 1.4}); the \texttt{unicode} package maps case one character for one, per language. Grapheme clusters are scanned by the \texttt{unicode} package, which leaves out the prepend rule of UAX \#29 (\hyperref[utr25-sec-package]{section 7.5}).
 
 
-\textbf{Byte-oriented library code.} Library procedures that are defined on bytes take the byte view of what they are given with \texttt{bytes(\allowbreak{})} (\hyperref[utr25-sec-api]{section 7}): the JSON and YAML writers, the XML parser, URL, MD5, base64, quoted-printable and hex encoding, the crypto classes, \texttt{format\_\allowbreak{}escape(\allowbreak{})}, \texttt{hash\_\allowbreak{}code(\allowbreak{})}, the binary packing and conversion procedures (\texttt{binary}, \texttt{bincvt}, \texttt{signed}, \texttt{unsigned} and \texttt{packunpk}), sending by the network client classes, the \texttt{Content-\allowbreak{}Length} of the HTTP and SOAP code, \texttt{PacketSpec}, and the EBCDIC tables. Their results are bytes: the XML parser returns content as untagged UTF-8, and \texttt{unicode(\allowbreak{})} gives its text view. Other code that walks UTF-8 a byte at a time, such as the \texttt{UTF8} class library [7], assumes that indexing is byte-oriented, which does not hold for a tagged string. Such code takes the byte view the same way and keeps its own UTF-8 constants untagged: built from \texttt{char(\allowbreak{})} bytes, as in uscribe's LaTeX writer, or translated with \texttt{-\allowbreak{}b}. The \texttt{UTF8} library is not adapted; its tests are skipped when the feature is enabled, and it remains usable in a build without it. It provides scanning primitives with no native equivalent.
+\textbf{Byte-oriented library code.} Library procedures that are defined on bytes take the byte view of what they are given with \texttt{bytes(\allowbreak{})} (\hyperref[utr33-sec-api]{section 7}): the JSON and YAML writers, the XML parser, URL, MD5, base64, quoted-printable and hex encoding, the crypto classes, \texttt{format\_\allowbreak{}escape(\allowbreak{})}, \texttt{hash\_\allowbreak{}code(\allowbreak{})}, the binary packing and conversion procedures (\texttt{binary}, \texttt{bincvt}, \texttt{signed}, \texttt{unsigned} and \texttt{packunpk}), sending by the network client classes, the \texttt{Content-\allowbreak{}Length} of the HTTP and SOAP code, \texttt{PacketSpec}, and the EBCDIC tables. Their results are bytes: the XML parser returns content as untagged UTF-8, and \texttt{unicode(\allowbreak{})} gives its text view. Other code that walks UTF-8 a byte at a time, such as the \texttt{UTF8} class library [7], assumes that indexing is byte-oriented, which does not hold for a tagged string. Such code takes the byte view the same way and keeps its own UTF-8 constants untagged: built from \texttt{char(\allowbreak{})} bytes, as in uscribe's LaTeX writer, or translated with \texttt{-\allowbreak{}b}. The \texttt{UTF8} library is not adapted; its tests are skipped when the feature is enabled, and it remains usable in a build without it. It provides scanning primitives with no native equivalent.
 
 
 \textbf{Random access.} There is no index from codepoint positions to byte offsets. Random access to a long tagged string, or alternating between two long strings, walks the distance between positions (\hyperref[utr25-sec-poscache]{section 9.5}).
@@ -1988,7 +1988,7 @@ These numbers depend on the cached count. A tagged literal gets its count the fi
 \addcontentsline{toc}{section}{Appendix: test coverage}
 \label{utr25-sec-coverage}
 
-Automated tests specific to this feature live under \texttt{tests/\allowbreak{}unicode/\allowbreak{}}, one program per concern (\texttt{size}, \texttt{subsc}, \texttt{subsc\_\allowbreak{}loop}, \texttt{concat}, \texttt{convert}, \texttt{scan}, \texttt{section}, \texttt{bang}, \texttt{many}, \texttt{match}, \texttt{find}, \texttt{reverse}, \texttt{strfuncs}, \texttt{scanfns}, \texttt{file\_\allowbreak{}i}, \texttt{pipe\_\allowbreak{}i}, \texttt{socket\_\allowbreak{}i}, \texttt{attrib\_\allowbreak{}i}, \texttt{malformed}, \texttt{edges}, \texttt{bytes}, \texttt{bytelits}, \texttt{libbytes}, \texttt{poscache}, \texttt{patterns}, \texttt{regex}, \texttt{upackage}, the \texttt{cset\_\allowbreak{}*} programs, plus \texttt{ascii\_\allowbreak{}*}, \texttt{languages} and \texttt{scripts}). A build without the feature runs only \texttt{nounicode}, which checks the message of the \texttt{unicode} package. Compiled with \texttt{iconc}, it runs every program except \texttt{cset\_\allowbreak{}compl}, which calls \texttt{display(\allowbreak{})}; a compiled program has \texttt{display(\allowbreak{})} only when it is compiled with \texttt{-\allowbreak{}fd}. \texttt{tests/\allowbreak{}lib/\allowbreak{}jsonutf8} and \texttt{tests/\allowbreak{}ulsp} run the JSON writer on tagged text. \texttt{tests/\allowbreak{}general/\allowbreak{}Makefile} excludes the \texttt{utf8} and \texttt{utf8\_\allowbreak{}ovld} tests of the \texttt{UTF8} library (\hyperref[utr31-sec-limits]{section 9.6}) when the feature is enabled.
+Automated tests specific to this feature live under \texttt{tests/\allowbreak{}unicode/\allowbreak{}}, one program per concern (\texttt{size}, \texttt{subsc}, \texttt{subsc\_\allowbreak{}loop}, \texttt{concat}, \texttt{convert}, \texttt{scan}, \texttt{section}, \texttt{bang}, \texttt{many}, \texttt{match}, \texttt{find}, \texttt{reverse}, \texttt{strfuncs}, \texttt{scanfns}, \texttt{file\_\allowbreak{}i}, \texttt{pipe\_\allowbreak{}i}, \texttt{socket\_\allowbreak{}i}, \texttt{attrib\_\allowbreak{}i}, \texttt{malformed}, \texttt{edges}, \texttt{bytes}, \texttt{bytelits}, \texttt{libbytes}, \texttt{poscache}, \texttt{patterns}, \texttt{regex}, \texttt{upackage}, the \texttt{cset\_\allowbreak{}*} programs, plus \texttt{ascii\_\allowbreak{}*}, \texttt{languages} and \texttt{scripts}). A build without the feature runs only \texttt{nounicode}, which checks the message of the \texttt{unicode} package. Compiled with \texttt{iconc}, it runs every program except \texttt{cset\_\allowbreak{}compl}, which calls \texttt{display(\allowbreak{})}; a compiled program has \texttt{display(\allowbreak{})} only when it is compiled with \texttt{-\allowbreak{}fd}. \texttt{tests/\allowbreak{}lib/\allowbreak{}jsonutf8} and \texttt{tests/\allowbreak{}ulsp} run the JSON writer on tagged text. \texttt{tests/\allowbreak{}general/\allowbreak{}Makefile} excludes the \texttt{utf8} and \texttt{utf8\_\allowbreak{}ovld} tests of the \texttt{UTF8} library (\hyperref[utr33-sec-limits]{section 9.6}) when the feature is enabled.
 
 \section*{References}
 \phantomsection

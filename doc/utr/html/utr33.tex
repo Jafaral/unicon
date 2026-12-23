@@ -511,7 +511,7 @@ A call of an exported function does not end the process when the procedure fails
 
 \item 
 
-\texttt{UNICON\_\allowbreak{}ERROR}: a run-time error ended the call. \texttt{unicon\_\allowbreak{}errornumber(\allowbreak{})}, \texttt{unicon\_\allowbreak{}errortext(\allowbreak{})} and \texttt{unicon\_\allowbreak{}errorvalue(\allowbreak{})} describe it. A program that cannot be loaded, for example because the process already holds another program (\hyperref[utr33-sec-api-life]{section 4.1}), gives \texttt{UNICON\_\allowbreak{}ERROR} on every call, with the reason in \texttt{unicon\_\allowbreak{}errortext(\allowbreak{})}.
+\texttt{UNICON\_\allowbreak{}ERROR}: a run-time error ended the call. \texttt{unicon\_\allowbreak{}errornumber(\allowbreak{})}, \texttt{unicon\_\allowbreak{}errortext(\allowbreak{})} and \texttt{unicon\_\allowbreak{}errorvalue(\allowbreak{})} describe it. A program that cannot be loaded, for example because the process already holds another program (\hyperref[utr33-sec-api-life]{section 4.1}), gives \texttt{UNICON\_\allowbreak{}ERROR} on every call, with the reason in \texttt{unicon\_\allowbreak{}errortext(\allowbreak{})}. So does a call whose arguments cannot be made for lack of memory; the procedure is then not called.
 
 
 \item 
@@ -740,7 +740,7 @@ unicon_value unicon_subscript(unicon_value v, unicon_value key);
 \texttt{unicon\_\allowbreak{}size(\allowbreak{})} is \texttt{*v}, or -1 when the value has no size. \texttt{unicon\_\allowbreak{}index(\allowbreak{})} is \texttt{v[\allowbreak{}i]\allowbreak{}} and \texttt{unicon\_\allowbreak{}subscript(\allowbreak{})} is \texttt{v[\allowbreak{}key]\allowbreak{}}, so they read lists, records, strings and tables; both return NULL when the subscript fails or is an error. These functions report no error message: an error, such as the size of \texttt{\&null}, is their answer, and \texttt{unicon\_\allowbreak{}status(\allowbreak{})} gives its number and text.
 
 
-When there is no memory for a value or its text, a function that makes or reads it returns NULL, 0 or -1 in the same way, and \texttt{unicon\_\allowbreak{}status(\allowbreak{})} is \texttt{UNICON\_\allowbreak{}ERROR}.
+When there is no memory for a value or its text, a function that makes or reads it returns NULL, 0 or -1 in the same way, and \texttt{unicon\_\allowbreak{}status(\allowbreak{})} is \texttt{UNICON\_\allowbreak{}ERROR}. As an argument, that NULL would be \texttt{\&null}, so a host checks the values it makes before it passes them on.
 
 
 A string crosses the interface as bytes. In a build with Unicode strings (\texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}unicode}) [3], a string made by the host is a byte string, as program arguments are, and \texttt{unicon\_\allowbreak{}getstring(\allowbreak{})} returns the UTF-8 bytes of a Unicode string, or of a cset with members above 255, with their number in \texttt{len}. \texttt{unicon\_\allowbreak{}size(\allowbreak{})} and \texttt{unicon\_\allowbreak{}index(\allowbreak{})} are Unicon operations: they count bytes in a byte string and characters in a Unicode string. A host that passes text to be handled by character calls \texttt{unicode(\allowbreak{})} on it:

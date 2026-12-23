@@ -366,7 +366,8 @@ procedure fails, raises a run-time error, or calls ``exit()`` or
   loaded, for example because the process already holds another
   program (:ref:`section 4.1 <sec-api-life>`), gives
   ``UNICON_ERROR`` on every call, with the reason in
-  ``unicon_errortext()``.
+  ``unicon_errortext()``. So does a call whose arguments cannot be
+  made for lack of memory; the procedure is then not called.
 - ``UNICON_EXIT``: the program called ``exit()`` or ``stop()``;
   ``unicon_exitstatus()`` gives the status.
 
@@ -570,7 +571,9 @@ number and text.
 
 When there is no memory for a value or its text, a function that
 makes or reads it returns NULL, 0 or -1 in the same way, and
-``unicon_status()`` is ``UNICON_ERROR``.
+``unicon_status()`` is ``UNICON_ERROR``. As an argument, that NULL
+would be ``&null``, so a host checks the values it makes before it
+passes them on.
 
 A string crosses the interface as bytes. In a build with Unicode
 strings (``--enable-unicode``) :cite:`UTR25`, a string
