@@ -1983,7 +1983,9 @@ On Windows,
 <code>iconx</code>
 . Those tty attributes are general (they apply to 
 <code>&amp;input</code>
-), not SSH-specific.
+), not SSH-specific. The terminal's mode from before 
+<code>&quot;tty=raw&quot;</code>
+ is restored when the program exits, also after a run-time error.
 </p>
 <h3 id="sec-helper">
 9.4 
@@ -2147,6 +2149,15 @@ Mode
  and 
 <code>where()</code>
  move and report the position in a remote file.
+</p>
+<p>
+Every SFTP request is a round trip to the server, so a file is read 32 KB ahead: reading it by lines or in small pieces costs no more requests than reading it whole. 
+<code>seek()</code>
+, 
+<code>where()</code>
+ and writing go by what the program has read. The session's socket is opened with 
+<code>TCP_NODELAY</code>
+, so that a request does not wait for the acknowledgment of the packet before it.
 </p>
 <p>
 Given a host instead of a session, 
@@ -2505,7 +2516,15 @@ Appendix: test coverage
 <code>password=</code>
  and checks that a wrong password fails; a server that offers only keyboard-interactive tests that path. Closing channels early and then opening another on the same session is checked too; the use-after-free that once followed shows only under valgrind or a sanitizer, so there the test is a smoke test. A 1 MB SFTP 
 <code>writes()</code>
- checks that large writes are split into packets the server accepts. 
+ checks that large writes are split into packets the server accepts. Line reads, 
+<code>reads()</code>
+, 
+<code>seek()</code>
+, 
+<code>where()</code>
+ and 
+<code>writes()</code>
+ are mixed on one file to check the read-ahead. 
 <code>verifyPeer=accept-new</code>
  is checked on a scratch 
 <code>known_hosts</code>
