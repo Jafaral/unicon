@@ -299,7 +299,7 @@ struct u3d_state {
    double startmv[16], startov[16];     /* what IdentityMatrix() goes to */
    struct u3d_place *place;             /* where the sections of the display */
    int nplaces, maxplaces;              /*   list begin, by their id */
-   int placed;                          /* they are of this walk */
+   int placed;                          /* they were found in this walk */
    uword copy;                          /* the DrawSection() being drawn, or 0 */
    double ov[U3D_MVDEPTH][16];          /* the overlay's matrices */
    int ovtop;
@@ -6016,54 +6016,89 @@ static int u3d_byid(const void *a, const void *b)
 }
 
 /*
+ * u3d_markat(hp, at) - the Mark record that is entry number at of the
+ * display list hp, or NULL if none is there.
+ */
+static struct b_record *u3d_markat(struct b_list *hp, long at)
+{
+   struct b_lelem *bp = (struct b_lelem *)hp->listhead;
+   dptr d;
+
+   if (at >= hp->size)
+      return NULL;
+   for (; at >= bp->nused; bp = (struct b_lelem *)bp->listnext)
+      at -= bp->nused;
+   d = &bp->lslots[(bp->first + at) % bp->nslots];
+   if (!is:record(*d) || BlkD(*d, Record)->recdesc != BlkLoc(gl_mark))
+      return NULL;
+   return BlkD(*d, Record);
+}
+
+/*
+ * u3d_findplaces(st, hp) - find where each section of the display list hp
+ * is.  Returns 0 if there is no memory.
+ */
+static int u3d_findplaces(struct u3d_state *st, struct b_list *hp)
+{
+   struct b_lelem *bp = (struct b_lelem *)hp->listhead;
+   struct u3d_place *p;
+   long at = 0;
+   word j;
+
+   st->nplaces = 0;
+   for (; BlkType(bp) == T_Lelem; bp = (struct b_lelem *)bp->listnext)
+      for (j = 0; j < bp->nused; j++, at++) {
+         dptr d = &bp->lslots[(bp->first + j) % bp->nslots];
+         /* a record of another type may have no fields to look at */
+         if (!is:record(*d) ||
+             BlkD(*d, Record)->recdesc != BlkLoc(gl_mark))
+            continue;
+         if (st->nplaces == st->maxplaces) {
+            int max = st->maxplaces ? 2 * st->maxplaces : 64;
+            p = realloc(st->place, max * sizeof(struct u3d_place));
+            if (p == NULL)
+               return 0;
+            st->place = p;
+            st->maxplaces = max;
+            }
+         st->place[st->nplaces].id = BlkD(*d, Record)->id;
+         st->place[st->nplaces++].at = at;
+         }
+   qsort(st->place, st->nplaces, sizeof(struct u3d_place), u3d_byid);
+   return 1;
+}
+
+/*
  * u3d_findsection(w, mark) - where in w's display list the section that the
- * record mark, one of gl_mark, begins is, or -1.  The places are found once
- * in a walk.
+ * record mark, one of gl_mark, begins is, or -1.  The places found in an
+ * earlier walk serve as long as the sections asked for are still there,
+ * for the list may be long; they are found again at most once in a walk.
  */
 long u3d_findsection(wbp w, struct b_record *mark)
 {
    struct u3d_state *st = u3d_cur;
    struct b_list *hp = BlkD(w->window->funclist, List);
-   struct b_lelem *bp = (struct b_lelem *)hp->listhead;
    struct u3d_place *p;
-   long at = 0;
    int lo, hi;
-   word j;
 
-   if (!st->placed) {
-      st->nplaces = 0;
-      for (; BlkType(bp) == T_Lelem; bp = (struct b_lelem *)bp->listnext)
-         for (j = 0; j < bp->nused; j++, at++) {
-            dptr d = &bp->lslots[(bp->first + j) % bp->nslots];
-            /* a record of another type may have no fields to look at */
-            if (!is:record(*d) ||
-                BlkD(*d, Record)->recdesc != BlkLoc(gl_mark))
-               continue;
-            if (st->nplaces == st->maxplaces) {
-               int max = st->maxplaces ? 2 * st->maxplaces : 64;
-               p = realloc(st->place, max * sizeof(struct u3d_place));
-               if (p == NULL)
-                  return -1;
-               st->place = p;
-               st->maxplaces = max;
-               }
-            st->place[st->nplaces].id = BlkD(*d, Record)->id;
-            st->place[st->nplaces++].at = at;
+   for (;;) {
+      for (lo = 0, hi = st->nplaces - 1; lo <= hi; ) {
+         int mid = (lo + hi) / 2;
+         p = &st->place[mid];
+         if (p->id == mark->id) {
+            if (st->placed || u3d_markat(hp, p->at) == mark)
+               return p->at;
+            break;
             }
-      qsort(st->place, st->nplaces, sizeof(struct u3d_place), u3d_byid);
+         if (p->id < mark->id)
+            lo = mid + 1;
+         else
+            hi = mid - 1;
+         }
+      if (st->placed || !u3d_findplaces(st, hp))
+         return -1;
       st->placed = 1;
       }
-   for (lo = 0, hi = st->nplaces - 1; lo <= hi; ) {
-      int mid = (lo + hi) / 2;
-      p = &st->place[mid];
-      if (p->id == mark->id)
-         return p->at;
-      if (p->id < mark->id)
-         lo = mid + 1;
-      else
-         hi = mid - 1;
-      }
-   return -1;
 }
 
 /*
