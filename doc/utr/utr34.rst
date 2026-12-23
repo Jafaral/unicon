@@ -1460,10 +1460,11 @@ window, so ``WAttrib("light1=off")`` puts the first lamp out and
 
 ``clear()`` empties the window and forgets the scene: the land, the
 shapes, the spots, the things, the lamps, the fog and the sky. Scripts,
-the time, the keys and the words on the screen stay. A camera whose
-fields ``ground`` and ``obstacles`` were those of the old scene is given
-the new ones, ``ground()`` and ``obstacles``. One script can
-therefore lead through all scenes of a game:
+the time, the keys and the words on the screen stay. A program whose
+camera has the land and the obstacles of the scene in its fields
+``ground`` and ``obstacles`` sets them again, to ``ground()`` and
+``obstacles`` of the new one. One script can therefore lead through all
+scenes of a game:
 
 ::
 

@@ -12,7 +12,7 @@
    picking on the CPU. A small backend turns that into vertex
    buffers, textures and a few shader programs. OpenGL 3.3 is the
    floor; macOS gets 4.1. Existing programs run unchanged.
-   The report also covers the fovangle attribute, which now sets
+   The report also covers the fovangle attribute, which sets
    the view angle, the new fullscreen attribute, and new
    functions for what only shaders draw: Shading(), which picks
    one of a few built-in looks, Fog(), DrawParticles(), Effect(),
@@ -279,8 +279,8 @@ its coordinates.
 
 **The frontend makes no graphics calls.** Matrix arithmetic,
 lighting state, tessellation, polygon triangulation, glyph
-outlines and picking are plain C code. The backend has twenty-nine
-entry points: make and free contexts, meshes, models and textures,
+outlines and picking are plain C code. The backend has a small
+set of entry points: make and free contexts, meshes, models and textures,
 set the viewport, clear, draw, draw particles, the sky, effects,
 shadows and models, and compile the shaders of programs.
 
@@ -310,7 +310,7 @@ to a remote X display, as with ``ssh -X``, usually offers no core
 profile.
 
 3D text needs FreeType :cite:`FreeType`, which the Xft and SDL
-text paths already use.
+text paths already use. In a build without it 3D text draws nothing.
 
 .. _sec-example:
 
@@ -405,8 +405,8 @@ with the window's OpenGL context. It holds:
 - the fonts used for 3D text, with their glyph caches;
 - picking state (:ref:`section 7.7 <sec-picking>`).
 
-A vertex is a position, a normal and a pair of texture
-coordinates, all in single precision. Matrices are kept in
+A vertex is a position, a normal, a pair of texture coordinates
+and a color, all in single precision. Matrices are kept in
 double precision, by column as OpenGL keeps them, and converted
 to single precision for each draw.
 
@@ -424,7 +424,7 @@ error 151.
 ---------------
 
 ``rglcore.ri`` is the OpenGL 3.3 core backend. It needs nothing
-newer than OpenGL 1.1 from the system headers. The 45 newer
+newer than OpenGL 1.1 from the system headers. The newer
 functions it calls (shaders, programs, uniforms, buffers,
 vertex arrays, framebuffers, ``glGenerateMipmap``) are looked up by name when
 the first 3D window opens: with ``glXGetProcAddressARB`` on X11,
@@ -522,8 +522,7 @@ copies what it needs as it goes.
 meaning as the OpenGL calls they replace. ``Eye()`` and the
 ``eye`` attributes build the viewing transform the way
 ``gluLookAt()`` does. The projection is the frustum described in
-:ref:`section 9 <sec-view>`, with the same near and far planes
-as before.
+:ref:`section 9 <sec-view>`.
 
 .. _sec-lighting:
 
@@ -653,7 +652,7 @@ place of the others. Shadows follow it
    WAttrib(W, "light0=on, diffuse white; from 1.0,2.0,0.5")
 
 Colors given by ``Fg()`` and the material attributes go through
-the window's gamma correction exactly as before.
+the window's gamma correction.
 
 .. _sec-textures:
 
@@ -712,7 +711,7 @@ texture.
 ``blend`` matches ``GL_BLEND`` of OpenGL 1.x with the texture
 environment color left at black, as earlier releases left it.
 
-Texture coordinates come from the same places as before. A
+A
 polygon with no ``Texcoord()`` list gets the coordinates of
 ``GL_OBJECT_LINEAR`` generation with the default planes: ``s``
 is the vertex's ``x`` and ``t`` is its ``y``. With a
@@ -735,7 +734,7 @@ its lit material through ``modulate``.
    Textures from an image string, a 2D window and a striped image
    string. The torus has sphere-map coordinates.
 
-Texture names are kept in the display's table as before, so a
+Texture names are kept in the display's table, so a
 texture made in one 3D window can be used in another (see
 :ref:`section 8 <sec-contexts>`).
 
@@ -815,7 +814,7 @@ and a line strip five pixels wide that goes into the distance.
 -----------
 
 3D text is drawn with FreeType. A 3D font names one of six
-styles, as before:
+styles:
 
 .. list-table::
    :header-rows: 1
@@ -855,8 +854,7 @@ images of the eight sizes and styles drawn most recently.
 Strings are UTF-8. A byte that does not start a well-formed
 UTF-8 sequence is taken as a Latin-1 character, so existing
 Latin-1 strings still draw. The string's position is multiplied
-by 64 before layout, as in earlier releases, so programs place
-text with the same numbers as before.
+by 64 before layout.
 
 The font can be one of Unicon's four portable families, which
 are drawn from the TrueType fonts that Unicon ships, any other
@@ -898,6 +896,7 @@ overlay, and so where to start a line that ends at the right:
 Without HarfBuzz there is one glyph per character, from left to
 right. Letters of Latin, Greek, Cyrillic and East Asian scripts
 are drawn that way in every build, with the font's kerning.
+``&features`` has ``"shaped 3D text"`` in builds with HarfBuzz.
 
 .. literalinclude:: utr30/shaping.icn
    :language: unicon
@@ -1282,8 +1281,8 @@ shader program into another texture, and the last pass into
 the frame itself. The frame keeps its depth, so what is drawn
 later is still hidden behind what is in front of it. Bloom
 keeps the pixels brighter than about 0.6, blurs them across and
-then up and down, and adds them back; blur is the same two
-passes. Outlines turn depths into distances with the projection
+then up and down in a copy of a quarter of the width and height,
+and adds them back; blur is the same two passes at full size. Outlines turn depths into distances with the projection
 of the redraw and mark a pixel whose neighbors are more than
 about a tenth nearer or farther; if the depth cannot be copied,
 they mark jumps in brightness instead. The textures are kept
@@ -1521,7 +1520,8 @@ field           default      what it is
                              and the greatest
 ==============  ===========  ======================================
 
-The field ``instance`` is the renderer's own.
+The field ``instance`` is the renderer's own. A ``copy()`` of the record
+that is to move by itself needs a null one.
 
 With a null ``frame`` the animation plays by itself as long as
 the window is redrawn: every redraw moves it on by the time since
@@ -2139,15 +2139,16 @@ takes effect at the next ``Refresh()``.
        ``vec3`` and ``vec4``, the latter with its opacity.
    * - ``sampler2D``
      - The record of a ``Texture()``, or a texture handle; error
-       101 if not. It is white until it is set. A shader can have
+       101 for another type, 205 for a number that is no
+       texture's. It is white until it is set. A shader can have
        eight. ``texture()`` mixes the four pixels around a place, and
        ``texelFetch()`` gives a single one.
 
 ``&null`` stands for the value that the shader gives the setting.
 Uniforms of other types, and arrays, keep what the shader gives
-them. A name in the table that the shader does not declare is
-error 205. One table can be given to several uses of a shader,
-which then change together.
+them: they are not in ``params``, and setting one is error 205, as
+is a name that the shader does not declare. One table can be given
+to several uses of a shader, which then change together.
 
 **Building shaders up.** A shader is a string: a procedure or a
 file can supply it, one ``Shading()`` after another can use it, and
@@ -2234,7 +2235,8 @@ section.
 
 A section can hold copies of others, 32 deep; one that draws
 itself is run-time error 157. A section that is still open, or
-that is not in the window's display list, is error 156, a
+that is not in the window's display list when it is drawn, is
+error 156, a
 value that is not a section error 107, and a position that is
 not a number error 102. A copy starts from the matrices in effect
 where it is drawn and has matrix stacks of its own, of the full
@@ -2451,8 +2453,8 @@ OpenAL as one stream, so that they are the same with both.
 8.1 X11
 -------
 
-On X11 the visual is still chosen as before. The GLX framebuffer
-configuration of that visual is looked up, and contexts are made
+The GLX framebuffer
+configuration of the window's visual is looked up, and contexts are made
 with ``glXCreateContextAttribsARB`` :cite:`GLXCreateContext`.
 It asks for the newest core profile there is, from 4.6 down to
 3.3, since some drivers, NVIDIA's among them, give exactly the
@@ -2540,8 +2542,7 @@ convention, and the backend's pointers to them are declared so.
 9. The view: default frustum and ``fovangle``
 =============================================
 
-The default viewing volume has not changed. The near plane is
-at distance 0.25 and the far plane at 50000. At the near plane
+The near plane of the default viewing volume is at distance 0.25 and the far plane at 50000. At the near plane
 the view spans ``x`` from -0.125 to 0.125, whatever the shape of
 the window, and its height follows the window's aspect ratio.
 That is a horizontal angle of about 53.13 degrees.
@@ -2632,11 +2633,11 @@ matter to programs.
 - **Full disks.** Earlier releases drew a full disk
   (``angle2`` of 360 or more) with 15 slices and 5 rings
   whatever was asked, and honored ``slices`` and ``rings`` only
-  for partial disks. Both are now honored for both.
+  for partial disks. Both are honored for both.
 - **Automatic normals.** Earlier releases computed one normal,
   from the first three vertices, for a whole 3D polygon, and
   only when it had more than nine coordinates; otherwise the
-  normal was (0, 0, 1). Every triangle now gets the normal of
+  normal was (0, 0, 1). Every triangle gets the normal of
   its own plane.
 - **Textures.** Images that are not powers of two keep their
   full size, and minified textures are filtered through
@@ -2673,6 +2674,8 @@ matter to programs.
   run-time error 103.
 - **IdentityMatrix()** undoes the changes to the current matrix
   since the redraw, or the copy of the section, began.
+- **MP3 files** are not played by ``PlayAudio()``, whose formats
+  are in :ref:`section 7.20 <sec-sound>`.
 - **OpenGL 3.3.** A 3D window needs an OpenGL 3.3 core profile
   (:ref:`section 4 <sec-use>`).
 
@@ -2690,12 +2693,13 @@ limits, the default view, and the contents of ``&pick``.
 
 ``tests/opengl`` runs under X11, on ``$DISPLAY`` or on a private
 Xvfb server through ``xvfb-run``. Mesa's software renderer is
-enough. SDL builds on Linux run them the same way, through
-SDL's X11 video driver, all but ``fullscreen``, which needs a
-window manager, and then once more with ``UNICON_GLDIRECT=0``;
-with no display they run only ``gl3d``, on SDL's offscreen
-driver. SDL builds on macOS run them on the Mac's display, all
-but ``fullscreen``.
+enough. SDL builds on Linux run them the same way, through SDL's
+X11 video driver, all but ``fullscreen``, which needs a window
+manager, and then once more with ``UNICON_GLDIRECT=0``; with no
+display they run only ``gl3d``, on SDL's offscreen driver. The
+tests that count pixels run once more with ``UNICON_SCALE=2``,
+as on a display of twice the density. SDL builds on macOS run
+them on the Mac's display, all but ``fullscreen``.
 
 The tests open 3D windows, subwindows and 2D windows next to
 them, and must run cleanly on any 3D build. ``gl3d`` checks 3D
@@ -2877,6 +2881,17 @@ renderer:
   :ref:`section 7.16 <sec-shaders>`, settings of every type,
   what light, shadows, fog, textures, copies and other effects
   do with a shader, and the error and the line of each mistake.
+- ``wrong`` gives each of the newer functions and attributes a
+  wrong value and checks that it is refused and that nothing of
+  it stays in the display list.
+- ``fewer`` draws with ``resolution`` below 1 and checks that the
+  scene has fewer pixels and the overlay all of them.
+- ``over2d``, ``mix2d3d``, ``sub3d`` and ``sub2don3d`` draw in 2D
+  on a 3D window, read it, and open windows within it.
+- ``prims``, ``matrix``, ``contents``, ``text3d``, ``texfile``,
+  ``texclone``, ``dyntex``, ``resize`` and ``reopen`` go through
+  the functions of earlier releases, one area each, and must run
+  without an error.
 - ``hidden`` draws in hidden windows, reads their pixels, writes
   them into a file, changes the size of one, and shows it.
 - ``edges`` draws corner cases: a matrix left pushed, lights given

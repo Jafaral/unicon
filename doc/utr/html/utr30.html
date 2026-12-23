@@ -135,7 +135,7 @@ placeholder="Search..." aria-label="Filter section list">
 <p class="report-pdf"><a href="utr30.pdf">pdf</a> | <a href="_sources/utr30.rst.txt">txt</a></p>
 <div class="report-abstract">
 <p class="report-abstract-label">Abstract</p>
-<p>Unicon 3D graphics are drawn with the OpenGL 3.3 core profile, where everything is drawn by shaders. This report describes that renderer, which is built to take other graphics backends as well. A frontend keeps the matrix stacks, materials and lights, tessellates the built-in shapes, lays out 3D text with FreeType, and does picking on the CPU. A small backend turns that into vertex buffers, textures and a few shader programs. OpenGL 3.3 is the floor; macOS gets 4.1. Existing programs run unchanged. The report also covers the fovangle attribute, which now sets the view angle, the new fullscreen attribute, and new functions for what only shaders draw: Shading(), which picks one of a few built-in looks, Fog(), DrawParticles(), Effect(), Skybox() and Shadows(), DrawModel(), which draws animated models from DirectX .x and glTF 2.0 files, Colors(), which colors vertices, and DrawSection(), which draws copies of a section. A program can also give Shading() and Effect() shaders of its own, and draw over the scene in the window's pixels.</p>
+<p>Unicon 3D graphics are drawn with the OpenGL 3.3 core profile, where everything is drawn by shaders. This report describes that renderer, which is built to take other graphics backends as well. A frontend keeps the matrix stacks, materials and lights, tessellates the built-in shapes, lays out 3D text with FreeType, and does picking on the CPU. A small backend turns that into vertex buffers, textures and a few shader programs. OpenGL 3.3 is the floor; macOS gets 4.1. Existing programs run unchanged. The report also covers the fovangle attribute, which sets the view angle, the new fullscreen attribute, and new functions for what only shaders draw: Shading(), which picks one of a few built-in looks, Fog(), DrawParticles(), Effect(), Skybox() and Shadows(), DrawModel(), which draws animated models from DirectX .x and glTF 2.0 files, Colors(), which colors vertices, and DrawSection(), which draws copies of a section. A program can also give Shading() and Effect() shaders of its own, and draw over the scene in the window's pixels.</p>
 <p class="report-keywords"><span class="report-keywords-label">Keywords:</span> Unicon, 3D graphics, OpenGL, core profile, shaders, GLSL, FreeType, picking, glTF, SDL, macOS, technical report.</p>
 </div>
 </header>
@@ -634,7 +634,7 @@ Cache only what depends on parameters alone.
 <strong>
 The frontend makes no graphics calls.
 </strong>
- Matrix arithmetic, lighting state, tessellation, polygon triangulation, glyph outlines and picking are plain C code. The backend has twenty-nine entry points: make and free contexts, meshes, models and textures, set the viewport, clear, draw, draw particles, the sky, effects, shadows and models, and compile the shaders of programs.
+ Matrix arithmetic, lighting state, tessellation, polygon triangulation, glyph outlines and picking are plain C code. The backend has a small set of entry points: make and free contexts, meshes, models and textures, set the viewport, clear, draw, draw particles, the sky, effects, shadows and models, and compile the shaders of programs.
 </p>
 <h2 id="sec-use">
 4. Requirements
@@ -666,7 +666,7 @@ Mesa's software renderer has a core profile, so a machine with no graphics hardw
 </p>
 <p>
 3D text needs FreeType 
-[<a class="cite" href="#cite-freetype">8</a>], which the Xft and SDL text paths already use.
+[<a class="cite" href="#cite-freetype">8</a>], which the Xft and SDL text paths already use. In a build without it 3D text draws nothing.
 </p>
 <h2 id="sec-example">
 5. An example
@@ -832,7 +832,7 @@ picking state (
 </li>
 </ul>
 <p>
-A vertex is a position, a normal and a pair of texture coordinates, all in single precision. Matrices are kept in double precision, by column as OpenGL keeps them, and converted to single precision for each draw.
+A vertex is a position, a normal, a pair of texture coordinates and a color, all in single precision. Matrices are kept in double precision, by column as OpenGL keeps them, and converted to single precision for each draw.
 </p>
 <p>
 The matrix functions change the 
@@ -854,7 +854,7 @@ live
 </h3>
 <p>
 <code>rglcore.ri</code>
- is the OpenGL 3.3 core backend. It needs nothing newer than OpenGL 1.1 from the system headers. The 45 newer functions it calls (shaders, programs, uniforms, buffers, vertex arrays, framebuffers, 
+ is the OpenGL 3.3 core backend. It needs nothing newer than OpenGL 1.1 from the system headers. The newer functions it calls (shaders, programs, uniforms, buffers, vertex arrays, framebuffers, 
 <code>glGenerateMipmap</code>
 ) are looked up by name when the first 3D window opens: with 
 <code>glXGetProcAddressARB</code>
@@ -959,7 +959,7 @@ Nothing on the GPU refers to Unicon heap memory. The walker copies what it needs
 <code>gluLookAt()</code>
  does. The projection is the frustum described in 
 <a href="utr30.html#sec-view">section 9</a>
-, with the same near and far planes as before.
+.
 </p>
 <h3 id="sec-lighting">
 7.2 Lighting and materials
@@ -1269,7 +1269,7 @@ A light of the scene.
 <p>
 Colors given by 
 <code>Fg()</code>
- and the material attributes go through the window's gamma correction exactly as before.
+ and the material attributes go through the window's gamma correction.
 </p>
 <h3 id="sec-textures">
 7.3 Textures
@@ -1368,7 +1368,7 @@ With a texture, the alpha is that of
  of OpenGL 1.x with the texture environment color left at black, as earlier releases left it.
 </p>
 <p>
-Texture coordinates come from the same places as before. A polygon with no 
+A polygon with no 
 <code>Texcoord()</code>
  list gets the coordinates of 
 <code>GL_OBJECT_LINEAR</code>
@@ -1435,7 +1435,7 @@ end
 <figcaption>Figure 3: Textures from an image string, a 2D window and a striped image string. The torus has sphere-map coordinates.</figcaption>
 </figure>
 <p>
-Texture names are kept in the display's table as before, so a texture made in one 3D window can be used in another (see 
+Texture names are kept in the display's table, so a texture made in one 3D window can be used in another (see 
 <a href="utr30.html#sec-contexts">section 8</a>
 ).
 </p>
@@ -1604,7 +1604,7 @@ end
 7.6 3D text
 </h3>
 <p>
-3D text is drawn with FreeType. A 3D font names one of six styles, as before:
+3D text is drawn with FreeType. A 3D font names one of six styles:
 </p>
 <table>
 <thead>
@@ -1675,7 +1675,7 @@ Outlines are read in font units. Curves are flattened into 3 to 12 line segments
 [<a class="cite" href="#cite-eberly-earclipping">9</a>]. Glyph images for the texture style are rendered at 48 pixels per em into 1024 by 1024 single-channel textures, and the pixmap and bitmap styles get their own pages at the font's size. Outlines and glyph images are made the first time a glyph is drawn and kept with the font, which holds the glyph images of the eight sizes and styles drawn most recently.
 </p>
 <p>
-Strings are UTF-8. A byte that does not start a well-formed UTF-8 sequence is taken as a Latin-1 character, so existing Latin-1 strings still draw. The string's position is multiplied by 64 before layout, as in earlier releases, so programs place text with the same numbers as before.
+Strings are UTF-8. A byte that does not start a well-formed UTF-8 sequence is taken as a Latin-1 character, so existing Latin-1 strings still draw. The string's position is multiplied by 64 before layout.
 </p>
 <p>
 The font can be one of Unicon's four portable families, which are drawn from the TrueType fonts that Unicon ships, any other family that the system has, or the name of a TrueType or OpenType file:
@@ -1702,7 +1702,11 @@ The position is always that of the left end of the line.
 DrawString(hud, WAttrib(hud, &quot;width&quot;) - 20 - TextWidth(hud, s), 40, s)
 </code></pre>
 <p>
-Without HarfBuzz there is one glyph per character, from left to right. Letters of Latin, Greek, Cyrillic and East Asian scripts are drawn that way in every build, with the font's kerning.
+Without HarfBuzz there is one glyph per character, from left to right. Letters of Latin, Greek, Cyrillic and East Asian scripts are drawn that way in every build, with the font's kerning. 
+<code>&amp;features</code>
+ has 
+<code>&quot;shaped 3D text&quot;</code>
+ in builds with HarfBuzz.
 </p>
 <pre><code class="language-unicon"># Lines in several scripts, drawn in one font.
 procedure main(args)
@@ -2672,7 +2676,7 @@ The two also cost differently. A look of
 , so its cost grows with the size of the window and not with the scene.
 </p>
 <p>
-The backend copies the frame into a texture when the redraw is done, and its depth too if an outline needs it. Each pass is one triangle that covers the window, drawn by a third small shader program into another texture, and the last pass into the frame itself. The frame keeps its depth, so what is drawn later is still hidden behind what is in front of it. Bloom keeps the pixels brighter than about 0.6, blurs them across and then up and down, and adds them back; blur is the same two passes. Outlines turn depths into distances with the projection of the redraw and mark a pixel whose neighbors are more than about a tenth nearer or farther; if the depth cannot be copied, they mark jumps in brightness instead. The textures are kept with the window and made again when it changes size.
+The backend copies the frame into a texture when the redraw is done, and its depth too if an outline needs it. Each pass is one triangle that covers the window, drawn by a third small shader program into another texture, and the last pass into the frame itself. The frame keeps its depth, so what is drawn later is still hidden behind what is in front of it. Bloom keeps the pixels brighter than about 0.6, blurs them across and then up and down in a copy of a quarter of the width and height, and adds them back; blur is the same two passes at full size. Outlines turn depths into distances with the projection of the redraw and mark a pixel whose neighbors are more than about a tenth nearer or farther; if the depth cannot be copied, they mark jumps in brightness instead. The textures are kept with the window and made again when it changes size.
 </p>
 <h3 id="sec-skybox">
 7.11 Skybox
@@ -3275,7 +3279,9 @@ and the greatest
 <p>
 The field 
 <code>instance</code>
- is the renderer's own.
+ is the renderer's own. A 
+<code>copy()</code>
+ of the record that is to move by itself needs a null one.
 </p>
 <p>
 With a null 
@@ -4359,7 +4365,7 @@ A list or an array of as many numbers: error 108 for another type, 205 for anoth
 <td>
 The record of a 
 <code>Texture()</code>
-, or a texture handle; error 101 if not. It is white until it is set. A shader can have eight. 
+, or a texture handle; error 101 for another type, 205 for a number that is no texture's. It is white until it is set. A shader can have eight. 
 <code>texture()</code>
  mixes the four pixels around a place, and 
 <code>texelFetch()</code>
@@ -4370,7 +4376,9 @@ The record of a
 </table>
 <p>
 <code>&amp;null</code>
- stands for the value that the shader gives the setting. Uniforms of other types, and arrays, keep what the shader gives them. A name in the table that the shader does not declare is error 205. One table can be given to several uses of a shader, which then change together.
+ stands for the value that the shader gives the setting. Uniforms of other types, and arrays, keep what the shader gives them: they are not in 
+<code>params</code>
+, and setting one is error 205, as is a name that the shader does not declare. One table can be given to several uses of a shader, which then change together.
 </p>
 <p>
 <strong>
@@ -4654,7 +4662,7 @@ A copy holds no entries of its own: a change to the section shows in every copy 
  has the names of the sections that the copy is in as well as that of the section.
 </p>
 <p>
-A section can hold copies of others, 32 deep; one that draws itself is run-time error 157. A section that is still open, or that is not in the window's display list, is error 156, a value that is not a section error 107, and a position that is not a number error 102. A copy starts from the matrices in effect where it is drawn and has matrix stacks of its own, of the full depth wherever it is drawn. A section that pops a matrix that was pushed before it began can be drawn where it stands but not as a copy: the copy is run-time error 151 when it is drawn. The entries of 
+A section can hold copies of others, 32 deep; one that draws itself is run-time error 157. A section that is still open, or that is not in the window's display list when it is drawn, is error 156, a value that is not a section error 107, and a position that is not a number error 102. A copy starts from the matrices in effect where it is drawn and has matrix stacks of its own, of the full depth wherever it is drawn. A section that pops a matrix that was pushed before it began can be drawn where it stands but not as a copy: the copy is run-time error 151 when it is drawn. The entries of 
 <code>Effect()</code>
 , 
 <code>Skybox()</code>
@@ -5087,7 +5095,7 @@ All sounds are mixed by the runtime and given to SDL 3 or OpenAL as one stream, 
 8.1 X11
 </h3>
 <p>
-On X11 the visual is still chosen as before. The GLX framebuffer configuration of that visual is looked up, and contexts are made with 
+The GLX framebuffer configuration of the window's visual is looked up, and contexts are made with 
 <code>glXCreateContextAttribsARB</code>
  
 [<a class="cite" href="#cite-glxcreatecontext">13</a>]. It asks for the newest core profile there is, from 4.6 down to 3.3, since some drivers, NVIDIA's among them, give exactly the version asked for. A failure is reported as an X error, which is caught, and a window that cannot have a core context fails to open.
@@ -5164,7 +5172,7 @@ Native Windows builds look up
 <code>fovangle</code>
 </h2>
 <p>
-The default viewing volume has not changed. The near plane is at distance 0.25 and the far plane at 50000. At the near plane the view spans 
+The near plane of the default viewing volume is at distance 0.25 and the far plane at 50000. At the near plane the view spans 
 <code>x</code>
  from -0.125 to 0.125, whatever the shape of the window, and its height follows the window's aspect ratio. That is a horizontal angle of about 53.13 degrees.
 </p>
@@ -5307,7 +5315,7 @@ Full disks.
 <code>slices</code>
  and 
 <code>rings</code>
- only for partial disks. Both are now honored for both.
+ only for partial disks. Both are honored for both.
 </p>
 </li>
 <li>
@@ -5315,7 +5323,7 @@ Full disks.
 <strong>
 Automatic normals.
 </strong>
- Earlier releases computed one normal, from the first three vertices, for a whole 3D polygon, and only when it had more than nine coordinates; otherwise the normal was (0, 0, 1). Every triangle now gets the normal of its own plane.
+ Earlier releases computed one normal, from the first three vertices, for a whole 3D polygon, and only when it had more than nine coordinates; otherwise the normal was (0, 0, 1). Every triangle gets the normal of its own plane.
 </p>
 </li>
 <li>
@@ -5440,6 +5448,18 @@ IdentityMatrix()
 <li>
 <p>
 <strong>
+MP3 files
+</strong>
+ are not played by 
+<code>PlayAudio()</code>
+, whose formats are in 
+<a href="utr30.html#sec-sound">section 7.20</a>
+.
+</p>
+</li>
+<li>
+<p>
+<strong>
 OpenGL 3.3.
 </strong>
  A 3D window needs an OpenGL 3.3 core profile (
@@ -5471,7 +5491,9 @@ What programs can observe stays the same: the display list, matrix and light sem
 <code>UNICON_GLDIRECT=0</code>
 ; with no display they run only 
 <code>gl3d</code>
-, on SDL's offscreen driver. SDL builds on macOS run them on the Mac's display, all but 
+, on SDL's offscreen driver. The tests that count pixels run once more with 
+<code>UNICON_SCALE=2</code>
+, as on a display of twice the density. SDL builds on macOS run them on the Mac's display, all but 
 <code>fullscreen</code>
 .
 </p>
@@ -5775,6 +5797,54 @@ The tests open 3D windows, subwindows and 2D windows next to them, and must run 
  compiles more than a hundred shaders. It checks each function and value of 
 <a href="utr30.html#sec-shaders">section 7.16</a>
 , settings of every type, what light, shadows, fog, textures, copies and other effects do with a shader, and the error and the line of each mistake.
+</p>
+</li>
+<li>
+<p>
+<code>wrong</code>
+ gives each of the newer functions and attributes a wrong value and checks that it is refused and that nothing of it stays in the display list.
+</p>
+</li>
+<li>
+<p>
+<code>fewer</code>
+ draws with 
+<code>resolution</code>
+ below 1 and checks that the scene has fewer pixels and the overlay all of them.
+</p>
+</li>
+<li>
+<p>
+<code>over2d</code>
+, 
+<code>mix2d3d</code>
+, 
+<code>sub3d</code>
+ and 
+<code>sub2don3d</code>
+ draw in 2D on a 3D window, read it, and open windows within it.
+</p>
+</li>
+<li>
+<p>
+<code>prims</code>
+, 
+<code>matrix</code>
+, 
+<code>contents</code>
+, 
+<code>text3d</code>
+, 
+<code>texfile</code>
+, 
+<code>texclone</code>
+, 
+<code>dyntex</code>
+, 
+<code>resize</code>
+ and 
+<code>reopen</code>
+ go through the functions of earlier releases, one area each, and must run without an error.
 </p>
 </li>
 <li>
