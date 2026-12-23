@@ -12,7 +12,7 @@
    picking on the CPU. A small backend turns that into vertex
    buffers, textures and a few shader programs. OpenGL 3.3 is the
    floor; macOS gets 4.1. Existing programs run unchanged.
-   The report also covers the fovangle attribute, which sets
+   The report also covers the fovangle attribute, which now sets
    the view angle, the new fullscreen attribute, and new
    functions for what only shaders draw: Shading(), which picks
    one of a few built-in looks, Fog(), DrawParticles(), Effect(),
@@ -279,8 +279,8 @@ its coordinates.
 
 **The frontend makes no graphics calls.** Matrix arithmetic,
 lighting state, tessellation, polygon triangulation, glyph
-outlines and picking are plain C code. The backend has a small
-set of entry points: make and free contexts, meshes, models and textures,
+outlines and picking are plain C code. The backend has twenty-nine
+entry points: make and free contexts, meshes, models and textures,
 set the viewport, clear, draw, draw particles, the sky, effects,
 shadows and models, and compile the shaders of programs.
 
@@ -304,13 +304,39 @@ window fails and sets ``&errortext``:
 
    window system error: no OpenGL 3.3 core profile
 
+An SDL build can draw with OpenGL ES 3.0 :cite:`GLES30` instead.
+It always does on Android and iOS, which have no other OpenGL,
+and elsewhere when the environment variable ``UNICON_GLES`` is
+set to anything but ``0`` when the program starts. The renderer
+and its shaders are the same, and so is what is drawn.
+``glversion`` then begins with ``OpenGL ES``, and where no such
+context can be made, ``open()`` fails with
+
+::
+
+   window system error: no OpenGL ES 3.0
+
+X11 and native Windows builds draw with OpenGL only.
+
+A phone gives a program one window and one OpenGL context. On
+Android and iOS, and in any SDL build when ``UNICON_ONEWINDOW``
+is set to anything but ``0``, a program has one window on the
+screen; opening a second fails with
+
+::
+
+   window system error: only one window can be opened
+
+Hidden windows and subwindows are not limited.
+:ref:`Section 8.2 <sec-sdl>` describes how they are drawn.
+
 Mesa's software renderer has a core profile, so a machine with no
 graphics hardware can still open 3D windows. Indirect rendering
 to a remote X display, as with ``ssh -X``, usually offers no core
 profile.
 
 3D text needs FreeType :cite:`FreeType`, which the Xft and SDL
-text paths already use. In a build without it 3D text draws nothing.
+text paths already use.
 
 .. _sec-example:
 
@@ -405,8 +431,8 @@ with the window's OpenGL context. It holds:
 - the fonts used for 3D text, with their glyph caches;
 - picking state (:ref:`section 7.7 <sec-picking>`).
 
-A vertex is a position, a normal, a pair of texture coordinates
-and a color, all in single precision. Matrices are kept in
+A vertex is a position, a normal and a pair of texture
+coordinates, all in single precision. Matrices are kept in
 double precision, by column as OpenGL keeps them, and converted
 to single precision for each draw.
 
@@ -424,7 +450,7 @@ error 151.
 ---------------
 
 ``rglcore.ri`` is the OpenGL 3.3 core backend. It needs nothing
-newer than OpenGL 1.1 from the system headers. The newer
+newer than OpenGL 1.1 from the system headers. The 57 newer
 functions it calls (shaders, programs, uniforms, buffers,
 vertex arrays, framebuffers, ``glGenerateMipmap``) are looked up by name when
 the first 3D window opens: with ``glXGetProcAddressARB`` on X11,
@@ -432,6 +458,22 @@ the first 3D window opens: with ``glXGetProcAddressARB`` on X11,
 Windows. There is no GLEW or other loader library. If any
 function is missing, ``open()`` fails
 (:ref:`section 4 <sec-use>`).
+
+Every function and every format the backend uses is in OpenGL
+ES 3.0 as well, so the same backend draws there
+(:ref:`section 4 <sec-use>`). It differs in five places, each
+decided when the program runs. The shaders begin with
+``#version 300 es`` and make ``highp`` the precision of floats,
+ints and samplers, in place of ``#version 330 core``; the rest
+of their source is the same. The vertex shader sets the size of
+a point, which OpenGL takes from ``glPointSize()``. The depth
+of a frame is copied for the outline effect with
+``glBlitFramebuffer`` into a framebuffer that holds the depth
+texture, where OpenGL uses ``glCopyTexSubImage2D``. The pixels
+of a canvas go to and from the GPU in the formats that OpenGL
+ES has (:ref:`section 8.2 <sec-sdl>`). And the values that the
+declarations of a program's shader give its uniforms are set by
+the backend (:ref:`section 7.16 <sec-shaders>`).
 
 Each context gets a shader program for what is lit and
 textured, and once they are used one each for particles, the sky
@@ -522,7 +564,8 @@ copies what it needs as it goes.
 meaning as the OpenGL calls they replace. ``Eye()`` and the
 ``eye`` attributes build the viewing transform the way
 ``gluLookAt()`` does. The projection is the frustum described in
-:ref:`section 9 <sec-view>`.
+:ref:`section 9 <sec-view>`, with the same near and far planes
+as before.
 
 .. _sec-lighting:
 
@@ -652,7 +695,7 @@ place of the others. Shadows follow it
    WAttrib(W, "light0=on, diffuse white; from 1.0,2.0,0.5")
 
 Colors given by ``Fg()`` and the material attributes go through
-the window's gamma correction.
+the window's gamma correction exactly as before.
 
 .. _sec-textures:
 
@@ -711,7 +754,7 @@ texture.
 ``blend`` matches ``GL_BLEND`` of OpenGL 1.x with the texture
 environment color left at black, as earlier releases left it.
 
-A
+Texture coordinates come from the same places as before. A
 polygon with no ``Texcoord()`` list gets the coordinates of
 ``GL_OBJECT_LINEAR`` generation with the default planes: ``s``
 is the vertex's ``x`` and ``t`` is its ``y``. With a
@@ -734,7 +777,7 @@ its lit material through ``modulate``.
    Textures from an image string, a 2D window and a striped image
    string. The torus has sphere-map coordinates.
 
-Texture names are kept in the display's table, so a
+Texture names are kept in the display's table as before, so a
 texture made in one 3D window can be used in another (see
 :ref:`section 8 <sec-contexts>`).
 
@@ -814,7 +857,7 @@ and a line strip five pixels wide that goes into the distance.
 -----------
 
 3D text is drawn with FreeType. A 3D font names one of six
-styles:
+styles, as before:
 
 .. list-table::
    :header-rows: 1
@@ -854,7 +897,8 @@ images of the eight sizes and styles drawn most recently.
 Strings are UTF-8. A byte that does not start a well-formed
 UTF-8 sequence is taken as a Latin-1 character, so existing
 Latin-1 strings still draw. The string's position is multiplied
-by 64 before layout.
+by 64 before layout, as in earlier releases, so programs place
+text with the same numbers as before.
 
 The font can be one of Unicon's four portable families, which
 are drawn from the TrueType fonts that Unicon ships, any other
@@ -896,7 +940,6 @@ overlay, and so where to start a line that ends at the right:
 Without HarfBuzz there is one glyph per character, from left to
 right. Letters of Latin, Greek, Cyrillic and East Asian scripts
 are drawn that way in every build, with the font's kerning.
-``&features`` has ``"shaped 3D text"`` in builds with HarfBuzz.
 
 .. literalinclude:: utr30/shaping.icn
    :language: unicon
@@ -1281,8 +1324,8 @@ shader program into another texture, and the last pass into
 the frame itself. The frame keeps its depth, so what is drawn
 later is still hidden behind what is in front of it. Bloom
 keeps the pixels brighter than about 0.6, blurs them across and
-then up and down in a copy of a quarter of the width and height,
-and adds them back; blur is the same two passes at full size. Outlines turn depths into distances with the projection
+then up and down, and adds them back; blur is the same two
+passes. Outlines turn depths into distances with the projection
 of the redraw and mark a pixel whose neighbors are more than
 about a tenth nearer or farther; if the depth cannot be copied,
 they mark jumps in brightness instead. The textures are kept
@@ -1520,8 +1563,7 @@ field           default      what it is
                              and the greatest
 ==============  ===========  ======================================
 
-The field ``instance`` is the renderer's own. A ``copy()`` of the record
-that is to move by itself needs a null one.
+The field ``instance`` is the renderer's own.
 
 With a null ``frame`` the animation plays by itself as long as
 the window is redrawn: every redraw moves it on by the time since
@@ -2061,9 +2103,7 @@ The functions can read these values:
      - ``surface()``: the color of the fog, or black without fog.
    * - ``size``
      - vec2
-     - ``screen()``: the size of the frame, in pixels of the display. A
-       high-density display has two or more of them along each side of a
-       pixel of the window.
+     - ``screen()``: the size of the frame, in pixels.
    * - ``frame(at)``
      - vec4
      - ``screen()``: the color of the frame at another point.
@@ -2139,16 +2179,15 @@ takes effect at the next ``Refresh()``.
        ``vec3`` and ``vec4``, the latter with its opacity.
    * - ``sampler2D``
      - The record of a ``Texture()``, or a texture handle; error
-       101 for another type, 205 for a number that is no
-       texture's. It is white until it is set. A shader can have
+       101 if not. It is white until it is set. A shader can have
        eight. ``texture()`` mixes the four pixels around a place, and
        ``texelFetch()`` gives a single one.
 
 ``&null`` stands for the value that the shader gives the setting.
 Uniforms of other types, and arrays, keep what the shader gives
-them: they are not in ``params``, and setting one is error 205, as
-is a name that the shader does not declare. One table can be given
-to several uses of a shader, which then change together.
+them. A name in the table that the shader does not declare is
+error 205. One table can be given to several uses of a shader,
+which then change together.
 
 **Building shaders up.** A shader is a string: a procedure or a
 file can supply it, one ``Shading()`` after another can use it, and
@@ -2167,6 +2206,33 @@ differs from one driver to another:
 
 A function that is declared otherwise than above, and a source
 with none of the functions, are reported the same way.
+
+**OpenGL ES.** With OpenGL ES (:ref:`section 4 <sec-use>`) the
+same source is compiled as GLSL ES 3.00 :cite:`GLSLES300`, with
+``highp`` as the precision of every float, int and sampler. A
+shader that is to draw on phones too keeps to what both
+languages accept. GLSL ES never turns an int into a float by
+itself: a number that is a float has a decimal point
+(``1.0 - x``, ``float h = 0.0;``), and an int becomes one with
+``float(k)``. Constructors take either, as in
+``vec3(1, 0.4, 0)``.
+
+The value that a declaration gives a uniform is not in GLSL ES,
+and can be written all the same: there the runtime leaves it out
+of what it compiles, works it out, and sets it. It works out
+numbers, ``true`` and ``false``, the constructors of ``float``,
+``int``, ``uint``, ``bool``, the vectors of those, ``mat2``,
+``mat3`` and ``mat4``, arrays of any of them, and ``+``, ``-``,
+``*`` and ``/`` between such values, number by number. An int is
+given to a ``float`` as its declaration is to the compiler of
+OpenGL. A value that only a compiler can work out, such as one
+that calls a function, names a constant or multiplies two
+matrices, is error 205 with OpenGL ES:
+
+::
+
+   Run-time error 205
+   line 2: OpenGL ES gives uniform x no such value: sin is not a number or a type of numbers
 
 **Limits.** The version of the language is 3.30. The names above,
 ``main``, and names that begin with ``u_``, ``v_``, ``a_`` or
@@ -2235,8 +2301,7 @@ section.
 
 A section can hold copies of others, 32 deep; one that draws
 itself is run-time error 157. A section that is still open, or
-that is not in the window's display list when it is drawn, is
-error 156, a
+that is not in the window's display list, is error 156, a
 value that is not a section error 107, and a position that is
 not a number error 102. A copy starts from the matrices in effect
 where it is drawn and has matrix stacks of its own, of the full
@@ -2453,8 +2518,8 @@ OpenAL as one stream, so that they are the same with both.
 8.1 X11
 -------
 
-The GLX framebuffer
-configuration of the window's visual is looked up, and contexts are made
+On X11 the visual is still chosen as before. The GLX framebuffer
+configuration of that visual is looked up, and contexts are made
 with ``glXCreateContextAttribsARB`` :cite:`GLXCreateContext`.
 It asks for the newest core profile there is, from 4.6 down to
 3.3, since some drivers, NVIDIA's among them, give exactly the
@@ -2494,12 +2559,43 @@ the canvas, so ``Pixel()``, ``WriteImage()`` and ``CopyArea()``
 see what was drawn. Subwindows, and every window with
 ``UNICON_GLDIRECT=0``, read each frame back.
 
+On Android and iOS, and with ``UNICON_ONEWINDOW=1``, there is one
+window and one context, made on the program's own window, which
+is therefore created before its context. Every 3D window renders
+into its own framebuffer object in that context, and the same
+context shows frames and canvases, those of 2D windows too. When
+another 3D window draws, the backend binds that window's textures
+and restores its viewport and background color. A hidden 3D
+window opened first makes the context on a window that the next
+``open()`` takes over, and closing the window keeps it for the
+one opened after it.
+
+The system can take the context away while the program is in the
+background. The backend then makes its programs and buffers
+again, textures are filled from the pixels kept for them, and
+meshes, batches, models, glyphs and the program's own shaders are
+made again as they are drawn. Each 3D window is then redrawn from
+its display list. ``UNICON_GLLOSE=n`` causes this after the
+*n*\ th frame, for testing.
+
 The root context is made with
 the newest core profile there is, from 4.6 down to 3.3, forward
 compatible on macOS, and every window context with the same
 version. The context attributes are set again before every
 context is made, because SDL's own 2D renderers change them. If
 no core profile root context can be made, no 3D window opens.
+
+With OpenGL ES (:ref:`section 4 <sec-use>`) the root context and
+the others are OpenGL ES 3.0 contexts, made and shared the same
+way. On X11 and Windows SDL makes them with EGL, and on X11 its
+2D renderers are told to use EGL too, since SDL loads OpenGL one
+way at a time. The pixels of a canvas are 32-bit words of blue,
+green, red and alpha. OpenGL ES uploads and reads them as they
+are where the driver has ``GL_EXT_texture_format_BGRA8888`` (or
+Apple's extension of that name) and ``GL_EXT_read_format_bgra``
+and the machine is little-endian; otherwise they go as RGBA
+bytes, and red and blue change places on the CPU. Pixels that
+OpenGL reads three bytes at a time are read four at a time.
 
 Because SDL contexts share buffers, textures and programs, these
 outlive the context that made them. The backend deletes them
@@ -2542,7 +2638,8 @@ convention, and the backend's pointers to them are declared so.
 9. The view: default frustum and ``fovangle``
 =============================================
 
-The near plane of the default viewing volume is at distance 0.25 and the far plane at 50000. At the near plane
+The default viewing volume has not changed. The near plane is
+at distance 0.25 and the far plane at 50000. At the near plane
 the view spans ``x`` from -0.125 to 0.125, whatever the shape of
 the window, and its height follows the window's aspect ratio.
 That is a horizontal angle of about 53.13 degrees.
@@ -2611,6 +2708,10 @@ fullscreen when it is mapped.
   and size.
 - **Windows** drops the window frame and covers the monitor the
   window is on; ``off`` puts back the frame, place and size.
+- **Android and iOS** have one window. Without ``fullscreen`` it is
+  the part of the screen clear of notches and system bars; with it,
+  all of the screen. UTR 34 describes the attributes ``dpi`` and
+  ``safearea``.
 
 A window manager may take a moment to resize the window, and on
 a system with several monitors it gives the window one of them.
@@ -2633,11 +2734,11 @@ matter to programs.
 - **Full disks.** Earlier releases drew a full disk
   (``angle2`` of 360 or more) with 15 slices and 5 rings
   whatever was asked, and honored ``slices`` and ``rings`` only
-  for partial disks. Both are honored for both.
+  for partial disks. Both are now honored for both.
 - **Automatic normals.** Earlier releases computed one normal,
   from the first three vertices, for a whole 3D polygon, and
   only when it had more than nine coordinates; otherwise the
-  normal was (0, 0, 1). Every triangle gets the normal of
+  normal was (0, 0, 1). Every triangle now gets the normal of
   its own plane.
 - **Textures.** Images that are not powers of two keep their
   full size, and minified textures are filtered through
@@ -2674,8 +2775,6 @@ matter to programs.
   run-time error 103.
 - **IdentityMatrix()** undoes the changes to the current matrix
   since the redraw, or the copy of the section, began.
-- **MP3 files** are not played by ``PlayAudio()``, whose formats
-  are in :ref:`section 7.20 <sec-sound>`.
 - **OpenGL 3.3.** A 3D window needs an OpenGL 3.3 core profile
   (:ref:`section 4 <sec-use>`).
 
@@ -2693,13 +2792,18 @@ limits, the default view, and the contents of ``&pick``.
 
 ``tests/opengl`` runs under X11, on ``$DISPLAY`` or on a private
 Xvfb server through ``xvfb-run``. Mesa's software renderer is
-enough. SDL builds on Linux run them the same way, through SDL's
-X11 video driver, all but ``fullscreen``, which needs a window
-manager, and then once more with ``UNICON_GLDIRECT=0``; with no
-display they run only ``gl3d``, on SDL's offscreen driver. The
-tests that count pixels run once more with ``UNICON_SCALE=2``,
-as on a display of twice the density. SDL builds on macOS run
-them on the Mac's display, all but ``fullscreen``.
+enough. SDL builds on Linux run them the same way, through
+SDL's X11 video driver, all but ``fullscreen``, which needs a
+window manager, then once more with ``UNICON_GLDIRECT=0``, and
+once more with ``UNICON_GLES=1``, against the same expected
+output each time. A machine that cannot make an OpenGL ES 3.0
+context skips that pass and prints a ``SKIP`` line. Three more
+passes use ``UNICON_ONEWINDOW=1``: alone, with ``UNICON_GLES=1``,
+and with ``UNICON_GLLOSE=2``. They skip the tests that need two
+windows on the screen, ``dyntex``, ``texclone`` and ``fov``.
+With no display they run only ``gl3d``, on SDL's offscreen
+driver. SDL builds on macOS run them on the Mac's display, all
+but ``fullscreen``.
 
 The tests open 3D windows, subwindows and 2D windows next to
 them, and must run cleanly on any 3D build. ``gl3d`` checks 3D
@@ -2881,17 +2985,11 @@ renderer:
   :ref:`section 7.16 <sec-shaders>`, settings of every type,
   what light, shadows, fog, textures, copies and other effects
   do with a shader, and the error and the line of each mistake.
-- ``wrong`` gives each of the newer functions and attributes a
-  wrong value and checks that it is refused and that nothing of
-  it stays in the display list.
-- ``fewer`` draws with ``resolution`` below 1 and checks that the
-  scene has fewer pixels and the overlay all of them.
-- ``over2d``, ``mix2d3d``, ``sub3d`` and ``sub2don3d`` draw in 2D
-  on a 3D window, read it, and open windows within it.
-- ``prims``, ``matrix``, ``contents``, ``text3d``, ``texfile``,
-  ``texclone``, ``dyntex``, ``resize`` and ``reopen`` go through
-  the functions of earlier releases, one area each, and must run
-  without an error.
+- ``uniforms`` checks the values that declarations give the
+  uniforms of a shader: numbers, vectors, matrices and arrays,
+  with arithmetic, in ``Shading()`` and in ``Effect()``, the
+  line of an error after them, and with OpenGL ES the error for
+  a value that the runtime cannot work out.
 - ``hidden`` draws in hidden windows, reads their pixels, writes
   them into a file, changes the size of one, and shows it.
 - ``edges`` draws corner cases: a matrix left pushed, lights given
