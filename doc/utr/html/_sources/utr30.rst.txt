@@ -2061,7 +2061,9 @@ The functions can read these values:
      - ``surface()``: the color of the fog, or black without fog.
    * - ``size``
      - vec2
-     - ``screen()``: the size of the frame, in pixels.
+     - ``screen()``: the size of the frame, in pixels of the display. A
+       high-density display has two or more of them along each side of a
+       pixel of the window.
    * - ``frame(at)``
      - vec4
      - ``screen()``: the color of the frame at another point.
