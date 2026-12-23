@@ -380,6 +380,19 @@ Look at an object from behind it, from around it, from closer
 <td>
 <code>Camera</code>
 : 
+<code>heading()</code>
+</td>
+<td>
+The way it looks, for an actor that the player drives
+</td>
+<td>
+<a href="utr34.html#sec-camera">4</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>Camera</code>
+: 
 <code>to_screen()</code>
 , 
 <code>ray()</code>
@@ -530,10 +543,12 @@ Conventions.
 <code>&amp;window</code>
 , draws with 
 <code>buffer=on</code>
-, and adds the releases of keys and the closing of the window, 
+, and adds the releases of keys, the closing of the window and the changes of the keyboard focus, 
 <code>k</code>
- and 
+, 
 <code>c</code>
+ and 
+<code>f</code>
 , to the 
 <code>inputmask</code>
 . A program makes a class of its own from it, which gives the methods it needs, and calls 
@@ -578,6 +593,18 @@ With every event of the window, as
 </td>
 <td>
 When the mouse moves with a button held down, with the number of pixels it moved.
+</td>
+</tr>
+<tr>
+<td>
+<code>focus(here)</code>
+</td>
+<td>
+When the window gets the keyboard, with 
+<code>here</code>
+ 1, or loses it to another window, with 
+<code>here</code>
+ null. A game can pause then.
 </td>
 </tr>
 <tr>
@@ -730,7 +757,7 @@ if keys.pressed(&quot;space&quot;) then ...       # went down since the last fra
 Both return the first of the keys they are given for which it is so, and fail if there is none. A key that repeats while it is held is pressed once.
 </p>
 <p>
-A key is named by its character, in lower case, or by one of the names 
+A key is named by its character, in lower case for the letters a to z, or by one of the names 
 <code>up</code>
 , 
 <code>down</code>
@@ -785,13 +812,39 @@ A program without a
 <code>released</code>
  is the set of the keys that came up since then, and 
 <code>clear()</code>
- lets go of all keys. The window needs the letter 
+ lets go of all keys. 
+<code>press(k)</code>
+ and 
+<code>release(k)</code>
+ act as if the key 
+<code>k</code>
+ went down or came up, for a test or a demonstration that plays by itself. The window needs the letter 
 <code>k</code>
  in its 
 <code>inputmask</code>
  attribute to report keys that come up; a 
 <code>GameLoop</code>
  sets it.
+</p>
+<p>
+<code>way(cam)</code>
+ returns the heading that the arrow keys, or 
+<code>w</code>
+, 
+<code>a</code>
+, 
+<code>s</code>
+ and 
+<code>d</code>
+, ask for as the player sees it through the camera 
+<code>cam</code>
+, and fails while none is down. It is made for 
+<code>drive()</code>
+ of an 
+<code>Actor</code>
+ (
+<a href="utr34.html#sec-actor">section 8</a>
+).
 </p>
 <p>
 The program below flies a ship. 
@@ -1053,7 +1106,9 @@ What it does
 <code>take()</code>
 </td>
 <td>
-Returns an object that was not in use, and shows it. It has the place and the velocity that it had when it was last in use.
+Returns an object that was not in use, and shows it. It has the place, the velocity and what was left of its 
+<code>life</code>
+ when it was last in use.
 </td>
 </tr>
 <tr>
@@ -1282,6 +1337,47 @@ A
 </tr>
 <tr>
 <td>
+<code>obstacles</code>
+</td>
+<td>
+null
+</td>
+<td>
+The 
+<code>Obstacles</code>
+ that the eye stays in front of (
+<a href="utr34.html#sec-obstacles">section 7</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+<code>free</code>
+</td>
+<td>
+null
+</td>
+<td>
+If it is not null, the camera does not turn with the object, and 
+<code>yaw</code>
+ is the heading that it looks along.
+</td>
+</tr>
+<tr>
+<td>
+<code>return_after</code>
+</td>
+<td>
+null
+</td>
+<td>
+A free camera turns back behind an object that moves when 
+<code>orbit()</code>
+ was not called for this many seconds.
+</td>
+</tr>
+<tr>
+<td>
 <code>window</code>
 </td>
 <td>
@@ -1309,7 +1405,11 @@ The window;
 <code>GameLoop</code>
  is the place to call 
 <code>orbit()</code>
-. After 
+. With 
+<code>obstacles</code>
+, the eye comes nearer to the object at once when something is between the two, so that the player never looks at the back of a wall, and goes back slowly when the way is free. 
+<code>heading()</code>
+ returns the heading that the camera looks along. After 
 <code>follow()</code>
 , 
 <code>rotate()</code>
@@ -2092,7 +2192,7 @@ end
 </h2>
 <p>
 <code>Obstacles(cell)</code>
- holds circles on the ground: trees, rocks, walls. They are kept by where they are, so a question about one place looks only at what is near it. 
+ holds circles and boxes on the ground: trees, rocks, houses, walls. They are kept by where they are, so a question about one place looks only at what is near it. 
 <code>cell</code>
  is the size of the squares they are kept in, 8 if omitted; about twice the radius of most obstacles suits it.
 </p>
@@ -2110,14 +2210,34 @@ What it does
 <tbody>
 <tr>
 <td>
-<code>add(x, z, r, what)</code>
+<code>add(x, z, r, what, top)</code>
 </td>
 <td>
 Adds an obstacle of radius 
 <code>r</code>
  and returns it. 
 <code>what</code>
- is any value, for the program to know it by.
+ is any value, for the program to know it by, and 
+<code>top</code>
+ is how high it reaches; without it nothing sees over it.
+</td>
+</tr>
+<tr>
+<td>
+<code>add_box(x, z, w, d, turn, what, top)</code>
+</td>
+<td>
+Adds one with sides, 
+<code>w</code>
+ by 
+<code>d</code>
+ units with its middle at 
+<code>x</code>
+, 
+<code>z</code>
+, turned by 
+<code>turn</code>
+ degrees around the y axis.
 </td>
 </tr>
 <tr>
@@ -2127,7 +2247,19 @@ Adds an obstacle of radius
 <td>
 Takes away what 
 <code>add()</code>
+ or 
+<code>add_box()</code>
  returned.
+</td>
+</tr>
+<tr>
+<td>
+<code>keep(o)</code>
+</td>
+<td>
+Puts back what 
+<code>discard()</code>
+ took away.
 </td>
 </tr>
 <tr>
@@ -2143,8 +2275,14 @@ Generates the obstacles that a circle of radius
 <code>z</code>
 , 
 <code>r</code>
- and 
+, 
 <code>what</code>
+ and 
+<code>top</code>
+, and for a box 
+<code>w</code>
+ and 
+<code>d</code>
 .
 </td>
 </tr>
@@ -2154,6 +2292,18 @@ Generates the obstacles that a circle of radius
 </td>
 <td>
 Returns where a circle that moves to the point ends up, as a list of x and z: there, or beside what is in the way. An object moved with it slides along obstacles.
+</td>
+</tr>
+<tr>
+<td>
+<code>sight(x1, y1, z1, x2, y2, z2, thick)</code>
+</td>
+<td>
+Returns how much of the way from the first point to the second is free, from 0.0 to 1.0. An obstacle that has a 
+<code>top</code>
+ is not in the way above it. With 
+<code>thick</code>
+, only obstacles of at least that radius count.
 </td>
 </tr>
 </tbody>
@@ -2284,10 +2434,20 @@ Walks from one point of a list to the next, over and over. A point is a list of 
 </tr>
 <tr>
 <td>
+<code>drive(h, speed)</code>
+</td>
+<td>
+Goes along the heading 
+<code>h</code>
+, in degrees, as the player steers it, and stands without one. Called in every frame.
+</td>
+</tr>
+<tr>
+<td>
 <code>play(name, seconds)</code>
 </td>
 <td>
-Plays one of the model's animations once, standing, and then goes on with what it did. Fails if the model has no such animation.
+Plays one of the model's animations once, standing, and then goes on with what it did. One that plays already goes on. Fails if the model has no such animation.
 </td>
 </tr>
 <tr>
@@ -2405,6 +2565,56 @@ How close it comes to an obstacle.
 </tr>
 <tr>
 <td>
+<code>accel</code>
+, 
+<code>decel</code>
+</td>
+<td>
+null
+</td>
+<td>
+How much speed it gains and loses in a second, in units per second. If null, it is at its full speed at once.
+</td>
+</tr>
+<tr>
+<td>
+<code>max_slope</code>
+</td>
+<td>
+null
+</td>
+<td>
+The steepest ground that it goes up or down, in degrees.
+</td>
+</tr>
+<tr>
+<td>
+<code>strides</code>
+</td>
+<td>
+null
+</td>
+<td>
+A table of the speeds, in units per second, that the animations for 
+<code>&quot;walk&quot;</code>
+ and 
+<code>&quot;run&quot;</code>
+ are made for.
+</td>
+</tr>
+<tr>
+<td>
+<code>contact</code>
+</td>
+<td>
+0
+</td>
+<td>
+The part of a stride, from 0 to 1, at which a foot comes down. The other one follows half a stride later.
+</td>
+</tr>
+<tr>
+<td>
 <code>moves</code>
 </td>
 <td>
@@ -2417,7 +2627,9 @@ The animations for
 <code>&quot;walk&quot;</code>
  and 
 <code>&quot;run&quot;</code>
-. The default for each is the one with the shortest name that holds the word, in upper or lower case.
+. The default for each is the one with the shortest name that holds the word, in upper or lower case. A character without one for 
+<code>&quot;idle&quot;</code>
+ stands still in the pose that it stops in.
 </td>
 </tr>
 <tr>
@@ -2545,6 +2757,38 @@ end
 <img src="utr34/robots.png" alt="Five robots and three crates, one robot waving">
 <figcaption>Figure 9: The robot in front waves at the two that pass.</figcaption>
 </figure>
+<p>
+The hero of a game goes where the player steers it. 
+<code>drive()</code>
+ takes the heading from 
+<code>way()</code>
+ of the keys, which turns up, down, left and right into headings as the camera sees them:
+</p>
+<pre><code class="language-unicon">method update(dt)
+   hero.drive(keys.way(camera) | &amp;null,
+              if keys.down(&quot;shift&quot;) then hero.run_speed else &amp;null)
+   hero.step(dt)
+   camera.follow(hero, dt, 1.5)
+end
+</code></pre>
+<p>
+<code>way()</code>
+ fails while no key is down, and the hero then stands.
+</p>
+<p>
+An animation of a walk is made for one speed, and at any other the feet slide over the ground. With 
+<code>strides</code>
+, the walk and the run play at the pace that keeps the feet in place, and between their two speeds the character is shown between a walk and a run. 
+<code>footfall()</code>
+ is called each time a foot comes down; a class made from 
+<code>Actor</code>
+ replaces it to play the sound of a step or raise dust:
+</p>
+<pre><code class="language-text">hero.strides := table(&quot;walk&quot;, 1.4, &quot;run&quot;, 4.5)
+hero.accel := 8
+hero.decel := 12
+hero.max_slope := 40
+</code></pre>
 <p>
 A goal inside an obstacle is moved to its edge, and one that the character gets no nearer to for two seconds is given up. There is no search for a way through a maze: 
 <code>patrol()</code>
@@ -3475,7 +3719,7 @@ Generates the things with the tag.
 <td>
 Generates the things within 
 <code>r</code>
- units of the point, or only those with the tag.
+ units of the point, 1 if omitted, or only those with the tag.
 </td>
 </tr>
 <tr>
@@ -3525,7 +3769,9 @@ Takes an object of the program into the scene and returns it.
 <code>discard(o)</code>
 </td>
 <td>
-Takes a thing, given itself or by its name, out of the scene.
+Takes a thing, given itself or by its name, out of the scene. Its drawing stays with the window, hidden, so things that come and go all the time, such as shots, belong in an 
+<code>ObjectPool</code>
+.
 </td>
 </tr>
 <tr>
@@ -3641,7 +3887,9 @@ guard.render()
 add(&quot;guard&quot;, guard, &quot;people&quot;)
 </code></pre>
 <p>
-Whatever stands on the ground is an obstacle for the characters. That of a thing with a name moves along with it, so a gate that slides aside opens the way. A thing that is hidden with 
+Whatever stands on the ground is an obstacle for the characters, as high as its shape, and the field 
+<code>obstacles</code>
+ holds them for the camera. A model is taken to be higher than any camera. That of a thing with a name moves along with it, so a gate that slides aside opens the way. A thing that is hidden with 
 <code>hide()</code>
  is not in the way from the next step on, until 
 <code>show()</code>
@@ -3741,7 +3989,15 @@ end
 </h3>
 <p>
 <code>clear()</code>
- empties the window and forgets the scene: the land, the shapes, the spots, the things, the lamps, the fog and the sky. Scripts, the time, the keys and the words on the screen stay. One script can therefore lead through all scenes of a game:
+ empties the window and forgets the scene: the land, the shapes, the spots, the things, the lamps, the fog and the sky. Scripts, the time, the keys and the words on the screen stay. A camera whose fields 
+<code>ground</code>
+ and 
+<code>obstacles</code>
+ were those of the old scene is given the new ones, 
+<code>ground()</code>
+ and 
+<code>obstacles</code>
+. One script can therefore lead through all scenes of a game:
 </p>
 <pre><code class="language-unicon">method game()
    local f
@@ -4744,7 +5000,7 @@ end
 14. Tests
 </h2>
 <p>
-Five programs of the OpenGL test suite cover the packages. The first needs no window: it checks vectors, noise, the state of the keys, the height and the normals of the land under a location and a scaling, obstacles, the geometry of the camera, the orientation of every triangle of a mesh, and the motion of objects and characters. The second runs a game loop with events, and checks land, meshes, moving objects, a pool and an animated character by the pixels where the camera says they are. The third plays scripts: their order and their time, what they wait for and are told, who speaks when, questions, notes, and a look of its own. The fourth reads scenes from files, right and wrong ones, with models, lamps and words of the program, changes the light and the air, and goes from one scene to the next in a script. The fifth uses menus with keys, clicks and the wheel, and checks where they open, what they return and when they hide.
+Six programs of the OpenGL test suite cover the packages. The first needs no window: it checks vectors, noise, the state of the keys, the height and the normals of the land under a location and a scaling, obstacles, the geometry of the camera, the orientation of every triangle of a mesh, and the motion of objects and characters. The second runs a game loop with events, and checks land, meshes, moving objects, a pool and an animated character by the pixels where the camera says they are. The third plays scripts: their order and their time, what they wait for and are told, who speaks when, questions, notes, and a look of its own. The fourth reads scenes from files, right and wrong ones, with models, lamps and words of the program, changes the light and the air, and goes from one scene to the next in a script. The fifth uses menus with keys, clicks and the wheel, and checks where they open, what they return and when they hide. The sixth steers an actor around boxes and up slopes, with strides and footfalls, and checks where a camera stands among obstacles.
 </p>
 <h2 id="references">
 References

@@ -58,7 +58,7 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#sec-lighting">7.2 Lighting and materials
 </a></li>
-<li class="toc-l2"><a href="#7-3-textures">7.3 Textures
+<li class="toc-l2"><a href="#sec-textures">7.3 Textures
 </a></li>
 <li class="toc-l2"><a href="#7-4-shapes-polygons-and-mesh-modes">7.4 Shapes, polygons and mesh modes
 </a></li>
@@ -175,7 +175,7 @@ The frontend is
 1.1 Language-level changes
 </h3>
 <p>
-Programs written for earlier releases run unchanged. The language gains nine functions. Eight of them put a record on the display list and return it, as the other 3D drawing functions do; changing a field of the record changes the next redraw, and a field that is not valid then is a run-time error at the next 
+Programs written for earlier releases run unchanged. The language gains ten functions. Eight of them put a record on the display list and return it, as the other 3D drawing functions do; changing a field of the record changes the next redraw, and a field that is not valid then is a run-time error at the next 
 <code>Refresh()</code>
 , as for any display-list record (
 <a href="utr31.html#sec-principles">section 3</a>
@@ -183,7 +183,9 @@ Programs written for earlier releases run unchanged. The language gains nine fun
 <code>Colors()</code>
  puts a list there, as 
 <code>Normals()</code>
- does.
+ does, and 
+<code>BonePlace()</code>
+ draws nothing.
 </p>
 <ul>
 <li>
@@ -291,7 +293,7 @@ Programs written for earlier releases run unchanged. The language gains nine fun
 <code>.gltf</code>
  or 
 <code>.glb</code>
-), whose fields select the animation and its frame, speed, looping and fades, and move single bones, and say how large the model is (
+), whose fields select the animation and its frame, speed, looping and fades, mix a second animation in, move single bones, recolor, texture or hide single parts, and say how large the model is (
 <a href="utr30.html#sec-models">section 7.13</a>
 ).
 </p>
@@ -302,6 +304,22 @@ Programs written for earlier releases run unchanged. The language gains nine fun
 , new with these arguments, goes to the place of a bone of a 
 <code>DrawModel()</code>
  record, so that a figure carries what is drawn next (
+<a href="utr30.html#sec-models">section 7.13</a>
+).
+</p>
+</li>
+<li>
+<p>
+<code>BonePlace(model, bone, x, y, z)</code>
+ returns a list of three reals: where a bone of a 
+<code>DrawModel()</code>
+ record, or the point 
+<code>x</code>
+, 
+<code>y</code>
+, 
+<code>z</code>
+ beside it, is in the scene (
 <a href="utr30.html#sec-models">section 7.13</a>
 ).
 </p>
@@ -448,6 +466,28 @@ These window attributes are new or change:
 </li>
 <li>
 <p>
+<code>texfilter</code>
+, new, is 
+<code>nearest</code>
+, the default, or 
+<code>linear</code>
+, and says whether a texture that is drawn larger than its image shows its texels as squares or blends them (
+<a href="utr30.html#sec-textures">section 7.3</a>
+).
+</p>
+</li>
+<li>
+<p>
+<code>inputmask</code>
+ takes one more letter: with 
+<code>f</code>
+ in it, 
+<code>Event()</code>
+ returns -15 when the window loses the keyboard focus and -16 when it gets it.
+</p>
+</li>
+<li>
+<p>
 <code>fullscreen</code>
 , new, is 
 <code>on</code>
@@ -473,7 +513,7 @@ A 3D window can be drawn in through several bindings, such as those that
 <code>EraseArea()</code>
  of a 3D window sets back the color and the other attributes that say how one thing is drawn, at once (
 <a href="utr34.html#sec-diffs">section 11</a>
-). When a window loses the keyboard focus, the keys that are down in it are reported as released.
+). When a window loses the keyboard focus, the keys that are down in it are reported as released. A key that types a letter of any script, such as Arabic or Greek, is a string of that letter, in UTF-8, with X11 and SDL graphics; its release is minus the sum of 128 and the number of the character.
 </p>
 <p>
 Three run-time errors concern the new functions: 156, &quot;section is open, or not one of this window&quot;, 157, &quot;sections drawn in each other too deep&quot;, and 205 for a shader that does not compile, with the line and the compiler's message in 
@@ -1231,13 +1271,29 @@ Colors given by
 <code>Fg()</code>
  and the material attributes go through the window's gamma correction exactly as before.
 </p>
-<h3 id="7-3-textures">
+<h3 id="sec-textures">
 7.3 Textures
 </h3>
 <p>
 <code>Texture()</code>
- uploads the image as an RGBA texture at its own size, also when its sides are not powers of two, which earlier releases scaled down to the next smaller power of two. Textures repeat, are magnified with the nearest texel as before, and are minified through mipmaps that are built when the image is uploaded.
+ uploads the image as an RGBA texture at its own size, also when its sides are not powers of two, which earlier releases scaled down to the next smaller power of two. Textures repeat, and are minified through mipmaps that are built when the image is uploaded.
 </p>
+<p>
+A texture seen from so near that a texel covers several pixels is drawn as the 
+<code>texfilter</code>
+ attribute says. 
+<code>nearest</code>
+, the default, gives each pixel the nearest texel, so that the texels show as squares, as in earlier releases; it suits small images drawn by hand. 
+<code>linear</code>
+ blends the four texels around each pixel and suits photographs, faces and ground. Like 
+<code>texmode</code>
+, the attribute holds for what is drawn after it:
+</p>
+<pre><code class="language-unicon">WAttrib(W, &quot;texfilter=linear&quot;)
+Texture(W, &quot;stone.jpg&quot;)
+FillPolygon(W, ...)               # smooth from near
+WAttrib(W, &quot;texfilter=nearest&quot;)
+</code></pre>
 <p>
 A texture has the alpha of its image. A PNG file gives the alpha of its alpha channel or its 
 <code>tRNS</code>
@@ -3095,6 +3151,94 @@ bones; a value moves that bone
 </tr>
 <tr>
 <td>
+<code>parts</code>
+</td>
+<td>
+</td>
+<td>
+a table of the names of the model's
+</td>
+</tr>
+<tr>
+<td>
+</td>
+<td>
+</td>
+<td>
+materials; a value changes how what
+</td>
+</tr>
+<tr>
+<td>
+</td>
+<td>
+</td>
+<td>
+is made of it looks
+</td>
+</tr>
+<tr>
+<td>
+<code>animation2</code>
+</td>
+<td>
+(none)
+</td>
+<td>
+a second animation, played with the
+</td>
+</tr>
+<tr>
+<td>
+</td>
+<td>
+</td>
+<td>
+first
+</td>
+</tr>
+<tr>
+<td>
+<code>mix</code>
+</td>
+<td>
+1
+</td>
+<td>
+how much of the second one, from 0
+</td>
+</tr>
+<tr>
+<td>
+</td>
+<td>
+</td>
+<td>
+to 1
+</td>
+</tr>
+<tr>
+<td>
+<code>above</code>
+</td>
+<td>
+(all)
+</td>
+<td>
+the bone from which on the second one
+</td>
+</tr>
+<tr>
+<td>
+</td>
+<td>
+</td>
+<td>
+plays
+</td>
+</tr>
+<tr>
+<td>
 <code>bounds</code>
 </td>
 <td>
@@ -3213,6 +3357,78 @@ DrawModel(W, 0, 0, 0, &quot;lantern.x&quot;)
 PopMatrix(W)
 </code></pre>
 <p>
+<code>BonePlace(model, bone, x, y, z)</code>
+ tells the program itself where a bone is: it returns a list of three reals, the place in the scene of the point 
+<code>x</code>
+, 
+<code>y</code>
+, 
+<code>z</code>
+ measured from the bone as after 
+<code>MultMatrix(W, model, bone)</code>
+. Without them it is the joint. The place is in the coordinates that 
+<code>Eye()</code>
+ uses, after all the transformations the model was drawn under, and is the one of the last redraw; 
+<code>BonePlace()</code>
+ fails if the model has not been drawn. It serves to find where a fist hits, or to start sparks at the tip of a sword:
+</p>
+<pre><code class="language-text">tip := BonePlace(guard, &quot;RightHand&quot;, 0, 0.9, 0)
+DrawParticles(W, tip[1], tip[2], tip[3], &quot;spark&quot;)
+</code></pre>
+<p>
+<code>animation2</code>
+ names a second animation that plays with the first. Without 
+<code>above</code>
+, the two are blended, and 
+<code>mix</code>
+ says how much of the second there is: 0 is only the first and 1 only the second. The two keep step. Each is always at the same part of its length, which passes in a time between those that the two take, so that the feet of a walk and a run meet the ground together, and 
+<code>mix</code>
+ can follow the pace of the figure. Animations that are to be mixed this way begin with the same foot.
+</p>
+<p>
+With 
+<code>above</code>
+, the name of a bone, the second animation moves only that bone and those that hang from it, and plays by itself: it begins when 
+<code>animation2</code>
+ is assigned, and ends or begins again as 
+<code>loop</code>
+ says. A figure waves while it walks this way:
+</p>
+<pre><code class="language-text">guard.animation := &quot;Walk&quot;
+guard.animation2 := &quot;Run&quot;
+guard.mix := 0.4                    # a slow run
+
+guard.animation2 := &quot;Wave&quot;
+guard.mix := &amp;null                  # all of the wave
+guard.above := &quot;Spine&quot;              # with arms and head
+</code></pre>
+<p>
+A 
+<code>fade</code>
+ holds for a change of 
+<code>animation2</code>
+ too. 
+<code>bones</code>
+ is applied after both animations.
+</p>
+<p>
+<code>parts</code>
+ holds a key for each material of the model, with null values. A material without a name is 
+<code>&quot;1&quot;</code>
+ if it is the first in the file, 
+<code>&quot;2&quot;</code>
+ if it is the second, and so on. A value changes how everything made of that material is drawn, in this record only, and null draws it as the file says again. 
+<code>&quot;hidden&quot;</code>
+ leaves the part out: it is not drawn, casts no shadow and is not picked. Any other string is a color that takes the place of the material's own, alpha included. The material's texture is multiplied by it, so a texture in grays takes any color. A record that 
+<code>Texture()</code>
+ returned takes the place of the material's texture:
+</p>
+<pre><code class="language-text">every write(key(guard.parts))       # Coat, Helmet, Skin, ...
+guard.parts[&quot;Coat&quot;] := &quot;dark red&quot;
+guard.parts[&quot;Helmet&quot;] := &quot;hidden&quot;
+guard.parts[&quot;Skin&quot;] := Texture(W, &quot;face.png&quot;)
+</code></pre>
+<p>
 <code>bounds</code>
  holds the size of the model in the pose it was made in, in its own units and from its own origin. A model that is to be two units high is drawn after a 
 <code>Scale()</code>
@@ -3275,7 +3491,17 @@ Each glTF animation is an animation of the record, under its name, or
 <p>
 A glTF material is drawn with the base color factor and base color texture of 
 <code>pbrMetallicRoughness</code>
- and with its emissive factor, as colors of the 8-bit values that glTF's linear ones show as, with a dim highlight (specular 0.05, shininess 10). Its other textures are not drawn. An 
+ and with its emissive factor, as colors of the 8-bit values that glTF's linear ones show as, with a dim highlight (specular 0.05, shininess 10). The emissive texture is multiplied by the emissive factor. The normal texture tilts the surface for the lights at every pixel, by its 
+<code>scale</code>
+; tangents in the file are not used, since the directions of the texture on the surface are found from the texture coordinates. The colors of vertices in 
+<code>COLOR_0</code>
+ are multiplied by the base color. The metallic, roughness and occlusion textures are not used. The textures of a material share one set of texture coordinates, that of the base color texture, and one that asks for another set is left out. A texture whose sampler has the 
+<code>magFilter</code>
+ 
+<code>NEAREST</code>
+ shows its texels as squares from near, and any other blends them, whatever 
+<code>texfilter</code>
+ is. An 
 <code>OPAQUE</code>
  material has no alpha. A 
 <code>BLEND</code>
@@ -3313,17 +3539,27 @@ A glTF material is drawn with the base color factor and base color texture of
 <code>frame</code>
  past the end of an animation that loops counts from its beginning again. The keys of 
 <code>bones</code>
- are names of the model's bones, and their values null or lists of 4 or 16 numbers. A field that does not hold such a value at a redraw is a run-time error at the next 
+ are names of the model's bones, and their values null or lists of 4 or 16 numbers. Those of 
+<code>parts</code>
+ are names of its materials, and their values null, a color, 
+<code>&quot;hidden&quot;</code>
+ or a 
+<code>Texture()</code>
+ record. 
+<code>mix</code>
+ is from 0 to 1. A field that does not hold such a value at a redraw is a run-time error at the next 
 <code>Refresh()</code>
-. The error is 205 for a model that cannot be read, an animation, bone name or list the model does not take, or a negative number; 102 for a coordinate or a field that is not a number, 101 for a 
+. The error is 205 for a model that cannot be read, an animation, bone or material name, list or color the model does not take, a 
+<code>mix</code>
+ above 1, or a negative number; 102 for a coordinate or a field that is not a number, 101 for a 
 <code>loop</code>
- that is not an integer, 103 for a 
-<code>model</code>
-, 
-<code>animation</code>
- or bone name that is not a string, 124 for 
+ that is not an integer, 103 for a name that is not a string, 124 for 
 <code>bones</code>
- that is not a table, and 108 for a value in it that is not a list.
+ or 
+<code>parts</code>
+ that is not a table, and 108 for a value in 
+<code>bones</code>
+ that is not a list.
 </p>
 <p>
 The program below draws one model seven times, each record with its own animation. One plays at half speed, one falls once and stays down, and one turns its head aside through 
@@ -3404,6 +3640,67 @@ end
 <figure class="figure" id="figure-figure-15-wave-with-a-ball-in-the-hand-thumbsup-dance-with-a-hat-punch-jump-idle-with-the-head-turned-and-death">
 <img src="utr30/models.png" alt="Wave with a ball in the hand, ThumbsUp, Dance with a hat, Punch,">
 <figcaption>Figure 15: Wave with a ball in the hand, ThumbsUp, Dance with a hat, Punch, Jump, Idle with the head turned, and Death.</figcaption>
+</figure>
+<p>
+The next program changes the 
+<code>parts</code>
+ of the same model and mixes its animations. A game can people a street with one file this way.
+</p>
+<pre><code class="language-unicon"># One model in several coats.  The parts field of each record recolors or
+# hides the materials of the model, and the last two robots play two
+# animations at once.  The first argument is the model, the robot of
+# uni/3d/models by default.  With a second argument, an image of the
+# window is written there; otherwise the figures move until a key is
+# pressed.
+procedure main(args)
+   local w, file, figs, i, f
+   file := \args[1] | &quot;../../../uni/3d/models/robot.x&quot;
+   w := open(&quot;parts&quot;, &quot;gl&quot;, &quot;size=960,260&quot;, &quot;bg=black&quot;, &quot;buffer=on&quot;) |
+      stop(&quot;no 3D window: &quot;, &amp;errortext)
+   WAttrib(w, &quot;light0=on, diffuse #c8c8c8; ambient #484848; position -1,2,2&quot;)
+   Eye(w, 0, 6, 36, 0, 3.0, 0)
+   Skybox(w, &quot;deep sky blue&quot;)
+   Shadows(w).size := 30
+   Fg(w, &quot;diffuse light gray&quot;)
+   DrawPolygon(w, -40, 0, 30, 40, 0, 30, 40, 0, -30, -40, 0, -30)
+
+   figs := []
+   every i := 1 to 5 do {
+      put(figs, f := DrawModel(w, -18 + i * 6, 0, 0, file, &quot;Walking&quot;)) |
+         stop(&quot;no model &quot;, file)
+      f.clock := 0                      # they start together
+      }
+   figs[2].parts[&quot;Main&quot;] := &quot;#701010&quot;
+   figs[3].parts[&quot;Main&quot;] := &quot;#106020&quot;
+   figs[3].parts[&quot;Black&quot;] := &quot;yellow&quot;
+   figs[4].parts[&quot;Grey&quot;] := &quot;hidden&quot;
+
+   # half way between a walk and a run
+   figs[4].animation2 := &quot;Running&quot;
+   figs[4].mix := 0.5
+   # and a wave of the arm from the belt up, above a walk
+   figs[5].parts[&quot;Main&quot;] := &quot;#203080&quot;
+   figs[5].animation2 := &quot;Wave&quot;
+   figs[5].above := &quot;Abdomen&quot;
+
+   if \args[2] then {
+      Refresh(w)
+      every (!figs).clock +:= 0.75
+      Refresh(w)
+      WriteImage(w, args[2])
+      }
+   else {
+      every (!figs).clock := &amp;null
+      while *Pending(w) = 0 do {
+         Refresh(w)
+         delay(20)
+         }
+      }
+end
+</code></pre>
+<figure class="figure" id="figure-figure-16-as-the-file-has-it-two-in-other-colors-one-without-its-gray-part-and-half-way-between-a-walk-and-a-run-and-one-that-waves-above-a-walk">
+<img src="utr30/parts.png" alt="As the file has it, two in other colors, one without its gray part">
+<figcaption>Figure 16: As the file has it, two in other colors, one without its gray part and half way between a walk and a run, and one that waves above a walk.</figcaption>
 </figure>
 <p>
 The loader keeps a model as one array of vertices, each with up to four bones and their weights, triangles grouped by material, the frames of the skeleton and the keys of each animation set. Posing gives one matrix for each bone: its keys, or the frame's own transformation where the animation has none, are interpolated at the time asked, multiplied down the skeleton, and combined with the bone's offset matrix. Keys may be matrices or separate rotations, scalings and translations; rotations are interpolated as quaternions. A glTF file is read into the same model, and its keys are kept as glTF gives them: a rotation, a scaling and a translation, each blended on its own and then put together as glTF puts a node's transformation together. Its images are kept as their bytes and decoded, through a private temporary file that is removed at once, the first time a display needs the texture. During a fade the matrix a bone has in its parent is taken apart into a position, a rotation and a scaling, each is blended with the part of the pose the fade started from, and the matrix is put together again. The matrices of 
@@ -3488,9 +3785,9 @@ procedure main(args)
    else Event(w)
 end
 </code></pre>
-<figure class="figure" id="figure-figure-16-see-through-spheres-and-a-fence-with-transparent-gaps">
+<figure class="figure" id="figure-figure-17-see-through-spheres-and-a-fence-with-transparent-gaps">
 <img src="utr30/seethru.png" alt="See-through spheres and a fence with transparent gaps.">
-<figcaption>Figure 16: See-through spheres and a fence with transparent gaps.</figcaption>
+<figcaption>Figure 17: See-through spheres and a fence with transparent gaps.</figcaption>
 </figure>
 <h3 id="sec-colors">
 7.15 Colors of vertices
@@ -3530,7 +3827,7 @@ Each argument, or each element of the list
  puts a list on the display list, which holds the name, its code and a real array of four numbers, from 0 to 1, for each color; a redraw gives the colors to the draws that follow them in the list.
 </p>
 <p>
-A vertex's color takes the place of the material's diffuse color, alpha included, and is interpolated across the triangles and lines it is part of. Lighting, the looks of 
+A vertex's color takes the place of the material's diffuse color, alpha included, and is interpolated across the triangles and lines it is part of. The material's ambient color is multiplied by it, so that a surface keeps its colors in the shade. Lighting, the looks of 
 <code>Shading()</code>
 , fog, textures and shadows apply as with the diffuse color; with the 
 <code>flat</code>
@@ -3596,9 +3893,9 @@ procedure vertex(pts, cols, n, x, z)
              else if h &lt; 0.4 then &quot;forest green&quot; else &quot;white&quot;)
 end
 </code></pre>
-<figure class="figure" id="figure-figure-17-a-terrain-colored-by-height-and-lit">
+<figure class="figure" id="figure-figure-18-a-terrain-colored-by-height-and-lit">
 <img src="utr30/colors.png" alt="A terrain colored by height, and lit.">
-<figcaption>Figure 17: A terrain colored by height, and lit.</figcaption>
+<figcaption>Figure 18: A terrain colored by height, and lit.</figcaption>
 </figure>
 <h3 id="sec-shaders">
 7.16 Shaders of the program's own
@@ -4295,9 +4592,9 @@ procedure cloth(w, x, y, z)
    PopMatrix(w)
 end
 </code></pre>
-<figure class="figure" id="figure-figure-18-lava-at-two-heats-water-a-flag-and-a-dissolving-robot">
+<figure class="figure" id="figure-figure-19-lava-at-two-heats-water-a-flag-and-a-dissolving-robot">
 <img src="utr30/shaders.png" alt="Lava at two heats, water, a flag and a dissolving robot.">
-<figcaption>Figure 18: Lava at two heats, water, a flag and a dissolving robot.</figcaption>
+<figcaption>Figure 19: Lava at two heats, water, a flag and a dissolving robot.</figcaption>
 </figure>
 <p>
 A shader is compiled when its source is first met, by a window, and kept with the window, looked up by the source; the settings are sent to it when a redraw reads them. The source goes after that of the renderer, in the vertex shader if it has 
@@ -4460,6 +4757,11 @@ What is in the overlay is not lit or fogged. It is drawn after the effects, and 
 , are run-time error 150 there.
 </p>
 <p>
+The scene and the overlay are one display list. What changes in the overlay is changed in the records of its draws, and 
+<code>EraseArea()</code>
+, through any binding, empties both.
+</p>
+<p>
 <code>overlay</code>
  belongs to the binding, as 
 <code>fg</code>
@@ -4550,9 +4852,9 @@ procedure main(args)
       }
 end
 </code></pre>
-<figure class="figure" id="figure-figure-19-copies-of-a-section-and-instruments-in-the-overlay">
+<figure class="figure" id="figure-figure-20-copies-of-a-section-and-instruments-in-the-overlay">
 <img src="utr30/overlay.png" alt="Copies of a section, and instruments in the overlay.">
-<figcaption>Figure 19: Copies of a section, and instruments in the overlay.</figcaption>
+<figcaption>Figure 20: Copies of a section, and instruments in the overlay.</figcaption>
 </figure>
 <p>
 <code>DrawImage()</code>
@@ -5339,6 +5641,24 @@ The tests open 3D windows, subwindows and 2D windows next to them, and must run 
 </li>
 <li>
 <p>
+<code>place</code>
+, 
+<code>parts</code>
+ and 
+<code>mixing</code>
+ check what a program does with a model while it is drawn: cubes drawn at the place of a bone, the size in 
+<code>bounds</code>
+, parts that are recolored, hidden or given another texture, two animations mixed in step or above a bone, and the places that 
+<code>BonePlace()</code>
+ returns under transformations. 
+<code>parts</code>
+ also draws the colors of vertices, the normal and emissive textures of a glTF file, and a texture with each 
+<code>texfilter</code>
+.
+</p>
+</li>
+<li>
+<p>
 <code>gltf</code>
  writes the arm of 
 <code>model</code>
@@ -5606,11 +5926,13 @@ Effects.
 <strong>
 Models.
 </strong>
- 
+ The vertices and triangles that 
 <code>DrawModel()</code>
  (
 <a href="utr30.html#sec-models">section 7.13</a>
-) plays one animation at a time and blends only from one to the next. Playing two animations together, such as a wave of the arm over a walk, and attaching one model to a bone of another fit the same record as further fields. Other file formats need only a loader that fills the same model data. glTF morph targets would need vertices of their own for each target, blended on the GPU by weights that the record would set.
+) reads could be given to the program as lists, for it to change and to draw. Other file formats, such as 
+<code>.obj</code>
+, need only a loader that fills the same model data, and animations could come from another file than the mesh. glTF morph targets would need vertices of their own for each target, blended on the GPU by weights that the record would set.
 </p>
 <p>
 <strong>
