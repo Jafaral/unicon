@@ -362,6 +362,83 @@ missing (but not on Windows). To select it anyway, use
 <code>./configure --enable-sdl-graphics</code>. Packages, the macOS disk
 image, and the Windows DLL are in <a href="doc/sdl-graphics.md">SDL
 graphics</a>.</p>
+<h3 id="sound">Sound</h3>
+<p><code>PlayAudio()</code> needs SDL3 or OpenAL. Either plays WAV
+files; libopus adds Opus files, and libogg with libvorbis adds Ogg
+Vorbis files. Unicon’s own packages and Windows installer play Opus
+files, except the packages without graphics, which have no sound. To
+build Unicon with sound, install:</p>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>System</th>
+<th>Packages</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Debian, Ubuntu</td>
+<td><code>libopenal-dev libopus-dev libogg-dev libvorbis-dev</code></td>
+</tr>
+<tr>
+<td>Fedora</td>
+<td><code>openal-soft-devel opus-devel libogg-devel libvorbis-devel</code></td>
+</tr>
+<tr>
+<td>RHEL, Rocky, Oracle Linux</td>
+<td>the same as Fedora; some are in the CodeReady Builder repository, as
+in <code>dnf --enablerepo=crb install ...</code></td>
+</tr>
+<tr>
+<td>openSUSE</td>
+<td><code>openal-soft-devel libopus-devel libogg-devel libvorbis-devel</code></td>
+</tr>
+<tr>
+<td>Arch</td>
+<td><code>openal opus libogg libvorbis</code></td>
+</tr>
+<tr>
+<td>Alpine</td>
+<td><code>openal-soft-dev opus-dev libogg-dev libvorbis-dev</code></td>
+</tr>
+<tr>
+<td>macOS (Homebrew)</td>
+<td><code>sdl3 opus</code></td>
+</tr>
+<tr>
+<td>FreeBSD</td>
+<td><code>sdl3 opus</code>, or <code>openal-soft</code> in place of
+<code>sdl3</code></td>
+</tr>
+<tr>
+<td>OpenBSD</td>
+<td><code>sdl3 opus</code></td>
+</tr>
+<tr>
+<td>NetBSD (pkgsrc)</td>
+<td><code>openal-soft libopus</code></td>
+</tr>
+<tr>
+<td>Haiku</td>
+<td><code>devel:libopenal devel:libopus</code></td>
+</tr>
+<tr>
+<td>Android (Termux)</td>
+<td><code>openal-soft libopus</code></td>
+</tr>
+<tr>
+<td>Windows (MSYS2)</td>
+<td><code>pkgconf sdl3 opus</code>, each after
+<code>mingw-w64-ucrt-x86_64-</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>unicon -features</code> then shows <code>Audio</code> and
+<code>Opus audio</code>.</p>
 <h3 id="linux">Linux</h3>
 <p>Use the package manager in your Linux distribution to get the build
 utilities and C compiler. For example, on a Debian system</p>
@@ -371,12 +448,12 @@ enable more Unicon features. Most of these libraries are listed below
 for common Linux distributions.</p>
 <p>Debian/Ubuntu:</p>
 <pre><code>apt install libgl1-mesa-dev libssl-dev libssh-dev libx11-dev libjpeg-dev libpng-dev
-            libxft-dev libxpm-dev libopenal-dev libalut-dev libogg-dev libvorbis-dev unixodbc-dev
+            libxft-dev libxpm-dev libopenal-dev libogg-dev libvorbis-dev libopus-dev unixodbc-dev
         libfreetype6-dev libharfbuzz-dev</code></pre>
 <p>Fedora/Centos (Depending on your Centos version, you may need to
 replace dnf with yum):</p>
 <pre><code>dnf install libjpeg-turbo-devel libpng-devel libX11-devel mesa-libGL-devel
-            freetype-devel harfbuzz-devel openal-soft-devel freealut-devel libogg-devel libvorbis-devel
+            freetype-devel harfbuzz-devel openal-soft-devel libogg-devel libvorbis-devel opus-devel
         openssl-devel libssh-devel unixODBC-devel libXft-devel libXpm-devel</code></pre>
 <p><code>libXft</code> links antialiased 2D X11 text (<code>Xft</code>
 in <code>unicon -features</code>; fontconfig comes along as an Xft
@@ -408,10 +485,11 @@ ensure using clang, explicitly set the compiler as follows:</p>
 <pre><code>./configure CC=clang CXX=clang++</code></pre>
 <p>For the graphics facilities of Unicon, install SDL3, FreeType, JPEG,
 and PNG, for example with Homebrew:</p>
-<pre><code>brew install pkg-config sdl3 freetype jpeg-turbo libpng</code></pre>
+<pre><code>brew install pkg-config sdl3 freetype jpeg-turbo libpng opus</code></pre>
 <p>configure then builds the native SDL graphics backend, 2D and 3D
-(through Apple’s OpenGL framework); no X server is needed. Other ways to
-install SDL3, FreeType, JPEG, and PNG are in <a
+(through Apple’s OpenGL framework); no X server is needed. SDL3 also
+plays <a href="#sound">sounds</a>, and Opus gives the Opus files among
+them. Other ways to install SDL3, FreeType, JPEG, and PNG are in <a
 href="doc/sdl-graphics.md">SDL graphics</a>. Without SDL3, configure
 falls back to X11, which needs the XQuartz package from
 https://www.xquartz.org/.
@@ -422,6 +500,8 @@ example <code>brew install libssh</code>).</p>
 <p>Install build dependencies. Make sure to use GNU <code>gmake</code>
 when building.</p>
 <pre><code>pkg install -y -f autoconf gmake lang/gcc git libssh</code></pre>
+<p>See <a href="#sound">Sound</a> for what <code>PlayAudio()</code>
+needs.</p>
 <p>Configure, make, and optionally install unicon:</p>
 <pre><code>./configure
 gmake -j
@@ -459,7 +539,7 @@ build:</p></li>
 <li>Install the optional libraries for a full build (Unicon will build
 without them but some features will be absent).</li>
 </ul>
-<pre><code>pacman -S mingw-w64-ucrt-x86_64-openssl mingw-w64-ucrt-x86_64-libssh mingw-w64-ucrt-x86_64-libpng mingw-w64-ucrt-x86_64-libjpeg-turbo </code></pre>
+<pre><code>pacman -S mingw-w64-ucrt-x86_64-openssl mingw-w64-ucrt-x86_64-libssh mingw-w64-ucrt-x86_64-libpng mingw-w64-ucrt-x86_64-libjpeg-turbo mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-sdl3 mingw-w64-ucrt-x86_64-opus</code></pre>
 <ul>
 <li>Clone the Unicon repository:</li>
 </ul>
