@@ -380,9 +380,7 @@ The sound functions have one form in every build (
 <code>at</code>
  and 
 <code>reach</code>
-, which place the sound in the scene. When it fails, 
-<code>&amp;errortext</code>
- says why.
+, which place the sound in the scene.
 </p>
 </li>
 <li>
@@ -401,18 +399,6 @@ The sound functions have one form in every build (
 ; 
 <code>StopAudio()</code>
  stops all that loop.
-</p>
-</li>
-<li>
-<p>
-<code>&amp;features</code>
- has 
-<code>&quot;Opus audio&quot;</code>
-, and the preprocessor symbol 
-<code>_OPUS</code>
- is defined, where 
-<code>PlayAudio()</code>
- plays Opus files.
 </p>
 </li>
 </ul>
@@ -934,9 +920,11 @@ A batch of polygons of 64 vertices or more, such as the triangles of a terrain o
 <code>dim</code>
  and the 
 <code>normode</code>
-). A kept batch also keeps a copy of those numbers. When a redraw reads a batch from arrays it was drawn from before, the arrays are compared with the copy, once per redraw however many passes draw them, and again if a garbage collection has moved them since; other arrays are hashed. A batch whose numbers match is drawn from its vertex buffer, with no vertex converted, triangulated or sent. One that does not match is streamed, so a program that rewrites the vertices of a mesh in place each frame, or swaps in another array, sees the change at the next 
+). A kept batch also keeps a copy of those numbers. When a redraw reads a batch from arrays it was drawn from before, each array that no element was assigned in since is taken as unchanged: it has a mark, which every assignment to an element clears. The other arrays are compared with the copy, once per redraw however many passes draw them. So are all of them after a garbage collection, which can move them, and after a call of a C function in the 
+<code>loadfunc()</code>
+ convention, which can store in them unseen, and always the ones that threads share or that are outside the block region. Arrays not drawn before are hashed. A batch whose numbers match is drawn from its vertex buffer, with no vertex converted, triangulated or sent. One that does not match is streamed, so a program that rewrites the vertices of a mesh in place each frame, or swaps in another array, sees the change at the next 
 <code>Refresh()</code>
-, and pays for nothing but the comparison and the hashing. Several arrays with the same numbers, such as copies of one model, share a batch. A see-through batch (
+, and pays for nothing but the comparison and the hashing. A batch that nothing was assigned in costs the same whatever its size. Several arrays with the same numbers, such as copies of one model, share a batch. A see-through batch (
 <a href="utr30.html#sec-seethrough">section 7.14</a>
 ) is streamed and not kept. Up to 256 batches are kept. The one unused longest is replaced first, and a batch that 600 redraws have not drawn is freed. Picking reads the arrays themselves.
 </p>
@@ -5075,40 +5063,11 @@ reach
  is left out; with neither, the ear is at 0,0,0 and looks towards negative z.
 </p>
 <p>
-The sound comes from a WAV file (8 to 32 bits a sample, reals, A-law, mu-law, and the ADPCM of IMA and of Microsoft), from an Opus or Ogg Vorbis file, or from a list or array of numbers from -1 to 1:
+The sound comes from a WAV file (8 to 32 bits a sample, reals, A-law, mu-law, and the ADPCM of IMA and of Microsoft), from an Ogg Vorbis file where the library for it is present, or from a list or array of numbers from -1 to 1:
 </p>
 <pre><code class="language-text">beep := list(4410)
 every i := 1 to *beep do beep[i] := 0.3 * sin(i * 0.0627)
 PlayAudio(beep)                   # 440 Hz for a tenth of a second
-</code></pre>
-<p>
-Opus 
-[<a class="cite" href="#cite-rfc6716">13</a>] is a free format that keeps speech and music in small files: speech at 24,000 bits a second takes a sixteenth of the size of a WAV file with 24,000 samples of 16 bits a second. A file in the usual form for it 
-[<a class="cite" href="#cite-rfc7845">14</a>], with the name 
-<code>.opus</code>
- or 
-<code>.ogg</code>
-, is decoded while it plays, and loops without a gap. Programs such as 
-<code>opusenc</code>
- and 
-<code>ffmpeg</code>
- make them:
-</p>
-<pre><code class="language-text">opusenc --bitrate 24 speech.wav speech.opus
-</code></pre>
-<p>
-Opus files need libopus when Unicon is built, and Ogg Vorbis files need libogg and libvorbis. 
-<code>$ifdef _OPUS</code>
- tells whether the Unicon that translates a program plays Opus files. At run time 
-<code>PlayAudio()</code>
- fails without Opus, and 
-<code>&amp;errortext</code>
- gives the reason:
-</p>
-<pre><code class="language-text">if not PlayAudio(&quot;speech.opus&quot;) then
-   write(&amp;errout, &amp;errortext)
-</code></pre>
-<pre><code class="language-text">cannot play sound: Unicon was built without Opus
 </code></pre>
 <p>
 A MIDI file plays where the system has a sequencer, macOS and Windows, one at a time and always looping, with no place and no pitch; its volume can be set on Windows.
@@ -5126,11 +5085,7 @@ A MIDI file plays where the system has a sequencer, macOS and Windows, one at a 
 <p>
 32 sounds can play together. One more takes the place of the oldest that does not loop, and 
 <code>PlayAudio()</code>
- fails if all of them do. It also fails for a file that is not there or is no sound, for a number out of range, and where there is no audio device or Unicon was built without audio. 
-<code>&amp;errornumber</code>
- is then 1054, and 
-<code>&amp;errortext</code>
- gives the reason. A value of the wrong type is error 103, or 102 in a list of samples, and an unknown attribute or word error 205.
+ fails if all of them do. It also fails for a file that is not there or is no sound, for a number out of range, and where there is no audio device or Unicon was built without audio. A value of the wrong type is error 103, or 102 in a list of samples, and an unknown attribute or word error 205.
 </p>
 <p>
 All sounds are mixed by the runtime and given to SDL 3 or OpenAL as one stream, so that they are the same with both.
@@ -5145,7 +5100,7 @@ All sounds are mixed by the runtime and given to SDL 3 or OpenAL as one stream, 
 The GLX framebuffer configuration of the window's visual is looked up, and contexts are made with 
 <code>glXCreateContextAttribsARB</code>
  
-[<a class="cite" href="#cite-glxcreatecontext">15</a>]. It asks for the newest core profile there is, from 4.6 down to 3.3, since some drivers, NVIDIA's among them, give exactly the version asked for. A failure is reported as an X error, which is caught, and a window that cannot have a core context fails to open.
+[<a class="cite" href="#cite-glxcreatecontext">13</a>]. It asks for the newest core profile there is, from 4.6 down to 3.3, since some drivers, NVIDIA's among them, give exactly the version asked for. A failure is reported as an X error, which is caught, and a window that cannot have a core context fails to open.
 </p>
 <p>
 Texture names come from the display's table and are made with 
@@ -5168,15 +5123,15 @@ A window opened with
 </h3>
 <p>
 SDL builds 
-[<a class="cite" href="#cite-sdl3">16</a>] draw 3D windows differently. There is one hidden window with a root context that is never deleted. Each 3D window has its own context, which shares objects with the root context and renders into a framebuffer object the size of the window. An on-screen 3D window is an OpenGL window, and a finished frame is copied straight to it. It is read back into the window's canvas only when something needs the canvas, so 
+[<a class="cite" href="#cite-sdl3">14</a>] draw 3D windows differently. There is one hidden window with a root context that is never deleted. Each 3D window has its own context, which shares objects with the root context and renders into a framebuffer object the size of the window. An on-screen 3D window is an OpenGL window, and a finished frame is copied straight to it. It is read back into the window's canvas only when something needs the canvas, so 
 <code>Pixel()</code>
 , 
 <code>WriteImage()</code>
  and 
 <code>CopyArea()</code>
- see what was drawn. Subwindows, and every window with 
+ see what was drawn. A window with 3D subwindows becomes an OpenGL window at the first frame of one of them. Its canvas is copied to the screen, and over it the frame of each 3D subwindow, at its place. A 3D subwindow with another subwindow over it, a 3D window that has subwindows, and every window with 
 <code>UNICON_GLDIRECT=0</code>
-, read each frame back.
+ read each frame back.
 </p>
 <p>
 The root context is made with the newest core profile there is, from 4.6 down to 3.3, forward compatible on macOS, and every window context with the same version. The context attributes are set again before every context is made, because SDL's own 2D renderers change them. If no core profile root context can be made, no 3D window opens.
@@ -5305,7 +5260,7 @@ X11
  asks the window manager with the 
 <code>_NET_WM_STATE_FULLSCREEN</code>
  state 
-[<a class="cite" href="#cite-ewmh">17</a>] when the window manager lists it as supported. A window that is not resizable has its size limits lifted while it is fullscreen. Without such a window manager, the window covers the screen itself: it moves to the top-left corner and takes the size of the display, and 
+[<a class="cite" href="#cite-ewmh">15</a>] when the window manager lists it as supported. A window that is not resizable has its size limits lifted while it is fullscreen. Without such a window manager, the window covers the screen itself: it moves to the top-left corner and takes the size of the display, and 
 <code>fullscreen=off</code>
  restores the old place and size.
 </p>
@@ -5762,6 +5717,14 @@ The tests open 3D windows, subwindows and 2D windows next to them, and must run 
 </li>
 <li>
 <p>
+<code>stores</code>
+ changes a coordinate of a kept batch in every way a program can: by assignment, swap, augmented and reversible assignment, through a variable from 
+<code>!</code>
+, after a collection and from another thread. It checks that each shows on the next redraw.
+</p>
+</li>
+<li>
+<p>
 <code>batch</code>
  draws a floor of 800 triangles under a sphere that casts a shadow on it, and reads a grid of pixels. It checks that the floor is drawn the same after several redraws, when the renderer draws it from the GPU, that coordinates changed through 
 <code>WindowContents()</code>
@@ -5971,7 +5934,7 @@ Vsync off means
 With vsync off, an X11 build draws about 6600 frames per second until the shadows come on, about 3300 with shadows, particles and the outline effect, and about 2400 with bloom, a vignette and snow.
 </p>
 <p>
-The SDL row is for frames read back into the window's canvas, as subwindows and windows with 
+The SDL row is for frames read back into the window's canvas, as windows with 
 <code>UNICON_GLDIRECT=0</code>
  are drawn (
 <a href="utr30.html#sec-sdl">section 8.2</a>
@@ -6128,19 +6091,13 @@ Mark Davis. &quot;Unicode Bidirectional Algorithm&quot;. 2023.
 <li id="cite-glsl330" value="12">
 John Kessenich. &quot;The OpenGL Shading Language, Language Version 3.30&quot;. Khronos Group. 2010.
 </li>
-<li id="cite-rfc6716" value="13">
-JM. Valin and K. Vos and T. Terriberry. &quot;Definition of the Opus Audio Codec&quot;. RFC 6716. 2012.
-</li>
-<li id="cite-rfc7845" value="14">
-T. Terriberry and R. Lee and R. Giles. &quot;Ogg Encapsulation for the Opus Audio Codec&quot;. RFC 7845. 2016.
-</li>
-<li id="cite-glxcreatecontext" value="15">
+<li id="cite-glxcreatecontext" value="13">
 Khronos Group. &quot;GLX_ARB_create_context and GLX_ARB_create_context_profile&quot;. OpenGL extension specifications, OpenGL Registry. 2009.
 </li>
-<li id="cite-sdl3" value="16">
+<li id="cite-sdl3" value="14">
 Sam Lantinga and others. &quot;Simple DirectMedia Layer, version 3&quot;. Cross-platform multimedia library.
 </li>
-<li id="cite-ewmh" value="17">
+<li id="cite-ewmh" value="15">
 freedesktop.org. &quot;Extended Window Manager Hints&quot;. Window manager specification.
 </li>
 </ol></div>

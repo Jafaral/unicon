@@ -121,14 +121,11 @@ The sound functions have one form in every build
   of samples, and returns the number of the sound. ``W``, a 3D
   window, can be left out. The attributes are ``loop``,
   ``volume``, ``pitch``, ``rate``, and ``at`` and ``reach``, which
-  place the sound in the scene. When it fails, ``&errortext`` says
-  why.
+  place the sound in the scene.
 - ``VAttrib(n, attributes...)`` sets or gets the attributes of the
   sound ``n`` while it plays, and fails once it has ended.
 - ``StopAudio(n)`` stops the sound ``n``; ``StopAudio()`` stops all
   that loop.
-- ``&features`` has ``"Opus audio"``, and the preprocessor symbol
-  ``_OPUS`` is defined, where ``PlayAudio()`` plays Opus files.
 
 These window attributes are new or change:
 
@@ -491,15 +488,21 @@ word-sized hashes of its coordinates, of the normals, texture
 coordinates and colors it is drawn with, and of how they are read (the
 ``meshmode``, the ``dim`` and the ``normode``). A kept batch
 also keeps a copy of those numbers. When a redraw reads a batch
-from arrays it was drawn from before, the arrays are compared
-with the copy, once per redraw however many passes draw them,
-and again if a garbage collection has moved them since; other
-arrays are hashed. A batch whose numbers match is drawn
+from arrays it was drawn from before, each array that no
+element was assigned in since is taken as unchanged: it has a
+mark, which every assignment to an element clears. The other
+arrays are compared with the copy, once per redraw however many
+passes draw them. So are all of them after a garbage collection,
+which can move them, and after a call of a C function in the
+``loadfunc()`` convention, which can store in them unseen, and
+always the ones that threads share or that are outside the block
+region. Arrays not drawn before are hashed. A batch whose numbers match is drawn
 from its vertex buffer, with no vertex converted, triangulated
 or sent. One that does not match is streamed, so a program that
 rewrites the vertices of a mesh in place each frame, or swaps in
 another array, sees the change at the next ``Refresh()``, and
-pays for nothing but the comparison and the hashing. Several
+pays for nothing but the comparison and the hashing. A batch
+that nothing was assigned in costs the same whatever its size. Several
 arrays with the same numbers, such as copies of one model, share
 a batch. A see-through batch
 (:ref:`section 7.14 <sec-seethrough>`) is streamed and not kept.
@@ -2421,39 +2424,14 @@ the ear is at 0,0,0 and looks towards negative z.
 
 The sound comes from a WAV file (8 to 32 bits a sample, reals,
 A-law, mu-law, and the ADPCM of IMA and of Microsoft), from an
-Opus or Ogg Vorbis file, or from a list or array of numbers from
--1 to 1:
+Ogg Vorbis file where the library for it is
+present, or from a list or array of numbers from -1 to 1:
 
 ::
 
    beep := list(4410)
    every i := 1 to *beep do beep[i] := 0.3 * sin(i * 0.0627)
    PlayAudio(beep)                   # 440 Hz for a tenth of a second
-
-Opus :cite:`RFC6716` is a free format that keeps speech and music
-in small files: speech at 24,000 bits a second takes a sixteenth of
-the size of a WAV file with 24,000 samples of 16 bits a second. A
-file in the usual form for it :cite:`RFC7845`, with the name
-``.opus`` or ``.ogg``, is decoded while it plays, and loops without
-a gap. Programs such as ``opusenc`` and ``ffmpeg`` make them:
-
-::
-
-   opusenc --bitrate 24 speech.wav speech.opus
-
-Opus files need libopus when Unicon is built, and Ogg Vorbis files
-need libogg and libvorbis. ``$ifdef _OPUS`` tells whether the Unicon that
-translates a program plays Opus files. At run time ``PlayAudio()`` fails
-without Opus, and ``&errortext`` gives the reason:
-
-::
-
-   if not PlayAudio("speech.opus") then
-      write(&errout, &errortext)
-
-::
-
-   cannot play sound: Unicon was built without Opus
 
 A MIDI file plays where the system has a sequencer, macOS and
 Windows, one at a time and always looping, with no place and no
@@ -2468,8 +2446,7 @@ has ended. The number of a sound is not given to another one, so
 oldest that does not loop, and ``PlayAudio()`` fails if all of
 them do. It also fails for a file that is not there or is no
 sound, for a number out of range, and where there is no audio
-device or Unicon was built without audio. ``&errornumber`` is then
-1054, and ``&errortext`` gives the reason. A value of the wrong
+device or Unicon was built without audio. A value of the wrong
 type is error 103, or 102 in a list of samples, and an unknown
 attribute or word error 205.
 
@@ -2522,8 +2499,12 @@ object the size of the window. An on-screen 3D window is an
 OpenGL window, and a finished frame is copied straight to it. It
 is read back into the window's canvas only when something needs
 the canvas, so ``Pixel()``, ``WriteImage()`` and ``CopyArea()``
-see what was drawn. Subwindows, and every window with
-``UNICON_GLDIRECT=0``, read each frame back.
+see what was drawn. A window with 3D subwindows becomes an OpenGL
+window at the first frame of one of them. Its canvas is copied
+to the screen, and over it the frame of each 3D subwindow, at
+its place. A 3D subwindow with another subwindow over it, a 3D
+window that has subwindows, and every window with
+``UNICON_GLDIRECT=0`` read each frame back.
 
 The root context is made with
 the newest core profile there is, from 4.6 down to 3.3, forward
@@ -2860,6 +2841,11 @@ renderer:
   file, an index past the end of a list, JSON that is cut off,
   a missing buffer file, a required extension that is not read
   and a list of required extensions that holds a number fail.
+- ``stores`` changes a coordinate of a kept batch in every way
+  a program can: by assignment, swap, augmented and reversible
+  assignment, through a variable from ``!``, after a collection
+  and from another thread. It checks that each shows on the next
+  redraw.
 - ``batch`` draws a floor of 800 triangles under a sphere that
   casts a shadow on it, and reads a grid of pixels. It checks
   that the floor is drawn the same after several redraws, when
@@ -2964,7 +2950,7 @@ the outline effect, and about 2400 with bloom, a vignette and
 snow.
 
 The SDL row is for frames read back into the window's canvas,
-as subwindows and windows with ``UNICON_GLDIRECT=0`` are drawn
+as windows with ``UNICON_GLDIRECT=0`` are drawn
 (:ref:`section 8.2 <sec-sdl>`). The read back waits for the GPU
 to finish each frame and costs about a millisecond whatever the
 scene, and SDL's renderer, which shows the canvas, does not wait
