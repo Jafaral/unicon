@@ -100,6 +100,18 @@ void usdl_unlock(void);
 void usdl_present(struct usdlwin *win, struct ucanvas *c, int force);
 /* caller already holds usdl_lock(); present reads the canvas pixels */
 void usdl_present_locked(struct usdlwin *win, struct ucanvas *c, int force);
+/*
+ * The frame of a 3D subwindow, shown over its top-level window's canvas:
+ * the frame's upper left corner, and the part of it to show, in the
+ * canvas's coordinates.
+ */
+struct usdlpane {
+   struct usdlgl *gl;
+   int x, y;
+   int cx, cy, cw, ch;
+   };
+void usdl_present_panes_locked(struct usdlwin *win, struct ucanvas *c,
+                               int force, struct usdlpane *pane, int npanes);
 void usdl_set_cursor(struct usdlwin *win, int shape);
 void usdl_warp_pointer(struct usdlwin *win, int x, int y);
 int  usdl_pointer(struct usdlwin *win, int *x, int *y);
@@ -131,6 +143,8 @@ int  usdl_gl_show(struct usdlgl *g, struct ucanvas *c, int x, int y);
 int  usdl_gl_attach(struct usdlgl *g, struct usdlwin *win);
 int  usdl_gl_swap(struct usdlgl *g, struct usdlwin *win);
 int  usdl_gl_later(struct usdlgl *g, struct usdlwin *win);
+int  usdl_gl_keep(struct usdlgl *g, struct usdlwin *top);
+int  usdl_gl_panes(struct usdlwin *top);
 int  usdl_gl_stale(struct usdlgl *g);
 int  usdl_gl_refresh(struct usdlgl *g, struct ucanvas *c);
 void usdl_gl_close(struct usdlgl *g);
