@@ -524,7 +524,7 @@ Three run-time errors concern the new functions: 156, &quot;section is open, or 
 A 3D window needs an OpenGL 3.3 core profile; where there is none, 
 <code>open()</code>
  fails (
-<a href="utr31.html#sec-use">section 4</a>
+<a href="utr36.html#sec-use">section 4</a>
 ). In the 
 <code>graphics3d</code>
  package of 
@@ -660,13 +660,41 @@ Where the driver has no OpenGL 3.3 core profile, or the OpenGL functions the bac
 <pre><code class="language-text">window system error: no OpenGL 3.3 core profile
 </code></pre>
 <p>
+An SDL build can draw with OpenGL ES 3.0 
+[<a class="cite" href="#cite-gles30">8</a>] instead. It always does on Android and iOS, which have no other OpenGL, and elsewhere when the environment variable 
+<code>UNICON_GLES</code>
+ is set to anything but 
+<code>0</code>
+ when the program starts. The renderer and its shaders are the same, and so is what is drawn. 
+<code>glversion</code>
+ then begins with 
+<code>OpenGL ES</code>
+, and where no such context can be made, 
+<code>open()</code>
+ fails with
+</p>
+<pre><code class="language-text">window system error: no OpenGL ES 3.0
+</code></pre>
+<p>
+X11 and native Windows builds draw with OpenGL only.
+</p>
+<p>
+A phone gives a program one window and one OpenGL context. On Android and iOS, in web pages, and in any SDL build when 
+<code>UNICON_ONEWINDOW</code>
+ is set to anything but 
+<code>0</code>
+, the program's first window is that window, and others that it opens, 2D or 3D, are shown in front of it. UTR 36 describes them. 
+<a href="utr30.html#sec-sdl">Section 8.2</a>
+ describes how they are drawn.
+</p>
+<p>
 Mesa's software renderer has a core profile, so a machine with no graphics hardware can still open 3D windows. Indirect rendering to a remote X display, as with 
 <code>ssh -X</code>
 , usually offers no core profile.
 </p>
 <p>
 3D text needs FreeType 
-[<a class="cite" href="#cite-freetype">8</a>], which the Xft and SDL text paths already use. In a build without it 3D text draws nothing.
+[<a class="cite" href="#cite-freetype">9</a>], which the Xft and SDL text paths already use. In a build without it 3D text draws nothing.
 </p>
 <h2 id="sec-example">
 5. An example
@@ -865,7 +893,28 @@ live
  on Windows. There is no GLEW or other loader library. If any function is missing, 
 <code>open()</code>
  fails (
-<a href="utr31.html#sec-use">section 4</a>
+<a href="utr36.html#sec-use">section 4</a>
+).
+</p>
+<p>
+Every function and every format the backend uses is in OpenGL ES 3.0 as well, so the same backend draws there (
+<a href="utr36.html#sec-use">section 4</a>
+). It differs in five places, each decided when the program runs. The shaders begin with 
+<code>#version 300 es</code>
+ and make 
+<code>highp</code>
+ the precision of floats, ints and samplers, in place of 
+<code>#version 330 core</code>
+; the rest of their source is the same. The vertex shader sets the size of a point, which OpenGL takes from 
+<code>glPointSize()</code>
+. The depth of a frame is copied for the outline effect with 
+<code>glBlitFramebuffer</code>
+ into a framebuffer that holds the depth texture, where OpenGL uses 
+<code>glCopyTexSubImage2D</code>
+. The pixels of a canvas go to and from the GPU in the formats that OpenGL ES has (
+<a href="utr30.html#sec-sdl">section 8.2</a>
+). And the values that the declarations of a program's shader give its uniforms are set by the backend (
+<a href="utr30.html#sec-shaders">section 7.16</a>
 ).
 </p>
 <p>
@@ -1672,7 +1721,7 @@ As
 </table>
 <p>
 Outlines are read in font units. Curves are flattened into 3 to 12 line segments depending on their length. Each filled contour is joined with the holes inside it into a single ring, which is then cut into triangles by ear clipping 
-[<a class="cite" href="#cite-eberly-earclipping">9</a>]. Glyph images for the texture style are rendered at 48 pixels per em into 1024 by 1024 single-channel textures, and the pixmap and bitmap styles get their own pages at the font's size. Outlines and glyph images are made the first time a glyph is drawn and kept with the font, which holds the glyph images of the eight sizes and styles drawn most recently.
+[<a class="cite" href="#cite-eberly-earclipping">10</a>]. Glyph images for the texture style are rendered at 48 pixels per em into 1024 by 1024 single-channel textures, and the pixmap and bitmap styles get their own pages at the font's size. Outlines and glyph images are made the first time a glyph is drawn and kept with the font, which holds the glyph images of the eight sizes and styles drawn most recently.
 </p>
 <p>
 Strings are UTF-8. A byte that does not start a well-formed UTF-8 sequence is taken as a Latin-1 character, so existing Latin-1 strings still draw. The string's position is multiplied by 64 before layout.
@@ -1690,8 +1739,8 @@ Font(W, &quot;fonts/Amiri-Regular.ttf,24&quot;)
 </p>
 <p>
 Letters of Arabic, Hebrew, Devanagari and other scripts that join, change or stack are chosen and placed by HarfBuzz 
-[<a class="cite" href="#cite-harfbuzz">10</a>], in builds that have the library. These builds also order each line by the Unicode Bidirectional Algorithm 
-[<a class="cite" href="#cite-uax9">11</a>]. The string holds its characters in reading order, and the first letter in it tells the direction of the line. An Arabic line runs from right to left, and the numbers and the Latin words in it from left to right. The marks U+200E and U+200F, which draw nothing, set the direction where the first letter does not. The characters that embed, override or isolate a direction have no effect.
+[<a class="cite" href="#cite-harfbuzz">11</a>], in builds that have the library. These builds also order each line by the Unicode Bidirectional Algorithm 
+[<a class="cite" href="#cite-uax9">12</a>]. The string holds its characters in reading order, and the first letter in it tells the direction of the line. An Arabic line runs from right to left, and the numbers and the Latin words in it from left to right. The marks U+200E and U+200F, which draw nothing, set the direction where the first letter does not. The characters that embed, override or isolate a direction have no effect.
 </p>
 <p>
 The position is always that of the left end of the line. 
@@ -3908,7 +3957,7 @@ end
 </h3>
 <p>
 Where the built-in looks and effects do not reach, a program can write the shader. Its source, in GLSL 
-[<a class="cite" href="#cite-glsl330">12</a>], is a Unicon string given where the name of a look or of an effect goes:
+[<a class="cite" href="#cite-glsl330">13</a>], is a Unicon string given where the name of a look or of an effect goes:
 </p>
 <pre><code class="language-text">Shading(W, source, amount, color, params)
 Effect(W, source, amount, color, params)
@@ -4406,6 +4455,59 @@ line 3: 'heet' : undeclared identifier
 <p>
 A function that is declared otherwise than above, and a source with none of the functions, are reported the same way.
 </p>
+<p>
+<strong>
+OpenGL ES.
+</strong>
+ With OpenGL ES (
+<a href="utr36.html#sec-use">section 4</a>
+) the same source is compiled as GLSL ES 3.00 
+[<a class="cite" href="#cite-glsles300">14</a>], with 
+<code>highp</code>
+ as the precision of every float, int and sampler. A shader that is to draw on phones too keeps to what both languages accept. GLSL ES never turns an int into a float by itself: a number that is a float has a decimal point (
+<code>1.0 - x</code>
+, 
+<code>float h = 0.0;</code>
+), and an int becomes one with 
+<code>float(k)</code>
+. Constructors take either, as in 
+<code>vec3(1, 0.4, 0)</code>
+.
+</p>
+<p>
+The value that a declaration gives a uniform is not in GLSL ES, and can be written all the same: there the runtime leaves it out of what it compiles, works it out, and sets it. It works out numbers, 
+<code>true</code>
+ and 
+<code>false</code>
+, the constructors of 
+<code>float</code>
+, 
+<code>int</code>
+, 
+<code>uint</code>
+, 
+<code>bool</code>
+, the vectors of those, 
+<code>mat2</code>
+, 
+<code>mat3</code>
+ and 
+<code>mat4</code>
+, arrays of any of them, and 
+<code>+</code>
+, 
+<code>-</code>
+, 
+<code>*</code>
+ and 
+<code>/</code>
+ between such values, number by number. An int is given to a 
+<code>float</code>
+ as its declaration is to the compiler of OpenGL. A value that only a compiler can work out, such as one that calls a function, names a constant or multiplies two matrices, is error 205 with OpenGL ES:
+</p>
+<pre><code class="language-text">Run-time error 205
+line 2: OpenGL ES gives uniform x no such value: sin is not a number or a type of numbers
+</code></pre>
 <p>
 <strong>
 Limits.
@@ -5098,7 +5200,7 @@ All sounds are mixed by the runtime and given to SDL 3 or OpenAL as one stream, 
 The GLX framebuffer configuration of the window's visual is looked up, and contexts are made with 
 <code>glXCreateContextAttribsARB</code>
  
-[<a class="cite" href="#cite-glxcreatecontext">13</a>]. It asks for the newest core profile there is, from 4.6 down to 3.3, since some drivers, NVIDIA's among them, give exactly the version asked for. A failure is reported as an X error, which is caught, and a window that cannot have a core context fails to open.
+[<a class="cite" href="#cite-glxcreatecontext">15</a>]. It asks for the newest core profile there is, from 4.6 down to 3.3, since some drivers, NVIDIA's among them, give exactly the version asked for. A failure is reported as an X error, which is caught, and a window that cannot have a core context fails to open.
 </p>
 <p>
 Texture names come from the display's table and are made with 
@@ -5121,7 +5223,7 @@ A window opened with
 </h3>
 <p>
 SDL builds 
-[<a class="cite" href="#cite-sdl3">14</a>] draw 3D windows differently. There is one hidden window with a root context that is never deleted. Each 3D window has its own context, which shares objects with the root context and renders into a framebuffer object the size of the window. An on-screen 3D window is an OpenGL window, and a finished frame is copied straight to it. It is read back into the window's canvas only when something needs the canvas, so 
+[<a class="cite" href="#cite-sdl3">16</a>] draw 3D windows differently. There is one hidden window with a root context that is never deleted. Each 3D window has its own context, which shares objects with the root context and renders into a framebuffer object the size of the window. An on-screen 3D window is an OpenGL window, and a finished frame is copied straight to it. It is read back into the window's canvas only when something needs the canvas, so 
 <code>Pixel()</code>
 , 
 <code>WriteImage()</code>
@@ -5132,7 +5234,32 @@ SDL builds
 , read each frame back.
 </p>
 <p>
+On Android and iOS, and with 
+<code>UNICON_ONEWINDOW=1</code>
+, there is one window and one context, made on the program's first window, which is therefore created before its context. Every 3D window renders into its own framebuffer object in that context, and the same context shows frames and canvases, those of 2D windows too. When another 3D window draws, the backend binds that window's textures and restores its viewport and background color. While other windows are open in front of the first, every change is shown by copying the last frame or canvas of each to the screen, from the back to the front. A hidden 3D window opened first makes the context on a window that the next 
+<code>open()</code>
+ takes over, and closing the window keeps it for the one opened after it.
+</p>
+<p>
+The system can take the context away while the program is in the background. The backend then makes its programs and buffers again, textures are filled from the pixels kept for them, and meshes, batches, models, glyphs and the program's own shaders are made again as they are drawn. Each 3D window is then redrawn from its display list. 
+<code>UNICON_GLLOSE=n</code>
+ causes this after the 
+<em>
+n
+</em>
+th frame, for testing.
+</p>
+<p>
 The root context is made with the newest core profile there is, from 4.6 down to 3.3, forward compatible on macOS, and every window context with the same version. The context attributes are set again before every context is made, because SDL's own 2D renderers change them. If no core profile root context can be made, no 3D window opens.
+</p>
+<p>
+With OpenGL ES (
+<a href="utr36.html#sec-use">section 4</a>
+) the root context and the others are OpenGL ES 3.0 contexts, made and shared the same way. On X11 and Windows SDL makes them with EGL, and on X11 its 2D renderers are told to use EGL too, since SDL loads OpenGL one way at a time. The pixels of a canvas are 32-bit words of blue, green, red and alpha. OpenGL ES uploads and reads them as they are where the driver has 
+<code>GL_EXT_texture_format_BGRA8888</code>
+ (or Apple's extension of that name) and 
+<code>GL_EXT_read_format_bgra</code>
+ and the machine is little-endian; otherwise they go as RGBA bytes, and red and blue change places on the CPU. Pixels that OpenGL reads three bytes at a time are read four at a time.
 </p>
 <p>
 Because SDL contexts share buffers, textures and programs, these outlive the context that made them. The backend deletes them one by one when a 3D window is closed. Vertex array objects are not shared, hence one per OpenGL context (
@@ -5149,7 +5276,7 @@ As before, SDL builds open 3D windows only on the main thread.
 macOS has no core profile older than 3.2. The SDL build asks for a core profile, forward compatible, and gets 4.1. The shader source declares 
 <code>#version 330 core</code>
  
-[<a class="cite" href="#cite-glsl330">12</a>], which 4.1 accepts, so one source serves every platform. On Apple silicon 
+[<a class="cite" href="#cite-glsl330">13</a>], which 4.1 accepts, so one source serves every platform. On Apple silicon 
 <code>WAttrib(w, &quot;glversion&quot;)</code>
  then reports a version that begins 
 <code>4.1 Metal</code>
@@ -5258,7 +5385,7 @@ X11
  asks the window manager with the 
 <code>_NET_WM_STATE_FULLSCREEN</code>
  state 
-[<a class="cite" href="#cite-ewmh">15</a>] when the window manager lists it as supported. A window that is not resizable has its size limits lifted while it is fullscreen. Without such a window manager, the window covers the screen itself: it moves to the top-left corner and takes the size of the display, and 
+[<a class="cite" href="#cite-ewmh">17</a>] when the window manager lists it as supported. A window that is not resizable has its size limits lifted while it is fullscreen. Without such a window manager, the window covers the screen itself: it moves to the top-left corner and takes the size of the display, and 
 <code>fullscreen=off</code>
  restores the old place and size.
 </p>
@@ -5271,6 +5398,20 @@ Windows
  drops the window frame and covers the monitor the window is on; 
 <code>off</code>
  puts back the frame, place and size.
+</p>
+</li>
+<li>
+<p>
+<strong>
+Android and iOS
+</strong>
+ do this for the first window only. Without 
+<code>fullscreen</code>
+ it is the part of the screen clear of notches and system bars; with it, all of the screen. UTR 34 describes the attributes 
+<code>dpi</code>
+ and 
+<code>safearea</code>
+.
 </p>
 </li>
 </ul>
@@ -5463,7 +5604,7 @@ MP3 files
 OpenGL 3.3.
 </strong>
  A 3D window needs an OpenGL 3.3 core profile (
-<a href="utr31.html#sec-use">section 4</a>
+<a href="utr36.html#sec-use">section 4</a>
 ).
 </p>
 </li>
@@ -5487,13 +5628,23 @@ What programs can observe stays the same: the display list, matrix and light sem
 <code>xvfb-run</code>
 . Mesa's software renderer is enough. SDL builds on Linux run them the same way, through SDL's X11 video driver, all but 
 <code>fullscreen</code>
-, which needs a window manager, and then once more with 
+, which needs a window manager, then once more with 
 <code>UNICON_GLDIRECT=0</code>
-; with no display they run only 
-<code>gl3d</code>
-, on SDL's offscreen driver. The tests that count pixels run once more with 
+, and once more with 
+<code>UNICON_GLES=1</code>
+, against the same expected output each time. A machine that cannot make an OpenGL ES 3.0 context skips that pass and prints a 
+<code>SKIP</code>
+ line. The tests that count pixels run once more with 
 <code>UNICON_SCALE=2</code>
-, as on a display of twice the density. SDL builds on macOS run them on the Mac's display, all but 
+, as on a display of twice the density. Three more passes use 
+<code>UNICON_ONEWINDOW=1</code>
+: alone, with 
+<code>UNICON_GLES=1</code>
+, and with 
+<code>UNICON_GLLOSE=2</code>
+. With no display they run only 
+<code>gl3d</code>
+, on SDL's offscreen driver. SDL builds on macOS run them on the Mac's display, all but 
 <code>fullscreen</code>
 .
 </p>
@@ -5801,6 +5952,16 @@ The tests open 3D windows, subwindows and 2D windows next to them, and must run 
 </li>
 <li>
 <p>
+<code>uniforms</code>
+ checks the values that declarations give the uniforms of a shader: numbers, vectors, matrices and arrays, with arithmetic, in 
+<code>Shading()</code>
+ and in 
+<code>Effect()</code>
+, the line of an error after them, and with OpenGL ES the error for a value that the runtime cannot work out.
+</p>
+</li>
+<li>
+<p>
 <code>wrong</code>
  gives each of the newer functions and attributes a wrong value and checks that it is refused and that nothing of it stays in the display list.
 </p>
@@ -6066,28 +6227,34 @@ Mark Segal and Kurt Akeley. &quot;The OpenGL Graphics System: A Specification (V
 <li id="cite-gl41" value="7">
 Mark Segal and Kurt Akeley. &quot;The OpenGL Graphics System: A Specification (Version 4.1 (Core Profile))&quot;. Khronos Group. 2010.
 </li>
-<li id="cite-freetype" value="8">
+<li id="cite-gles30" value="8">
+Benj Lipchak. &quot;OpenGL ES Version 3.0.6&quot;. Khronos Group. 2019.
+</li>
+<li id="cite-freetype" value="9">
 David Turner and Robert Wilhelm and Werner Lemberg. &quot;The FreeType Project&quot;. Font rendering library.
 </li>
-<li id="cite-eberly-earclipping" value="9">
+<li id="cite-eberly-earclipping" value="10">
 David Eberly. &quot;Triangulation by Ear Clipping&quot;. Geometric Tools. 2002.
 </li>
-<li id="cite-harfbuzz" value="10">
+<li id="cite-harfbuzz" value="11">
 &quot;HarfBuzz Manual&quot;. https://harfbuzz.github.io. 2024.
 </li>
-<li id="cite-uax9" value="11">
+<li id="cite-uax9" value="12">
 Mark Davis. &quot;Unicode Bidirectional Algorithm&quot;. 2023.
 </li>
-<li id="cite-glsl330" value="12">
+<li id="cite-glsl330" value="13">
 John Kessenich. &quot;The OpenGL Shading Language, Language Version 3.30&quot;. Khronos Group. 2010.
 </li>
-<li id="cite-glxcreatecontext" value="13">
+<li id="cite-glsles300" value="14">
+Robert J. Simpson. &quot;The OpenGL ES Shading Language, Language Version 3.00&quot;. Khronos Group. 2016.
+</li>
+<li id="cite-glxcreatecontext" value="15">
 Khronos Group. &quot;GLX_ARB_create_context and GLX_ARB_create_context_profile&quot;. OpenGL extension specifications, OpenGL Registry. 2009.
 </li>
-<li id="cite-sdl3" value="14">
+<li id="cite-sdl3" value="16">
 Sam Lantinga and others. &quot;Simple DirectMedia Layer, version 3&quot;. Cross-platform multimedia library.
 </li>
-<li id="cite-ewmh" value="15">
+<li id="cite-ewmh" value="17">
 freedesktop.org. &quot;Extended Window Manager Hints&quot;. Window manager specification.
 </li>
 </ol></div>
