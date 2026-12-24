@@ -9,6 +9,7 @@
 #   repo-rpm-Fedora-44_amd64[-nographics]
 #   repo-rpm-OpenSUSE-Leap-16.0_amd64[-nographics]
 #   repo-rpm-OpenSUSE-Tumbleweed_amd64[-nographics]
+#   repo-web, whose .deb and .rpm (unicon-web) go to every suite
 # and the older downloads-page names (deb-*, rpm-*) which are binaries only.
 #
 # Output:
@@ -67,6 +68,9 @@ mapped=0
 for dir in "$raw"/*/; do
    [[ -d "$dir" ]] || continue
    base=$(basename "$dir")
+   if [[ "$base" == repo-web ]]; then
+      continue
+   fi
    if ! read -r kind nographics token arch < <(map_artifact "$base"); then
       echo "skip unrecognized artifact: $base"
       continue
@@ -90,6 +94,24 @@ if [[ "$mapped" -eq 0 ]]; then
    echo "no deb or rpm artifacts found in $raw" >&2
    exit 1
 fi
+
+# unicon-web is for every machine and every distribution.
+web=("$raw"/repo-web/*.deb "$raw"/repo-web/*.rpm)
+if [[ "${#web[@]}" -lt 2 ]]; then
+   echo "::warning::no unicon-web packages in $raw/repo-web: unicon -web gets no update"
+fi
+for f in "$raw"/repo-web/*.deb; do
+   for dest in "$out"/deb/unicon/*/; do
+      cp -a "$f" "$dest"
+      echo "$(basename "$f") -> ${dest#"$out"/}"
+   done
+done
+for f in "$raw"/repo-web/*.rpm; do
+   for dest in "$out"/rpm/unicon/*/; do
+      cp -a "$f" "$dest"
+      echo "$(basename "$f") -> ${dest#"$out"/}"
+   done
+done
 
 stage_failed=0
 vdir="$out/deb/unicon"

@@ -27,7 +27,86 @@ env:
   RTT_JOBS: "16"
 
 jobs:
+  # The run-time system for web pages, which unicon -web needs. It is the
+  # same file for every machine, so it is built once, with Emscripten, and
+  # none of the other jobs needs that. The result is the package unicon-web
+  # and, in the Windows installer, a file.
+  Web:
+    runs-on: ubuntu-latest
+    name: Web pages
+    timeout-minutes: 60
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v6
+
+    - name: Install dependencies
+      run: |
+        sudo apt-get update -q -y
+        sudo apt-get install -q -y build-essential cmake ninja-build zlib1g-dev rpm
+
+    - name: Cache the tools
+      uses: actions/cache@v5
+      with:
+        path: ~/.unicon/web
+        key: web-tools-${{ hashFiles('mobile/web/tools.sh', 'mobile/libraries.sh') }}
+
+    - name: Install the tools
+      run: test -f ~/.unicon/web/version || sh mobile/web/tools.sh
+
+    - name: Build
+      run: |
+        ./configure --disable-graphics --disable-iconc --enable-web
+        make -j4
+
+    - name: Test
+      run: |
+        bin/unicon -s -web mobile/web/demo/hello.icn
+        bin/unicon -s -web mobile/web/demo/coexpr.icn
+        node config/scripts/ci-web-page.mjs hello.html "Hello, world!"
+        bin/unicon -s -web mobile/test/page.icn
+        node config/scripts/ci-web-page.mjs coexpr.html "50 primes" "sum 1002000"
+        node config/scripts/ci-web-page.mjs page.html "30000 co-expressions" \
+          "Press a key: " "50,50=#ff0000" "150,50=#ffff00" key:q "the end" \
+          "not:stopped"
+
+    - name: Package
+      run: |
+        base="${GITHUB_RUN_NUMBER}.$(printf %.12s "$GITHUB_SHA")"
+        if [ "$GITHUB_REF_TYPE" = tag ]; then base=; fi
+        sh config/scripts/web-package.sh targets \
+          "$(make -s pkg-buildver UNICON_PKG_REV="$base")" web-pkg
+
+    - name: Publish page
+      uses: actions/upload-artifact@v6
+      with:
+        name: web-page
+        path: targets/web/page.html
+        if-no-files-found: error
+
+    - name: Publish deb
+      uses: actions/upload-artifact@v6
+      with:
+        name: deb-web
+        path: web-pkg/*.deb
+        if-no-files-found: error
+
+    - name: Publish rpm
+      uses: actions/upload-artifact@v6
+      with:
+        name: rpm-web
+        path: web-pkg/*.rpm
+        if-no-files-found: error
+
+    - name: Publish repo
+      uses: actions/upload-artifact@v6
+      with:
+        name: repo-web
+        path: web-pkg/*
+        if-no-files-found: error
+
   Windows:
+    needs: Web
+    if: ${{ !cancelled() }}
     runs-on: ${{ matrix.cfg.os }}
     name: ${{ matrix.cfg.name }}
     timeout-minutes: 120
@@ -66,6 +145,13 @@ jobs:
     - name: Checkout
       uses: actions/checkout@v6
 
+    - name: Download the page for unicon -web
+      uses: actions/download-artifact@v6
+      continue-on-error: true
+      with:
+        name: web-page
+        path: web-page
+
     # Two full installers, graphics and no-graphics. Each one is a single
     # setup program; the deb/rpm package split is not applied here.
     # msys2 setup is shared. The second configure is a clean rebuild so
@@ -75,6 +161,14 @@ jobs:
         set -e
         sh configure --enable-uniconx ${{ matrix.cfg.opt }}
         make -j8
+        # what unicon -web needs, from the Web job
+        if test -f web-page/page.html; then
+          mkdir -p targets/web
+          cp web-page/page.html targets/web/
+          bin/unicon -s -web mobile/web/demo/hello.icn
+        else
+          echo "::warning::the Web job made no page: the installers are without unicon -web"
+        fi
         make WinInstaller
         mkdir -p win-pkg
         cp Output/setup-unicon*.exe win-pkg/
@@ -93,6 +187,10 @@ jobs:
         rm -f Output/setup-unicon*.exe
         sh configure --disable-graphics --disable-audio --enable-uniconx ${{ matrix.cfg.opt }}
         make -j8
+        if test -f web-page/page.html; then
+          mkdir -p targets/web
+          cp web-page/page.html targets/web/
+        fi
         make WinInstaller
         mkdir -p win-pkg-nographics
         cp Output/setup-unicon*.exe win-pkg-nographics/
@@ -103,6 +201,13 @@ jobs:
         name: win-${{ matrix.cfg.name }}-nographics
         path: win-pkg-nographics/setup-unicon*.exe
         if-no-files-found: warn
+
+    - name: Open a page made on Windows
+      if: ${{ hashFiles('hello.html') != '' }}
+      shell: bash
+      env:
+        CHROME: C:\Program Files\Google\Chrome\Application\chrome.exe
+      run: node config/scripts/ci-web-page.mjs hello.html "Hello, world!"
 
   # Containerized so coverage isn't limited to whichever distro versions GitHub happens to
   # ship as hosted runner images (e.g. no ubuntu-26.04 runner label yet). amd64 uses the
@@ -805,7 +910,7 @@ jobs:
   # release. See config/scripts/pkg-repo/.
   stage-repo:
     name: Stage repository incoming
-    needs: [Deb, Rpm]
+    needs: [Web, Deb, Rpm]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
@@ -841,7 +946,7 @@ jobs:
   # not exist yet is created as a draft to review and publish by hand.
   Release:
     name: GitHub release
-    needs: [Windows, Deb, Rpm, Arch, FreeBSD, FreeBSD-install]
+    needs: [Web, Windows, Deb, Rpm, Arch, FreeBSD, FreeBSD-install]
     if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     permissions:
