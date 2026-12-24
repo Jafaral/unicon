@@ -1,0 +1,31 @@
+#
+# tone.icn -- write the WAV file that apptest.icn plays: one second of
+#  a 440 Hz tone, 16 bits, mono, 22050 samples a second.
+#
+#     tone file.wav
+#
+
+procedure le(i, n)
+   local s
+   s := ""
+   every 1 to n do {
+      s ||:= char(iand(i, 255))
+      i := ishift(i, -8)
+      }
+   return s
+end
+
+procedure main(args)
+   local f, n, rate, data, i
+
+   rate := 22050
+   n := rate
+   f := open(args[1], "wu") | stop("usage: tone file.wav")
+   data := ""
+   every i := 0 to n - 1 do
+      data ||:= le(integer(12000 * sin(2 * &pi * 440 * i / rate)) + 65536, 2)
+   writes(f, "RIFF", le(36 + *data, 4), "WAVEfmt ", le(16, 4), le(1, 2),
+      le(1, 2), le(rate, 4), le(2 * rate, 4), le(2, 2), le(16, 2),
+      "data", le(*data, 4), data)
+   close(f)
+end

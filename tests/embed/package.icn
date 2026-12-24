@@ -1,0 +1,61 @@
+#
+# Packages the program pkgprog and a file with unicon -package and runs
+# the package with host_app, the host program of a phone app
+# (mobile/host/main.c) built for this system: in place, and copied to
+# another directory first, as an Android app does, twice; then another
+# version of the package replaces that copy.
+#
+procedure main()
+   mkdir("pkgdata")
+   mkdir("pkgextra")
+   make("pkgdata/note.txt", "a packaged file")
+   make("pkgextra/old", "old")
+   write("pack: status ", pack("pkgdata pkgextra"))
+   remove("pkgdata/note.txt")
+   write("in place: status ", system("./host_app pkgdir"))
+   write("copied: status ", system("./host_app pkgdir pkgcopy one two"))
+   write("copied before: status ", system("./host_app pkgdir pkgcopy one"))
+   write("no package: status ", system("./host_app pkgdata"))
+
+   # pkgextra is a file now, and new..txt no way out of the directory
+   make("pkgdata/note.txt", "another file")
+   make("pkgcopy/written", "by the program")
+   remove("pkgextra/old")
+   rmdir("pkgextra")
+   make("pkgextra", "a file")
+   make("new..txt", "new")
+   write("pack again: status ", pack("pkgdata/ pkgdata//note.txt pkgextra new..txt"))
+   write("another version: status ", system("./host_app pkgdir pkgcopy one"))
+   show("pkgdir")
+   show("pkgcopy")
+   remove("pkgextra")
+   remove("new..txt")
+end
+
+procedure pack(files)
+   return system((getenv("EMBED_UC") | "unicon") ||
+      " -s -N -package -o pkgdir " || (getenv("TEST_SRCDIR") | ".") ||
+      "/pkgprog.icn " || files)
+end
+
+procedure make(name, text)
+   local f
+
+   f := open(name, "w") | stop("cannot write ", name)
+   write(f, text)
+   close(f)
+   return
+end
+
+procedure show(dir)
+   local d, L
+
+   d := open(dir) | stop("cannot read ", dir)
+   L := []
+   while put(L, read(d))
+   close(d)
+   writes(dir, ":")
+   every writes(" ", (".." ~== ("." ~== !sort(L))))
+   write()
+   return
+end

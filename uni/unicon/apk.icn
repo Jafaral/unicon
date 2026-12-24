@@ -1,0 +1,527 @@
+#
+# apk.icn: unicon -apk, a program as an Android app
+#
+# targets/android has what every app holds, made with Unicon: the Java
+# half, classes.dex, and for each processor type (ABI) the run-time
+# system and SDL as libraries. An app is made of these and the package
+# with the tools of the Android SDK; no C or Java is compiled.
+#
+# With -bundle the same goes into an app bundle, the file that Google Play
+# makes the APKs of its users from.
+#
+
+#
+# apk_target(): the target
+#
+procedure apk_target()
+   local options, missing
+
+   options := app_options()
+   every options["abis" | "keystore" | "keyalias" | "permissions" |
+      "iconback" | "sdk"] := "value"
+   every options["run" | "release" | "bundle" | "project"] := "flag"
+   missing := table()
+   missing["fetch"] := "fetch() has no DBM database in an Android app"
+   missing["loadfunc"] := "loadfunc() loads no library in an Android app"
+   return target("apk", "android", "--enable-android", ".apk", options,
+      missing, apk_make)
+end
+
+#
+# apk_make(pkg, dir): make the app, or write a project of it
+#
+procedure apk_make(pkg, dir)
+   local app, conf, abis, a
+
+   app := app_describe(pkg, '_') | fail
+   conf := app_conf(dir, pkg)
+   if \pkg.options["project"] &
+         \pkg.options[a := "run" | "release" | "bundle" | "sdk"] then
+      app_stop("-", a, " cannot be combined with -project, ",
+         "where Gradle makes the app")
+   if \pkg.options["bundle"] then {
+      if \pkg.options["run"] then
+         app_stop("-run cannot be combined with -bundle: ",
+            "no device installs a bundle")
+      # it is for users
+      pkg.options["release"] := "yes"
+      if pkg.out == pkg.name || pkg.target.suffix then
+         pkg.out := pkg.name || ".aab"
+      if \pkg.options["keystore"] & /pkg.options["keyalias"] then
+         app_stop("-keystore with -bundle needs -keyalias, the key's name")
+      }
+   if \pkg.options["keystore" | "keyalias"] & /pkg.options["release"] then
+      app_stop("-keystore and -keyalias need -release or -bundle")
+   app["permissions"] := apk_permissions(\pkg.options["permissions"])
+   if app["iconback"] := \pkg.options["iconback"] then {
+      \app["icon"] | app_stop("-iconback is the layer behind that of -icon")
+      app_png(app["iconback"])
+      }
+   abis := []
+   every a := app_words((\pkg.options["abis"] | conf["abis"]) \ 1) do {
+      a == app_words(conf["abis"]) |
+         app_stop("-abis ", a, ": this Unicon has ", conf["abis"])
+      if not (a == !abis) then put(abis, a)
+      }
+   if *abis = 0 then
+      app_stop("-abis: this Unicon has ", conf["abis"])
+   if \pkg.options["project"] then
+      apk_project(pkg, dir, app, abis, conf)
+   else
+      apk_file(pkg, dir, app, abis, conf)
+   app_clean()
+   return
+end
+
+#
+# Make the file of the app.
+#
+procedure apk_file(pkg, dir, app, abis, conf)
+   local work, sdk, tools, jar, manifest, a, bundle
+
+   bundle := pkg.options["bundle"]
+   sdk := apk_sdk(pkg.options["sdk"], conf["sdk"])
+   tools := apk_newest(sdk || "/build-tools", "aapt2")
+   every a := "aapt2" | "aapt" | "zipalign" | "apksigner" do
+      stat(tools || "/" || a) |
+         app_stop("no ", a, " in ", tools, ": install build-tools again")
+   jar := apk_newest(sdk || "/platforms", "android.jar") || "/android.jar"
+   apk_java()
+
+   work := app_work()
+
+   # what describes the app
+   manifest := apk_manifest(dir, app)
+   manifest := app_replace(manifest, "<manifest",
+      "<manifest package=\"" || app["id"] || "\"")
+   manifest := app_replace(manifest, "${screenOrientation}",
+      case app["orientation"] of {
+         "landscape": "sensorLandscape"
+         "portrait":  "sensorPortrait"
+         default:     "unspecified"
+         })
+   manifest := app_replace(manifest, "${sdlOrientations}",
+      case app["orientation"] of {
+         "landscape": "LandscapeLeft LandscapeRight"
+         "portrait":  "Portrait PortraitUpsideDown"
+         default:     ""
+         })
+   app_write(work || "/AndroidManifest.xml", manifest)
+   app_copy(dir || "/res", work || "/res")
+   apk_icon(dir, app, work || "/res")
+   app_write(work || "/res/values/unicon.xml",
+      "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources>\n" ||
+      "    <string name=\"app_name\">" || apk_string(app["name"]) ||
+      "</string>\n    <bool name=\"unicon_immersive\">" ||
+      (if app["immersive"] === "yes" then "true" else "false") ||
+      "</bool>\n    <integer name=\"unicon_cutout\">" ||
+      (if app["immersive"] === "yes" then "1" else "0") ||
+      "</integer>\n</resources>\n")
+   target_write(pkg, work || "/assets") | app_stop("cannot pack the files")
+   app_copy(dir || "/licenses.txt", work || "/assets/unicon.licenses.txt")
+   app_run(tools || "/aapt2", "compile", "--dir", work || "/res",
+      "-o", work || "/res.zip") | app_stop("aapt2 failed")
+   # a bundle has the manifest and the resources as protocol buffers
+   a := if \bundle then ["--proto-format"] else ["-A", work || "/assets"]
+   app_run ! ([tools || "/aapt2", "link", "-o", work || "/app.apk"] ||| a |||
+      ["-I", jar, "--manifest", work || "/AndroidManifest.xml",
+      "--min-sdk-version", conf["minsdk"],
+      "--target-sdk-version", conf["targetsdk"],
+      "--version-code", app["build"], "--version-name", app["version"],
+      if /pkg.options["release"] then "--debug-mode" else &null,
+      "--auto-add-overlay", work || "/res.zip"]) |
+      app_stop("aapt2 failed")
+
+   if \bundle then
+      apk_bundle(pkg, dir, abis, work)
+   else
+      apk_finish(pkg, dir, abis, work, tools)
+   if \pkg.options["run"] then
+      apk_run(sdk, app, pkg.out)
+end
+
+#
+# Complete the APK in the directory work, which has the manifest, the
+# resources and the package, and sign it.
+#
+procedure apk_finish(pkg, dir, abis, work, tools)
+   local stage, abi, a, L, here, sign, unsigned
+
+   stage := work || "/apk"
+   # what it runs, and the packed files that aapt2 passes over: those with
+   # a name that begins with a period. aapt unpacks a file .gz, so it gets
+   # no others.
+   app_copy(dir || "/classes.dex", stage || "/classes.dex")
+   every abi := !abis do
+      app_copy(dir || "/" || abi, stage || "/lib/" || abi)
+   every a := (!pkg.files).name do
+      if find("/.", "/" || a) then {
+         if map(a)[-3:0] == ".gz" then
+            app_stop("-apk: ", a, " cannot be packed: ",
+               "give it a name with no period in front")
+         app_copy(work || "/assets/" || a, stage || "/assets/" || a)
+         }
+   L := []
+   every put(L, app_files(stage))
+   here := chdir()
+   chdir(stage) | app_stop("cannot use ", stage)
+   while *L > 0 do {
+      a := [tools || "/aapt", "add", "../app.apk"]
+      every 1 to 200 do
+         put(a, get(L))
+      app_quiet ! a | app_stop("aapt failed")
+      }
+   chdir(here)
+
+   app_run(tools || "/zipalign", "-f", "4", work || "/app.apk",
+      work || "/aligned.apk") | app_stop("zipalign failed")
+
+   # signed under a plain name: apksigner may not find the way to others
+   sign := [tools || "/apksigner", "sign", "--v4-signing-enabled", "false",
+      "--out", work || "/signed.apk"]
+   if /pkg.options["release"] then
+      sign |||:= ["--ks", apk_keystore(), "--ks-key-alias", "androiddebugkey",
+         "--ks-pass", "pass:android"]
+   else if \pkg.options["keystore"] then {
+      sign |||:= ["--ks", pkg.options["keystore"]]
+      if \pkg.options["keyalias"] then
+         sign |||:= ["--ks-key-alias", pkg.options["keyalias"]]
+      if getenv("UNICON_KEYSTORE_PASSWORD") then
+         sign |||:= ["--ks-pass", "env:UNICON_KEYSTORE_PASSWORD"]
+      }
+   else
+      unsigned := 1
+   if \unsigned then
+      app_copy(work || "/aligned.apk", pkg.out)
+   else {
+      put(sign, work || "/aligned.apk")
+      app_run ! sign | app_stop("apksigner failed")
+      app_copy(work || "/signed.apk", pkg.out)
+      }
+   iwrite(&errout, pkg.out, ": ", app_size(stat(pkg.out).size),
+      if \unsigned then ", not signed" else
+      if \pkg.options["release"] then ", signed with " || pkg.options["keystore"]
+      else "")
+   return
+end
+
+#
+# Make a bundle of what is in the directory work. It is a zip file with the
+# app in its directory base; Google Play makes an APK for each type of
+# device from it, and signs that with a key of its own.
+#
+procedure apk_bundle(pkg, dir, abis, work)
+   local stage, base, here, abi, native, dirs, d, f, list, a
+
+   stage := work || "/bundle"
+   base := stage || "/base"
+   app_mkdirs(work || "/linked/x")
+   here := chdir()
+   chdir(work || "/linked") | app_stop("cannot use ", work)
+   app_quiet(apk_jdk("jar"), "xf", "../app.apk") | app_stop("jar failed")
+   chdir(here)
+   app_copy(work || "/linked/AndroidManifest.xml",
+      base || "/manifest/AndroidManifest.xml")
+   app_copy(work || "/linked/resources.pb", base || "/resources.pb")
+   app_copy(work || "/linked/res", base || "/res")
+   app_copy(dir || "/classes.dex", base || "/dex/classes.dex")
+   app_copy(work || "/assets", base || "/assets")
+
+   # the libraries, and which processor type each directory of them is for
+   native := ""
+   every abi := !abis do {
+      app_copy(dir || "/" || abi, base || "/lib/" || abi)
+      native ||:= apk_field(1, apk_field(1, "lib/" || abi) ||
+         apk_field(2, apk_field(1, apk_field(1,
+            case abi of { "arm64-v8a": 3; "x86_64": 5 }))))
+      }
+   app_write(base || "/native.pb", native)
+   dirs := set()
+   every f := app_files(work || "/assets") do
+      every insert(dirs, "assets" || ("/" || f)[1:find("/", "/" || f)])
+   a := ""
+   every d := !sort(dirs) do
+      a ||:= apk_field(1, apk_field(1, d) || apk_field(2, ""))
+   app_write(base || "/assets.pb", a)
+   # the version of Google's bundletool whose format this is; the libraries
+   # are not to be compressed, and to begin at a multiple of 16 KB
+   app_write(stage || "/BundleConfig.pb",
+      apk_field(1, apk_field(2, "1.17.2")) ||
+      apk_field(2, apk_field(2, apk_field(1, 1) || apk_field(2, 2))))
+
+   # by the names of the files, as the directories are not to be in it
+   list := ""
+   every f := app_files(stage) do
+      list ||:= "-C " || apk_quoted(stage) || " " || apk_quoted(f) || "\n"
+   app_write(work || "/files", list)
+   app_quiet(apk_jdk("jar"), "cMf", work || "/app.aab", "@" || work || "/files") |
+      app_stop("jar failed")
+
+   if \pkg.options["keystore"] then {
+      a := [apk_jdk("jarsigner"), "-keystore", pkg.options["keystore"],
+         "-sigalg", "SHA256withRSA", "-digestalg", "SHA-256"]
+      if getenv("UNICON_KEYSTORE_PASSWORD") then
+         a |||:= ["-storepass:env", "UNICON_KEYSTORE_PASSWORD"]
+      a |||:= ["-signedjar", work || "/signed.aab", work || "/app.aab",
+         pkg.options["keyalias"]]
+      app_quiet ! a | app_stop("jarsigner cannot sign ", pkg.out)
+      app_copy(work || "/signed.aab", pkg.out)
+      }
+   else
+      app_copy(work || "/app.aab", pkg.out)
+   iwrite(&errout, pkg.out, ": ", app_size(stat(pkg.out).size), ", ",
+      if \pkg.options["keystore"] then "signed with " || pkg.options["keystore"]
+      else "not signed")
+   return
+end
+
+#
+# The field n of a protocol buffer: an integer, or a string or a message.
+#
+procedure apk_field(n, v)
+   return if type(v) == "integer" then char(n * 8) || apk_varint(v)
+          else char(n * 8 + 2) || apk_varint(*v) || v
+end
+
+procedure apk_varint(i)
+   local s
+
+   s := ""
+   while i > 127 do {
+      s ||:= char(128 + i % 128)
+      i /:= 128
+      }
+   return s || char(i)
+end
+
+# a name in a file of arguments of the JDK's programs
+procedure apk_quoted(s)
+   return "\"" || app_replace(app_replace(s, "\\", "\\\\"), "\"", "\\\"") || "\""
+end
+
+#
+# The manifest, with the permissions and the category of the app.
+#
+procedure apk_manifest(dir, app)
+   local s, p
+
+   s := app_read(dir || "/AndroidManifest.xml")
+   p := ""
+   every p ||:= "<uses-permission android:name=\"" || !\app["permissions"] ||
+      "\" />\n    "
+   s := app_replace(s, "<application", p || "<application" ||
+      (" android:appCategory=\"" || \app["category"] || "\"" | ""))
+   return s
+end
+
+#
+# The list of the permissions named in s, those of Android itself with or
+# without android.permission before them.
+#
+procedure apk_permissions(s)
+   local L, p
+
+   L := []
+   every p := app_words(s) do {
+      p ? ((tab(many(&letters ++ &digits ++ '._')) & pos(0)) |
+         app_stop("-permissions: ", p, " is not the name of a permission"))
+      put(L, if find(".", p) then p else "android.permission." || p)
+      }
+   return L
+end
+
+#
+# The icon, in the resources res. The system cuts it to the shape that the
+# device has: of the two layers of 108 by 108 units it shows a shape in the
+# middle 72. One picture alone fills those 72.
+#
+procedure apk_icon(dir, app, res)
+   if /app["icon"] then
+      return app_copy(dir || "/icon", res)
+   app_copy(app["icon"], res || "/mipmap/ic_launcher_front.png")
+   app_copy(\app["iconback"], res || "/mipmap/ic_launcher_back.png")
+   app_write(res || "/mipmap-anydpi/ic_launcher.xml",
+      "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<adaptive-icon " ||
+      "xmlns:android=\"http://schemas.android.com/apk/res/android\">\n" ||
+      (if \app["iconback"] then
+         "    <background android:drawable=\"@mipmap/ic_launcher_back\" />\n" ||
+         "    <foreground android:drawable=\"@mipmap/ic_launcher_front\" />\n"
+      else
+         "    <background android:drawable=\"@android:color/white\" />\n" ||
+         "    <foreground>\n        <inset android:inset=\"16.67%\" " ||
+         "android:drawable=\"@mipmap/ic_launcher_front\" />\n" ||
+         "    </foreground>\n") ||
+      "</adaptive-icon>\n")
+   return
+end
+
+#
+# Install the app on the device that is connected, start it, and show
+# what it writes, until it is interrupted.
+#
+procedure apk_run(sdk, app, name)
+   local adb
+
+   adb := sdk || "/platform-tools/adb"
+   if not stat(adb) then adb := "adb"
+   app_run(adb, "install", "-r", name) | app_stop("cannot install ", name,
+      ": is a device connected, with USB debugging on?")
+   app_run(adb, "logcat", "-c")
+   app_quiet(adb, "shell", "am", "start", "-n",
+      app["id"] || "/org.unicon.app.UniconActivity") |
+      app_stop("cannot start ", app["id"])
+   # it runs until it is interrupted, and unicon with it
+   app_leave()
+   app_run(adb, "logcat", "-v", "raw", "-s", "unicon:*", "AndroidRuntime:E",
+      "DEBUG:F")
+   return
+end
+
+#
+# Write a Gradle project of the app, to change the app in Android Studio
+# or to make a bundle for Google Play. The package is in app/package,
+# with the description of the app, unicon.app, which build.gradle reads.
+#
+procedure apk_project(pkg, dir, app, abis, conf)
+   local out, main, dest, abi, k, v, text
+
+   out := pkg.out
+   if out == pkg.name || pkg.target.suffix then
+      out := pkg.name || "-android"
+   main := out || "/app/src/main"
+   dest := out || "/app/package"
+   if (!pkg.files).name == "unicon.app" then
+      app_stop("-project: unicon.app has the name of a file of the project")
+   if map(k := (!pkg.files).name)[-3:0] == ".gz" then
+      app_stop("-project: Gradle unpacks ", k, " when it makes the app: ",
+         "give it a name that does not end in .gz")
+   app_copy(dir || "/project", out)
+   app_write(main || "/AndroidManifest.xml", apk_manifest(dir, app))
+   app_copy(dir || "/res", main || "/res")
+   apk_icon(dir, app, main || "/res")
+   app_copy(dir || "/java", main || "/java")
+   # a processor type may have been there before; other files are the user's
+   every abi := app_words(conf["abis"]) do {
+      every remove(main || "/jniLibs/" || abi || "/" ||
+         app_files(dir || "/" || abi))
+      rmdir(main || "/jniLibs/" || abi)
+      }
+   every abi := !abis do
+      app_copy(dir || "/" || abi, main || "/jniLibs/" || abi)
+   target_write(pkg, dest) | app_stop("cannot write the package")
+   app_copy(dir || "/licenses.txt", dest || "/unicon.licenses.txt")
+   text := ""
+   # a file of Java properties, in UTF-8
+   every k := "name" | "id" | "version" | "build" | "orientation" |
+         "immersive" do {
+      v := app_replace(string(app[k]), "\\", "\\\\")
+      text ||:= k || "=" || (if any(' \t', v) then "\\" else "") || v || "\n"
+      }
+   app_write(dest || "/unicon.app", text)
+   iwrite(&errout, out, ": a project for Android Studio, or for gradle ",
+      "assembleDebug and gradle bundleRelease")
+   return
+end
+
+#
+# The directory of the Android SDK.
+#
+procedure apk_sdk(given, built)
+   local d, home
+
+   if \given then
+      return if stat(given || "/build-tools") then given
+      else app_stop("no build-tools in ", given)
+   home := getenv("HOME") | ""
+   every d := getenv("ANDROID_HOME" | "ANDROID_SDK_ROOT") |
+      home || ("/Library/Android/sdk" | "/Android/Sdk") | \built |
+      "/opt/android/sdk" | "/usr/lib/android-sdk" do
+      if stat(d || "/build-tools") & stat(d || "/platforms") then
+         return d
+   app_stop("no Android SDK found: install its build-tools and a platform, ",
+      "and set ANDROID_HOME to its directory")
+end
+
+#
+# The directory in dir with the highest version in its name that has file;
+# a release candidate, as 36.0.0-rc1, only if there is nothing else.
+#
+procedure apk_newest(dir, file)
+   local d, f, best, v, bestv
+
+   d := open(dir) | app_stop("no directory ", dir)
+   while f := read(d) do
+      if stat(dir || "/" || f || "/" || file) then {
+         v := [if find("-rc", f) then 0 else 1]
+         f ? while tab(upto(&digits)) do put(v, integer(tab(many(&digits))))
+         if /best | apk_later(v, bestv) then {
+            best := f
+            bestv := v
+            }
+         }
+   close(d)
+   return dir || "/" || \best |
+      app_stop("no ", file, " in ", dir, ": install it with sdkmanager")
+end
+
+# is version v, a list of integers, later than w?
+procedure apk_later(v, w)
+   local i
+
+   every i := 1 to *v do
+      if i > *w | v[i] ~= w[i] then
+         return i > *w | v[i] > w[i]
+end
+
+#
+# apksigner and keytool need Java: that of JAVA_HOME, the system's, or
+# the one that Android Studio brings.
+#
+procedure apk_java()
+   local d
+
+   if getenv("JAVA_HOME") | app_try("java", "-version") then
+      return
+   every d := "/Applications/Android Studio.app/Contents/jbr/Contents/Home" |
+      "/opt/android-studio/jbr" | (getenv("HOME") || "/android-studio/jbr") do
+      if stat(d || "/bin/java") then {
+         setenv("JAVA_HOME", d)
+         return
+         }
+   app_stop("no Java found: install a JDK, version 17 or later")
+end
+
+# a program of that JDK
+procedure apk_jdk(name)
+   return getenv("JAVA_HOME") || "/bin/" || name | name
+end
+
+#
+# The key that apps are signed with to try them out: the one that the
+# tools of Android use, made when there is none yet.
+#
+procedure apk_keystore()
+   local file
+
+   file := getenv("HOME") || "/.android/debug.keystore" |
+      app_stop("HOME is not set: the key that signs apps to try them is in ",
+         "its directory .android")
+   if stat(file) then
+      return file
+   app_mkdirs(file)
+   app_try(apk_jdk("keytool"), "-genkeypair", "-keystore", file, "-storepass", "android",
+      "-keypass", "android", "-alias", "androiddebugkey", "-keyalg", "RSA",
+      "-keysize", "2048", "-validity", "10000",
+      "-dname", "CN=Android Debug,O=Android,C=US") |
+      app_stop("cannot make ", file, " with keytool")
+   return file
+end
+
+#
+# s as the value of a string resource.
+#
+procedure apk_string(s)
+   s := app_replace(s, "\\", "\\\\")
+   s := app_replace(s, "\"", "\\\"")
+   return "\"" || app_xml(s) || "\""
+end

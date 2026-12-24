@@ -1,0 +1,386 @@
+#
+# target.icn: unicon -<target>, programs for other systems
+#
+#    unicon -<target> [options] file.icn ... [file | directory ...]
+#
+# A target is a system besides this one that a program can be made for,
+# from its icode and the files that it opens, without a C compiler: what
+# the target needs was built when Unicon was (configure --enable-...)
+# and is in targets/<directory>, in the build tree or the installed
+# library directory.
+#
+# target_list() has the targets. target_args() takes from the command
+# line what belongs to one of them, and the rest is compiled as always.
+# target_build() then has the target's procedure make the result.
+#
+
+# A target: its option, without the -; its directory in targets; the
+# configure option that builds it, and the package that has it if there is
+# one; the end of the result's name; its own
+# options, a table with "value" for each one that has a value and "flag"
+# for the others; the functions that fail there, a table with what to
+# say of each; and the procedure that makes the result, make(pkg, dir), where
+# dir is the target's directory. It fails if it cannot, after a message.
+record target(option, directory, config, suffix, options, missing, make)
+
+# A program on its way to a target. name is the program's name, files the
+# list of packed files, names the set of their names, options a table of
+# the target's options that were given, out the name of the result.
+record packing(target, name, files, options, out, names)
+
+# A file of a package: its name there, and the file it is or its text
+record packed(name, path, text)
+
+#
+# The targets, by their options
+#
+procedure target_list()
+   static targets
+   local t
+   initial {
+      targets := table()
+      every t := web_target() | apk_target() | ios_target() |
+            package_target() do
+         targets[t.option] := t
+      }
+   return targets
+end
+
+#
+# target_args(argv): if one of the options in front of any -x is a
+# target, the package for it. Its options and the files it packs are
+# taken out of argv.
+#
+procedure target_args(argv)
+   local pkg, t, a, args, i
+
+   every i := 1 to *argv do {
+      if argv[i] == "-x" then break
+      if argv[i][1] == "-" & t := \target_list()[argv[i][2:0]] then {
+         if \pkg & pkg.target ~=== t then
+            stop("unicon: -", pkg.target.option, " and -", t.option,
+               " cannot be combined")
+         pkg := packing(t, , [], table(), , set())
+         }
+      }
+   if /pkg then fail
+
+   args := copy(argv)
+   while get(argv)
+   while a := get(args) do {
+      if a == "-" || pkg.target.option then next
+      if a == ("-B" | "-c" | "-shared" | "-x" | "-E" | "-y" | "-MM") |
+            match("-C", a) then
+         stop("unicon: ", a, " cannot be combined with -", pkg.target.option)
+      if a[1] == "-" & *a > 1 then {
+         case \pkg.target.options[a[2:0]] of {
+            "value": pkg.options[a[2:0]] := get(args) |
+                        stop("unicon: ", a, " needs a value")
+            "flag":  pkg.options[a[2:0]] := "yes"
+            }
+         if member(pkg.target.options, a[2:0]) then next
+         put(argv, a)
+         if a == ("-o" | "-e" | "-log" | "-I" | "-L" | "-v") then
+            put(argv, get(args)) | stop("unicon: ", a, " needs a value")
+         if a == "-o" then
+            pkg.out := argv[-1]
+         }
+      else if target_source(a) then {
+         put(argv, a)
+         /pkg.name := target_base(a)
+         }
+      else
+         target_add(pkg, a)
+      }
+   if /pkg.name then
+      stop("unicon: -", pkg.target.option, ": no source file")
+   /pkg.out := pkg.name || pkg.target.suffix
+   return pkg
+end
+
+#
+# Whether the argument a is a source or ucode file of the program, whose
+# .icn may be left out, and not a file to pack
+#
+procedure target_source(a)
+   if map(a)[-4:0] == ".icn" | map(a)[-2:0] == ".u" |
+         map(a)[-3:0] == (".u1" | ".u2") then
+      return a
+   if stat(a || ".icn") & not target_isdir(a) then
+      return a
+end
+
+#
+# The name of the file a without its directory and .icn or .u
+#
+procedure target_base(a)
+   a := plainname(a)
+   return if map(a)[-4:0] == ".icn" then a[1:-4]
+          else if map(a)[-2:0] == ".u" then a[1:-2]
+          else a
+end
+
+#
+# Whether name is a directory, or a link to one
+#
+procedure target_isdir(name)
+   local st
+   st := stat(name) | fail
+   if st.mode[1] == "d" | (st.mode[1] == "l" & stat(name || "/.")) then
+      return
+end
+
+#
+# Pack the file name, or the files in the directory name. They keep their
+# names, by which the program opens them, so these have to be relative to
+# the current directory. Names that begin with a period are left out of a
+# directory, and so is what is neither a file nor a directory. above has
+# the directories that name was found in, in which a link can lead back.
+#
+procedure target_add(pkg, name, above)
+   local st, d, L, entry, windows, id
+
+   /above := []
+   if windows := (&features == "MS Windows NT") then
+      name := map(name, "\\", "/")
+   while name[-1] == "/" & *name > 1 do
+      name := name[1:-1]
+   while name[find("//", name)+:2] := "/"
+   while match("./", name) do
+      name := name[3:0]
+   st := stat(name) | stop("unicon: cannot find ", name)
+   if upto('\n\r', name) | name == "unicon.assets" then
+      stop("unicon: -", pkg.target.option, ": a file cannot have the name ",
+         image(name))
+   if name[1] == "/" | (\windows & name[2] == ":") | name == ".." |
+         match("../", name) |
+         find("/../", name || "/") then
+      stop("unicon: -", pkg.target.option, ": ", name,
+         " is not in the current directory, where the program looks for it")
+   if target_isdir(name) then {
+      st := stat(name || "/.")
+      id := st.dev || ":" || st.ino
+      if not \windows & id == !above then
+         return
+      d := open(name) | stop("unicon: cannot read ", name)
+      L := []
+      while put(L, read(d))
+      close(d)
+      every entry := !sort(L) do
+         if entry[1] ~== "." then
+            target_add(pkg, (if name == "." then "" else name || "/") || entry,
+               [id] ||| above)
+      }
+   else if st.mode[1] == ("-" | "l") then {
+      if not member(pkg.names, name) then
+         put(pkg.files, packed(name, name))
+      insert(pkg.names, name)
+      }
+   else if *above > 0 then
+      write(&errout, "unicon: ", name, " is not a file, and is left out")
+   else
+      stop("unicon: ", name, " is not a file")
+end
+
+#
+# target_dir(t): the directory of the target t: in the build tree, in the
+# installed library directory, as in /usr/local/lib/unicon/targets, or,
+# where a package put it, in the directory for files that are the same on
+# every machine, as in /usr/share/unicon/targets
+#
+procedure target_dir(t)
+   local dirs, d, lib, i
+   if /t.directory then
+      fail
+   dirs := []
+   put(dirs, &features ? (="Binaries at " & tab(0)))
+   every !dirs ||:= "../targets/"
+   if lib := (&features ? (="Libraries at " & tab(0))) then {
+      put(dirs, lib || "/targets/")
+      every i := find("/lib", lib)
+      put(dirs, lib[1:\i] || "/share/unicon/targets/")
+      }
+   every d := !dirs || t.directory do
+      if target_isdir(d) then
+         return d
+end
+
+#
+# target_ready(pkg): fail, after a message, if this Unicon was built
+# without the target, or for a processor of another word size, whose icode
+# the target does not run. A target with no directory is always there.
+#
+procedure target_ready(pkg)
+   if /pkg.target.directory then
+      return
+   if ishift(1, 32) = 0 then {
+      write(&errout, "unicon: -", pkg.target.option,
+         " needs a 64-bit build of Unicon")
+      fail
+      }
+   if target_dir(pkg.target) then
+      return
+   write(&errout, "unicon: -", pkg.target.option, " needs a Unicon built with ",
+      "configure ", pkg.target.config)
+end
+
+#
+# Warn of the functions that the program calls and the target has not.
+# ucode is the list of the program's ucode files. A name that is not
+# declared where it is used, and that no file of the program defines, is
+# that of a function, or of a procedure in a library.
+#
+procedure target_warn(pkg, ucode)
+   local uses, defined, name, f, line, k
+
+   uses := table()
+   defined := set()
+   every name := !\ucode do {
+      f := open(name) | next
+      while line := read(f) do line ? {
+         if ="\tlocal\t" & tab(find(",") + 1) & ="000000," then {
+            k := tab(0)
+            if member(pkg.target.missing, k) then
+               /uses[k] := target_base(name) || ".icn"
+            }
+         # the globals of the file: "\t<n>,<flags>,<name>,<parameters>"
+         else if ="\t" & tab(many(&digits)) & ="," & tab(many(&digits)) & ="," then
+            insert(defined, tab(find(",") | 0))
+         }
+      close(f)
+      }
+   every k := key(uses) do
+      if not member(defined, k) then
+         write(&errout, "unicon: warning: ", uses[k], ": ",
+            pkg.target.missing[k])
+end
+
+#
+# target_build(pkg, icode): make the result for the target from the
+# program's icode file. The value is the exit status.
+#
+# The package begins with the icode, under the program's name, and has
+# the list of its files, unicon.assets, which the program that runs it
+# reads (mobile/host/main.c):
+#
+#     unicon-assets 1 <stamp>
+#     <icode file>
+#     <file>
+#     ...
+#
+# The stamp, the time in microseconds, differs from one package to the next.
+#
+# In front of its code an icode file has what starts it on this machine,
+# with the path of this Unicon. The package gets only the line that ends
+# that part, as it is on the targets' systems, and what follows it.
+#
+procedure target_build(pkg, icode)
+   local name, text, f, s, out, i, line, dir
+
+   name := pkg.name
+   while (!pkg.files).name ? (=name & (pos(0) | ="/")) do
+      name ||:= "-program"
+   s := target_read(packed(name, icode)) | return 1
+   line := "[executable Icon binary follows]"
+   every i := find(line, s) do
+      if match("\n" | "\r\n", s, i + *line) then
+         break s := "\n" || line || "\n" || s[find("\f\n\0", s, i) : 0]
+   # the last result may be in a directory that is packed
+   out := pkg.out
+   while match("./", out) do
+      out := out[3:0]
+   every 1 to *pkg.files do {
+      f := get(pkg.files)
+      if f.name ~== out then
+         put(pkg.files, f)
+      }
+   push(pkg.files, packed(name, icode, s))
+   f := gettimeofday()
+   text := "unicon-assets 1 " || f.sec || "." || right(f.usec, 6, "0") || "\n"
+   every f := !pkg.files do
+      text ||:= f.name || "\n"
+   put(pkg.files, packed("unicon.assets", , text))
+   dir := target_dir(pkg.target) | &null
+   return if pkg.target.make(pkg, dir) then 0 else 1
+end
+
+#
+# target_read(f): the contents of the packed file f
+#
+procedure target_read(f)
+   local file, s, part
+   if \f.text then
+      return f.text
+   file := open(f.path, "ru") | {
+      write(&errout, "unicon: cannot read ", f.path)
+      fail
+      }
+   s := ""
+   while s ||:= reads(file, 1000000)
+   close(file)
+   return s
+end
+
+#
+# target_put(name, s): write the file name, and fail unless all of s is in
+# it: on a full disk writes() is an error, or close() leaves a part out.
+#
+procedure target_put(name, s)
+   local f, errors
+
+   f := open(name, "wu") | fail
+   errors := &error
+   &error := -1
+   writes(f, s)
+   close(f)
+   &error := errors
+   return stat(name).size >= *s
+end
+
+#
+# target_write(pkg, dir): write the files of the package to the directory
+# dir, for a target that wants them there, in place of those of a package
+# that was written there before. Fails, after a message, if it cannot.
+#
+procedure target_write(pkg, dir)
+   local f, s, d, name
+
+   target_unwrite(dir)
+   every f := !pkg.files do {
+      name := dir || "/" || f.name
+      every d := name[1:find("/", name)] do
+         if *d > 0 & not stat(d) then mkdir(d)
+      s := target_read(f) | fail
+      target_put(name, s) | {
+         write(&errout, "unicon: cannot write ", name)
+         fail
+         }
+      }
+   return
+end
+
+#
+# target_unwrite(dir): remove from the directory dir the files that its
+# unicon.assets lists, and the directories that are empty then. Files that
+# the user put there stay.
+#
+procedure target_unwrite(dir)
+   local f, L, name, i
+
+   f := open(dir || "/unicon.assets") | return
+   L := []
+   if match("unicon-assets ", read(f)) then
+      while name := read(f) do
+         if not (name[1] == "/" | find("/../", "/" || name || "/")) then
+            put(L, name)
+   close(f)
+   put(L, "unicon.assets")
+   every name := !L do {
+      remove(dir || "/" || name)
+      # the directories it was in, the innermost first
+      every i := *name to 1 by -1 do
+         if name[i] == "/" then
+            rmdir(dir || "/" || name[1:i]) | break
+      }
+   return
+end
