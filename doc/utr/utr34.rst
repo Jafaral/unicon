@@ -10,8 +10,7 @@
    Unicon, the package game provides what moves them, and the package
    gui3d provides menus over them. This report describes the parts that
    games and other moving scenes are made of: a game loop with the state of
-   the keys and of the fingers on a touch screen, objects that move and
-   pools of them, a camera that
+   the keys, objects that move and pools of them, a camera that
    follows an object and relates points of the scene to pixels, a
    landscape with a shape and colors of its own that tells how high
    it is, meshes built from many shapes, obstacles, characters
@@ -78,46 +77,9 @@ that turns while the left arrow key is held down:
 1.1 Summary of Changes
 ----------------------
 
-The packages ``game`` and ``gui3d`` are new. They and ``graphics3d``
-have these new classes and procedures. Touch screens and phones add a
-keyword, a letter of an attribute and two read-only attributes to the
-language, and change one of its built-in functions on a phone.
-
-.. list-table:: New keyword and attributes
-   :header-rows: 1
-
-   * - Name
-     - What it is
-     - Section
-   * - ``&finger``
-     - The finger that made the last ``&lpress``, ``&ldrag`` or
-       ``&lrelease``, from 1; 0 for a mouse and for all other events
-     - :ref:`2.2 <sec-touch>`
-   * - ``t`` in ``inputmask``
-     - Every finger on a touch screen is reported, as a left mouse
-       button of its own
-     - :ref:`2.2 <sec-touch>`
-   * - ``dpi``
-     - Read-only: the pixels of the window in an inch, an integer
-     - :ref:`2.3 <sec-phone>`
-   * - ``safearea``
-     - Read-only: the part of the window that is clear of notches,
-       rounded corners and system bars, as ``WxH+X+Y``
-     - :ref:`2.3 <sec-phone>`
-   * - ``fullscreen``
-     - On a phone, ``on`` makes the window reach under a notch, to
-       every edge of the screen
-     - :ref:`2.3 <sec-phone>`
-
-.. list-table:: Changed function
-   :header-rows: 1
-
-   * - Function
-     - What is new
-     - Section
-   * - ``Alert(w, volume)``
-     - Vibrates on a phone. On a desktop it is as before
-     - :ref:`2.3 <sec-phone>`
+The language and its built-in functions are unchanged. The packages
+``game`` and ``gui3d`` are new. They and ``graphics3d`` have these new
+classes and procedures:
 
 .. list-table:: New classes
    :header-rows: 1
@@ -135,19 +97,6 @@ language, and change one of its built-in functions on a phone.
      - ``game``
      - Which keys are held down, and which were just pressed
      - :ref:`2.1 <sec-keys>`
-   * - ``Touch(w, keys)``
-     - ``game``
-     - The fingers on a touch screen: controls that hold keys down,
-       taps, swipes and a pinch
-     - :ref:`2.2 <sec-touch>`
-   * - ``TouchStick``
-     - ``game``
-     - A stick under a thumb, made by ``Touch.stick()``
-     - :ref:`2.2 <sec-touch>`
-   * - ``TouchButton``
-     - ``game``
-     - A round button that holds a key, made by ``Touch.button()``
-     - :ref:`2.2 <sec-touch>`
    * - ``MovingObject3D(name, shape)``
      - ``graphics3d``
      - An object with a velocity, a spin and a lifetime
@@ -238,6 +187,14 @@ in degrees. An object that is turned by 0 degrees around the y axis
 faces along the z axis, and one turned by ``h`` degrees faces along
 ``sin(h)``, 0, ``cos(h)``. Times are in seconds.
 
+A subclass shares the fields of its superclass by name. The fields and
+methods that the new classes keep for themselves therefore begin with
+``actor_``, ``camera_``, ``grid_``, ``keys_``, ``loop_``, ``menu_``,
+``mesh_``, ``pool_`` or ``terrain_``, and those of ``Story`` and
+``World`` with ``script_``, ``told_``, ``text_``, ``note_``,
+``scene_``, ``shape_``, ``land_`` or ``air_``. The other names are for
+programs to use.
+
 .. _sec-loop:
 
 2. The Game Loop
@@ -296,9 +253,6 @@ such as a window that was dragged, ``dt`` is no more than ``maxdt``.
      - The longest step, 0.1 seconds by default.
    * - ``mousex``, ``mousey``
      - Where the mouse was at its last event.
-   * - ``touch``
-     - The ``Touch`` of the window, if the program made one
-       (:ref:`section 2.2 <sec-touch>`).
 
 ``run()`` returns when the user closes the window or the program calls
 ``quit()``. The window is still open then: it goes away when the program
@@ -354,12 +308,6 @@ sets it.
 ``cam``, and fails while none is down. It is made for ``drive()`` of an
 ``Actor`` (:ref:`section 8 <sec-actor>`).
 
-``hold(k)`` holds the key ``k`` down as the keyboard does, and
-``let_go(k)`` takes one ``hold(k)`` back. A key is up when the keyboard
-has let it go and every hold of it was taken back. A control on the
-screen holds its key this way (:ref:`section 2.2 <sec-touch>`), and so
-can a program that plays itself.
-
 The program below flies a ship. ``update()`` asks for the keys that are
 held down, ``event()`` handles those that count once, and ``drag()``
 turns the camera. The text is drawn in the overlay of the window, and
@@ -373,244 +321,6 @@ the flame of the engine is a particle emitter
    :alt: A ship with a burning engine over a grid
 
    The ship after a second and a half of up and left.
-
-.. _sec-touch:
-
-2.2 Touch
----------
-
-On a touch screen a game is played with the thumbs. A window whose
-``inputmask`` attribute has the letter ``t`` reports every finger as a
-pointer of its own: ``&lpress`` when it goes down, ``&ldrag`` when it
-moves and ``&lrelease`` when it lifts, with ``&x`` and ``&y``. The
-keyword ``&finger`` tells the fingers apart. A finger has the lowest
-number from 1 that is free when it goes down and keeps it until it
-lifts; a mouse is finger 0. A touch that the system takes away, as
-when a notification is pulled down or the window loses the input focus,
-is released at ``&x`` and ``&y`` of -1. Without the ``t`` the first
-finger is the mouse and the others are ignored.
-
-``Touch(w, keys)`` is to the fingers what ``Keys`` is to the keyboard.
-It sets the ``t``, takes every event, and gives the game controls on
-the screen that hold keys of ``keys`` down. The game then asks
-``keys.down("f")`` and does not care whether the key or the button is
-held. A ``GameLoop`` passes its events to the ``Touch`` in its field
-``touch``:
-
-::
-
-   class Game : GameLoop(stick, fire, rocket)
-      method update(dt)
-         local a
-         if keys.down("f") then shoot()            # the key or the button
-         if keys.pressed("d") then launch()
-         if a := stick.angle() then steer(a, stick.push())
-      end
-   initially(w)
-      self.GameLoop.initially(w)
-      touch := Touch(window, keys)
-      stick := touch.stick("left", 22, 9)          # ring and knob, in mm
-      fire := touch.button("f", 15)                # holds the key f
-      rocket := touch.button("d", 11, "tap")       # one press per arrival
-      fire.place(22, 20)                           # from the right and bottom
-      rocket.place_at(fire, 21, 180)               # 21 mm to its left
-      touch.slide(fire, rocket)
-   end
-
-Sizes and places are given in millimetres, so that a button is as large
-under the thumb on a phone as on a tablet; what the methods return is in
-pixels. How many pixels a millimetre has follows from the window's
-``dpi`` attribute, unless ``density(d)`` says it. Places are counted
-from the edges of the window's ``safearea``, so no control is under a
-notch. Both are read again when the window's size changes. Every rule
-holds for the mouse as well, which is how a game for fingers is tried
-out on a desktop.
-
-.. list-table:: Methods of ``Touch``
-   :header-rows: 1
-
-   * - Method
-     - What it does
-   * - ``stick(side, ring, knob)``
-     - Makes a ``TouchStick`` on the ``"left"`` or the ``"right"``, with
-       a ring and a knob that many mm across.
-   * - ``button(key, size, mode)``
-     - Makes a ``TouchButton``, ``size`` mm across, that holds ``key``.
-       With the mode ``"hold"``, the default, the key is down while a
-       finger is on the button; with ``"tap"`` it is down for the frame
-       in which a finger arrives, so that a thumb that rests on the
-       button presses it once.
-   * - ``slide(from, onto, ...)``
-     - A finger that went down on ``from`` also sets off the ``onto``
-       buttons that it slides to, and holds ``from`` until it lifts.
-   * - ``tap()``
-     - ``[x, y]`` of a touch on no control that went down and up within
-       300 ms and moved less than 2 mm, since the last frame.
-   * - ``swipe()``
-     - ``[dx, dy]`` in mm of a touch on no control that moved more
-       than 8 mm and lifted within 500 ms, since the last frame.
-   * - ``pinch()``
-     - While two fingers on no control are down, how far apart they are
-       as a ratio of how far they were at first.
-   * - ``fingers()``
-     - A table of the fingers that are down, with ``[x, y]`` for each.
-   * - ``interrupted()``
-     - Succeeds once after the system took touches away. A game pauses
-       on it.
-   * - ``release_all()``
-     - Lets go of every control and forgets every finger. A
-       ``GameLoop`` calls it when ``paused`` changes, so that controls
-       answer only to touches that begin after a pause.
-   * - ``mirror(on)``
-     - The left-handed layout: every control is mirrored about the
-       vertical centre line of the window.
-   * - ``scale(f)``
-     - Makes every control ``f`` times its size. A button is never less
-       than 9 mm across.
-   * - ``mm(x)``, ``density(d)``
-     - The pixels in ``x`` mm; ``density(d)`` sets the pixels in a
-       millimetre, and with a null ``d`` goes back to those of the
-       window.
-   * - ``safe()``
-     - The part of the window that controls are placed in, its safe
-       area, as ``[x, y, width, height]``.
-   * - ``buzz(strength)``
-     - Lets a phone vibrate, ``"light"``, ``"medium"`` or ``"heavy"``;
-       ``"medium"`` if omitted. Nothing happens until a finger has
-       touched the window, so a desktop, where ``Alert()`` rings the
-       bell, stays silent.
-   * - ``draw(w)``
-     - Draws the controls as outlines, dim when idle and bright while
-       touched, in ``w`` or in the window. In the overlay of a 3D window
-       the outlines stay and each call moves them; a 2D window is drawn
-       on anew.
-   * - ``event(e)``, ``frame(dt)``
-     - For a program with a loop of its own: it passes every event to
-       ``event(e)``, and calls ``frame(dt)`` at the end of each frame,
-       before ``clear_pressed()`` of the keys.
-
-A finger belongs to the control that it went down on until it lifts. A
-press is given to the button under it, to the nearest one if several
-are; else to a stick whose area it is in and that no finger has; else it
-is on no control and can be a tap, a swipe or one end of a pinch. Up to
-five fingers are followed. A key and a button that hold the same name
-do not let go of each other.
-
-A ``TouchStick`` is a floating stick. Its centre is where the finger
-lands, and a finger that goes further than the ring drags the ring
-along, so that a thumb never runs off it. Shortly after the finger has
-left, the stick is back at its resting place.
-
-.. list-table:: Methods of ``TouchStick``
-   :header-rows: 1
-
-   * - Method
-     - What it does
-   * - ``angle()``
-     - Where the stick is pushed to, in degrees counter-clockwise from
-       the x axis of the window: 0 is right and 90 is up. It fails in
-       the dead zone and while no finger has the stick.
-   * - ``push()``
-     - How far it is pushed, from 0.0 to 1.0 at the ring.
-   * - ``active()``, ``shown()``
-     - Succeed while a finger has it, and until 0.4 seconds after.
-   * - ``place(x, y)``
-     - Its resting place, in mm from its side of the window and from
-       the bottom: 26 and 24 by default.
-   * - ``area(x, y, w, h)``
-     - Where a finger takes the stick, as fractions of the window from
-       its top left corner. By default it is the 45 percent of the width
-       on its side, below the top 15 percent.
-   * - ``dead(d)``, ``far(d)``
-     - Nothing is pushed within ``d`` mm of the centre, 1.5 by default;
-       further than ``far``, 6 by default, the stick holds its key.
-   * - ``key(name)``
-     - The key that it holds while pushed far, such as the one of the
-       engine. It holds none by default.
-
-Its fields ``cx``, ``cy`` and ``r`` are the centre and the radius of the
-ring in pixels, and ``kx``, ``ky`` and ``kr`` those of the knob, for a
-game that draws the stick itself.
-
-.. list-table:: Methods of ``TouchButton``
-   :header-rows: 1
-
-   * - Method
-     - What it does
-   * - ``place(x, y)``
-     - Its centre, in mm from the right edge of the safe area and from
-       the bottom.
-   * - ``place_at(b, d, a)``
-     - Its centre is ``d`` mm from that of the button ``b``, in the
-       direction ``a`` degrees counter-clockwise from the x axis.
-   * - ``pad(d)``
-     - It takes a touch up to ``d`` mm outside its circle, 1.5 by
-       default.
-   * - ``held()``
-     - Succeeds while a finger is on it.
-   * - ``arrived()``
-     - Succeeds if a finger went down on it or slid onto it in this
-       frame.
-   * - ``enable(flag)``
-     - With a null ``flag`` it takes no touch, as during a cool-down,
-       until it is enabled again.
-   * - ``refused()``
-     - Succeeds if a finger arrived in this frame while it was not
-       enabled.
-
-Its fields ``x``, ``y`` and ``r`` are its centre and radius in pixels.
-
-The program below is the ship of :ref:`section 2.1 <sec-keys>` for two
-thumbs. The stick turns it, and the button holds the ``up`` key, which
-is its engine on a keyboard too. A tap on the scene pauses it, and so
-does a touch that is taken away.
-
-.. literalinclude:: utr34/touch.icn
-   :language: unicon
-
-.. figure:: utr34/touch.png
-   :alt: A ship over a grid, a stick at the lower left and a button at the lower right
-
-   One finger pushes the stick up and to the right, another holds the
-   button.
-
-.. _sec-phone:
-
-2.3 The Screen of a Phone
--------------------------
-
-Two attributes of a window say what a program needs to know of the
-screen it is on, and ``Touch`` goes by them. They can only be read; to
-set one is run-time error 147, as for ``displaywidth``.
-
-``WAttrib(w, "dpi")`` is the number of the window's pixels in an inch,
-an integer. It is nominal, the size that the system wants things to
-look, not a measure of the glass: on Android 160 times the display's
-scale, on an iPhone 163 and on an iPad 132 for a pixel that is one
-point, and on a desktop 96 times the display's scale.
-
-``WAttrib(w, "safearea")`` is the part of the window that is clear of
-notches, rounded corners and system bars, as ``WxH+X+Y``, the form of
-``geometry``. On a desktop it is the whole window. When it changes, as
-when the phone is turned over, the window gets a ``&resize`` event, even
-if its size stays the same.
-
-The window of a program on a phone is the safe area of the screen, with
-black around it, and its ``safearea`` is all of it. With
-``fullscreen=on``, given to ``open()`` or set later, the window fills the
-screen under the notch too, and ``safearea`` says where there is room
-for what must be seen and touched. The scene of a game then reaches the
-edges of the screen, and its controls do not:
-
-::
-
-   w := open("Game", "gl", "size=960,540", "fullscreen=on", "resize=on")
-
-``Alert(w, volume)`` vibrates on a phone. ``volume``, from 0 to 100,
-is how strong, and on Android how long, from 10 to 120 milliseconds; it
-is 50 if omitted. On an iPhone it is a light, a medium or a heavy impact.
-On a device that cannot vibrate nothing happens and ``Alert()`` succeeds.
-``Touch.buzz()`` calls it.
 
 .. _sec-moving:
 
@@ -1198,6 +908,11 @@ the player does, and returns the degrees that are left:
       player := p
    end
 
+``goalx`` and ``goalz`` are where the character goes, and ``goalspeed``
+how fast. ``speed`` is its speed now, ``playing`` the animation that
+``play()`` shows, or the null value, and ``playtime`` the seconds of it
+that are left.
+
 ``angle_between(a, b)`` returns the turn from heading ``a`` to ``b``,
 from -180 to 180 degrees, whichever way is shorter.
 
@@ -1427,7 +1142,7 @@ foreground that the program sets with ``Fg()`` stays as it is.
 ::
 
    world := World()
-   world.include("camp.scene") | stop(world.problem)
+   world.include("camp.yaml") | stop(world.problem)
    ...
    world.step(dt)               # in update(dt)
 
@@ -1436,124 +1151,145 @@ foreground that the program sets with ``Fg()`` stays as it is.
 10.1 Scene Files
 ----------------
 
-A scene file is a text file with one word and its values in each line:
+A scene file is a YAML file. Each word at its top level adds one kind of
+thing:
 
-::
+.. code-block:: yaml
 
-   include  shapes.scene
-   sky      #3f78b8 #d4e4ee #8a8f80
-   sun      0.6 0.7 -0.4  ambient=#8c98ac
-   spot     camp   0  0  6  label="The Camp"
-   spot     lake  30 12  4
-   path     #a08a62 2  camp lake
-   land     100 high=14 hills=22
-   shape    tree
-     color  #5b4030
-     cone   0 0 0  1.6 0.22 0.16 6
-     color  #1f4a24..#4c7a31         # another green for each tree
-     cone   0 1.2 0  2.4 1.3
-   scatter  tree 160 0.7 1.3 clear=4
-   place    hut 2 3 turn=40
-   actor    guard robot.x 4 5 says="Halt!" patrol=camp,lake
+   include: shapes.yaml
+   sky: {top: "#3f78b8", horizon: "#d4e4ee", bottom: "#8a8f80"}
+   sun: {from: [0.6, 0.7, -0.4], ambient: "#8c98ac"}
+   land: {size: 100, high: 14, hills: 22}
+   spots:
+     camp: {at: [0, 0], r: 6, label: The Camp}
+     lake: {at: [30, 12], r: 4}
+   paths:
+     - {color: "#a08a62", width: 2, spots: [camp, lake]}
+   shapes:
+     tree:
+       - color: "#5b4030"
+       - cone: {at: [0, 0, 0], height: 1.6, bottom: 0.22, top: 0.16, sides: 6}
+       - color: "#1f4a24..#4c7a31"    # another green for each tree
+       - cone: {at: [0, 1.2, 0], height: 2.4, bottom: 1.3}
+   place:
+     - {shape: hut, at: [2, 3], turn: 40}
+   scatter:
+     - {shape: tree, n: 160, small: 0.7, large: 1.3, clear: 4}
+   actors:
+     guard: {file: robot.x, at: [4, 5], says: Halt!, patrol: [camp, lake]}
 
-Blanks separate the values. A value with blanks in it is written in
-quotes. The values are those of the word in the table below, in its
-order. A value can also be given by its name, as in ``turn=40`` or
-``label="The Camp"``, so those before it that are not needed can be left
-out. A ``#`` with a blank after it begins a comment.
+A color that begins with ``#`` is written in quotes, because YAML takes
+what follows a blank and a ``#`` as a comment. Numbers that belong
+together, such as the x and z of a place, are in brackets.
 
-Each word is also a method of ``World`` with the same parameters, so a
-program can add to a scene that it has read, or build one without a
-file. The words that belong to a shape are methods of the
-``MeshBuilder`` that ``shape()`` returns (:ref:`section 6 <sec-mesh>`).
+A word that a scene has once, such as ``land``, is followed by its
+values. ``spots``, ``shapes`` and ``actors`` have the name of each spot,
+shape and actor before its values. The others are lists, with a ``-``
+before each entry.
 
 .. list-table::
    :header-rows: 1
 
    * - Word and values
      - What it adds
-   * - ``include file``
-     - What another scene file says. Its name is relative to the
-       directory of the file that includes it, or to the current one,
-       or has all of its path.
-   * - ``seed n``
+   * - ``include``
+     - What another scene file, or each file in a list, says. Its name is
+       relative to the directory of the file that includes it, or to the
+       current one, or has all of its path.
+   * - ``seed``
      - Another land, and other places for what is scattered, for each
        whole number. It is 0 by default.
-   * - ``sky top horizon bottom``
-     - The colors of the sky. One value that is the name of a picture
-       puts that around the scene.
-   * - ``sun x y z color ambient``
+   * - ``sky: {top, horizon, bottom}``
+     - The colors of the sky. The name of a picture for ``top``, with
+       nothing else, puts that around the scene.
+   * - ``sun: {from: [x, y, z], color, ambient}``
      - A light that shines from the direction x, y, z.
-   * - ``fog color near far``
+   * - ``fog: {color, near, far}``
      - Fog on all of the scene.
-   * - ``shadows amount size``
+   * - ``shadows: {amount, size}``
      - Shadows, as ``Shadows()`` draws them.
-   * - ``effect kind amount color``
-     - An effect on the whole picture, as of ``Effect()``.
-   * - ``light x z up color reach``
-     - A lamp ``up`` units above the ground, 2.5 by default, which is
-       half as bright ``reach`` units away, 8 by default. A scene has up
-       to seven.
-   * - ``spot name x z r``
-     - A place with a name. The land is level within ``r`` units of it,
-       and nothing is scattered there.
-   * - ``path color width name1 name2 ...``
-     - A path from one spot to the next.
-   * - ``land size high hills low top steep``
+   * - ``effects: - {kind, amount, color}``
+     - Effects on the whole picture, as of ``Effect()``.
+   * - ``land: {size, high, hills, low, top, steep}``
      - A square land around 0, 0, ``size`` units long, with hills up to
        ``high`` units high and about ``hills`` units apart. The other
        values are its colors in the valleys, on the hills and where it
        is steep.
-   * - ``water y color``
+   * - ``water: {y, color}``
      - Water that is ``y`` high, all over the land. A scene has one
        water.
-   * - ``shape name file solid``
-     - Begins a shape, or with a file names the model in it
+   * - ``spots: name: {at: [x, z], r}``
+     - A place with a name. The land is level within ``r`` units of it,
+       and nothing is scattered there.
+   * - ``paths: - {color, width, spots: [name1, name2, ...]}``
+     - A path from one spot to the next, 2 units wide by default.
+   * - ``shapes: name:``
+     - A shape: the list of its parts, or the file of a model
        (:ref:`section 10.2 <sec-shapes>`).
-   * - ``color``, ``box``, ``cone``, ``ball``, ``roof``
-     - Add to the shape above them.
-   * - ``place shape x z turn scale name tag up``
+   * - ``lights: - {at: [x, z], up, color, reach}``
+     - A lamp ``up`` units above the ground, 2.5 by default, which is
+       half as bright ``reach`` units away, 8 by default. A scene has up
+       to seven.
+   * - ``place: - {shape, at: [x, z], turn, scale, name, tag, up}``
      - A copy of a shape on the ground at x, z, turned by ``turn``
        degrees, ``scale`` times as large, and ``up`` units above the
        ground. ``name`` is a name for this copy.
-   * - ``scatter shape n small large clear around reach``
+   * - ``scatter: - {shape, n, small, large, clear, around, reach}``
      - ``n`` copies of a shape at random places, each ``small`` to
        ``large`` times as large. They keep off spots, paths, water, each
        other and all else that stands there, and ``clear`` units from
        the edge of the land. With ``around``, the name of a spot or a
        thing, they are within ``reach`` units of it, 10 by default.
-   * - ``actor name file x z turn scale tag``
+   * - ``actors: name: {file, at: [x, z], turn, scale, tag}``
      - A character (:ref:`section 8 <sec-actor>`) that stands on the
        land and goes around what is on it.
-   * - ``particles kind x z up``
+   * - ``particles: - {kind, at: [x, z], up}``
      - Smoke, a flame or the like, as ``DrawParticles()`` draws it.
 
-The names of pictures and models are relative to the directory of the
-scene file, or to the current one.
+The first value of a word can stand alone, as in ``seed: 7``,
+``land: 100`` or ``sky: evening.jpg``. The names of pictures and models
+are relative to the directory of the scene file, or to the current one.
 
-The lines of a file can be in any order, except that ``color``, ``box``,
-``cone``, ``ball`` and ``roof`` follow their ``shape``. The land is made
-with all spots and paths of the file, the fog covers the land wherever
-its line stands, and what is scattered keeps off everything that the
-file places.
+The words of a file can be in any order. The land is made with all spots
+and paths of the file, and what is scattered keeps off everything that
+the file places.
 
-``include()`` fails if a file cannot be read or one of its lines makes
-no sense. The field ``problem`` then says where and why:
+Each of these is also a method of ``World``: ``seed()``, ``sky()``,
+``sun()``, ``fog()``, ``shadows()``, ``effect()``, ``land()``,
+``water()``, ``spot()``, ``path()``, ``shape()``, ``light()``,
+``place()``, ``scatter()``, ``actor()`` and ``particles()``. A program
+can add to a scene that it has read, or build one without a file. The
+parameters are the values in the order of the table, after the name if
+there is one, and with x, y and z on their own:
 
 ::
 
-   camp.scene:12: no shape "tre"
-   camp.scene:13: scatter has no "clera"
+   spot("camp", 0, 0, 6)
+   path("#a08a62", 2, "camp", "lake")
+   place("hut", 2, 3, 40)
 
-A quote that is not closed, a value of the word that is given by its
-name with nothing after the ``=``, and a second ``land`` in a file are
-such mistakes as well. So are a land or hills of no size and a light of
-no reach. The lines before that one may have been carried out. A method
-that cannot do what it is told also fails and sets ``problem``. The land
-is made when the first thing is put on it. After that ``seed()``,
-``land()``, ``path()``, and ``spot()`` with a radius fail when a program
-calls them. A model file that exists but holds no model ends the program
-in ``actor``, as in ``Actor``.
+``include()`` fails if a file cannot be read or something in it makes no
+sense. The field ``problem`` then says where and why, with the line if
+the file is not YAML, and with the word and the name or the number of
+the entry otherwise:
+
+::
+
+   camp.yaml:12: Expected terminating } for YAML flow mapping
+   camp.yaml:14: a color is written in quotes, as "#3f78b8"
+   camp.yaml: place 2: no shape "tre"
+   camp.yaml: scatter 1: has no "clera"
+   camp.yaml: actors: guard: no file "robott.x"
+
+A value that is given twice, a name with nothing after it, and a second
+``land`` in a file that is included are such mistakes as well. So are a
+land or hills of no size and a light of no reach. What comes before the
+mistake may have been carried out. A method that cannot do what it is
+told also fails and sets ``problem``. The land is made when the first
+thing is put on it. After that ``seed()``, ``land()``, ``path()``, and
+``spot()`` with a radius fail when a program calls them. A model file
+that exists but holds no model ends the program in ``actor``, as in
+``Actor``.
 
 A scene looks the same every time it is read. It has random numbers of
 its own, which depend only on ``seed`` and not on ``&random``.
@@ -1564,24 +1300,57 @@ its own, which depend only on ``seed`` and not on ``&random``.
 ----------------------
 
 A shape is made once and copied by ``place`` and ``scatter``. One kind
-is built from boxes, cones, balls and roofs in the colors that ``color``
-sets. A color written as ``c1..c2`` is a different one between the two
-for each copy, so that no two trees of a wood are alike.
+is a list of parts, each of which is a call of the ``MeshBuilder`` that
+``shape()`` returns (:ref:`section 6 <sec-mesh>`):
+
+.. list-table::
+   :header-rows: 1
+
+   * - Part
+     - What it adds
+   * - ``color: c``
+     - The color of what follows it. A color written as ``c1..c2`` is a
+       different one between the two for each copy, so that no two trees
+       of a wood are alike.
+   * - ``box: {at: [x, y, z], size: [dx, dy, dz]}``
+     - A box with its middle at x, y, z. One number for ``size`` makes a
+       cube.
+   * - ``cone: {at: [x, y, z], height, bottom, top, sides}``
+     - A cone that stands on x, y, z, with the radius ``bottom`` below
+       and ``top`` above, 0 by default.
+   * - ``ball: {at: [x, y, z], r, sides}``
+     - A ball with its middle at x, y, z. Three numbers for ``r`` are its
+       radius along x, y and z.
+   * - ``roof: {at: [x, y, z], size: [dx, dy, dz]}``
+     - A roof of two slopes that stands on x, y, z.
 
 The other kind is a model file of any format that ``DrawModel()``
 reads:
 
-::
+.. code-block:: yaml
 
-   shape    barrel barrel.gltf solid=0.4
-   place    barrel 3 4
-   scatter  barrel 12 around=camp reach=9
+   shapes:
+     barrel: {file: barrel.gltf, solid: 0.4}
+   place:
+     - {shape: barrel, at: [3, 4]}
+   scatter:
+     - {shape: barrel, n: 12, around: camp, reach: 9}
 
 ``solid`` is the radius of the obstacle that a copy is for the
 characters, at a scale of 1. Without it, a built shape is in the way as
 far as it reaches below a height of 1, so that one walks under a roof
 or the crown of a tree, and a model is not in the way. ``solid=0`` makes
-a built shape free to walk through.
+a built shape free to walk through, whose parts are then given as
+``parts``:
+
+.. code-block:: yaml
+
+   shapes:
+     grass:
+       solid: 0
+       parts:
+         - color: "#4c7a31"
+         - cone: {at: [0, 0, 0], height: 0.4, bottom: 0.1, sides: 3}
 
 All copies of built shapes that have no name become one mesh, so a wood
 of thousands of trees is drawn as one entry of the display list. A model
@@ -1642,15 +1411,18 @@ A copy with a name or a tag is a ``MovingObject3D``, and characters are
 The fields ``things``, ``spots`` and ``shapes`` are tables by name. A
 spot is a record ``Spot(name, x, z, r)``.
 
-On the lines ``spot``, ``place`` and ``actor`` of a file, a name that
-the word does not have is a property. ``about()`` returns the properties
-as strings, and a program adds what it wants to keep with a thing:
+In a file, a value of a spot, an actor or an entry of ``place`` that is
+not in the table above is a property. ``about()`` returns the
+properties, and a program adds what it wants to keep with a thing:
 
-::
+.. code-block:: yaml
 
-   spot     mill 30 34 6  label="The Old Mill"
-   place    chest 4 2  holds=gold locked=yes
-   actor    guard robot.x 0 20  says="Halt!"
+   spots:
+     mill: {at: [30, 34], r: 6, label: The Old Mill}
+   place:
+     - {shape: chest, at: [4, 2], holds: [gold, a key]}
+   actors:
+     guard: {file: robot.x, at: [0, 20], says: Halt!}
 
 ::
 
@@ -1658,13 +1430,14 @@ as strings, and a program adds what it wants to keep with a thing:
    note(about("mill")["label"])
    about(chest)["opened"] := time
 
-A ``place`` with properties and no name is a thing whose name is that of
-its shape and a number, as in ``chest 1``.
+A copy with properties and no name is a thing whose name is that of its
+shape and a number, as in ``chest 1``.
 
-Three names on ``actor`` tell a character what to do, as the methods of
-``Actor`` do: ``wander=r`` within ``r`` units of where it stands,
-``patrol=spot1,spot2,...`` from place to place, and ``follow=name``
-behind another thing. They take effect when all of the file is there.
+Three properties tell an actor what to do, as the methods of ``Actor``
+do: ``wander: r`` within ``r`` units of where it stands,
+``patrol: [spot1, spot2, ...]`` from place to place, each the name of a
+spot or a thing or an x and z in brackets, and ``follow: name`` behind
+another thing. They take effect when all of the file is there.
 
 ``add()`` is for objects of the program's own classes. Once they are
 drawn with ``render()``, the scene moves and finds them like all others:
@@ -1692,34 +1465,36 @@ land, 160 by default. A program can change it before the land is made.
 10.4 Words of a Program
 -----------------------
 
-A line whose word ``World`` does not have is passed to
-``other_word(word, values, named)``, with the list of its values and the
-table of those that have a name, all as strings. A class made from
-``World`` replaces this method to give scene files words of its own. A
-word that it does not know goes on to the method of ``World``, which
-fails with ``no word``.
+A word that ``World`` does not have is passed to
+``other_word(word, value)``, with the value as Unicon's YAML library
+gives it: a string, a number, a list or a table. For a list the method
+is called with each entry. A class made from ``World`` replaces this
+method to give scene files words of its own. A word that it does not
+know goes on to the method of ``World``, which fails with ``no word of a
+scene``.
 
 ::
 
    class Valley : World(music)
-      method other_word(word, values, named)
+      method other_word(word, value)
          case word of {
-            "chest": return chest(values[1], numeric(values[2]),
-                                  numeric(values[3]), named["holds"])
-            "music": return music := values[1]
+            "chests": return chest(value["wood"], value["at"], value["holds"])
+            "music":  return music := value
             }
-         return self.World.other_word(word, values, named)
+         return self.World.other_word(word, value)
       end
       ...
    end
 
-::
+.. code-block:: yaml
 
-   music    evening.ogg
-   chest    oak 4 2 holds=gold
+   music: evening.ogg
+   chests:
+     - {wood: oak, at: [4, 2], holds: gold}
 
-These lines are carried out with those of ``place`` and ``actor``, when
-the land and the shapes of the file are there.
+These words are carried out after ``place`` and ``actors``, when the
+land and the shapes of the file are there. If the method fails, so does
+``include()``, with what the method put into ``problem``.
 
 .. _sec-air:
 
@@ -1747,7 +1522,7 @@ up:
    end
 
 ``light()`` returns the number of the lamp, from 1 to 7, in the order of
-the calls or of the lines in a file. It is the number of a light of the
+the calls or of the entries in a file. It is the number of a light of the
 window, so ``WAttrib("light1=off")`` puts the first lamp out and
 ``"light1=on"`` lights it again.
 
@@ -1758,16 +1533,17 @@ window, so ``WAttrib("light1=off")`` puts the first lamp out and
 
 ``clear()`` empties the window and forgets the scene: the land, the
 shapes, the spots, the things, the lamps, the fog and the sky. Scripts,
-the time, the keys and the words on the screen stay. A camera whose
-fields ``ground`` and ``obstacles`` were those of the old scene is given
-the new ones, ``ground()`` and ``obstacles``. One script can
-therefore lead through all scenes of a game:
+the time, the keys and the words on the screen stay. A program whose
+camera has the land and the obstacles of the scene in its fields
+``ground`` and ``obstacles`` sets them again, to ``ground()`` and
+``obstacles`` of the new one. One script can therefore lead through all
+scenes of a game:
 
 ::
 
    method game()
       local f
-      every f := "meadow.scene" | "mill.scene" do {
+      every f := "meadow.yaml" | "mill.yaml" do {
          cancel()                    # the scripts of the scene before
          clear()
          include(f) | stop(problem)
@@ -1793,13 +1569,13 @@ the chapter that they name when it is loaded.
 The next example has a valley with a village and a mill. The scene
 file:
 
-.. literalinclude:: utr34/watch.scene
-   :language: text
+.. literalinclude:: utr34/watch.yaml
+   :language: yaml
 
 It includes the shapes:
 
-.. literalinclude:: utr34/shapes.scene
-   :language: text
+.. literalinclude:: utr34/shapes.yaml
+   :language: yaml
 
 The program has three scripts. One tells the story of the guard at the
 gate, one shows the name of each place that the player comes to, and one
@@ -2033,7 +1809,7 @@ uses a ``GameLoop``, a ``Terrain`` shaped by ``noise()``, a wood in one
 14. Tests
 =========
 
-Seven programs of the OpenGL test suite cover the packages. The first
+Six programs of the OpenGL test suite cover the packages. The first
 needs no window: it checks vectors, noise, the state of the keys, the
 height and the normals of the land under a location and a scaling,
 obstacles, the geometry of the camera, the orientation of every
@@ -2049,14 +1825,6 @@ The fifth uses menus with keys, clicks and the wheel, and checks where
 they open, what they return and when they hide. The sixth steers an
 actor around boxes and up slopes, with strides and footfalls, and checks
 where a camera stands among obstacles.
-they open, what they return and when they hide.
-The seventh plays the controls of a touch screen with the mouse and with
-up to six fingers whose events it puts on the queue of the window: the
-layout at two densities, mirrored and scaled, buttons that hold and
-that tap, a finger that slides from one to another, the stick, taps,
-swipes, a pinch, a key and a button that hold the same name, touches
-that are taken away, a pause, and the outlines in a 2D window and in an
-overlay.
 
 References
 ==========
