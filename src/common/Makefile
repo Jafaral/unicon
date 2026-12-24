@@ -19,8 +19,9 @@ PROGS= libucommon.a doincl$(EXE) patchstr$(EXE) libuconsole.a $(LIBWUCONSOLE)
 all: $(PROGS) 
 
 # Out of tree, the programs look for library sources and include files
-# in the source tree too (see unisrcroot in mlocal.c).
-ifneq ($(abspath $(TOPDIR)),$(abspath $(UNICON_TOP_BUILDDIR)))
+# in the source tree too (see unisrcroot in mlocal.c).  On the system of a
+# cross build there is none.
+ifneq ($(abspath $(TOPDIR)),$(abspath $(if $(NATIVE_UNICON),$(TOPDIR),$(UNICON_TOP_BUILDDIR))))
 # pwd -W, in MSYS, gives the path as a Windows program opens it.
 SRCROOT := $(shell cd $(TOPDIR) && (pwd -W 2>/dev/null || pwd))
 mlocal.$(O): CPPFLAGS += -DUniconSrcRoot='"$(SRCROOT)"'

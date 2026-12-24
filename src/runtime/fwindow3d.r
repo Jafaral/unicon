@@ -1200,6 +1200,9 @@ function{1} Refresh(argv[argc])
       EnsureWindow3D(w);
       if (redraw3D(w) == RunError)
          runerr(0);
+#if defined(SDLGraphics) && HAVE_LIBGL
+      sdl_gl_finish(w);
+#endif                                  /* SDLGraphics && HAVE_LIBGL */
       ReturnWindow;
 
    }

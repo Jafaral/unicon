@@ -56,6 +56,7 @@ struct descrip amperPick = {D_Null};
 struct descrip lastEventWin = {D_Null};
 int lastEvFWidth = 0, lastEvLeading = 0, lastEvAscent = 0;
 uword xmod_control, xmod_shift, xmod_meta;
+word amperFinger;
 #endif                                  /* MultiProgram */
 
 
@@ -185,8 +186,15 @@ int wgetevent(wbp w, dptr res, int t)
    IntVal(amperY) = IntVal(ydesc) & 0xFFFF;             /* &y */
    if (IntVal(amperY) >= 0x8000)
       IntVal(amperY) -= 0x10000;
-   IntVal(amperX) -= w->context->dx;
-   IntVal(amperY) -= w->context->dy;
+   amperFinger = (IntVal(xdesc) >> EQ_FINGER_SHIFT) & EQ_FINGER_MASK;
+   /*
+    * A finger is always inside its window; one released at (-1,-1) was
+    * taken away by the system, and is reported there whatever dx and dy are.
+    */
+   if (!(amperFinger && IntVal(amperX) == -1 && IntVal(amperY) == -1)) {
+      IntVal(amperX) -= w->context->dx;
+      IntVal(amperY) -= w->context->dy;
+      }
    MakeInt(1 + XTOCOL(w,IntVal(amperX)), &(amperCol));  /* &col */
    MakeInt(YTOROW(w,IntVal(amperY)) , &(amperRow));     /* &row */
 
@@ -599,6 +607,14 @@ void qevent( wsp ws,         /* canvas */
              uword t,        /* ms clock value */
              long f)         /* modifier key flags */
    {
+   qfinger(ws, e, x, y, t, f, 0);
+   }
+
+/*
+ * Enqueue a pointer event made by a finger; finger 0 is a mouse.
+ */
+void qfinger(wsp ws, dptr e, int x, int y, uword t, long f, int finger)
+   {
    dptr q = &(ws->listp);       /* a window's event queue (Icon list value) */
    struct descrip d;
    uword ivl, mod;
@@ -628,7 +644,8 @@ void qevent( wsp ws,         /* canvas */
 
    c_put(q, e);
    d.dword = D_Integer;
-   IntVal(d) = mod | (x & 0xFFFF);
+   IntVal(d) = mod | (x & 0xFFFF) |
+      ((word)(finger & EQ_FINGER_MASK) << EQ_FINGER_SHIFT);
    c_put(q, &d);
    IntVal(d) = (ivl << 16) | (y & 0xFFFF);
    c_put(q, &d);
@@ -964,7 +981,7 @@ int parsecolor(wbp w, char *buf, long *r, long *g, long *b, long *a)
 #ifdef Graphics3D
    int alpha = 0;                       /* set when the text gives one */
 #endif                                  /* Graphics3D */
-   char *fmt, c;
+   char c;
    double dr, dg, db, da = 1.0;
 
    *r = *g = *b = 0L;
@@ -973,6 +990,10 @@ int parsecolor(wbp w, char *buf, long *r, long *g, long *b, long *a)
    /* trim leading spaces */
    while (isspace(*buf))
       buf++;
+
+   /* neither numbers nor a name begin with # */
+   if (*buf == '#')
+      goto hexadecimal;
 
 #ifdef Graphics3D
    /* try interpreting as four comma-separated numbers */
@@ -1037,33 +1058,6 @@ normalized:
          return Failed;
       }
 
-   /* try interpreting as a hexadecimal value */
-   if (*buf == '#') {
-      buf++;
-      for (len = 0; isalnum(buf[len]); len++);
-      switch (len) {
-         case  3:  fmt = "%1x%1x%1x%c";  mul = 0x1111;  break;
-         case  4:  fmt = "%1x%1x%1x%1x%c";  mul = 0x1111;  break;
-         case  6:  fmt = "%2x%2x%2x%c";  mul = 0x0101;  break;
-         case  8:  fmt = "%2x%2x%2x%2x%c";  mul = 0x0101;  break;
-         case  9:  fmt = "%3x%3x%3x%c";  mul = 0x0010;  break;
-         case 12:  fmt = "%4x%4x%4x%c";  mul = 0x0001;  break;
-         case 16:  fmt = "%4x%4x%4x%4x%c";  mul = 0x0001;  break;
-         default:  return Failed;
-      }
-      if ((len == 4) || (len == 8) || (len == 16)) {
-         if (sscanf(buf, fmt, r, g, b, a, &c) != 4)
-            return Failed;
-         *a *= mul;
-         }
-      else if (sscanf(buf, fmt, r, g, b, &c) != 3)
-            return Failed;
-      *r *= mul;
-      *g *= mul;
-      *b *= mul;
-      return Succeeded;
-      }
-
 #ifdef Graphics3D
    if (texturephrase(buf, r, g, b, a)) {
       return Failed; /* not handling textures yet */
@@ -1076,6 +1070,40 @@ normalized:
       return Succeeded;
    else
       return Failed;
+
+hexadecimal:
+   {
+   long v[4] = {0, 0, 0, 0};
+   int i, n, digits;
+
+   buf++;
+   for (len = 0; isxdigit((unsigned char)buf[len]); len++);
+   if (isalnum((unsigned char)buf[len]))
+      return Failed;
+   switch (len) {
+      case  3:  digits = 1;  mul = 0x1111;  break;
+      case  4:  digits = 1;  mul = 0x1111;  break;
+      case  6:  digits = 2;  mul = 0x0101;  break;
+      case  8:  digits = 2;  mul = 0x0101;  break;
+      case  9:  digits = 3;  mul = 0x0010;  break;
+      case 12:  digits = 4;  mul = 0x0001;  break;
+      case 16:  digits = 4;  mul = 0x0001;  break;
+      default:  return Failed;
+      }
+   if (buf[len] != '\0')
+      return Failed;
+   for (i = 0; i < len; i++) {
+      n = buf[i];
+      n = isdigit(n) ? n - '0' : tolower(n) - 'a' + 10;
+      v[i / digits] = v[i / digits] * 16 + n;
+      }
+   *r = v[0] * mul;
+   *g = v[1] * mul;
+   *b = v[2] * mul;
+   if (len / digits == 4)
+      *a = v[3] * mul;
+   return Succeeded;
+   }
    }
 
 #ifdef Graphics3D
@@ -4373,6 +4401,7 @@ int wattrib(wbp w, char *s, long len, dptr answer, char * abuf, int abuflen)
             case A_Y:
             case A_DEPTH: case A_DISPLAYHEIGHT: case A_DISPLAYWIDTH:
             case A_FHEIGHT: case A_FWIDTH: case A_ASCENT: case A_DESCENT:
+            case A_DPI: case A_SAFEAREA:
             case -1:
                break;
             default:
@@ -4877,6 +4906,8 @@ int wattrib(wbp w, char *s, long len, dptr answer, char * abuf, int abuflen)
       case A_FWIDTH:
       case A_ASCENT:
       case A_DESCENT:
+      case A_DPI:
+      case A_SAFEAREA:
          ReturnErrNum(147, RunError);
       /*
        * invalid attribute
@@ -5123,6 +5154,8 @@ int wattrib(wbp w, char *s, long len, dptr answer, char * abuf, int abuflen)
             *s++ = 'c';
          if (mask & WindowFocusMask)
             *s++ = 'f';
+         if (mask & TouchInputMask)
+            *s++ = 't';
          *s = 0;
          MakeStr(abuf, strlen(abuf), answer);
          break;
@@ -5223,6 +5256,18 @@ int wattrib(wbp w, char *s, long len, dptr answer, char * abuf, int abuflen)
       case A_DISPLAYWIDTH:
          MakeInt(DISPLAYWIDTH(w), answer);
          break;
+      case A_DPI:
+         MakeInt(WINDOWDPI(w), answer);
+         break;
+      case A_SAFEAREA: {
+         int x = 0, y = 0, wd = ws->width, ht = ws->height;
+#ifdef SDLGraphics
+         sdl_safearea(w, &x, &y, &wd, &ht);
+#endif                                  /* SDLGraphics */
+         sprintf(abuf, "%dx%d+%d+%d", wd, ht, x, y);
+         MakeStr(abuf, strlen(abuf), answer);
+         break;
+         }
       case A_CURSOR:
          sprintf(abuf,"%s",(ISCURSORON(w)?"on":"off"));
          MakeStr(abuf, strlen(abuf), answer);
@@ -5733,6 +5778,7 @@ stringint attribs[] = {
    {"display",          A_DISPLAY},
    {"displayheight",    A_DISPLAYHEIGHT},
    {"displaywidth",     A_DISPLAYWIDTH},
+   {"dpi",              A_DPI},
    {"drawop",           A_DRAWOP},
    {"dx",               A_DX},
    {"dy",               A_DY},
@@ -5795,6 +5841,7 @@ stringint attribs[] = {
    {"rings",            A_RINGS},
    {"row",              A_ROW},
    {"rows",             A_ROWS},
+   {"safearea",         A_SAFEAREA},
    {"selection",        A_SELECTION},
    {"size",             A_SIZE},
    {"slices",           A_SLICES},

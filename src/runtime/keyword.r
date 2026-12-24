@@ -1058,6 +1058,13 @@ keyword{0,1} meta
    inline { if (is:null(lastEventWin)) runerr(140, lastEventWin);
             else if (xmod_meta) return nulldesc; else fail; }
 end
+
+"&finger - finger of the last pointer event, from 1; 0 for a mouse."
+keyword{1} finger
+   abstract { return integer }
+   inline { if (is:null(lastEventWin)) runerr(140, lastEventWin);
+            else return C_integer amperFinger; }
+end
 #else                                   /* Graphics */
 "&col - mouse horizontal position in text columns."
 keyword{0} col
@@ -1103,6 +1110,12 @@ end
 
 "&meta - null if meta key was down on last X event, else failure"
 keyword{0} meta
+   abstract { return empty_type }
+   inline { fail; }
+end
+
+"&finger - finger of the last pointer event, from 1; 0 for a mouse."
+keyword{0} finger
    abstract { return empty_type }
    inline { fail; }
 end

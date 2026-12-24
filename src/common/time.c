@@ -39,6 +39,9 @@ long millisec()
 #else                                   /* HAVE_GETRUSAGE */
 
    static long starttime = -2;
+   static long clk_tck;
+   long t;
+   struct tms tp;
 
 #ifdef HAVE_CLOCK_GETTIME
    long usertime = 0;
@@ -56,17 +59,12 @@ long millisec()
  * t's units here are (system-defined) clock ticks. If we have clock_gettime()
  * for user time, report system ticks, otherwise report user+system ticks.
  */
-   {
-   static long clk_tck;
-   long t;
-   struct tms tp;
    times(&tp);
 #ifdef HAVE_CLOCK_GETTIME
    t = (long) (tp.tms_stime);
 #else                                   /* HAVE_CLOCK_GETTIME */
    t = (long) (tp.tms_utime + tp.tms_stime);
 #endif                                  /* HAVE_CLOCK_GETTIME */
-   }
 
    if (starttime == -2) {
       starttime = t;

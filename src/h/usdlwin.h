@@ -29,6 +29,9 @@ struct usdlgl;
 #define USDL_STATE_MAXIMIZED 2
 #define USDL_STATE_HIDDEN    3
 
+/* how many fingers are told apart */
+#define USDL_FINGERS     31
+
 /* event types */
 #define USDL_EV_NONE     0
 #define USDL_EV_KEYDOWN  1      /* key: a character (ischar) or keysym */
@@ -37,12 +40,15 @@ struct usdlgl;
 #define USDL_EV_BUP      4
 #define USDL_EV_MOTION   5      /* buttons: held buttons, bit (button-1) */
 #define USDL_EV_WHEEL    6      /* wheel: +1 up, -1 down */
-#define USDL_EV_RESIZE   7      /* w, h: new size */
+#define USDL_EV_RESIZE   7      /* w, h: new size; safe: new safe area */
 #define USDL_EV_MOVE     8      /* x, y: new position */
 #define USDL_EV_CLOSE    9      /* close requested by the user */
 #define USDL_EV_EXPOSE   10
 #define USDL_EV_STATE    11     /* minimized, maximized, restored, ... */
 #define USDL_EV_FOCUS    12     /* key: it has the keyboard focus, or not */
+#define USDL_EV_FDOWN    13     /* finger: its number, 1 to USDL_FINGERS */
+#define USDL_EV_FMOTION  14
+#define USDL_EV_FUP      15     /* cancel: the system took the touch away */
 
 /* modifier bits */
 #define USDL_MOD_SHIFT   1
@@ -58,12 +64,16 @@ struct usdl_event {
    int key, ischar;
    int mods;
    int wheel;
+   int touch;                   /* a mouse event SDL made from a finger or pen */
+   int finger, cancel;
+   int safe;
    unsigned long time;          /* milliseconds */
    };
 
 int  usdl_init(void);
 char *usdl_error(void);
 void usdl_display_size(int *w, int *h);
+int  usdl_dpi(struct usdlwin *win);
 
 struct usdlwin *usdl_open(char *title, int x, int y, int w, int h,
                           int flags, void *owner);
@@ -96,12 +106,21 @@ int  usdl_pointer(struct usdlwin *win, int *x, int *y);
 void usdl_global_pointer(int *x, int *y);
 char *usdl_get_clipboard(void);
 int  usdl_set_clipboard(char *s, int len);
+int  usdl_alert(int volume);
+int  usdl_alert_volume(void);
+
+#define USDL_SENSORVALUES 3             /* the most that a sensor has */
+int  usdl_sensor(const char *name, double *v);
+const char *usdl_sensor_name(int i, int *there);
 
 /* OpenGL contexts for 3D windows, rendering into framebuffer objects */
 typedef void (*usdl_glproc)(void);
 int  usdl_gl_setup(void);
 int  usdl_gl_ready(void);
 int  usdl_gl_es(void);
+int  usdl_gl_one(void);
+int  usdl_gl_generation(void);
+void usdl_gl_frame(void);
 usdl_glproc usdl_gl_proc(const char *name);
 struct usdlgl *usdl_gl_open(void);
 int  usdl_gl_current(struct usdlgl *g);
@@ -111,6 +130,7 @@ int  usdl_gl_size(struct usdlgl *g, int w, int h);
 int  usdl_gl_show(struct usdlgl *g, struct ucanvas *c, int x, int y);
 int  usdl_gl_attach(struct usdlgl *g, struct usdlwin *win);
 int  usdl_gl_swap(struct usdlgl *g, struct usdlwin *win);
+int  usdl_gl_later(struct usdlgl *g, struct usdlwin *win);
 int  usdl_gl_stale(struct usdlgl *g);
 int  usdl_gl_refresh(struct usdlgl *g, struct ucanvas *c);
 void usdl_gl_close(struct usdlgl *g);
@@ -124,6 +144,8 @@ int  usdl_poll(struct usdl_event *ev);
 int  usdl_wait(struct usdl_event *ev, int timeout_ms);
 unsigned long usdl_ticks(void);
 void usdl_set_fullscreen(struct usdlwin *win, int on);
+int  usdl_safe_area(struct usdlwin *win, int *left, int *top, int *right,
+                    int *bottom);
 
 /* cursor shapes for usdl_set_cursor() */
 #define USDL_CURSOR_ARROW       0

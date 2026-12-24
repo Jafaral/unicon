@@ -28,8 +28,8 @@ endif
 GL3DTESTS = gl3d prims matrix texfile eye resize contents sub3d sub2don3d \
    text3d font3d shaping reopen dyntex texclone mix2d3d over2d fullscreen fov frames looks \
    particles effects skybox shadows xmodel model gltf batch state lines \
-   seethru lights shadowlights colors attribs clones layers overlay sections \
-   shaders uniforms hidden edges fewer place parts mixing hero wrong game gamescene story world menu
+   seethru lights shadowlights colors attribs twotex clones layers overlay sections \
+   shaders uniforms hidden covered onewindow edges fewer place parts mixing hero wrong game gamescene story world menu
 
 # those of them whose result depends on how dense the display's pixels are
 DENSETESTS = gl3d resize over2d text3d font3d shaping effects lines colors \
@@ -48,13 +48,22 @@ GLTESTS = $(GL3DTESTS)
 endif
 endif
 
+# Programs that set UNICON_ONEWINDOW and the like for themselves, to try a
+# notch and a dense screen: the attributes dpi and safearea, the Touch
+# class, and events of fingers and the mouse, also in several windows, which
+# are put on SDL's queue through the foreign function interface.
+PHONETESTS = phonearea
+ifneq ($(findstring ;foreign function interface;,$(UCFEAT)),)
+PHONETESTS += phonetouch phonewins
+endif
+
 SDLENV =
 ifneq ($(findstring ;SDL graphics;,$(UCFEAT)),)
 ifneq ($(findstring ;3D graphics;,$(UCFEAT)),)
 ifeq ($(filter Darwin Windows Haiku,$(TOS)),)
 TARGETS = gl3d
 TEST_ENV = SDL_VIDEODRIVER=offscreen $(TIMEOUT)
-GLTESTS = $(filter-out fullscreen,$(GL3DTESTS))
+GLTESTS = $(filter-out fullscreen,$(GL3DTESTS)) $(PHONETESTS)
 SDLENV = SDL_VIDEODRIVER=x11
 endif
 endif
@@ -104,9 +113,15 @@ endif
 # pixels, as on a display that has two by two for each one of a window.
 # Then once more with UNICON_GLES=1, which draws with OpenGL ES 3.0, as
 # phones do; a machine that has none skips that pass, and says so.
+# Then three times in the phone window model, UNICON_ONEWINDOW=1, where
+# one window and one OpenGL context serve every window: with OpenGL, as a
+# phone has it, with OpenGL ES too, and with UNICON_GLLOSE=2, which takes
+# the context and all that was made in it away after the second frame, as
+# a phone's system may, so that every later frame shows what was made
+# again.
 ifneq ($(SDLENV),)
 ifeq ($(TARGETS),$(GLTESTS))
-TARGETS += readback dense gles
+TARGETS += readback dense gles onewinpass phonepass losepass
 endif
 endif
 
@@ -168,10 +183,36 @@ gles: dense
 	esac; \
 	rm -f esprobe$(EXE)
 
+ONEWINENV = UNICON_ONEWINDOW=1
+
+onewinpass: gles
+	@echo "With UNICON_ONEWINDOW=1:"
+	@$(MAKE) -s --no-print-directory \
+	   TEST_ENV='$(ONEWINENV) $(TEST_ENV)' $(GLTESTS)
+
+phonepass: onewinpass
+	@echo "With UNICON_ONEWINDOW=1 UNICON_GLES=1:"
+	@rm -f esprobe$(EXE) esprobe.diff; \
+	$(UC) $(UFLAGS) $(srcdir)/esprobe.icn >/dev/null 2>&1; \
+	$(ONEWINENV) $(GLESENV) $(TEST_ENV) ./esprobe > local/esprobe.out 2>&1; \
+	case $$? in \
+	0) $(MAKE) -s --no-print-directory \
+	      TEST_ENV='$(ONEWINENV) $(GLESENV) $(TEST_ENV)' $(GLTESTS);; \
+	2) echo "SKIP: opengl tests with UNICON_ONEWINDOW=1 UNICON_GLES=1 (no OpenGL ES 3.0 here)";; \
+	*) echo "[Testing esprobe]... FAIL"; \
+	   cp local/esprobe.out esprobe.diff;; \
+	esac; \
+	rm -f esprobe$(EXE)
+
+losepass: phonepass
+	@echo "With UNICON_ONEWINDOW=1 UNICON_GLLOSE=2:"
+	@$(MAKE) -s --no-print-directory \
+	   TEST_ENV='$(ONEWINENV) UNICON_GLLOSE=2 $(TEST_ENV)' $(GLTESTS)
+
 Clean distclean: cleanpics
 clean: cleanpics
 
 cleanpics:
 	-@rm -f local/*.png local/*.gif
 
-.PHONY: cleanpics readback dense gles
+.PHONY: cleanpics readback dense gles onewinpass phonepass losepass

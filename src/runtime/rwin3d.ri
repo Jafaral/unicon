@@ -886,6 +886,19 @@ int setoverlay(wbp w, char *s)
 }
 
 /*
+ * swapsoon(w) - swap buffers after a part of a frame was drawn, now or
+ * when events are handled next.
+ */
+void swapsoon(wbp w)
+{
+#if defined(SDLGraphics) && HAVE_LIBGL
+   if (sdl_gl_later(w))
+      return;
+#endif                                  /* SDLGraphics && HAVE_LIBGL */
+   swapbuffers(w, 0);
+}
+
+/*
  * showdraw3d(w) - show what a function has just drawn.  Where layers or the
  * overlay decide what is in front, the whole window is drawn.
  */
@@ -894,7 +907,7 @@ void showdraw3d(wbp w)
    if (w->window->listordered)
       redraw3D(w);
    else
-      swapbuffers(w, 0);
+      swapsoon(w);
 }
 
 /*

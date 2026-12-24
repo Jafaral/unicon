@@ -605,6 +605,8 @@ int checkOpenConsole( FILE *w, char *s );
    int  parsegeometry   (char *buf, SHORT *x, SHORT *y, SHORT *w, SHORT *h);
    int  parsepattern    (char *s, int len, int *w, int *nbits, C_integer *bits);
    void qevent          (wsp ws, dptr e, int x, int y, uword t, long f);
+   void qfinger         (wsp ws, dptr e, int x, int y, uword t, long f,
+                         int finger);
 
    int readBMP          (char *filename, int p, struct imgdata *imd);
    int readGIF          (char *fname, int p, struct imgdata *d);
@@ -789,6 +791,7 @@ int checkOpenConsole( FILE *w, char *s );
       wdp       alc_display             (char *s);
       void      free_display            (wdp wd);
       wdp       next_display            (wdp wd);
+      int       xdpi                    (wbp w);
       wfp       alc_font                (wbp w, char **s);
       wfp       tryfont                 (wbp w, char *s, int use_xft);
       int       alc_rgb                 (wbp w, char *s, unsigned int r,
@@ -838,6 +841,8 @@ int checkOpenConsole( FILE *w, char *s );
        */
       struct ucgc *sdl_gc       (wbp w);
       int       sdl_displaysize (int which);
+      int       sdl_dpi         (wbp w);
+      void      sdl_safearea    (wbp w, int *x, int *y, int *wd, int *ht);
       int       sdl_delay       (int n);
       wdp       alc_display     (char *s);
       void      free_display    (wdp wd);
@@ -859,6 +864,8 @@ int checkOpenConsole( FILE *w, char *s );
       void      fillpolygon     (wbp w, XPoint *pts, int npts);
       #ifdef Graphics3D
          void   sdl_gl_swap     (wbp w);
+         int    sdl_gl_later    (wbp w);
+         void   sdl_gl_finish   (wbp w);
       #endif                            /* Graphics3D */
    #endif                               /* SDLGraphics */
 
@@ -907,6 +914,7 @@ int checkOpenConsole( FILE *w, char *s );
       void reset_3dattrs(wbp w);
 #ifdef HAVE_LIBGL
       int init_texnames(wcp wc);
+      void renew_textures(wdp wd);
 #endif
       void makecurrent(wbp w);
       void u3d_handoff(void **baton);
@@ -960,6 +968,7 @@ int checkOpenConsole( FILE *w, char *s );
                          int style,
                          double *width, double *ascent, double *descent);
       void showdraw3d(wbp w);
+      void swapsoon(wbp w);
       int setslices(wbp w, char *s);
       int settexcoords(wbp w, char* s);
       int settexmode(wbp w, char* s);
@@ -1006,6 +1015,8 @@ int checkOpenConsole( FILE *w, char *s );
       void u3d_free(wbp w);
       void u3d_unbind(wbp w);
       void u3d_drop(struct u3d_state **slot);
+      void u3d_forget(void);
+      int u3d_lost(wbp w);
       int u3d_initcanvas(wbp w);
       void u3d_resize(wbp w, int width, int height);
       int u3d_redraw(wbp w);

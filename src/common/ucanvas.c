@@ -1417,9 +1417,37 @@ static int best_face(char *path, int flags, int *fidx)
 }
 
 /*
+ * A phone has no fontconfig, and its apps bring files of their own; so
+ * does a web page, which has no system fonts either.
+ */
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif                                  /* __APPLE__ */
+#if defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IPHONE) || \
+    defined(__EMSCRIPTEN__)
+#define PhoneFonts
+#endif                                  /* __ANDROID__ || iOS || web page */
+
+/*
+ * Files of dat/fonts go with an iOS app, which cannot count on reading the
+ * system's fonts, and with a web page.  They serve the portable families,
+ * so that an app looks the same on a device and in the simulator.
+ */
+#if defined(PhoneFonts) && !defined(__ANDROID__)
+#define OwnFonts
+#endif                                  /* PhoneFonts && !__ANDROID__ */
+
+/*
  * Directories searched when fontconfig is not available or finds nothing.
  */
 static char *font_dirs[] = {
+#ifdef PhoneFonts
+   "fonts",                             /* the app's own, beside the program */
+   "$UNICON_FONTS",                     /* and from the host program */
+#endif                                  /* PhoneFonts */
+#ifdef __ANDROID__
+   "/system/fonts",
+#endif                                  /* __ANDROID__ */
 #ifdef _WIN32
    "$WINDIR/Fonts",
    "$LOCALAPPDATA/Microsoft/Windows/Fonts",
@@ -1427,6 +1455,8 @@ static char *font_dirs[] = {
 #ifdef __APPLE__
    "/System/Library/Fonts",
    "/System/Library/Fonts/Supplemental",
+   "/System/Library/Fonts/Core",        /* iOS */
+   "/System/Library/Fonts/CoreAddition",
    "/Library/Fonts",
    "~/Library/Fonts",
 #endif                                  /* __APPLE__ */
@@ -1460,24 +1490,48 @@ static char *font_dirs[] = {
  * tried with the common extensions and with " Bold", "-Bold", etc.
  */
 static char *mono_files[] = {
+#ifdef OwnFonts
+   "SourceCodePro-Regular", "SourceCodePro-Bold", "SourceCodePro-It",
+   "SourceCodePro-BoldIt",
+#endif                                  /* OwnFonts */
    "Menlo", "SFNSMono", "Monaco", "DejaVuSansMono", "LiberationMono",
    "FreeMono", "NotoSansMono", "NotoMono",
    "Courier New", "Andale Mono", "consola", "lucon", "cour",
+#ifdef __ANDROID__
+   "DroidSansMono", "CutiveMono",
+#endif                                  /* __ANDROID__ */
    NULL };
 static char *typewriter_files[] = {
+#ifdef OwnFonts
+   "nimbu26", "nimbu27", "nimbu28", "nimbu29",
+#endif                                  /* OwnFonts */
    "Courier", "Courier New", "LiberationMono", "FreeMono",
-   "NotoSansMono", "NotoMono", "DejaVuSansMono", "Menlo", "cour", NULL };
+   "NotoSansMono", "NotoMono", "DejaVuSansMono", "Menlo", "cour",
+#ifdef __ANDROID__
+   "CutiveMono", "DroidSansMono",
+#endif                                  /* __ANDROID__ */
+   NULL };
 /*
  * The X11 backend asks for Helvetica/Arial and Times, so faces with their
  * metrics (Liberation) come before others.
  */
 static char *sans_files[] = {
+#ifdef OwnFonts
+   "nimbu14", "nimbu15", "nimbu16", "nimbu17",
+#endif                                  /* OwnFonts */
    "Helvetica", "HelveticaNeue", "Arial", "arial", "LiberationSans",
    "Arimo", "Geneva", "DejaVuSans", "NotoSans", "FreeSans", "segoeui",
+#ifdef __ANDROID__
+   "Roboto", "RobotoStatic", "DroidSans",
+#endif                                  /* __ANDROID__ */
    NULL };
 static char *serif_files[] = {
+#ifdef OwnFonts
+   "nimbu22", "nimbu23", "nimbu24", "nimbu25",
+#endif                                  /* OwnFonts */
    "Times", "Times New Roman", "times", "LiberationSerif", "Tinos",
-   "NewYork", "Georgia", "DejaVuSerif", "NotoSerif", "FreeSerif", NULL };
+   "NewYork", "Georgia", "DejaVuSerif", "NotoSerif", "FreeSerif",
+   NULL };
 static char *arial_files[] = {
    "Arial", "arial", "LiberationSans", "Arimo", NULL };
 
@@ -2351,6 +2405,61 @@ struct ucfont *uc_font_open(char *family, int flags, int size,
    f = font_open_l(family, flags, size, core);
    UCUNLOCK();
    return f;
+}
+
+/*
+ * uc_app_font(name) - the file for the font file name of 3D text, which
+ * elsewhere is one of dat/fonts in the Unicon installation.  An app has
+ * no installation: its own fonts directory comes first, and else a font
+ * of the system stands in for it.  The caller frees the result; NULL
+ * where the program is no phone app, or if there is no font.
+ */
+char *uc_app_font(char *name)
+{
+#ifdef PhoneFonts
+   /* the files that mkfont3d() takes for the portable families */
+   static struct { char *name, *family; } std[] = {
+      { "nimbu14", "sans" }, { "nimbu15", "sansBD" }, { "nimbu16", "sansI" },
+      { "nimbu17", "sansBI" }, { "nimbu22", "serif" }, { "nimbu23", "serifBD" },
+      { "nimbu24", "serifI" }, { "nimbu25", "serifBI" },
+      { "nimbu26", "typewriter" }, { "nimbu27", "typewriterBD" },
+      { "nimbu28", "typewriterI" }, { "nimbu29", "typewriterBI" },
+      };
+   char path[1024], family[256];
+   int i, n, flags = 0, fidx = 0, load, score;
+
+   snprintf(path, sizeof(path), "fonts/%s", name);
+   if (file_exists(path))
+      return strdup(path);
+   snprintf(family, sizeof(family), "%s", name);
+   n = strlen(family);
+   if (n > 4 && strieq(family + n - 4, ".ttf"))
+      family[n -= 4] = '\0';
+   for (i = 0; i < (int)(sizeof(std) / sizeof(std[0])); i++)
+      if (!strcmp(family, std[i].name))
+         n = snprintf(family, sizeof(family), "%s", std[i].family);
+   /* mkfont3d() ends the name of a family's file with its style */
+   if (n > 2 && !strcmp(family + n - 2, "BI")) {
+      flags = UC_FONT_BOLD | UC_FONT_ITALIC;
+      family[n - 2] = '\0';
+      }
+   else if (n > 2 && !strcmp(family + n - 2, "BD")) {
+      flags = UC_FONT_BOLD;
+      family[n - 2] = '\0';
+      }
+   else if (n > 1 && family[n - 1] == 'I') {
+      flags = UC_FONT_ITALIC;
+      family[n - 1] = '\0';
+      }
+   UCLOCK();
+   score = ft_init() ? resolve_font(family, flags, 14, path, sizeof(path),
+                                    &fidx, &load) : -1;
+   UCUNLOCK();
+   return (score < 0) ? NULL : strdup(path);
+#else                                   /* PhoneFonts */
+   (void)name;
+   return NULL;
+#endif                                  /* PhoneFonts */
 }
 
 /*
