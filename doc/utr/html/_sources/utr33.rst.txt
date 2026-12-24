@@ -81,8 +81,13 @@ C interface, each described in the section given.
   that declares them; ``-o`` names the library
   (:ref:`section 3.5 <sec-export-build>`).
 - ``configure --enable-libunicon`` builds libunicon,
-  ``rt/lib/libunicon.so``, and its header ``rt/include/unicon.h``
+  ``rt/lib/libunicon.so`` and the static ``rt/lib/libunicon.a``,
+  and its header ``rt/include/unicon.h``
   (:ref:`section 2 <sec-build>`).
+- ``configure --host=... --with-native-unicon=DIR`` builds
+  libunicon alone for another system, Android or iOS, with the
+  tools of the native build in ``DIR``
+  (:ref:`section 2.2 <sec-build-cross>`).
 
 **C interface** (``unicon.h``, :ref:`section 4 <sec-api>`)
 
@@ -133,8 +138,9 @@ so programs run with iconx, and programs compiled with iconc,
 behave exactly as in a build without the option.
 
 The library requires concurrency support, which is enabled by
-default, and is available on Linux and the BSDs. Configuring with
-``--enable-libunicon`` on another platform is an error.
+default, and is available on Linux, the BSDs and Android, and as
+a static library on iOS. Configuring with ``--enable-libunicon``
+on another platform is an error.
 
 A C program that uses the C interface includes ``unicon.h`` and
 links with the library:
@@ -148,6 +154,71 @@ installation. In a build configured with a sanitizer, such as
 ``--enable-tsan``, a program that links libunicon is compiled
 with the same ``-fsanitize`` options; ``$RT/lib/libunicon.flags``
 lists them, and ``unicon -shared`` adds them itself.
+
+.. _sec-build-static:
+
+2.1 The Static Library
+----------------------
+
+The build also keeps the library as ``rt/lib/libunicon.a``, for a
+program that is linked in one piece, as an app on a phone is. The
+archive holds the run-time system and the helper libraries it is
+built with. The libraries it was configured with, such as zlib,
+follow it on the link line; ``rt/lib/libunicon.libs`` lists them,
+with the directories they were found in:
+
+.. code-block:: sh
+
+   cc -I$RT/include -o host host.c $RT/lib/libunicon.a \
+      $(cat $RT/lib/libunicon.libs)
+
+The run-time system defines ``popen()`` and ``pclose()`` itself.
+In a program that also links the C library statically these
+names are defined twice, so such a program links the C library
+dynamically.
+
+.. _sec-build-cross:
+
+2.2 Cross Builds: Android and iOS
+---------------------------------
+
+libunicon is built for a system other than the build machine in
+a second build directory, configured for that system with
+``--host`` and given the build directory of a native Unicon. Both
+are build directories outside the source tree:
+
+.. code-block:: sh
+
+   mkdir native && cd native
+   ../unicon/configure && make              # the native build
+   mkdir ../arm64 && cd ../arm64
+   ../unicon/configure --host=aarch64-linux-android \
+      CC=$NDKBIN/aarch64-linux-android29-clang \
+      AR=$NDKBIN/llvm-ar RANLIB=$NDKBIN/llvm-ranlib \
+      --enable-libunicon --with-native-unicon=$PWD/../native
+   make
+
+With ``--with-native-unicon`` the build makes libunicon and
+nothing else: no iconx, translator or library. It compiles with
+the cross compiler and runs one tool, the native build's
+``urtt``. The translator of the native build produces the icode
+that the library loads; icode does not depend on the system.
+
+The options ``--enable-android``, ``--enable-ios`` and ``--enable-web``
+of ``configure`` run these steps as a part of the native build, and
+``unicon`` makes apps and web pages with the result, which UTR 36
+:cite:`UTR36` describes.
+
+**Android** (API level 29, Android 10, or later). An app loads
+its library with ``dlopen()``, so the library's thread-local
+variables use the dynamic model there. 3D graphics use OpenGL ES
+3.0, ``libGLESv3``.
+
+**iOS.** ``--host=aarch64-apple-ios`` builds ``libunicon.a``
+only; the compiler named by ``CC`` selects the device or the
+simulator SDK. 3D graphics use OpenGL ES 3.0, the ``OpenGLES``
+framework. A process cannot start another one on iOS, so
+``system()`` and ``open()`` of a command fail there.
 
 .. _sec-export:
 
@@ -748,7 +819,8 @@ such as ``SIGSEGV``, still end the process.
   run by iconx or compiled with iconc is not counted
   (:ref:`section 3.6 <sec-export-unicon>`).
 
-- **Platforms.** libunicon is built on Linux and the BSDs only.
+- **Platforms.** libunicon is built on Linux, the BSDs and
+  Android, and as a static library for iOS.
 
 - **Generators.** A call yields the first result of a generator
   (:ref:`section 4.3 <sec-api-call>`).

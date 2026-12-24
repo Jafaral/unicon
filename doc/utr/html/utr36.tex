@@ -584,7 +584,7 @@ A program that computes for long without any of these holds up the page for that
 \addcontentsline{toc}{subsection}{4.5 What the Browser Provides}
 \label{utr36-sec-web-browser}
 
-\textbf{Graphics.} Unicon's SDL graphics draw into a \texttt{canvas} element of the size that the program asked for. 3D windows use WebGL 2 [9], which is OpenGL ES 3.0 for a browser. A program can have one window. The fonts in the page serve the families \texttt{mono}, \texttt{sans}, \texttt{serif} and \texttt{typewriter}.
+\textbf{Graphics.} Unicon's SDL graphics draw into a \texttt{canvas} element of the size that the program asked for. 3D windows use WebGL 2 [9], which is OpenGL ES 3.0 for a browser. Windows that the program opens while that one is open are shown in front of it, as \hyperref[utr36-sec-screen-window]{section 7.1} describes; for one that does not fit there, the canvas grows. The fonts in the page serve the families \texttt{mono}, \texttt{sans}, \texttt{serif} and \texttt{typewriter}.
 
 
 A browser draws in a process of its own. An OpenGL call that returns a value waits until that process has caught up, so the run-time system asks for errors and for the state of a framebuffer only when its size or format is new. It gives a shader program only the values that have changed since the last draw with it.
@@ -732,9 +732,9 @@ iOS does not let an app start a process, load code that is not part of it, or wr
 \phantomsection
 \addcontentsline{toc}{section}{7. The Screen of a Phone}
 \label{utr36-sec-screen}
-\subsection*{7.1 One Window}
+\subsection*{7.1 Windows}
 \phantomsection
-\addcontentsline{toc}{subsection}{7.1 One Window}
+\addcontentsline{toc}{subsection}{7.1 Windows}
 \label{utr36-sec-screen-window}
 
 A phone gives a program one window that fills the screen, and one OpenGL context to draw in it:
@@ -742,7 +742,17 @@ A phone gives a program one window that fills the screen, and one OpenGL context
 \begin{itemize}
 \item 
 
-The program opens one window, 2D or 3D. Opening a second one while it is open fails. Hidden windows and subwindows are not limited.
+The first window that the program opens, 2D or 3D, is that window.
+
+
+\item 
+
+Every other one, such as a dialog, is shown in front of it, in the middle, or where \texttt{pos} puts it beside the \texttt{pos} of the first. It has a title bar. The user moves it by the bar, closes it with the box at the end of the bar, and with \texttt{resize=\allowbreak{}on} gives it another size by its lower right corner. With \texttt{titlebar=\allowbreak{}off} it has no frame. The window that was clicked or touched last is in front, and gets the keys. The first window stays behind the others.
+
+
+\item 
+
+A window that is larger than the screen is drawn smaller, so that all of it is seen. Its size and the positions in it are what they are in a window that fits.
 
 
 \item 

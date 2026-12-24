@@ -124,7 +124,12 @@ The additions to the language, the translator, the build and the C interface, ea
 
 \item 
 
-\texttt{configure\uscribettsp{}-\allowbreak{}-\allowbreak{}enable-\allowbreak{}libunicon} builds libunicon, \texttt{rt/\allowbreak{}lib/\allowbreak{}libunicon.\allowbreak{}so}, and its header \texttt{rt/\allowbreak{}include/\allowbreak{}unicon.\allowbreak{}h} (\hyperref[utr33-sec-build]{section 2}).
+\texttt{configure\uscribettsp{}-\allowbreak{}-\allowbreak{}enable-\allowbreak{}libunicon} builds libunicon, \texttt{rt/\allowbreak{}lib/\allowbreak{}libunicon.\allowbreak{}so} and the static \texttt{rt/\allowbreak{}lib/\allowbreak{}libunicon.\allowbreak{}a}, and its header \texttt{rt/\allowbreak{}include/\allowbreak{}unicon.\allowbreak{}h} (\hyperref[utr36-sec-build]{section 2}).
+
+
+\item 
+
+\texttt{configure\uscribettsp{}-\allowbreak{}-\allowbreak{}host=\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{}\uscribettsp{}-\allowbreak{}-\allowbreak{}with-\allowbreak{}native-\allowbreak{}unicon=\allowbreak{}DIR} builds libunicon alone for another system, Android or iOS, with the tools of the native build in \texttt{DIR} (\hyperref[utr33-sec-build-cross]{section 2.2}).
 
 
 \end{itemize}
@@ -201,7 +206,7 @@ make
 The option compiles a second, position-independent copy of the interpreter's run-time system and links it as \texttt{rt/\allowbreak{}lib/\allowbreak{}libunicon.\allowbreak{}so}; the header is \texttt{rt/\allowbreak{}include/\allowbreak{}unicon.\allowbreak{}h}. \texttt{make\uscribettsp{}install} installs both with the rest of the run-time library. iconx is built from the same sources and is unaffected, so programs run with iconx, and programs compiled with iconc, behave exactly as in a build without the option.
 
 
-The library requires concurrency support, which is enabled by default, and is available on Linux and the BSDs. Configuring with \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}libunicon} on another platform is an error.
+The library requires concurrency support, which is enabled by default, and is available on Linux, the BSDs and Android, and as a static library on iOS. Configuring with \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}libunicon} on another platform is an error.
 
 
 A C program that uses the C interface includes \texttt{unicon.\allowbreak{}h} and links with the library:
@@ -214,6 +219,55 @@ cc -I$RT/include -o host host.c -L$RT/lib -lunicon -Wl,-rpath,$RT/lib
 
 
 where \texttt{\$RT} is the \texttt{rt} directory of the build or of the installation. In a build configured with a sanitizer, such as \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}tsan}, a program that links libunicon is compiled with the same \texttt{-\allowbreak{}fsanitize} options; \texttt{\$RT/\allowbreak{}lib/\allowbreak{}libunicon.\allowbreak{}flags} lists them, and \texttt{unicon\uscribettsp{}-\allowbreak{}shared} adds them itself.
+
+\subsection*{2.1 The Static Library}
+\phantomsection
+\addcontentsline{toc}{subsection}{2.1 The Static Library}
+\label{utr33-sec-build-static}
+
+The build also keeps the library as \texttt{rt/\allowbreak{}lib/\allowbreak{}libunicon.\allowbreak{}a}, for a program that is linked in one piece, as an app on a phone is. The archive holds the run-time system and the helper libraries it is built with. The libraries it was configured with, such as zlib, follow it on the link line; \texttt{rt/\allowbreak{}lib/\allowbreak{}libunicon.\allowbreak{}libs} lists them, with the directories they were found in:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+cc -I$RT/include -o host host.c $RT/lib/libunicon.a \textbackslash{}
+   $(cat $RT/lib/libunicon.libs)
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+The run-time system defines \texttt{popen(\allowbreak{})} and \texttt{pclose(\allowbreak{})} itself. In a program that also links the C library statically these names are defined twice, so such a program links the C library dynamically.
+
+\subsection*{2.2 Cross Builds: Android and iOS}
+\phantomsection
+\addcontentsline{toc}{subsection}{2.2 Cross Builds: Android and iOS}
+\label{utr33-sec-build-cross}
+
+libunicon is built for a system other than the build machine in a second build directory, configured for that system with \texttt{-\allowbreak{}-\allowbreak{}host} and given the build directory of a native Unicon. Both are build directories outside the source tree:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+mkdir native && cd native
+../unicon/configure && make              # the native build
+mkdir ../arm64 && cd ../arm64
+../unicon/configure --host=aarch64-linux-android \textbackslash{}
+   CC=$NDKBIN/aarch64-linux-android29-clang \textbackslash{}
+   AR=$NDKBIN/llvm-ar RANLIB=$NDKBIN/llvm-ranlib \textbackslash{}
+   --enable-libunicon --with-native-unicon=$PWD/../native
+make
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+With \texttt{-\allowbreak{}-\allowbreak{}with-\allowbreak{}native-\allowbreak{}unicon} the build makes libunicon and nothing else: no iconx, translator or library. It compiles with the cross compiler and runs one tool, the native build's \texttt{urtt}. The translator of the native build produces the icode that the library loads; icode does not depend on the system.
+
+
+The options \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}android}, \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}ios} and \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}web} of \texttt{configure} run these steps as a part of the native build, and \texttt{unicon} makes apps and web pages with the result, which UTR 36 [3] describes.
+
+
+\textbf{Android} (API level 29, Android 10, or later). An app loads its library with \texttt{dlopen(\allowbreak{})}, so the library's thread-local variables use the dynamic model there. 3D graphics use OpenGL ES 3.0, \texttt{libGLESv3}.
+
+
+\textbf{iOS.} \texttt{-\allowbreak{}-\allowbreak{}host=\allowbreak{}aarch64-\allowbreak{}apple-\allowbreak{}ios} builds \texttt{libunicon.\allowbreak{}a} only; the compiler named by \texttt{CC} selects the device or the simulator SDK. 3D graphics use OpenGL ES 3.0, the \texttt{OpenGLES} framework. A process cannot start another one on iOS, so \texttt{system(\allowbreak{})} and \texttt{open(\allowbreak{})} of a command fail there.
 
 \section*{3. Exporting Procedures with \$export}
 \phantomsection
@@ -743,7 +797,7 @@ unicon_value unicon_subscript(unicon_value v, unicon_value key);
 When there is no memory for a value or its text, a function that makes or reads it returns NULL, 0 or -1 in the same way, and \texttt{unicon\_\allowbreak{}status(\allowbreak{})} is \texttt{UNICON\_\allowbreak{}ERROR}. As an argument, that NULL would be \texttt{\&null}, so a host checks the values it makes before it passes them on.
 
 
-A string crosses the interface as bytes. In a build with Unicode strings (\texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}unicode}) [3], a string made by the host is a byte string, as program arguments are, and \texttt{unicon\_\allowbreak{}getstring(\allowbreak{})} returns the UTF-8 bytes of a Unicode string, or of a cset with members above 255, with their number in \texttt{len}. \texttt{unicon\_\allowbreak{}size(\allowbreak{})} and \texttt{unicon\_\allowbreak{}index(\allowbreak{})} are Unicon operations: they count bytes in a byte string and characters in a Unicode string. A host that passes text to be handled by character calls \texttt{unicode(\allowbreak{})} on it:
+A string crosses the interface as bytes. In a build with Unicode strings (\texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}unicode}) [4], a string made by the host is a byte string, as program arguments are, and \texttt{unicon\_\allowbreak{}getstring(\allowbreak{})} returns the UTF-8 bytes of a Unicode string, or of a cset with members above 255, with their number in \texttt{len}. \texttt{unicon\_\allowbreak{}size(\allowbreak{})} and \texttt{unicon\_\allowbreak{}index(\allowbreak{})} are Unicon operations: they count bytes in a byte string and characters in a Unicode string. A host that passes text to be handled by character calls \texttt{unicode(\allowbreak{})} on it:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -854,7 +908,7 @@ Errors in the run-time system itself (\texttt{syserr}), and signals such as \tex
 
 \item 
 
-\textbf{Platforms.} libunicon is built on Linux and the BSDs only.
+\textbf{Platforms.} libunicon is built on Linux, the BSDs and Android, and as a static library for iOS.
 
 
 \item 
@@ -923,7 +977,10 @@ Jafar Al-Gharaibeh and Don Ward. "A Foreign Function Interface for Unicon". doc/
 \bibitem[2]{cite-jeffery-utr15}
 Clinton Jeffery. "How to Write a Unicon Technical Report". doc/utr/utr15.tex. 2013.
 
-\bibitem[3]{cite-utr25}
+\bibitem[3]{cite-utr36}
+Jafar Al-Gharaibeh. "Unicon Programs as Web Pages and Phone Apps". doc/utr/utr36.rst. 2026.
+
+\bibitem[4]{cite-utr25}
 Jafar Al-Gharaibeh and Bruce Rennie. "Native Unicode Support in the Unicon Runtime". doc/utr/utr25.rst. 2026.
 
 \end{thebibliography}

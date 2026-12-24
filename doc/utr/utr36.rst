@@ -586,9 +586,11 @@ for that time.
 
 **Graphics.** Unicon's SDL graphics draw into a ``canvas`` element of the
 size that the program asked for. 3D windows use WebGL 2
-:cite:`WebGL2`, which is OpenGL ES 3.0 for a browser. A program can have
-one window. The fonts in the page serve the families ``mono``, ``sans``,
-``serif`` and ``typewriter``.
+:cite:`WebGL2`, which is OpenGL ES 3.0 for a browser. Windows that the
+program opens while that one is open are shown in front of it, as
+:ref:`section 7.1 <sec-screen-window>` describes; for one that does not fit
+there, the canvas grows. The fonts in the page serve the families
+``mono``, ``sans``, ``serif`` and ``typewriter``.
 
 A browser draws in a process of its own. An OpenGL call that returns a
 value waits until that process has caught up, so the run-time system asks
@@ -772,14 +774,23 @@ functions of Unicon that do fail there
 
 .. _sec-screen-window:
 
-7.1 One Window
---------------
+7.1 Windows
+-----------
 
 A phone gives a program one window that fills the screen, and one OpenGL
 context to draw in it:
 
-- The program opens one window, 2D or 3D. Opening a second one while it
-  is open fails. Hidden windows and subwindows are not limited.
+- The first window that the program opens, 2D or 3D, is that window.
+- Every other one, such as a dialog, is shown in front of it, in the
+  middle, or where ``pos`` puts it beside the ``pos`` of the first. It has
+  a title bar. The user moves it by the bar, closes it with the box at the
+  end of the bar, and with ``resize=on`` gives it another size by its lower
+  right corner. With ``titlebar=off`` it has no frame. The window that was
+  clicked or touched last is in front, and gets the keys. The first window
+  stays behind the others.
+- A window that is larger than the screen is drawn smaller, so that all of
+  it is seen. Its size and the positions in it are what they are in a
+  window that fits.
 - The size that the program asks for chooses only whether the window is
   upright or on its side. ``WAttrib()`` tells the size that it has. With
   ``resize=on`` the window turns with the device, and the program gets a
