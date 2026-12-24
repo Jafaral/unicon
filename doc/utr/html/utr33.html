@@ -38,7 +38,7 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#sec-build-static">2.1 The Static Library
 </a></li>
-<li class="toc-l2"><a href="#sec-build-cross">2.2 Cross Builds: Android and iOS
+<li class="toc-l2"><a href="#sec-build-cross">2.2 Cross Builds
 </a></li>
 <li class="toc-l1"><a href="#sec-export">3. Exporting Procedures with $export
 </a></li>
@@ -188,14 +188,14 @@ Translator and build options
 , and its header 
 <code>rt/include/unicon.h</code>
  (
-<a href="utr36.html#sec-build">section 2</a>
+<a href="utr33.html#sec-build">section 2</a>
 ).
 </p>
 </li>
 <li>
 <p>
 <code>configure --host=... --with-native-unicon=DIR</code>
- builds libunicon alone for another system, Android or iOS, with the tools of the native build in 
+ builds libunicon alone for another system, such as Android, with the tools of the native build in 
 <code>DIR</code>
  (
 <a href="utr33.html#sec-build-cross">section 2.2</a>
@@ -356,7 +356,7 @@ The option compiles a second, position-independent copy of the interpreter's run
  installs both with the rest of the run-time library. iconx is built from the same sources and is unaffected, so programs run with iconx, and programs compiled with iconc, behave exactly as in a build without the option.
 </p>
 <p>
-The library requires concurrency support, which is enabled by default, and is available on Linux, the BSDs and Android, and as a static library on iOS. Configuring with 
+The library requires concurrency support, which is enabled by default, and is available on Linux, the BSDs and Android. Configuring with 
 <code>--enable-libunicon</code>
  on another platform is an error.
 </p>
@@ -388,7 +388,7 @@ where
 <p>
 The build also keeps the library as 
 <code>rt/lib/libunicon.a</code>
-, for a program that is linked in one piece, as an app on a phone is. The archive holds the run-time system and the helper libraries it is built with. The libraries it was configured with, such as zlib, follow it on the link line; 
+, for a program that is linked in one piece. The archive holds the run-time system and the helper libraries it is built with. The libraries it was configured with, such as zlib, follow it on the link line; 
 <code>rt/lib/libunicon.libs</code>
  lists them, with the directories they were found in:
 </p>
@@ -396,14 +396,17 @@ The build also keeps the library as
    $(cat $RT/lib/libunicon.libs)
 </code></pre>
 <p>
-The run-time system defines 
-<code>popen()</code>
- and 
-<code>pclose()</code>
- itself. In a program that also links the C library statically these names are defined twice, so such a program links the C library dynamically.
+Among them is 
+<code>-rdynamic</code>
+, which a C function that the Unicon program loads with 
+<code>loadfunc()</code>
+ needs to call the library.
+</p>
+<p>
+Only the C interface and the entry points of such functions are visible in the archive, as in the shared library, so a program can use any other name for its own.
 </p>
 <h3 id="sec-build-cross">
-2.2 Cross Builds: Android and iOS
+2.2 Cross Builds
 </h3>
 <p>
 libunicon is built for a system other than the build machine in a second build directory, configured for that system with 
@@ -415,8 +418,10 @@ libunicon is built for a system other than the build machine in a second build d
 mkdir ../arm64 &amp;&amp; cd ../arm64
 ../unicon/configure --host=aarch64-linux-android \
    CC=$NDKBIN/aarch64-linux-android29-clang \
+   CXX=$NDKBIN/aarch64-linux-android29-clang++ \
    AR=$NDKBIN/llvm-ar RANLIB=$NDKBIN/llvm-ranlib \
-   --enable-libunicon --with-native-unicon=$PWD/../native
+   --enable-libunicon --with-native-unicon=$PWD/../native \
+   --disable-graphics
 make
 </code></pre>
 <p>
@@ -424,21 +429,24 @@ With
 <code>--with-native-unicon</code>
  the build makes libunicon and nothing else: no iconx, translator or library. It compiles with the cross compiler and runs one tool, the native build's 
 <code>urtt</code>
-. The translator of the native build produces the icode that the library loads; icode does not depend on the system.
+. The translator of the native build produces the icode that the library loads. Icode is the same on all 64-bit little-endian systems, and a cross build is for these only: 
+<code>configure</code>
+ refuses others. Both builds are configured with 
+<code>--enable-unicode</code>
+, or neither. 
+<code>make install</code>
+ installs the library and its header.
 </p>
 <p>
-The options 
-<code>--enable-android</code>
-, 
-<code>--enable-ios</code>
- and 
-<code>--enable-web</code>
- of 
-<code>configure</code>
- run these steps as a part of the native build, and 
-<code>unicon</code>
- makes apps and web pages with the result, which UTR 36 
-[<a class="cite" href="#cite-utr36">3</a>] describes.
+The C++ compiler, 
+<code>CXX</code>
+, is needed only for text in 3D windows. 
+<code>objcopy</code>
+, which makes the static library, is taken from where 
+<code>AR</code>
+ is; 
+<code>make OBJCOPY=...</code>
+ names another.
 </p>
 <p>
 <strong>
@@ -446,27 +454,15 @@ Android
 </strong>
  (API level 29, Android 10, or later). An app loads its library with 
 <code>dlopen()</code>
-, so the library's thread-local variables use the dynamic model there. 3D graphics use OpenGL ES 3.0, 
-<code>libGLESv3</code>
-.
-</p>
-<p>
-<strong>
-iOS.
-</strong>
- 
-<code>--host=aarch64-apple-ios</code>
- builds 
-<code>libunicon.a</code>
- only; the compiler named by 
-<code>CC</code>
- selects the device or the simulator SDK. 3D graphics use OpenGL ES 3.0, the 
-<code>OpenGLES</code>
- framework. A process cannot start another one on iOS, so 
-<code>system()</code>
- and 
-<code>open()</code>
- of a command fail there.
+, so the library's thread-local variables use the dynamic model there. A library that 
+<code>configure</code>
+ is to use, such as SDL3 for graphics, has to be built for Android too and named with its option, 
+<code>--with-SDL3=DIR</code>
+; 
+<code>PKG_CONFIG_LIBDIR</code>
+ keeps 
+<code>pkg-config</code>
+ from finding those of the build machine.
 </p>
 <h2 id="sec-export">
 3. Exporting Procedures with $export
@@ -1221,7 +1217,7 @@ When there is no memory for a value or its text, a function that makes or reads 
 A string crosses the interface as bytes. In a build with Unicode strings (
 <code>--enable-unicode</code>
 ) 
-[<a class="cite" href="#cite-utr25">4</a>], a string made by the host is a byte string, as program arguments are, and 
+[<a class="cite" href="#cite-utr25">3</a>], a string made by the host is a byte string, as program arguments are, and 
 <code>unicon_getstring()</code>
  returns the UTF-8 bytes of a Unicode string, or of a cset with members above 255, with their number in 
 <code>len</code>
@@ -1452,7 +1448,7 @@ One program per process.
 <strong>
 Platforms.
 </strong>
- libunicon is built on Linux, the BSDs and Android, and as a static library for iOS.
+ libunicon is built for Linux, the BSDs and Android only.
 </p>
 </li>
 <li>
@@ -1575,10 +1571,7 @@ Jafar Al-Gharaibeh and Don Ward. &quot;A Foreign Function Interface for Unicon&q
 <li id="cite-jeffery-utr15" value="2">
 Clinton Jeffery. &quot;How to Write a Unicon Technical Report&quot;. doc/utr/utr15.tex. 2013.
 </li>
-<li id="cite-utr36" value="3">
-Jafar Al-Gharaibeh. &quot;Unicon Programs as Web Pages and Phone Apps&quot;. doc/utr/utr36.rst. 2026.
-</li>
-<li id="cite-utr25" value="4">
+<li id="cite-utr25" value="3">
 Jafar Al-Gharaibeh and Bruce Rennie. &quot;Native Unicode Support in the Unicon Runtime&quot;. doc/utr/utr25.rst. 2026.
 </li>
 </ol></div>
