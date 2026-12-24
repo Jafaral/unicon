@@ -1018,6 +1018,23 @@ Deliberate Syntax Error
 #endif                                  /* Graphics */
 
 /*
+ * Android and iOS have OpenGL ES and no desktop OpenGL: SDL graphics
+ * there is compiled for OpenGL ES 3.0 alone.  Other systems choose it
+ * with UNICON_GLES=1 when a program starts.  The C compiler decides
+ * this: rtt knows neither system, and reads nothing that depends on it.
+ */
+#if defined(SDLGraphics) && !defined(GraphicsGLES)
+#if defined(__ANDROID__)
+#define GraphicsGLES 1
+#elif defined(__APPLE__)
+#include <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+#define GraphicsGLES 1
+#endif                                  /* TARGET_OS_IPHONE */
+#endif                                  /* __ANDROID__ */
+#endif                                  /* SDLGraphics && !GraphicsGLES */
+
+/*
  * The OpenGL core profile versions a 3D window's context asks for,
  * newest first, since some drivers give exactly the version asked for.
  * 3.3 is the floor: the renderer's shaders are #version 330 core.

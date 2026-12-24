@@ -385,7 +385,27 @@
 #endif                                  /* ConsoleWindow */
 
 #if HAVE_LIBGL
-#if defined(__APPLE__) && defined(SDLGraphics)
+#ifdef GraphicsGLES
+#ifdef __APPLE__
+#include <OpenGLES/ES3/gl.h>
+#else                                   /* __APPLE__ */
+#include <GLES3/gl3.h>
+#endif                                  /* __APPLE__ */
+/* names that OpenGL ES has no use for, by which the runtime tells
+   kinds of meshes, of texturing and the lights apart */
+#define GL_QUADS 0x0007
+#define GL_QUAD_STRIP 0x0008
+#define GL_POLYGON 0x0009
+#define GL_MODULATE 0x2100
+#define GL_LIGHT0 0x4000
+#define GL_LIGHT1 0x4001
+#define GL_LIGHT2 0x4002
+#define GL_LIGHT3 0x4003
+#define GL_LIGHT4 0x4004
+#define GL_LIGHT5 0x4005
+#define GL_LIGHT6 0x4006
+#define GL_LIGHT7 0x4007
+#elif defined(__APPLE__) && defined(SDLGraphics)
 #include <OpenGL/gl.h>
 #else                                   /* __APPLE__ && SDLGraphics */
 #include <GL/gl.h>

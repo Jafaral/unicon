@@ -106,6 +106,11 @@ a window that has subwindows still read each frame back.
 does not wait, and `-1` waits unless the frame is late (or waits, where
 the driver cannot tell). Unset, the driver's setting holds, as on X11.
 
+`UNICON_GLES=1` draws 3D windows with OpenGL ES 3.0 instead of the OpenGL
+core profile, as builds for Android and iOS always do. On X11 SDL then
+makes its OpenGL contexts with EGL. What is drawn is the same;
+`WAttrib(w, "glversion")` begins with `OpenGL ES`.
+
 ## Linux
 
 Install the SDL3 and FreeType development packages, and fontconfig if you
