@@ -504,7 +504,7 @@ Fingers are reported by SDL graphics. X11 and MS Windows graphics accept
  options is unchanged.
 </p>
 <p>
-Web pages were tested in Chrome, Android apps on an emulator and one phone. The iOS target has not been built or run yet (
+Web pages were tested in Chrome, Android apps on an emulator and one phone, and iOS apps in the simulator only (
 <a href="utr36.html#sec-test">section 10</a>
 ).
 </p>
@@ -785,6 +785,29 @@ The system's bars are hidden from the start of the app, not only when it opens i
 The app's icon, a square PNG file, 192 pixels or more for Android and 1024 for iOS (default: a placeholder)
 </td>
 </tr>
+<tr>
+<td>
+<code>-category game</code>
+</td>
+<td>
+The kind of app: 
+<code>game</code>
+, 
+<code>audio</code>
+, 
+<code>video</code>
+, 
+<code>image</code>
+, 
+<code>social</code>
+, 
+<code>news</code>
+, 
+<code>maps</code>
+ or 
+<code>productivity</code>
+</td>
+</tr>
 </tbody>
 </table>
 <table>
@@ -822,10 +845,40 @@ The processor types:
 </tr>
 <tr>
 <td>
+<code>-permissions INTERNET</code>
+</td>
+<td>
+What the app may do beyond its own files, by Android's names with commas between them. 
+<code>open()</code>
+ with a network mode needs 
+<code>INTERNET</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>-iconback back.png</code>
+</td>
+<td>
+A second layer, behind the picture of 
+<code>-icon</code>
+</td>
+</tr>
+<tr>
+<td>
 <code>-release</code>
 </td>
 <td>
 An app to give to others, which cannot be debugged
+</td>
+</tr>
+<tr>
+<td>
+<code>-bundle</code>
+</td>
+<td>
+A release as an app bundle, 
+<code>program.aab</code>
+, the file that Google Play takes
 </td>
 </tr>
 <tr>
@@ -835,11 +888,9 @@ An app to give to others, which cannot be debugged
 <code>-keyalias name</code>
 </td>
 <td>
-The key that signs a release. 
-<code>apksigner</code>
- asks for its password unless the environment variable 
+The key that signs a release or a bundle. Its password is asked for unless the environment variable 
 <code>UNICON_KEYSTORE_PASSWORD</code>
- has it. A release without a key is left unsigned, and no device installs it
+ has it. A file without a key is left unsigned: no device installs it, and Google Play does not take it
 </td>
 </tr>
 <tr>
@@ -849,7 +900,7 @@ The key that signs a release.
 <td>
 A Gradle project in place of the app, in the directory 
 <code>program-android</code>
-, for Android Studio, for Java code of one's own, and for the bundle that Google Play takes
+, for Android Studio and for Java code of one's own
 </td>
 </tr>
 <tr>
@@ -897,6 +948,18 @@ Build the app for the simulator, start it there, and show what it writes
 Without 
 <code>-release</code>
  an Android app is signed with the debugging key of the user's SDK, which is enough for the user's own devices. An iOS app is always signed by Xcode, with an Apple account.
+</p>
+<p>
+An app for Google Play is made with a key of the developer, the upload key, which a program of the JDK makes once:
+</p>
+<pre><code class="language-text">keytool -genkeypair -keystore upload.keystore -alias upload \
+   -keyalg RSA -keysize 4096 -validity 10000
+unicon -apk -bundle -keystore upload.keystore -keyalias upload \
+   -id org.example.game -version 1.0 -category game \
+   game.icn sounds images
+</code></pre>
+<p>
+Google Play makes the APK for each type of device from the bundle and signs it with a key that it keeps. The identifier of an app cannot be changed after the first upload, and each upload needs a higher build number.
 </p>
 <h3 id="sec-use-warn">
 2.4 Warnings
@@ -1306,9 +1369,9 @@ SDL's activity creates the window, receives touches and keys, and calls the host
 <code>main()</code>
 . 
 <code>UniconActivity</code>
- adds three things: it hides the system's bars for 
+ adds to it: it hides the system's bars for 
 <code>-immersive</code>
-, asks for the display's highest refresh rate, and keeps the reason when the app ended with an error (
+, asks for the display's highest refresh rate, passes on the back button and the back gesture as a key, gives the user the pictures that the program makes, and keeps the reason when the app ended with an error (
 <a href="utr36.html#sec-android-end">section 5.4</a>
 ).
 </p>
@@ -1332,17 +1395,26 @@ Standard output and standard error of an app are discarded by the system. The ho
  show them.
 </p>
 <p>
-The app's manifest asks for two permissions, which Android grants without a question to the user: 
-<code>INTERNET</code>
-, for 
-<code>open()</code>
- with a network mode, and 
+The app's manifest asks for the permission 
 <code>VIBRATE</code>
 , for 
 <code>Alert()</code>
-. A program that needs another one is made with 
+, and for those given with 
+<code>-permissions</code>
+, such as 
+<code>INTERNET</code>
+, for 
+<code>open()</code>
+ with a network mode. Android grants these two without a question to the user. One that the user has to be asked for, such as that for the camera, needs Java code, and so a project (
 <code>-project</code>
-, which writes the manifest as a file to change.
+).
+</p>
+<p>
+A bundle has the same parts as an APK in another arrangement, with the manifest and the resources as protocol buffers. 
+<code>aapt2</code>
+ writes those, and 
+<code>unicon</code>
+ the few that describe the libraries and the format; Google's own tool for bundles is not needed.
 </p>
 <h3 id="sec-android-stack">
 5.3 The Program's Thread
@@ -1381,9 +1453,7 @@ end
 6. iOS Apps
 </h2>
 <p>
-The iOS target has not been built on a Mac or run on a device yet. The project that 
-<code>unicon -ios</code>
- writes was checked on Linux, as far as that goes; this section describes what the code does.
+The iOS target runs in the simulator of Xcode 27; on a device it has been installed and started, and no more is tested there yet. The simulator draws OpenGL on the processor, so 3D takes seconds for a frame there.
 </p>
 <p>
 <code>unicon -ios</code>
@@ -1393,6 +1463,24 @@ The iOS target has not been built on a Mac or run on a device yet. The project t
 </p>
 <p>
 The program's files are ordinary files in the app bundle, so they are read in place and cannot be written. The program runs on the app's main thread, where iOS requires graphics to be. The project sets the size of that thread's stack to 16 MB.
+</p>
+<p>
+An app has the fonts of the portable families in it, since iOS keeps its own font files to itself: Source Code Pro for 
+<code>mono</code>
+ and 
+<code>fixed</code>
+, and the Nimbus fonts for 
+<code>sans</code>
+, 
+<code>serif</code>
+ and 
+<code>typewriter</code>
+, each with bold and italic. They cover the Western European languages. A program that writes others brings a font file in the directory 
+<code>fonts</code>
+.
+</p>
+<p>
+Output goes to the console, and an app that ends with an error shows the end of it on the screen.
 </p>
 <p>
 iOS does not let an app start a process, load code that is not part of it, or write executable memory. The interpreter does none of these; functions of Unicon that do fail there (
@@ -2061,7 +2149,7 @@ four in the page
 the device's
 </td>
 <td>
-the device's
+four families in the app
 </td>
 </tr>
 </tbody>
@@ -2278,10 +2366,10 @@ Tablets, vibration, displays with a notch
 iOS
 </td>
 <td>
-The project's files only, on Linux
+The build on a Mac, and programs with text, 2D windows, dialogs and a keyboard in the simulator of an iPad
 </td>
 <td>
-The build on a Mac, the simulator, and devices
+Devices, 3D at speed, touch, sound, sensors
 </td>
 </tr>
 </tbody>
@@ -2309,7 +2397,7 @@ Licenses.
 <code>unicon.licenses.txt</code>
  beside the program, and a page shows them with 
 <code>?licenses</code>
- at the end of its address. A page also contains Emscripten's C library and script, under the MIT license, and four fonts: Source Code Pro, under the SIL Open Font License, and the Nimbus fonts, under the terms in 
+ at the end of its address. A page also contains Emscripten's C library and script, under the MIT license. A page and an iOS app have fonts in them: Source Code Pro, under the SIL Open Font License, and the Nimbus fonts, under the terms in 
 <code>dat/fonts</code>
 . GDBM, which 
 <code>open()</code>

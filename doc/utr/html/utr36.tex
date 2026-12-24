@@ -204,7 +204,7 @@ Name & Value & Section \\
 Fingers are reported by SDL graphics. X11 and MS Windows graphics accept \texttt{t} in \texttt{inputmask} and treat a touch screen as a mouse. A build without the new \texttt{configure} options is unchanged.
 
 
-Web pages were tested in Chrome, Android apps on an emulator and one phone. The iOS target has not been built or run yet (\hyperref[utr36-sec-test]{section 10}).
+Web pages were tested in Chrome, Android apps on an emulator and one phone, and iOS apps in the simulator only (\hyperref[utr36-sec-test]{section 10}).
 
 \section*{2. Making Pages and Apps}
 \phantomsection
@@ -325,6 +325,7 @@ Option & Meaning \\
 \texttt{-\allowbreak{}orientation\uscribettsp{}landscape} & \texttt{landscape} or \texttt{portrait}; \texttt{any}, the default, takes the orientation of the size that the program opens its window with \\
 \texttt{-\allowbreak{}immersive} & The system's bars are hidden from the start of the app, not only when it opens its window \\
 \texttt{-\allowbreak{}icon\uscribettsp{}icon.\allowbreak{}png} & The app's icon, a square PNG file, 192 pixels or more for Android and 1024 for iOS (default: a placeholder) \\
+\texttt{-\allowbreak{}category\uscribettsp{}game} & The kind of app: \texttt{game}, \texttt{audio}, \texttt{video}, \texttt{image}, \texttt{social}, \texttt{news}, \texttt{maps} or \texttt{productivity} \\
 \end{longtable}
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
@@ -343,9 +344,12 @@ Option & Meaning \\
 \endlastfoot
 \texttt{-\allowbreak{}run} & Install the app on the connected device or emulator, start it, and show what it writes \\
 \texttt{-\allowbreak{}abis\uscribettsp{}arm64-\allowbreak{}v8a} & The processor types: \texttt{arm64-\allowbreak{}v8a}, that of devices, and \texttt{x86\_\allowbreak{}64}, that of the emulator on a PC (default: both) \\
+\texttt{-\allowbreak{}permissions\uscribettsp{}INTERNET} & What the app may do beyond its own files, by Android's names with commas between them. \texttt{open(\allowbreak{})} with a network mode needs \texttt{INTERNET} \\
+\texttt{-\allowbreak{}iconback\uscribettsp{}back.\allowbreak{}png} & A second layer, behind the picture of \texttt{-\allowbreak{}icon} \\
 \texttt{-\allowbreak{}release} & An app to give to others, which cannot be debugged \\
-\texttt{-\allowbreak{}keystore\uscribettsp{}file}, \texttt{-\allowbreak{}keyalias\uscribettsp{}name} & The key that signs a release. \texttt{apksigner} asks for its password unless the environment variable \texttt{UNICON\_\allowbreak{}KEYSTORE\_\allowbreak{}PASSWORD} has it. A release without a key is left unsigned, and no device installs it \\
-\texttt{-\allowbreak{}project} & A Gradle project in place of the app, in the directory \texttt{program-\allowbreak{}android}, for Android Studio, for Java code of one's own, and for the bundle that Google Play takes \\
+\texttt{-\allowbreak{}bundle} & A release as an app bundle, \texttt{program.\allowbreak{}aab}, the file that Google Play takes \\
+\texttt{-\allowbreak{}keystore\uscribettsp{}file}, \texttt{-\allowbreak{}keyalias\uscribettsp{}name} & The key that signs a release or a bundle. Its password is asked for unless the environment variable \texttt{UNICON\_\allowbreak{}KEYSTORE\_\allowbreak{}PASSWORD} has it. A file without a key is left unsigned: no device installs it, and Google Play does not take it \\
+\texttt{-\allowbreak{}project} & A Gradle project in place of the app, in the directory \texttt{program-\allowbreak{}android}, for Android Studio and for Java code of one's own \\
 \texttt{-\allowbreak{}sdk\uscribettsp{}dir} & The Android SDK \\
 \end{longtable}
 
@@ -369,6 +373,22 @@ Option & Meaning \\
 
 
 Without \texttt{-\allowbreak{}release} an Android app is signed with the debugging key of the user's SDK, which is enough for the user's own devices. An iOS app is always signed by Xcode, with an Apple account.
+
+
+An app for Google Play is made with a key of the developer, the upload key, which a program of the JDK makes once:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+keytool -genkeypair -keystore upload.keystore -alias upload \textbackslash{}
+   -keyalg RSA -keysize 4096 -validity 10000
+unicon -apk -bundle -keystore upload.keystore -keyalias upload \textbackslash{}
+   -id org.example.game -version 1.0 -category game \textbackslash{}
+   game.icn sounds images
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+Google Play makes the APK for each type of device from the bundle and signs it with a key that it keeps. The identifier of an app cannot be changed after the first upload, and each upload needs a higher build number.
 
 \subsection*{2.4 Warnings}
 \phantomsection
@@ -678,7 +698,7 @@ the manifest and the resources, with the app's name and icon.
 The libraries and the Java classes come from the build of Unicon. The command only writes the manifest and packs, aligns and signs the file, which takes a few seconds. A small program is a file of 3 MB for one processor type and 5 MB for both. Android 10, API level 29, is the oldest version that runs it.
 
 
-SDL's activity creates the window, receives touches and keys, and calls the host's \texttt{main(\allowbreak{})}. \texttt{UniconActivity} adds three things: it hides the system's bars for \texttt{-\allowbreak{}immersive}, asks for the display's highest refresh rate, and keeps the reason when the app ended with an error (\hyperref[utr36-sec-android-end]{section 5.4}).
+SDL's activity creates the window, receives touches and keys, and calls the host's \texttt{main(\allowbreak{})}. \texttt{UniconActivity} adds to it: it hides the system's bars for \texttt{-\allowbreak{}immersive}, asks for the display's highest refresh rate, passes on the back button and the back gesture as a key, gives the user the pictures that the program makes, and keeps the reason when the app ended with an error (\hyperref[utr36-sec-android-end]{section 5.4}).
 
 \subsection*{5.2 Files and Output}
 \phantomsection
@@ -691,7 +711,10 @@ The files in an APK are not files of the file system, and \texttt{open(\allowbre
 Standard output and standard error of an app are discarded by the system. The host sends both to the system's log, a line at a time, under the tag \texttt{unicon}, where \texttt{unicon\uscribettsp{}-\allowbreak{}apk\uscribettsp{}-\allowbreak{}run} and \texttt{adb\uscribettsp{}logcat\uscribettsp{}-\allowbreak{}s\uscribettsp{}unicon} show them.
 
 
-The app's manifest asks for two permissions, which Android grants without a question to the user: \texttt{INTERNET}, for \texttt{open(\allowbreak{})} with a network mode, and \texttt{VIBRATE}, for \texttt{Alert(\allowbreak{})}. A program that needs another one is made with \texttt{-\allowbreak{}project}, which writes the manifest as a file to change.
+The app's manifest asks for the permission \texttt{VIBRATE}, for \texttt{Alert(\allowbreak{})}, and for those given with \texttt{-\allowbreak{}permissions}, such as \texttt{INTERNET}, for \texttt{open(\allowbreak{})} with a network mode. Android grants these two without a question to the user. One that the user has to be asked for, such as that for the camera, needs Java code, and so a project (\texttt{-\allowbreak{}project}).
+
+
+A bundle has the same parts as an APK in another arrangement, with the manifest and the resources as protocol buffers. \texttt{aapt2} writes those, and \texttt{unicon} the few that describe the libraries and the format; Google's own tool for bundles is not needed.
 
 \subsection*{5.3 The Program's Thread}
 \phantomsection
@@ -729,13 +752,19 @@ end
 \addcontentsline{toc}{section}{6. iOS Apps}
 \label{utr36-sec-ios}
 
-The iOS target has not been built on a Mac or run on a device yet. The project that \texttt{unicon\uscribettsp{}-\allowbreak{}ios} writes was checked on Linux, as far as that goes; this section describes what the code does.
+The iOS target runs in the simulator of Xcode 27; on a device it has been installed and started, and no more is tested there yet. The simulator draws OpenGL on the processor, so 3D takes seconds for a frame there.
 
 
 \texttt{unicon\uscribettsp{}-\allowbreak{}ios} writes an Xcode project. Its one library, \texttt{libuniconapp.\allowbreak{}a}, has the host program, libunicon, SDL and the image and font libraries, once for devices and once for the simulator. The project links it, adds the package to the app bundle, and signs the app; there is no code in the project to compile but an empty C file, which Xcode asks for. iOS 15 is the oldest version that runs it. The project may be written again with the same command after the program changed.
 
 
 The program's files are ordinary files in the app bundle, so they are read in place and cannot be written. The program runs on the app's main thread, where iOS requires graphics to be. The project sets the size of that thread's stack to 16 MB.
+
+
+An app has the fonts of the portable families in it, since iOS keeps its own font files to itself: Source Code Pro for \texttt{mono} and \texttt{fixed}, and the Nimbus fonts for \texttt{sans}, \texttt{serif} and \texttt{typewriter}, each with bold and italic. They cover the Western European languages. A program that writes others brings a font file in the directory \texttt{fonts}.
+
+
+Output goes to the console, and an app that ends with an error shows the end of it on the screen.
 
 
 iOS does not let an app start a process, load code that is not part of it, or write executable memory. The interpreter does none of these; functions of Unicon that do fail there (\hyperref[utr36-sec-differ]{section 8}).
@@ -1021,7 +1050,7 @@ DBM files, \texttt{open(\allowbreak{})} with mode \texttt{d} & yes & no & no & n
 \texttt{loadfunc(\allowbreak{})} and \texttt{\$C} & yes & no & no & no \\
 Sound & yes & after the first key or click & yes & yes \\
 \texttt{Alert(\allowbreak{})} & sound & no & vibrates & vibrates \\
-Fonts & installed ones & four in the page & the device's & the device's \\
+Fonts & installed ones & four in the page & the device's & four families in the app \\
 \end{longtable}
 
 
@@ -1118,7 +1147,7 @@ Target & Tested & Not tested \\
 \endlastfoot
 Web page & Chrome 158 and 159 on Linux, and a 3D game in a browser on a Mac: text, 2D and 3D graphics, co-expressions, two fingers, saved files. In Node.js, 170 of the 199 programs of Unicon's test suites that were run there pass; the others need arguments, processes, threads, sockets, C libraries, deep recursion or sound & Firefox, Safari, Windows, browsers on phones, sound by ear \\
 Android & Android 11 on an emulator, x86\_64: files, errors, co-expressions, threads, deep recursion, 2D and 3D graphics, sound, touch. A 3D game on a phone with arm64 & Tablets, vibration, displays with a notch \\
-iOS & The project's files only, on Linux & The build on a Mac, the simulator, and devices \\
+iOS & The build on a Mac, and programs with text, 2D windows, dialogs and a keyboard in the simulator of an iPad & Devices, 3D at speed, touch, sound, sensors \\
 \end{longtable}
 
 
@@ -1129,7 +1158,7 @@ iOS & The project's files only, on Linux & The build on a Mac, the simulator, an
 \addcontentsline{toc}{section}{11. Licenses and Limits}
 \label{utr36-sec-limits}
 
-\textbf{Licenses.} A page or an app is given to others with parts that have licenses of their own: Unicon's run-time system under the GNU Library General Public License, as \texttt{COPYING} says for programs written in Unicon; SDL and zlib under the zlib license; libpng under its own; and FreeType and libjpeg-turbo under licenses that ask for a sentence of credit, which \texttt{mobile/\allowbreak{}README.\allowbreak{}md} quotes. An app has the texts of these licenses in the file \texttt{unicon.\allowbreak{}licenses.\allowbreak{}txt} beside the program, and a page shows them with \texttt{?licenses} at the end of its address. A page also contains Emscripten's C library and script, under the MIT license, and four fonts: Source Code Pro, under the SIL Open Font License, and the Nimbus fonts, under the terms in \texttt{dat/\allowbreak{}fonts}. GDBM, which \texttt{open(\allowbreak{})} uses for DBM files, is under version 3 of the GNU General Public License. Its terms would apply to the whole app, so it is not part of any target.
+\textbf{Licenses.} A page or an app is given to others with parts that have licenses of their own: Unicon's run-time system under the GNU Library General Public License, as \texttt{COPYING} says for programs written in Unicon; SDL and zlib under the zlib license; libpng under its own; and FreeType and libjpeg-turbo under licenses that ask for a sentence of credit, which \texttt{mobile/\allowbreak{}README.\allowbreak{}md} quotes. An app has the texts of these licenses in the file \texttt{unicon.\allowbreak{}licenses.\allowbreak{}txt} beside the program, and a page shows them with \texttt{?licenses} at the end of its address. A page also contains Emscripten's C library and script, under the MIT license. A page and an iOS app have fonts in them: Source Code Pro, under the SIL Open Font License, and the Nimbus fonts, under the terms in \texttt{dat/\allowbreak{}fonts}. GDBM, which \texttt{open(\allowbreak{})} uses for DBM files, is under version 3 of the GNU General Public License. Its terms would apply to the whole app, so it is not part of any target.
 
 
 \textbf{Limits.}

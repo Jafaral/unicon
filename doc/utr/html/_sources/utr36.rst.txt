@@ -171,7 +171,7 @@ Fingers are reported by SDL graphics. X11 and MS Windows graphics accept
 without the new ``configure`` options is unchanged.
 
 Web pages were tested in Chrome, Android apps on an emulator and one
-phone. The iOS target has not been built or run yet
+phone, and iOS apps in the simulator only
 (:ref:`section 10 <sec-test>`).
 
 .. _sec-use:
@@ -308,6 +308,9 @@ with a target.
    * - ``-icon icon.png``
      - The app's icon, a square PNG file, 192 pixels or more for Android
        and 1024 for iOS (default: a placeholder)
+   * - ``-category game``
+     - The kind of app: ``game``, ``audio``, ``video``, ``image``,
+       ``social``, ``news``, ``maps`` or ``productivity``
 
 .. list-table:: Options of -apk
    :header-rows: 1
@@ -320,16 +323,26 @@ with a target.
    * - ``-abis arm64-v8a``
      - The processor types: ``arm64-v8a``, that of devices, and
        ``x86_64``, that of the emulator on a PC (default: both)
+   * - ``-permissions INTERNET``
+     - What the app may do beyond its own files, by Android's names with
+       commas between them. ``open()`` with a network mode needs
+       ``INTERNET``
+   * - ``-iconback back.png``
+     - A second layer, behind the picture of ``-icon``
    * - ``-release``
      - An app to give to others, which cannot be debugged
+   * - ``-bundle``
+     - A release as an app bundle, ``program.aab``, the file that Google
+       Play takes
    * - ``-keystore file``, ``-keyalias name``
-     - The key that signs a release. ``apksigner`` asks for its password
+     - The key that signs a release or a bundle. Its password is asked for
        unless the environment variable ``UNICON_KEYSTORE_PASSWORD`` has it.
-       A release without a key is left unsigned, and no device installs it
+       A file without a key is left unsigned: no device installs it, and
+       Google Play does not take it
    * - ``-project``
      - A Gradle project in place of the app, in the directory
-       ``program-android``, for Android Studio, for Java code of one's
-       own, and for the bundle that Google Play takes
+       ``program-android``, for Android Studio and for Java code of one's
+       own
    * - ``-sdk dir``
      - The Android SDK
 
@@ -347,6 +360,22 @@ with a target.
 Without ``-release`` an Android app is signed with the debugging key of
 the user's SDK, which is enough for the user's own devices. An iOS app
 is always signed by Xcode, with an Apple account.
+
+An app for Google Play is made with a key of the developer, the upload
+key, which a program of the JDK makes once:
+
+::
+
+   keytool -genkeypair -keystore upload.keystore -alias upload \
+      -keyalg RSA -keysize 4096 -validity 10000
+   unicon -apk -bundle -keystore upload.keystore -keyalias upload \
+      -id org.example.game -version 1.0 -category game \
+      game.icn sounds images
+
+Google Play makes the APK for each type of device from the bundle and
+signs it with a key that it keeps. The identifier of an app cannot be
+changed after the first upload, and each upload needs a higher build
+number.
 
 .. _sec-use-warn:
 
@@ -685,10 +714,11 @@ processor type and 5 MB for both. Android 10, API level 29, is the oldest
 version that runs it.
 
 SDL's activity creates the window, receives touches and keys, and calls
-the host's ``main()``. ``UniconActivity`` adds three things: it hides the
+the host's ``main()``. ``UniconActivity`` adds to it: it hides the
 system's bars for ``-immersive``, asks for the display's highest refresh
-rate, and keeps the reason when the app ended with an error
-(:ref:`section 5.4 <sec-android-end>`).
+rate, passes on the back button and the back gesture as a key, gives the
+user the pictures that the program makes, and keeps the reason when the
+app ended with an error (:ref:`section 5.4 <sec-android-end>`).
 
 .. _sec-android-files:
 
@@ -708,11 +738,16 @@ The host sends both to the system's log, a line at a time, under the tag
 ``unicon``, where ``unicon -apk -run`` and ``adb logcat -s unicon`` show
 them.
 
-The app's manifest asks for two permissions, which Android grants
-without a question to the user: ``INTERNET``, for ``open()`` with a
-network mode, and ``VIBRATE``, for ``Alert()``. A program that needs
-another one is made with ``-project``, which writes the manifest as a
-file to change.
+The app's manifest asks for the permission ``VIBRATE``, for ``Alert()``,
+and for those given with ``-permissions``, such as ``INTERNET``, for
+``open()`` with a network mode. Android grants these two without a
+question to the user. One that the user has to be asked for, such as that
+for the camera, needs Java code, and so a project (``-project``).
+
+A bundle has the same parts as an APK in another arrangement, with the
+manifest and the resources as protocol buffers. ``aapt2`` writes those,
+and ``unicon`` the few that describe the libraries and the format; Google's
+own tool for bundles is not needed.
 
 .. _sec-android-stack:
 
@@ -766,9 +801,9 @@ a program has other names for its own files. It may show the reason:
 6. iOS Apps
 ===========
 
-The iOS target has not been built on a Mac or run on a device yet. The
-project that ``unicon -ios`` writes was checked on Linux, as far as that
-goes; this section describes what the code does.
+The iOS target runs in the simulator of Xcode 27; on a device it has been
+installed and started, and no more is tested there yet. The simulator draws OpenGL on the processor, so 3D takes
+seconds for a frame there.
 
 ``unicon -ios`` writes an Xcode project. Its one library,
 ``libuniconapp.a``, has the host program, libunicon, SDL and the image and
@@ -782,6 +817,15 @@ The program's files are ordinary files in the app bundle, so they are
 read in place and cannot be written. The program runs on the app's main
 thread, where iOS requires graphics to be. The project sets the size of
 that thread's stack to 16 MB.
+
+An app has the fonts of the portable families in it, since iOS keeps its
+own font files to itself: Source Code Pro for ``mono`` and ``fixed``, and
+the Nimbus fonts for ``sans``, ``serif`` and ``typewriter``, each with bold
+and italic. They cover the Western European languages. A program that
+writes others brings a font file in the directory ``fonts``.
+
+Output goes to the console, and an app that ends with an error shows the
+end of it on the screen.
 
 iOS does not let an app start a process, load code that is not part of
 it, or write executable memory. The interpreter does none of these;
@@ -1047,7 +1091,7 @@ sensors in this sense.
      - installed ones
      - four in the page
      - the device's
-     - the device's
+     - four families in the app
 
 The columns for Linux, web pages and Android are the results of a test
 program, run in Chrome and on an emulator of Android 11. The column for
@@ -1148,8 +1192,9 @@ package in the same way for every target.
        on a phone with arm64
      - Tablets, vibration, displays with a notch
    * - iOS
-     - The project's files only, on Linux
-     - The build on a Mac, the simulator, and devices
+     - The build on a Mac, and programs with text, 2D windows, dialogs and
+       a keyboard in the simulator of an iPad
+     - Devices, 3D at speed, touch, sound, sensors
 
 ``mobile/test/apptest.icn`` is a program that tries on a device what an
 app relies on. The phone's window model is part of the tests in
@@ -1168,10 +1213,10 @@ Unicon; SDL and zlib under the zlib license; libpng under its own; and
 FreeType and libjpeg-turbo under licenses that ask for a sentence of
 credit, which ``mobile/README.md`` quotes. An app has the texts of these
 licenses in the file ``unicon.licenses.txt`` beside the program, and a
-page shows them with ``?licenses`` at the end of its address. A page also contains
-Emscripten's C library and script, under the MIT license, and four
-fonts: Source Code Pro, under the SIL Open Font License, and the Nimbus
-fonts, under the terms in ``dat/fonts``. GDBM, which ``open()`` uses for
+page shows them with ``?licenses`` at the end of its address. A page also
+contains Emscripten's C library and script, under the MIT license. A page
+and an iOS app have fonts in them: Source Code Pro, under the SIL Open Font
+License, and the Nimbus fonts, under the terms in ``dat/fonts``. GDBM, which ``open()`` uses for
 DBM files, is under version 3 of the GNU General Public License. Its
 terms would apply to the whole app, so it is not part of any target.
 
