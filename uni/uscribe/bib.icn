@@ -66,6 +66,9 @@ class CitationTable (entries, order, numbers, bibPaths)
         if kids := tryGetChildren(n) then
             every c := !kids do
                 collectWalk(c)
+        # A definition list's term may cite too.
+        if n.nodeType() == "DefinitionItem" then
+            every collectWalk(!\n.getTermNodes())
         return
     end
 
