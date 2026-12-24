@@ -1,0 +1,67 @@
+#
+# The Touch class of the package game on a phone's window,
+# UNICON_ONEWINDOW=1 with a notch and two device pixels to a Unicon
+# pixel: a millimetre is what dpi says, and the controls are placed in
+# the safe area, again at each resize.
+#
+import game
+
+procedure main()
+   local w, touch, stick, fire, rocket
+
+   setenv("UNICON_ONEWINDOW", "1")
+   setenv("UNICON_SCALE", "2")
+   setenv("UNICON_SAFEAREA", "80,0,40,30")
+   w := open("phonegame", "g", "size=400,200", "bg=black") |
+      stop("no window: ", &errortext)
+   touch := Touch(w, Keys())
+   write("a mm is ", left(touch.mm(1), 5), " pixels")
+   stick := touch.stick("left", 22, 9)
+   stick.place(26, 24)
+   fire := touch.button("f", 15)
+   fire.place(22, 20)
+   rocket := touch.button("d", 11)
+   rocket.place_at(fire, 21, 180)
+   layout("the safe area is the window", touch, stick, fire, rocket)
+
+   WAttrib(w, "fullscreen=on")
+   resize(w, touch)
+   layout("fullscreen", touch, stick, fire, rocket)
+   touch.mirror(1)
+   layout("mirrored", touch, stick, fire, rocket)
+   touch.mirror()
+
+   touch.density(4)
+   layout("4 pixels to a mm", touch, stick, fire, rocket)
+   WAttrib(w, "fullscreen=off")
+   resize(w, touch)
+   layout("not fullscreen", touch, stick, fire, rocket)
+   touch.density()
+   layout("by the dpi again", touch, stick, fire, rocket)
+   close(w)
+end
+
+# give touch the resize event that waits
+procedure resize(w, touch)
+   local e
+   until e === &resize do {
+      e := Event(w, 5000) | stop("no resize event")
+      touch.event(e)
+      }
+end
+
+procedure layout(label, touch, stick, fire, rocket)
+   local s, c
+   s := touch.safe()
+   writes(label, ": safe ", s[1], ",", s[2], " ", s[3], "x", s[4])
+   every c := [stick, "stick"] | [fire, "fire"] | [rocket, "rocket"] do
+      writes(", ", c[2], " ", round(c[1].x), ",", round(c[1].y), " r ",
+             round(c[1].r))
+   write()
+   write("   the stick may begin from ", round(stick.x1), ",",
+         round(stick.y1), " to ", round(stick.x2), ",", round(stick.y2))
+end
+
+procedure round(x)
+   return integer(x + 0.5)
+end

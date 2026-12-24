@@ -29,7 +29,7 @@ GL3DTESTS = gl3d prims matrix texfile eye resize contents sub3d sub2don3d \
    text3d font3d shaping reopen dyntex texclone mix2d3d over2d fullscreen fov frames looks \
    particles effects skybox shadows xmodel model gltf batch state lines \
    seethru lights shadowlights colors attribs twotex clones layers overlay sections \
-   shaders uniforms hidden covered onewindow edges fewer place parts mixing hero wrong game gamescene story world menu
+   shaders uniforms hidden covered onewindow edges fewer place parts mixing hero wrong game gametouch gamescene story world menu
 
 # those of them whose result depends on how dense the display's pixels are
 DENSETESTS = gl3d resize over2d text3d font3d shaping effects lines colors \
@@ -52,7 +52,7 @@ endif
 # notch and a dense screen: the attributes dpi and safearea, the Touch
 # class, and events of fingers and the mouse, also in several windows, which
 # are put on SDL's queue through the foreign function interface.
-PHONETESTS = phonearea
+PHONETESTS = phonearea phonegame
 ifneq ($(findstring ;foreign function interface;,$(UCFEAT)),)
 PHONETESTS += phonetouch phonewins
 endif
