@@ -61,7 +61,7 @@ the name of a file are always different, as they are not on macOS and Windows.
 | `-o page.html` | the name of the page (default: the first source file's name with `.html`) |
 | `-name "My Game"` | the title of the page (default: the first source file's name) |
 | `-icon icon.png` | the picture that the browser shows beside the title, a PNG file |
-| `-opus 48k` | pack the sounds in WAV files as Opus with that bit rate, a tenth of the size or less; needs the program `ffmpeg`. The program opens them as WAV files, of 16 bits and at one of the rates that Opus has, such as 48000 for 44100 |
+| `-opus 48k` | pack the sounds in WAV files as Opus with that bit rate, a tenth of the size or less; needs the program `ffmpeg`. `PlayAudio()` plays them under the names that they have |
 
 Other options of `unicon` have their usual meaning; `-B`, `-c`, `-C`,
 `-shared`, `-x`, `-E`, `-y` and `-MM` do not go with `-web`.
@@ -96,6 +96,7 @@ where the first is missing.
   `UNICON_APPDATA` names stays in the browser, for that page's title and
   web server. It is saved a moment after the program closes the file. Other
   files are in memory, and gone when the page is closed.
+- `PlayAudio()` plays WAV and Opus files.
 - There are no other programs, threads, C libraries or network connections:
   `system()`, pipes and `loadfunc()` fail, and `spawn()` and network
   connections stop the program.
@@ -120,6 +121,7 @@ their texts, and shows them with `?licenses` at the end of its address, as in
 | libpng | the libpng license |
 | FreeType | the FreeType License: "Portions of this software are copyright The FreeType Project (www.freetype.org). All rights reserved." |
 | libjpeg-turbo | the IJG and BSD licenses: "This software is based in part on the work of the Independent JPEG Group." |
+| Opus | the BSD license: "Copyright 2001-2023 Xiph.Org, Skype Limited, Octasic, Jean-Marc Valin, Timothy B. Terriberry, CSIRO, Gregory Maxwell, Mark Borgerding, Erik de Castro Lopo, Mozilla, Amazon" |
 | Emscripten's C library and script | the MIT license |
 | Source Code Pro | the SIL Open Font License |
 | Nimbus Sans, Roman and Mono | the GNU General Public License, version 2 or later, or the Aladdin Free Public License |

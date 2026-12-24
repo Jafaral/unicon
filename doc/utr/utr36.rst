@@ -171,7 +171,7 @@ Fingers are reported by SDL graphics. X11 and MS Windows graphics accept
 without the new ``configure`` options is unchanged.
 
 Web pages were tested in Chrome, Android apps on an emulator and one
-phone, and iOS apps in the simulator only
+phone, and iOS apps in the simulator and on one iPad
 (:ref:`section 10 <sec-test>`).
 
 .. _sec-use:
@@ -269,8 +269,8 @@ with a target.
      - The picture that the browser shows beside the title
    * - ``-opus 48k``
      - The sounds in WAV files are packed as Opus at that bit rate, a
-       tenth of the size or less. The program still opens WAV files. Needs
-       the program ``ffmpeg``
+       tenth of the size or less, and keep their names for ``PlayAudio()``.
+       Needs the program ``ffmpeg``
 
 .. _sec-use-app:
 
@@ -801,9 +801,14 @@ a program has other names for its own files. It may show the reason:
 6. iOS Apps
 ===========
 
-The iOS target runs in the simulator of Xcode 27; on a device it has been
-installed and started, and no more is tested there yet. The simulator draws OpenGL on the processor, so 3D takes
-seconds for a frame there.
+The iOS target runs on an iPad and in the simulator of Xcode 27. The
+simulator draws OpenGL on the processor, so 3D takes seconds for a frame
+there; on an iPad with iPadOS 26.6, a 3D game draws about 90 frames a
+second when it does not wait for the display.
+
+Showing a frame waits until the display was refreshed since the frame
+before, as on Android. ``UNICON_VSYNC=0`` in the environment turns that
+off.
 
 ``unicon -ios`` writes an Xcode project. Its one library,
 ``libuniconapp.a``, has the host program, libunicon, SDL and the image and
@@ -1192,9 +1197,10 @@ package in the same way for every target.
        on a phone with arm64
      - Tablets, vibration, displays with a notch
    * - iOS
-     - The build on a Mac, and programs with text, 2D windows, dialogs and
-       a keyboard in the simulator of an iPad
-     - Devices, 3D at speed, touch, sound, sensors
+     - The build on a Mac; programs with text, 2D windows, dialogs and a
+       keyboard in the simulator of an iPad; a 3D game with touch and
+       sound on an iPad
+     - iPhones, sensors, vibration, the App Store
 
 ``mobile/test/apptest.icn`` is a program that tries on a device what an
 app relies on. The phone's window model is part of the tests in

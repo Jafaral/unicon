@@ -195,7 +195,7 @@ Translator and build options
 <li>
 <p>
 <code>configure --host=... --with-native-unicon=DIR</code>
- builds libunicon alone for another system, Android or iOS, with the tools of the native build in 
+ builds libunicon alone for another system, such as Android or iOS, with the tools of the native build in 
 <code>DIR</code>
  (
 <a href="utr33.html#sec-build-cross">section 2.2</a>
@@ -396,11 +396,14 @@ The build also keeps the library as
    $(cat $RT/lib/libunicon.libs)
 </code></pre>
 <p>
-The run-time system defines 
-<code>popen()</code>
- and 
-<code>pclose()</code>
- itself. In a program that also links the C library statically these names are defined twice, so such a program links the C library dynamically.
+Among them is 
+<code>-rdynamic</code>
+, which a C function that the Unicon program loads with 
+<code>loadfunc()</code>
+ needs to call the library.
+</p>
+<p>
+Only the C interface and the entry points of such functions are visible in the archive, as in the shared library, so a program can use any other name for its own. The archive for iOS has all names of the run-time system visible.
 </p>
 <h3 id="sec-build-cross">
 2.2 Cross Builds: Android and iOS
@@ -415,8 +418,10 @@ libunicon is built for a system other than the build machine in a second build d
 mkdir ../arm64 &amp;&amp; cd ../arm64
 ../unicon/configure --host=aarch64-linux-android \
    CC=$NDKBIN/aarch64-linux-android29-clang \
+   CXX=$NDKBIN/aarch64-linux-android29-clang++ \
    AR=$NDKBIN/llvm-ar RANLIB=$NDKBIN/llvm-ranlib \
-   --enable-libunicon --with-native-unicon=$PWD/../native
+   --enable-libunicon --with-native-unicon=$PWD/../native \
+   --disable-graphics
 make
 </code></pre>
 <p>
@@ -424,7 +429,38 @@ With
 <code>--with-native-unicon</code>
  the build makes libunicon and nothing else: no iconx, translator or library. It compiles with the cross compiler and runs one tool, the native build's 
 <code>urtt</code>
-. The translator of the native build produces the icode that the library loads; icode does not depend on the system.
+. Every link is made by 
+<code>CC</code>
+ with 
+<code>CFLAGS</code>
+ and 
+<code>LDFLAGS</code>
+; an option that picks the machine, such as 
+<code>--target</code>
+ or 
+<code>--sysroot</code>
+, goes in 
+<code>CC</code>
+ or in 
+<code>CFLAGS</code>
+. The translator of the native build produces the icode that the library loads. Icode is the same on all 64-bit little-endian systems, and a cross build is for these only: 
+<code>configure</code>
+ refuses others. Both builds are configured with 
+<code>--enable-unicode</code>
+, or neither. 
+<code>make install</code>
+ installs the library and its header.
+</p>
+<p>
+The C++ compiler, 
+<code>CXX</code>
+, is needed only for text in 3D windows. 
+<code>objcopy</code>
+, which makes the static library, is taken from where 
+<code>AR</code>
+ is; 
+<code>make OBJCOPY=...</code>
+ names another.
 </p>
 <p>
 The options 
@@ -448,7 +484,15 @@ Android
 <code>dlopen()</code>
 , so the library's thread-local variables use the dynamic model there. 3D graphics use OpenGL ES 3.0, 
 <code>libGLESv3</code>
-.
+. A library that 
+<code>configure</code>
+ is to use, such as SDL3 for graphics, has to be built for Android too and named with its option, 
+<code>--with-SDL3=DIR</code>
+; 
+<code>PKG_CONFIG_LIBDIR</code>
+ keeps 
+<code>pkg-config</code>
+ from finding those of the build machine.
 </p>
 <p>
 <strong>
