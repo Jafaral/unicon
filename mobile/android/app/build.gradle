@@ -1,0 +1,88 @@
+plugins {
+    id 'com.android.application'
+}
+
+// What describes the app: a property unicon.<name> given to Gradle,
+// else the line <name>=... of the file unicon.app in the package, else
+// the default.
+def packageDir = file('package')
+def described = new Properties()
+def describedIn = new File(packageDir, 'unicon.app')
+if (describedIn.exists())
+    describedIn.withReader('UTF-8') { described.load(it) }
+def app = { name, preset ->
+    project.findProperty('unicon.' + name) ?: described.getProperty(name) ?: preset
+}
+
+def appVersion = app('version', '1.0')
+// versionCode: unicon.build, else major*10000 + minor*100 + patch
+def appBuild = app('build', null)
+if (appBuild == null) {
+    def parts = (appVersion.tokenize('.') + ['0', '0', '0'])[0..2]
+    if (!parts.every { it ==~ /\d+/ })
+        throw new GradleException(
+            "version $appVersion is not numbers and dots: set unicon.build")
+    appBuild = parts[0].toInteger() * 10000 + parts[1].toInteger() * 100 +
+        parts[2].toInteger()
+}
+def orientations = [
+    any:       ['unspecified', ''],
+    landscape: ['sensorLandscape', 'LandscapeLeft LandscapeRight'],
+    portrait:  ['sensorPortrait', 'Portrait PortraitUpsideDown']
+]
+def orientation = orientations[app('orientation', 'any')]
+if (orientation == null)
+    throw new GradleException("unicon.orientation is any, landscape or portrait")
+def immersive = app('immersive', 'no') == 'yes'
+
+def keystore = project.findProperty('unicon.keystore')
+
+android {
+    namespace = "org.unicon.app"
+    compileSdk 36
+    defaultConfig {
+        applicationId app('id', 'org.unicon.app')
+        minSdk 29
+        targetSdk 36
+        versionCode appBuild.toInteger()
+        versionName appVersion
+        // in quotes, as a string resource has it
+        resValue "string", "app_name", '"' +
+            app('name', 'Unicon').replace('\\', '\\\\').replace('"', '\\"') + '"'
+        resValue "bool", "unicon_immersive", immersive.toString()
+        // 1: the window also covers a display cutout on the short edges
+        resValue "integer", "unicon_cutout", immersive ? "1" : "0"
+        manifestPlaceholders = [screenOrientation: orientation[0],
+                                sdlOrientations: orientation[1]]
+    }
+    signingConfigs {
+        if (keystore) {
+            release {
+                storeFile file(keystore)
+                storePassword project.findProperty('unicon.storepass')
+                keyAlias project.findProperty('unicon.keyalias')
+                keyPassword project.findProperty('unicon.keypass') ?:
+                    project.findProperty('unicon.storepass')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            // without unicon.keystore the release APK is left unsigned
+            if (keystore)
+                signingConfig signingConfigs.release
+        }
+    }
+    sourceSets.main {
+        assets.srcDirs = [packageDir]
+    }
+    androidResources {
+        // every file of the package is an asset, also those whose names
+        // start with "." or "_"; the description of the app is not
+        ignoreAssetsPattern = '!unicon.app'
+    }
+    lint {
+        abortOnError = false
+        checkReleaseBuilds = false
+    }
+}

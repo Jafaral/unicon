@@ -31,7 +31,7 @@ ifneq ($(NATIVE_UNICON),)
 # with the tools of the native build in $(NATIVE_UNICON).
 default_target: libunicon
 else
-default_target: allsrc uni $(LIBUNICON)
+default_target: allsrc uni $(LIBUNICON) targets
 	@if test -n "$(PLUGINS)"; then $(MAKE) -C plugins; fi
 	@if test -n "$(PGO)"; then $(MAKE) pgo; fi
 	$(MAKE) docrule
@@ -44,7 +44,7 @@ default_target: allsrc uni $(LIBUNICON)
 endif
 
 .PHONY: plugins update_rev build-tree doc config help seed-makedefs-uni pgo \
-	allsrc srcbase ipllib uni libunicon
+	allsrc srcbase ipllib uni libunicon targets target-source
 
 # Optional $(wildcard config.status): do not require config.status before it exists
 # (e.g. debian/rules clean / dh_auto_clean runs make distclean without configuring).
@@ -129,6 +129,18 @@ ipllib: srcbase
 
 uni: ipllib
 	$(MAKE) -C uni
+
+# configure --enable-<target>: what unicon needs to make programs for
+# another system goes to targets/<target> (see mobile/build.sh). The tools
+# of this build make it, so it comes last.
+targets: $(TARGETS:%=target-%)
+
+$(TARGETS:%=target-%): target-source
+	+@MAKE="$(MAKE)" $(SHELL) $(TOPDIR)/mobile/build.sh $(@:target-%=%) \
+	  "$($(@:target-%=%)_tools)" $(TARGET_OPTIONS)
+
+target-source: allsrc uni $(LIBUNICON)
+	@$(SHELL) $(TOPDIR)/mobile/build.sh source $(TARGETS)
 
 
 ##################################################################
@@ -455,6 +467,19 @@ install Install:
 	  $(INST) -m 644 $(TOPDIR)/uni/uscribe/themes/$$t/theme.conf $(DESTDIR)$(ULB)/uscribe/themes/$$t; \
 	  $(INST) -m 644 $(TOPDIR)/uni/uscribe/themes/$$t/static/*.* $(DESTDIR)$(ULB)/uscribe/themes/$$t/static; \
 	done
+#	what unicon needs to make programs for other systems
+	@for t in $(TARGETS); do \
+	  if test ! -f targets/$$t/target.conf && test ! -f targets/$$t/page.html; then \
+	    echo "targets/$$t is not complete: run make" >&2; exit 1; \
+	  fi; \
+	  echo "Installing targets/$$t to $(DESTDIR)$(ULROT)/targets/$$t ..."; \
+	  find targets/$$t -type f | while read -r f; do \
+	    d=$(DESTDIR)$(ULROT)/`dirname "$$f"`; \
+	    test -d "$$d" || mkdir -p "$$d"; \
+	    if test -x "$$f"; then m=755; else m=644; fi; \
+	    $(INST) -m $$m "$$f" "$$d" || exit 1; \
+	  done || exit 1; \
+	done
 #       plugins
 	@$(INST) -m 644 plugins/lib/*.* $(DESTDIR)$(UPLUGINS)/ || true
 #	docs and man
@@ -516,6 +541,9 @@ UTARORIG=$(PKG_STRNAME).orig.tar.gz
 # CI sets UNICON_PKG_REV (run number, dot, short sha) so a development package
 # sorts newer than the previous build. Local release builds leave it unset.
 PKG_BUILDVER=$(VV)$(VSUFFIX)$(if $(UNICON_PKG_REV),+git$(UNICON_PKG_REV))
+.PHONY: pkg-buildver
+pkg-buildver:
+	@echo "$(PKG_BUILDVER)"
 # CI sets UNICON_DEB_REV per suite (1~deb13u1, 1~ubuntu24.04.1, ...). The
 # upstream version, and therefore the .orig.tar.gz name, stays the same so
 # reprepro can store one orig for every suite. UNICON_DEB_CODENAME replaces
@@ -690,7 +718,7 @@ Benchmark-icont:
 clean Clean:
 		$(MAKE) seed-makedefs-uni
 		rm -rf icon.* bin/[A-Za-z]* lib/[a-z]*
-		rm -rf $(PGO_DIR)
+		rm -rf $(PGO_DIR) targets
 		cd uni;			$(MAKE) Clean
 		cd ipl;			$(MAKE) Clean
 		cd src;			$(MAKE) Clean

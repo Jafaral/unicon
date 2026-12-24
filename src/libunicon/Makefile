@@ -7,8 +7,9 @@
 #  objects are not used.
 #
 #  libunicon.a is the same library for a static link, where a program
-#  is one piece.  It holds the helper libraries too; libunicon.libs
-#  lists what a program adds after it.
+#  is one piece, as an app on a phone is.  It holds the helper
+#  libraries too; libunicon.libs lists what a program adds after it.
+#  The shared library is built where configure names one.
 #
 #  The objects are compiled by $(CC) alone, and the only tool the build
 #  runs is urtt, so a cross build (configure --host
@@ -47,7 +48,7 @@ include $(RTSRC)/xobjs.mk
 
 .PHONY: all clean FORCE
 
-all: $(LIBNAME) $(ALIBNAME) ../../rt/include/unicon.h \
+all: $(LIBUNICON_SO) $(ALIBNAME) ../../rt/include/unicon.h \
 	../../rt/lib/libunicon.flags ../../rt/lib/libunicon.libs
 
 x%.$(O): %.r $(HDRS)
@@ -137,6 +138,10 @@ $(LIBNAME): $(XOBJS) embed.$(O) $(PICLIBS) $(srcdir)/libunicon.map
 # names are counted afterwards, since objcopy cannot make a name local in
 # an object that is not machine code yet, such as one of gcc -flto;
 # RELINKFLAGS is for what the link needs then.
+#
+# Where no shared library is built, for iOS and web pages, objcopy cannot
+# do that, and the archive has the objects as they are: those of the run-time
+# system, and the members of each helper library in a directory of its own.
 RELINKFLAGS =
 RELINK = $(filter-out -fsanitize=%,$(LINK)) -r -nostdlib -Wl,--no-gc-sections \
 	$(RELINKFLAGS)
@@ -145,6 +150,7 @@ OBJCOPY ?= $(patsubst %ar,%objcopy,$(AR))
 PICOBJ = pic/libunicon.$(O)
 $(ALIBNAME): $(XOBJS) embed.$(O) $(PICLIBS) $(srcdir)/libunicon.map
 	$(RM) $@
+ifneq ($(LIBUNICON_SO),)
 	$(SLNT)sed -e '1,/global:/d' -e '/local:/,$$d' -e '/\/\*/,/\*\//d' \
 	   -e 's/;/ /g' $(srcdir)/libunicon.map | tr -s ' ' '\n' > pic/names
 	$(RELINK) -o $(PICOBJ) \
@@ -157,6 +163,14 @@ $(ALIBNAME): $(XOBJS) embed.$(O) $(PICLIBS) $(srcdir)/libunicon.map
 	      "(gcc -flto: make RELINKFLAGS=-flinker-output=nolto-rel)" >&2; \
 	   exit 1; fi
 	$(AR) qc $@ $(PICOBJ)
+else
+	$(RM) -r pic/objs
+	$(SLNT)for l in ucommon uconsole gdbm tp; do \
+	   mkdir -p pic/objs/$$l && \
+	   (cd pic/objs/$$l && $(AR) x ../../rt/lib/lib$$l.a) || exit 1; \
+	done
+	$(AR) qc $@ $(XOBJS) embed.$(O) pic/objs/*/*.$(O)
+endif
 	$(RANLIB) $@
 	$(CP) $@ ../../rt/lib/
 
@@ -179,7 +193,7 @@ LDPATHS = $(subst -L ,-L,$(strip $(LDFLAGS)) )
 # lets a C function that the Unicon program loads call the library.
 STATICLIBS = $(filter-out -L$(RTDIR)/lib,$(filter -L%,$(LDPATHS))) \
 	$(filter-out -L$(RTDIR)/lib -ltp -lgdbm -lucommon,$(RLIBS)) \
-	$(XL) $(LIBSTDCPP) $(LIBUNICON_LIBS) -rdynamic
+	$(XL) $(LIBSTDCPP) $(LIBUNICON_LIBS) $(if $(LIBUNICON_SO),-rdynamic)
 ../../rt/lib/libunicon.libs: FORCE
 	@echo "$(strip $(STATICLIBS))" > $@.tmp
 	@cmp -s $@.tmp $@ || mv $@.tmp $@
