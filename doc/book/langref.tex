@@ -769,6 +769,21 @@ pressed at the time of the most recently processed event, otherwise
 
 \bigskip\hrule\vspace{0.1cm}
 \noindent
+{\bf \&finger : integer } \hfill {\bf finger of a touch event}
+
+\noindent
+\index{finger}\texttt{\&finger} is the number of the finger that made
+the most recently processed event, when the window's \texttt{inputmask}
+attribute contains a \texttt{"t"} and the event is a touch screen's
+\texttt{\&lpress}, \texttt{\&ldrag} or \texttt{\&lrelease}. A finger
+has the lowest number from 1 that is free when it goes down, and keeps
+it until it lifts. \texttt{\&finger} is 0 for a mouse and for all
+other events. A touch that the system takes away is an
+\texttt{\&lrelease} of its finger with \texttt{\&x} and \texttt{\&y}
+of $-1$.
+
+\bigskip\hrule\vspace{0.1cm}
+\noindent
 {\bf \&interval : integer } \hfill {\bf time since last event}
 
 \noindent
@@ -4203,11 +4218,15 @@ no windows are open.
 \bigskip\hrule\vspace{0.1cm}
 \index{Alert}
 \noindent
-{\bf Alert() : window } \hfill {\bf alert the user}
+{\bf Alert(w,volume) : window } \hfill {\bf alert the user}
 
 \noindent
 \texttt{Alert()} produces a visual flash or audible beep that signifies
 to the user the occurrence of some notable event in the application.
+On X11 \texttt{volume}, from -100 to 100, makes the beep quieter or
+louder than the server's usual one, which is 0, the default. On a phone
+\texttt{Alert()} vibrates, and \texttt{volume}, from 0 to 100 and 50 by
+default, says how strongly.
 
 \bigskip\hrule\vspace{0.1cm}
 \index{Bg}
@@ -4286,7 +4305,7 @@ encoding of a color.
 \bigskip\hrule\vspace{0.1cm}
 \index{Colors}
 \noindent
-{\bf Colors(w, s, ...) : list? } \hfill {\bf set colors of vertices}
+{\bf Colors(w, s, ...) : list } \hfill {\bf set colors of vertices}
 
 \noindent
 \texttt{Colors(w, s1, ..., sn)} gives a color of its own to each vertex of the
@@ -4418,7 +4437,7 @@ lines on the display list for refresh purposes.
 \bigskip\hrule\vspace{0.1cm}
 \index{DrawModel}
 \noindent
-{\bf DrawModel(w, x, y, z, s1, s2) : record? } \hfill {\bf draw animated model}
+{\bf DrawModel(w, x, y, z, s1, s2) : record } \hfill {\bf draw animated model}
 
 \noindent
 \texttt{DrawModel(w, x, y, z, s1, s2)} draws the model in file \texttt{s1}, a
@@ -4436,7 +4455,7 @@ animation.
 \bigskip\hrule\vspace{0.1cm}
 \index{DrawParticles}
 \noindent
-{\bf DrawParticles(w, x, y, z, s) : record? } \hfill {\bf draw particles}
+{\bf DrawParticles(w, x, y, z, s) : record } \hfill {\bf draw particles}
 
 \noindent
 \texttt{DrawParticles(w, x, y, z, s)} puts a source of particles at the point
@@ -4562,7 +4581,7 @@ clears the contents of the entire window.
 \bigskip\hrule\vspace{0.1cm}
 \index{Effect}
 \noindent
-{\bf Effect(w, s, r, color, T) : record? } \hfill {\bf add an effect to the frame}
+{\bf Effect(w, s, r, color, T) : record } \hfill {\bf add an effect to the frame}
 
 \noindent
 \texttt{Effect(w, s, r, color, T)} adds a pass over the whole frame of 3D window
@@ -4588,7 +4607,7 @@ a letter outside of Latin-1, while mouse
 events are encoded as integers. The retrieval of an event is
 accompanied by assignments to the keywords \texttt{\&x}, \texttt{\&y},
 \texttt{\&row}, \texttt{\&col}, \texttt{\&interval},
-\texttt{\&control}, \texttt{\&shift}, \texttt{\&meta}, and if 3D
+\texttt{\&control}, \texttt{\&shift}, \texttt{\&meta}, \texttt{\&finger}, and if 3D
 attribute \texttt{{\textquotedblleft}pick=on{\textquotedblright}},
 \texttt{\&pick}. \texttt{Event()} fails if the timeout expires before
 an event occurs.
@@ -4656,7 +4675,7 @@ refresh purposes.
 \bigskip\hrule\vspace{0.1cm}
 \index{Fog}
 \noindent
-{\bf Fog(w, color, r1, r2) : record? } \hfill {\bf fade into the distance}
+{\bf Fog(w, color, r1, r2) : record } \hfill {\bf fade into the distance}
 
 \noindent
 \texttt{Fog(w, color, r1, r2)} fades what is drawn from then on in 3D window
@@ -4985,7 +5004,7 @@ element is returned.
 \bigskip\hrule\vspace{0.1cm}
 \index{Shading}
 \noindent
-{\bf Shading(w, s, r, color, T) : record? } \hfill {\bf set the look of surfaces}
+{\bf Shading(w, s, r, color, T) : record } \hfill {\bf set the look of surfaces}
 
 \noindent
 \texttt{Shading(w, s, r, color, T)} draws what follows in 3D window \texttt{w}
@@ -5000,7 +5019,7 @@ look or a value of the wrong type is a run-time error.
 \bigskip\hrule\vspace{0.1cm}
 \index{Shadows}
 \noindent
-{\bf Shadows(w, r1:0.7, r2, i) : record? } \hfill {\bf cast shadows}
+{\bf Shadows(w, r1:0.7, r2, i) : record } \hfill {\bf cast shadows}
 
 \noindent
 \texttt{Shadows(w, r1, r2, i)} lets light \texttt{i} of 3D window \texttt{w}, by
@@ -5013,7 +5032,7 @@ run-time error.
 \bigskip\hrule\vspace{0.1cm}
 \index{Skybox}
 \noindent
-{\bf Skybox(w, s1, s2, s3) : record? } \hfill {\bf draw a sky}
+{\bf Skybox(w, s1, s2, s3) : record } \hfill {\bf draw a sky}
 
 \noindent
 \texttt{Skybox(w, s1, s2, s3)} draws a sky behind all else in 3D window

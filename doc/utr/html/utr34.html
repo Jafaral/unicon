@@ -38,6 +38,10 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#sec-keys">2.1 Keys
 </a></li>
+<li class="toc-l2"><a href="#sec-touch">2.2 Touch
+</a></li>
+<li class="toc-l2"><a href="#sec-phone">2.3 The Screen of a Phone
+</a></li>
 <li class="toc-l1"><a href="#sec-moving">3. Objects that Move
 </a></li>
 <li class="toc-l2"><a href="#sec-pool">3.1 Pools
@@ -104,7 +108,7 @@ placeholder="Search..." aria-label="Filter section list">
 <p class="report-pdf"><a href="utr34.pdf">pdf</a> | <a href="_sources/utr34.rst.txt">txt</a></p>
 <div class="report-abstract">
 <p class="report-abstract-label">Abstract</p>
-<p>The package graphics3d provides classes for scenes of objects, models and cameras on top of the 3D functions of Unicon, the package game provides what moves them, and the package gui3d provides menus over them. This report describes the parts that games and other moving scenes are made of: a game loop with the state of the keys, objects that move and pools of them, a camera that follows an object and relates points of the scene to pixels, a landscape with a shape and colors of its own that tells how high it is, meshes built from many shapes, obstacles, characters that walk about by themselves, stories told by scripts, whole scenes read from files, and see-through menus.</p>
+<p>The package graphics3d provides classes for scenes of objects, models and cameras on top of the 3D functions of Unicon, the package game provides what moves them, and the package gui3d provides menus over them. This report describes the parts that games and other moving scenes are made of: a game loop with the state of the keys and of the fingers on a touch screen, objects that move and pools of them, a camera that follows an object and relates points of the scene to pixels, a landscape with a shape and colors of its own that tells how high it is, meshes built from many shapes, obstacles, characters that walk about by themselves, stories told by scripts, whole scenes read from files, and see-through menus.</p>
 <p class="report-keywords"><span class="report-keywords-label">Keywords:</span> Unicon, 3D graphics, games, game loop, camera, terrain, animation, package graphics3d, package game, package gui3d, menus, technical report.</p>
 </div>
 <p class="report-organization">Unicon Project<br><a href="http://unicon.org">http://unicon.org</a></p>
@@ -171,14 +175,127 @@ end
 1.1 Summary of Changes
 </h3>
 <p>
-The language and its built-in functions are unchanged. The packages 
+The packages 
 <code>game</code>
  and 
 <code>gui3d</code>
  are new. They and 
 <code>graphics3d</code>
- have these new classes and procedures:
+ have these new classes and procedures. Touch screens and phones add a keyword, a letter of an attribute and two read-only attributes to the language, and change one of its built-in functions on a phone.
 </p>
+<table>
+<caption>New keyword and attributes</caption>
+<thead>
+<tr>
+<th>
+Name
+</th>
+<th>
+What it is
+</th>
+<th>
+Section
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>&amp;finger</code>
+</td>
+<td>
+The finger that made the last 
+<code>&amp;lpress</code>
+, 
+<code>&amp;ldrag</code>
+ or 
+<code>&amp;lrelease</code>
+, from 1; 0 for a mouse and for all other events
+</td>
+<td>
+<a href="utr34.html#sec-touch">2.2</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>t</code>
+ in 
+<code>inputmask</code>
+</td>
+<td>
+Every finger on a touch screen is reported, as a left mouse button of its own
+</td>
+<td>
+<a href="utr34.html#sec-touch">2.2</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>dpi</code>
+</td>
+<td>
+Read-only: the pixels of the window in an inch, an integer
+</td>
+<td>
+<a href="utr34.html#sec-phone">2.3</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>safearea</code>
+</td>
+<td>
+Read-only: the part of the window that is clear of notches, rounded corners and system bars, as 
+<code>WxH+X+Y</code>
+</td>
+<td>
+<a href="utr34.html#sec-phone">2.3</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>fullscreen</code>
+</td>
+<td>
+On a phone, 
+<code>on</code>
+ makes the window reach under a notch, to every edge of the screen
+</td>
+<td>
+<a href="utr34.html#sec-phone">2.3</a>
+</td>
+</tr>
+</tbody>
+</table>
+<table>
+<caption>Changed function</caption>
+<thead>
+<tr>
+<th>
+Function
+</th>
+<th>
+What is new
+</th>
+<th>
+Section
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>Alert(w, volume)</code>
+</td>
+<td>
+Vibrates on a phone. On a desktop it is as before
+</td>
+<td>
+<a href="utr34.html#sec-phone">2.3</a>
+</td>
+</tr>
+</tbody>
+</table>
 <table>
 <caption>New classes</caption>
 <thead>
@@ -224,6 +341,50 @@ Which keys are held down, and which were just pressed
 </td>
 <td>
 <a href="utr34.html#sec-keys">2.1</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>Touch(w, keys)</code>
+</td>
+<td>
+<code>game</code>
+</td>
+<td>
+The fingers on a touch screen: controls that hold keys down, taps, swipes and a pinch
+</td>
+<td>
+<a href="utr34.html#sec-touch">2.2</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>TouchStick</code>
+</td>
+<td>
+<code>game</code>
+</td>
+<td>
+A stick under a thumb, made by 
+<code>Touch.stick()</code>
+</td>
+<td>
+<a href="utr34.html#sec-touch">2.2</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>TouchButton</code>
+</td>
+<td>
+<code>game</code>
+</td>
+<td>
+A round button that holds a key, made by 
+<code>Touch.button()</code>
+</td>
+<td>
+<a href="utr34.html#sec-touch">2.2</a>
 </td>
 </tr>
 <tr>
@@ -403,7 +564,7 @@ The way it looks, for an actor that the player drives
 Relate points of the scene to pixels and back
 </td>
 <td>
-<a href="utr34.html#sec-screen">4.1</a>
+<a href="utr36.html#sec-screen">4.1</a>
 </td>
 </tr>
 <tr>
@@ -527,47 +688,6 @@ Conventions.
 , 0, 
 <code>cos(h)</code>
 . Times are in seconds.
-</p>
-<p>
-A subclass shares the fields of its superclass by name. The fields and methods that the new classes keep for themselves therefore begin with 
-<code>actor_</code>
-, 
-<code>camera_</code>
-, 
-<code>grid_</code>
-, 
-<code>keys_</code>
-, 
-<code>loop_</code>
-, 
-<code>menu_</code>
-, 
-<code>mesh_</code>
-, 
-<code>pool_</code>
- or 
-<code>terrain_</code>
-, and those of 
-<code>Story</code>
- and 
-<code>World</code>
- with 
-<code>script_</code>
-, 
-<code>told_</code>
-, 
-<code>text_</code>
-, 
-<code>note_</code>
-, 
-<code>scene_</code>
-, 
-<code>shape_</code>
-, 
-<code>land_</code>
- or 
-<code>air_</code>
-. The other names are for programs to use.
 </p>
 <h2 id="sec-loop">
 2. The Game Loop
@@ -755,6 +875,18 @@ The longest step, 0.1 seconds by default.
 Where the mouse was at its last event.
 </td>
 </tr>
+<tr>
+<td>
+<code>touch</code>
+</td>
+<td>
+The 
+<code>Touch</code>
+ of the window, if the program made one (
+<a href="utr34.html#sec-touch">section 2.2</a>
+).
+</td>
+</tr>
 </tbody>
 </table>
 <p>
@@ -888,6 +1020,18 @@ A program without a
 ).
 </p>
 <p>
+<code>hold(k)</code>
+ holds the key 
+<code>k</code>
+ down as the keyboard does, and 
+<code>let_go(k)</code>
+ takes one 
+<code>hold(k)</code>
+ back. A key is up when the keyboard has let it go and every hold of it was taken back. A control on the screen holds its key this way (
+<a href="utr34.html#sec-touch">section 2.2</a>
+), and so can a program that plays itself.
+</p>
+<p>
 The program below flies a ship. 
 <code>update()</code>
  asks for the keys that are held down, 
@@ -1004,6 +1148,630 @@ end
 <img src="utr34/ship.png" alt="A ship with a burning engine over a grid">
 <figcaption>Figure 1: The ship after a second and a half of up and left.</figcaption>
 </figure>
+<h3 id="sec-touch">
+2.2 Touch
+</h3>
+<p>
+On a touch screen a game is played with the thumbs. A window whose 
+<code>inputmask</code>
+ attribute has the letter 
+<code>t</code>
+ reports every finger as a pointer of its own: 
+<code>&amp;lpress</code>
+ when it goes down, 
+<code>&amp;ldrag</code>
+ when it moves and 
+<code>&amp;lrelease</code>
+ when it lifts, with 
+<code>&amp;x</code>
+ and 
+<code>&amp;y</code>
+. The keyword 
+<code>&amp;finger</code>
+ tells the fingers apart. A finger has the lowest number from 1 that is free when it goes down and keeps it until it lifts; a mouse is finger 0. A touch that the system takes away, as when a notification is pulled down or the window loses the input focus, is released at 
+<code>&amp;x</code>
+ and 
+<code>&amp;y</code>
+ of -1. Without the 
+<code>t</code>
+ the first finger is the mouse and the others are ignored.
+</p>
+<p>
+<code>Touch(w, keys)</code>
+ is to the fingers what 
+<code>Keys</code>
+ is to the keyboard. It sets the 
+<code>t</code>
+, takes every event, and gives the game controls on the screen that hold keys of 
+<code>keys</code>
+ down. The game then asks 
+<code>keys.down(&quot;f&quot;)</code>
+ and does not care whether the key or the button is held. A 
+<code>GameLoop</code>
+ passes its events to the 
+<code>Touch</code>
+ in its field 
+<code>touch</code>
+:
+</p>
+<pre><code class="language-unicon">class Game : GameLoop(stick, fire, rocket)
+   method update(dt)
+      local a
+      if keys.down(&quot;f&quot;) then shoot()            # the key or the button
+      if keys.pressed(&quot;d&quot;) then launch()
+      if a := stick.angle() then steer(a, stick.push())
+   end
+initially(w)
+   self.GameLoop.initially(w)
+   touch := Touch(window, keys)
+   stick := touch.stick(&quot;left&quot;, 22, 9)          # ring and knob, in mm
+   fire := touch.button(&quot;f&quot;, 15)                # holds the key f
+   rocket := touch.button(&quot;d&quot;, 11, &quot;tap&quot;)       # one press per arrival
+   fire.place(22, 20)                           # from the right and bottom
+   rocket.place_at(fire, 21, 180)               # 21 mm to its left
+   touch.slide(fire, rocket)
+end
+</code></pre>
+<p>
+Sizes and places are given in millimetres, so that a button is as large under the thumb on a phone as on a tablet; what the methods return is in pixels. How many pixels a millimetre has follows from the window's 
+<code>dpi</code>
+ attribute, unless 
+<code>density(d)</code>
+ says it. Places are counted from the edges of the window's 
+<code>safearea</code>
+, so no control is under a notch. Both are read again when the window's size changes. Every rule holds for the mouse as well, which is how a game for fingers is tried out on a desktop.
+</p>
+<table>
+<caption>Methods of ``Touch``</caption>
+<thead>
+<tr>
+<th>
+Method
+</th>
+<th>
+What it does
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>stick(side, ring, knob)</code>
+</td>
+<td>
+Makes a 
+<code>TouchStick</code>
+ on the 
+<code>&quot;left&quot;</code>
+ or the 
+<code>&quot;right&quot;</code>
+, with a ring and a knob that many mm across.
+</td>
+</tr>
+<tr>
+<td>
+<code>button(key, size, mode)</code>
+</td>
+<td>
+Makes a 
+<code>TouchButton</code>
+, 
+<code>size</code>
+ mm across, that holds 
+<code>key</code>
+. With the mode 
+<code>&quot;hold&quot;</code>
+, the default, the key is down while a finger is on the button; with 
+<code>&quot;tap&quot;</code>
+ it is down for the frame in which a finger arrives, so that a thumb that rests on the button presses it once.
+</td>
+</tr>
+<tr>
+<td>
+<code>slide(from, onto, ...)</code>
+</td>
+<td>
+A finger that went down on 
+<code>from</code>
+ also sets off the 
+<code>onto</code>
+ buttons that it slides to, and holds 
+<code>from</code>
+ until it lifts.
+</td>
+</tr>
+<tr>
+<td>
+<code>tap()</code>
+</td>
+<td>
+<code>[x, y]</code>
+ of a touch on no control that went down and up within 300 ms and moved less than 2 mm, since the last frame.
+</td>
+</tr>
+<tr>
+<td>
+<code>swipe()</code>
+</td>
+<td>
+<code>[dx, dy]</code>
+ in mm of a touch on no control that moved more than 8 mm and lifted within 500 ms, since the last frame.
+</td>
+</tr>
+<tr>
+<td>
+<code>pinch()</code>
+</td>
+<td>
+While two fingers on no control are down, how far apart they are as a ratio of how far they were at first.
+</td>
+</tr>
+<tr>
+<td>
+<code>fingers()</code>
+</td>
+<td>
+A table of the fingers that are down, with 
+<code>[x, y]</code>
+ for each.
+</td>
+</tr>
+<tr>
+<td>
+<code>interrupted()</code>
+</td>
+<td>
+Succeeds once after the system took touches away. A game pauses on it.
+</td>
+</tr>
+<tr>
+<td>
+<code>release_all()</code>
+</td>
+<td>
+Lets go of every control and forgets every finger. A 
+<code>GameLoop</code>
+ calls it when 
+<code>paused</code>
+ changes, so that controls answer only to touches that begin after a pause.
+</td>
+</tr>
+<tr>
+<td>
+<code>mirror(on)</code>
+</td>
+<td>
+The left-handed layout: every control is mirrored about the vertical centre line of the window.
+</td>
+</tr>
+<tr>
+<td>
+<code>scale(f)</code>
+</td>
+<td>
+Makes every control 
+<code>f</code>
+ times its size. A button is never less than 9 mm across.
+</td>
+</tr>
+<tr>
+<td>
+<code>mm(x)</code>
+, 
+<code>density(d)</code>
+</td>
+<td>
+The pixels in 
+<code>x</code>
+ mm; 
+<code>density(d)</code>
+ sets the pixels in a millimetre, and with a null 
+<code>d</code>
+ goes back to those of the window.
+</td>
+</tr>
+<tr>
+<td>
+<code>safe()</code>
+</td>
+<td>
+The part of the window that controls are placed in, its safe area, as 
+<code>[x, y, width, height]</code>
+.
+</td>
+</tr>
+<tr>
+<td>
+<code>buzz(strength)</code>
+</td>
+<td>
+Lets a phone vibrate, 
+<code>&quot;light&quot;</code>
+, 
+<code>&quot;medium&quot;</code>
+ or 
+<code>&quot;heavy&quot;</code>
+; 
+<code>&quot;medium&quot;</code>
+ if omitted. Nothing happens until a finger has touched the window, so a desktop, where 
+<code>Alert()</code>
+ rings the bell, stays silent.
+</td>
+</tr>
+<tr>
+<td>
+<code>draw(w)</code>
+</td>
+<td>
+Draws the controls as outlines, dim when idle and bright while touched, in 
+<code>w</code>
+ or in the window. In the overlay of a 3D window the outlines stay and each call moves them; a 2D window is drawn on anew.
+</td>
+</tr>
+<tr>
+<td>
+<code>event(e)</code>
+, 
+<code>frame(dt)</code>
+</td>
+<td>
+For a program with a loop of its own: it passes every event to 
+<code>event(e)</code>
+, and calls 
+<code>frame(dt)</code>
+ at the end of each frame, before 
+<code>clear_pressed()</code>
+ of the keys.
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+A finger belongs to the control that it went down on until it lifts. A press is given to the button under it, to the nearest one if several are; else to a stick whose area it is in and that no finger has; else it is on no control and can be a tap, a swipe or one end of a pinch. Up to five fingers are followed. A key and a button that hold the same name do not let go of each other.
+</p>
+<p>
+A 
+<code>TouchStick</code>
+ is a floating stick. Its centre is where the finger lands, and a finger that goes further than the ring drags the ring along, so that a thumb never runs off it. Shortly after the finger has left, the stick is back at its resting place.
+</p>
+<table>
+<caption>Methods of ``TouchStick``</caption>
+<thead>
+<tr>
+<th>
+Method
+</th>
+<th>
+What it does
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>angle()</code>
+</td>
+<td>
+Where the stick is pushed to, in degrees counter-clockwise from the x axis of the window: 0 is right and 90 is up. It fails in the dead zone and while no finger has the stick.
+</td>
+</tr>
+<tr>
+<td>
+<code>push()</code>
+</td>
+<td>
+How far it is pushed, from 0.0 to 1.0 at the ring.
+</td>
+</tr>
+<tr>
+<td>
+<code>active()</code>
+, 
+<code>shown()</code>
+</td>
+<td>
+Succeed while a finger has it, and until 0.4 seconds after.
+</td>
+</tr>
+<tr>
+<td>
+<code>place(x, y)</code>
+</td>
+<td>
+Its resting place, in mm from its side of the window and from the bottom: 26 and 24 by default.
+</td>
+</tr>
+<tr>
+<td>
+<code>area(x, y, w, h)</code>
+</td>
+<td>
+Where a finger takes the stick, as fractions of the window from its top left corner. By default it is the 45 percent of the width on its side, below the top 15 percent.
+</td>
+</tr>
+<tr>
+<td>
+<code>dead(d)</code>
+, 
+<code>far(d)</code>
+</td>
+<td>
+Nothing is pushed within 
+<code>d</code>
+ mm of the centre, 1.5 by default; further than 
+<code>far</code>
+, 6 by default, the stick holds its key.
+</td>
+</tr>
+<tr>
+<td>
+<code>key(name)</code>
+</td>
+<td>
+The key that it holds while pushed far, such as the one of the engine. It holds none by default.
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+Its fields 
+<code>cx</code>
+, 
+<code>cy</code>
+ and 
+<code>r</code>
+ are the centre and the radius of the ring in pixels, and 
+<code>kx</code>
+, 
+<code>ky</code>
+ and 
+<code>kr</code>
+ those of the knob, for a game that draws the stick itself.
+</p>
+<table>
+<caption>Methods of ``TouchButton``</caption>
+<thead>
+<tr>
+<th>
+Method
+</th>
+<th>
+What it does
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>place(x, y)</code>
+</td>
+<td>
+Its centre, in mm from the right edge of the safe area and from the bottom.
+</td>
+</tr>
+<tr>
+<td>
+<code>place_at(b, d, a)</code>
+</td>
+<td>
+Its centre is 
+<code>d</code>
+ mm from that of the button 
+<code>b</code>
+, in the direction 
+<code>a</code>
+ degrees counter-clockwise from the x axis.
+</td>
+</tr>
+<tr>
+<td>
+<code>pad(d)</code>
+</td>
+<td>
+It takes a touch up to 
+<code>d</code>
+ mm outside its circle, 1.5 by default.
+</td>
+</tr>
+<tr>
+<td>
+<code>held()</code>
+</td>
+<td>
+Succeeds while a finger is on it.
+</td>
+</tr>
+<tr>
+<td>
+<code>arrived()</code>
+</td>
+<td>
+Succeeds if a finger went down on it or slid onto it in this frame.
+</td>
+</tr>
+<tr>
+<td>
+<code>enable(flag)</code>
+</td>
+<td>
+With a null 
+<code>flag</code>
+ it takes no touch, as during a cool-down, until it is enabled again.
+</td>
+</tr>
+<tr>
+<td>
+<code>refused()</code>
+</td>
+<td>
+Succeeds if a finger arrived in this frame while it was not enabled.
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+Its fields 
+<code>x</code>
+, 
+<code>y</code>
+ and 
+<code>r</code>
+ are its centre and radius in pixels.
+</p>
+<p>
+The program below is the ship of 
+<a href="utr34.html#sec-keys">section 2.1</a>
+ for two thumbs. The stick turns it, and the button holds the 
+<code>up</code>
+ key, which is its engine on a keyboard too. A tap on the scene pauses it, and so does a touch that is taken away.
+</p>
+<pre><code class="language-unicon"># touch.icn - fly a ship with a stick and a button on the screen.  The
+# stick turns it, the button or the up key is its engine, a tap on the
+# scene pauses and q ends it.  A mouse does for a finger.
+#
+#    touch [out.png]     draw one frame into a file, or fly
+#
+import graphics3d, game
+
+class Flight : GameLoop(ship, cam, stick, engine, hud)
+
+   method update(dt)
+      local a, h, v
+      # the stick turns the ship to its side, the further the faster
+      if a := stick.angle() then
+         ship.orientation_angles.addxyz(0, -90 * stick.push() * cos(dtor(a)) * dt, 0)
+      h := dtor(ship.orientation_angles.y)
+      v := ship.velocity
+      if keys.down(&quot;up&quot;) then                   # the key or the button
+         v.addxyz(20 * sin(h) * dt, 0, 20 * cos(h) * dt)
+      v.mul(exp(-0.8 * dt))
+      ship.step(dt)
+      cam.follow(ship, dt, 0.6)
+   end
+
+   method event(e)
+      case e of {
+         &quot;q&quot;: quit()
+         &amp;lrelease: if touch.tap() then paused := if /paused then 1 else &amp;null
+         }
+      if touch.interrupted() then paused := 1
+   end
+
+   method draw()
+      touch.draw(hud)
+      Refresh(window)
+   end
+
+initially(w)
+   self.GameLoop.initially(w)
+   ship := Ship(&quot;ship&quot;)
+   ship.set_locationxyz(0.0, 1.5, 0.0)
+   ship.render()
+   cam := Camera()
+   cam.distance := 4.5
+   hud := Clone(window, &quot;overlay=on&quot;)
+   touch := Touch(window, keys)
+   stick := touch.stick(&quot;left&quot;, 22, 9)
+   stick.place(20, 18)
+   engine := touch.button(&quot;up&quot;, 15)
+   engine.place(22, 20)
+end
+
+# what flies, facing along the z axis
+class Ship : MovingObject3D()
+   method render_details()
+      MeshBuilder(&quot;#d8dde6&quot;).
+         triangle(0, 0.3, 1.6, -0.5, 0, -0.9, 0.5, 0, -0.9).
+         triangle(0, 0.3, 1.6, 0, 0.6, -0.9, -0.5, 0, -0.9).
+         triangle(0, 0.3, 1.6, 0.5, 0, -0.9, 0, 0.6, -0.9).
+         color(&quot;#c8452e&quot;).
+         triangle(0.2, 0.1, 0.5, 1.5, 0, -1.0, 0.3, 0.1, -0.8).
+         triangle(-0.2, 0.1, 0.5, -0.3, 0.1, -0.8, -1.5, 0, -1.0).draw()
+   end
+initially(name)
+   self.MovingObject3D.initially(name)
+end
+
+procedure main(argv)
+   local game, i
+   &amp;window := open(&quot;Touch&quot;, &quot;gl&quot;, &quot;size=640,360&quot;, &quot;fovangle=50&quot;, &quot;gamma=1.0&quot;,
+                   &quot;resize=on&quot;) | stop(&quot;no 3D window: &quot;, &amp;errortext)
+   WAttrib(&quot;buffer=on&quot;)             # each frame is shown by Refresh()
+   WAttrib(&quot;light0=on, ambient #606878; diffuse #a8a49c; from 0.6,0.9,-0.6&quot;)
+   Skybox(&quot;#101830&quot;, &quot;#506890&quot;, &quot;#182030&quot;)
+   Fog(&quot;#506890&quot;, 40, 120)
+   Fg(&quot;emission #4f88bc; diffuse black; ambient black&quot;)
+   every i := -200 to 200 by 5 do {
+      DrawLine(i, 0, -200, i, 0, 200)
+      DrawLine(-200, 0, i, 200, 0, i)
+      }
+   Fg(&quot;emission black; diffuse white; ambient white&quot;)
+   game := Flight()
+   if *argv &gt; 0 then {
+      # one finger pushes the stick up and to the right, another is on
+      # the button, for a second and a half
+      put(Pending(), &amp;lpress, ior(100, ishift(1, 19)), 270,
+          &amp;ldrag, ior(125, ishift(1, 19)), 245,
+          &amp;lpress, ior(560, ishift(2, 19)), 285)
+      game.frame()
+      every 1 to 45 do game.update(1 / 30.0)
+      game.draw()
+      WriteImage(argv[1]) | stop(&quot;cannot write &quot;, argv[1])
+      }
+   else game.run()
+end
+</code></pre>
+<figure class="figure" id="figure-figure-2-one-finger-pushes-the-stick-up-and-to-the-right-another-holds-the-button">
+<img src="utr34/touch.png" alt="A ship over a grid, a stick at the lower left and a button at the lower right">
+<figcaption>Figure 2: One finger pushes the stick up and to the right, another holds the button.</figcaption>
+</figure>
+<h3 id="sec-phone">
+2.3 The Screen of a Phone
+</h3>
+<p>
+Two attributes of a window say what a program needs to know of the screen it is on, and 
+<code>Touch</code>
+ goes by them. They can only be read; to set one is run-time error 147, as for 
+<code>displaywidth</code>
+.
+</p>
+<p>
+<code>WAttrib(w, &quot;dpi&quot;)</code>
+ is the number of the window's pixels in an inch, an integer. It is nominal, the size that the system wants things to look, not a measure of the glass: on Android 160 times the display's scale, on an iPhone 163 and on an iPad 132 for a pixel that is one point, and on a desktop 96 times the display's scale.
+</p>
+<p>
+<code>WAttrib(w, &quot;safearea&quot;)</code>
+ is the part of the window that is clear of notches, rounded corners and system bars, as 
+<code>WxH+X+Y</code>
+, the form of 
+<code>geometry</code>
+. On a desktop it is the whole window. When it changes, as when the phone is turned over, the window gets a 
+<code>&amp;resize</code>
+ event, even if its size stays the same.
+</p>
+<p>
+The window of a program on a phone is the safe area of the screen, with black around it, and its 
+<code>safearea</code>
+ is all of it. With 
+<code>fullscreen=on</code>
+, given to 
+<code>open()</code>
+ or set later, the window fills the screen under the notch too, and 
+<code>safearea</code>
+ says where there is room for what must be seen and touched. The scene of a game then reaches the edges of the screen, and its controls do not:
+</p>
+<pre><code class="language-unicon">w := open(&quot;Game&quot;, &quot;gl&quot;, &quot;size=960,540&quot;, &quot;fullscreen=on&quot;, &quot;resize=on&quot;)
+</code></pre>
+<p>
+<code>Alert(w, volume)</code>
+ vibrates on a phone. 
+<code>volume</code>
+, from 0 to 100, is how strong, and on Android how long, from 10 to 120 milliseconds; it is 50 if omitted. On an iPhone it is a light, a medium or a heavy impact. On a device that cannot vibrate nothing happens and 
+<code>Alert()</code>
+ succeeds. 
+<code>Touch.buzz()</code>
+ calls it.
+</p>
 <h2 id="sec-moving">
 3. Objects that Move
 </h2>
@@ -1291,9 +2059,9 @@ procedure main(argv)
    else game.run()
 end
 </code></pre>
-<figure class="figure" id="figure-figure-2-the-fountain-after-three-seconds">
+<figure class="figure" id="figure-figure-3-the-fountain-after-three-seconds">
 <img src="utr34/fountain.png" alt="Boxes, balls and cones that fly up and fall down">
-<figcaption>Figure 2: The fountain after three seconds.</figcaption>
+<figcaption>Figure 3: The fountain after three seconds.</figcaption>
 </figure>
 <h2 id="sec-camera">
 4. The Camera
@@ -1535,9 +2303,9 @@ procedure draw_car(o)
    m.draw()
 end
 </code></pre>
-<figure class="figure" id="figure-figure-3-follow-as-it-is-and-after-orbit-and-zoom">
+<figure class="figure" id="figure-figure-4-follow-as-it-is-and-after-orbit-and-zoom">
 <img src="utr34/views.png" alt="A car on a road from four sides">
-<figcaption>Figure 3: follow() as it is, and after orbit() and zoom().</figcaption>
+<figcaption>Figure 4: follow() as it is, and after orbit() and zoom().</figcaption>
 </figure>
 <h3 id="sec-screen">
 4.1 Points and Pixels
@@ -1683,9 +2451,9 @@ procedure main(argv)
    else game.run()
 end
 </code></pre>
-<figure class="figure" id="figure-figure-4-names-from-to-screen-and-flags-from-ground-at">
+<figure class="figure" id="figure-figure-5-names-from-to-screen-and-flags-from-ground-at">
 <img src="utr34/labels.png" alt="A tower, a tent and a well with their names, and two flags">
-<figcaption>Figure 4: Names from to_screen(), and flags from ground_at().</figcaption>
+<figcaption>Figure 5: Names from to_screen(), and flags from ground_at().</figcaption>
 </figure>
 <h2 id="sec-land">
 5. The Land
@@ -1886,9 +2654,9 @@ procedure tone(x, y, z, slope)
           else mixcolor(&quot;#5f8f3a&quot;, &quot;#3c5f33&quot;, y / 15.0) # grass
 end
 </code></pre>
-<figure class="figure" id="figure-figure-5-an-island-of-193-by-193-points">
+<figure class="figure" id="figure-figure-6-an-island-of-193-by-193-points">
 <img src="utr34/island.png" alt="A mountainous island in a blue sea">
-<figcaption>Figure 5: An island of 193 by 193 points.</figcaption>
+<figcaption>Figure 6: An island of 193 by 193 points.</figcaption>
 </figure>
 <h3 id="sec-noise">
 5.1 Noise and Colors
@@ -1961,9 +2729,9 @@ procedure map_color(h)
           else mixcolor(&quot;#8a6f45&quot;, &quot;white&quot;, (h - 0.65) / 0.2)
 end
 </code></pre>
-<figure class="figure" id="figure-figure-6-the-same-place-with-more-and-more-octaves">
+<figure class="figure" id="figure-figure-7-the-same-place-with-more-and-more-octaves">
 <img src="utr34/octaves.png" alt="Four gray patterns with more and more detail, and four maps">
-<figcaption>Figure 6: The same place with more and more octaves.</figcaption>
+<figcaption>Figure 7: The same place with more and more octaves.</figcaption>
 </figure>
 <h2 id="sec-mesh">
 6. Meshes of Many Shapes
@@ -2224,9 +2992,9 @@ procedure tree(m, x, z, s)
    m.ball(x, 2.1 * s, z, 1.0 * s, 1.3 * s, 1.0 * s, 10)
 end
 </code></pre>
-<figure class="figure" id="figure-figure-7-the-village-has-12500-triangles-in-a-single-mesh">
+<figure class="figure" id="figure-figure-8-the-village-has-12500-triangles-in-a-single-mesh">
 <img src="utr34/village.png" alt="Houses around a church, among trees">
-<figcaption>Figure 7: The village has 12500 triangles in a single mesh.</figcaption>
+<figcaption>Figure 8: The village has 12500 triangles in a single mesh.</figcaption>
 </figure>
 <h2 id="sec-obstacles">
 7. Obstacles
@@ -2402,9 +3170,9 @@ procedure main(argv)
    else Event(w)
 end
 </code></pre>
-<figure class="figure" id="figure-figure-8-the-paths-of-nine-balls-between-rocks">
+<figure class="figure" id="figure-figure-9-the-paths-of-nine-balls-between-rocks">
 <img src="utr34/paths.png" alt="Lines from left to right that bend around gray circles">
-<figcaption>Figure 8: The paths of nine balls between rocks.</figcaption>
+<figcaption>Figure 9: The paths of nine balls between rocks.</figcaption>
 </figure>
 <h2 id="sec-actor">
 8. Characters
@@ -2717,7 +3485,7 @@ class Robots : GameLoop(all, greeter, runner, cam, middle)
       local r
       every r := !all do {
          r.step(dt)
-         if r ~=== greeter &amp; /greeter.playing &amp;
+         if r ~=== greeter &amp; /greeter.act &amp;
             r.loc.distance_to(greeter.loc) &lt; 4 then
             greeter.play(&quot;Wave&quot;)
          }
@@ -2794,9 +3562,9 @@ procedure main(argv)
    else game.run()
 end
 </code></pre>
-<figure class="figure" id="figure-figure-9-the-robot-in-front-waves-at-the-two-that-pass">
+<figure class="figure" id="figure-figure-10-the-robot-in-front-waves-at-the-two-that-pass">
 <img src="utr34/robots.png" alt="Five robots and three crates, one robot waving">
-<figcaption>Figure 9: The robot in front waves at the two that pass.</figcaption>
+<figcaption>Figure 10: The robot in front waves at the two that pass.</figcaption>
 </figure>
 <p>
 The hero of a game goes where the player steers it. 
@@ -2862,22 +3630,6 @@ initially(name, file, p)
    player := p
 end
 </code></pre>
-<p>
-<code>goalx</code>
- and 
-<code>goalz</code>
- are where the character goes, and 
-<code>goalspeed</code>
- how fast. 
-<code>speed</code>
- is its speed now, 
-<code>playing</code>
- the animation that 
-<code>play()</code>
- shows, or the null value, and 
-<code>playtime</code>
- the seconds of it that are left.
-</p>
 <p>
 <code>angle_between(a, b)</code>
  returns the turn from heading 
@@ -3359,9 +4111,9 @@ procedure main(argv)
    else game.run()
 end
 </code></pre>
-<figure class="figure" id="figure-figure-10-the-first-wave-a-note-at-the-top-and-a-line-that-is-said">
+<figure class="figure" id="figure-figure-11-the-first-wave-a-note-at-the-top-and-a-line-that-is-said">
 <img src="utr34/briefing.png" alt="A ship, rocks ahead of it, a line at the top and one at the bottom">
-<figcaption>Figure 10: The first wave: a note at the top, and a line that is said.</figcaption>
+<figcaption>Figure 11: The first wave: a note at the top, and a line that is said.</figcaption>
 </figure>
 <h2 id="sec-world">
 10. Scenes
@@ -3389,7 +4141,7 @@ end
  stays as it is.
 </p>
 <pre><code class="language-text">world := World()
-world.include(&quot;camp.yaml&quot;) | stop(world.problem)
+world.include(&quot;camp.scene&quot;) | stop(world.problem)
 ...
 world.step(dt)               # in update(dt)
 </code></pre>
@@ -3397,49 +4149,43 @@ world.step(dt)               # in update(dt)
 10.1 Scene Files
 </h3>
 <p>
-A scene file is a YAML file. Each word at its top level adds one kind of thing:
+A scene file is a text file with one word and its values in each line:
 </p>
-<pre><code class="language-yaml">include: shapes.yaml
-sky: {top: &quot;#3f78b8&quot;, horizon: &quot;#d4e4ee&quot;, bottom: &quot;#8a8f80&quot;}
-sun: {from: [0.6, 0.7, -0.4], ambient: &quot;#8c98ac&quot;}
-land: {size: 100, high: 14, hills: 22}
-spots:
-  camp: {at: [0, 0], r: 6, label: The Camp}
-  lake: {at: [30, 12], r: 4}
-paths:
-  - {color: &quot;#a08a62&quot;, width: 2, spots: [camp, lake]}
-shapes:
-  tree:
-    - color: &quot;#5b4030&quot;
-    - cone: {at: [0, 0, 0], height: 1.6, bottom: 0.22, top: 0.16, sides: 6}
-    - color: &quot;#1f4a24..#4c7a31&quot;    # another green for each tree
-    - cone: {at: [0, 1.2, 0], height: 2.4, bottom: 1.3}
-place:
-  - {shape: hut, at: [2, 3], turn: 40}
-scatter:
-  - {shape: tree, n: 160, small: 0.7, large: 1.3, clear: 4}
-actors:
-  guard: {file: robot.x, at: [4, 5], says: Halt!, patrol: [camp, lake]}
+<pre><code class="language-text">include  shapes.scene
+sky      #3f78b8 #d4e4ee #8a8f80
+sun      0.6 0.7 -0.4  ambient=#8c98ac
+spot     camp   0  0  6  label=&quot;The Camp&quot;
+spot     lake  30 12  4
+path     #a08a62 2  camp lake
+land     100 high=14 hills=22
+shape    tree
+  color  #5b4030
+  cone   0 0 0  1.6 0.22 0.16 6
+  color  #1f4a24..#4c7a31         # another green for each tree
+  cone   0 1.2 0  2.4 1.3
+scatter  tree 160 0.7 1.3 clear=4
+place    hut 2 3 turn=40
+actor    guard robot.x 4 5 says=&quot;Halt!&quot; patrol=camp,lake
 </code></pre>
 <p>
-A color that begins with 
+Blanks separate the values. A value with blanks in it is written in quotes. The values are those of the word in the table below, in its order. A value can also be given by its name, as in 
+<code>turn=40</code>
+ or 
+<code>label=&quot;The Camp&quot;</code>
+, so those before it that are not needed can be left out. A 
 <code>#</code>
- is written in quotes, because YAML takes what follows a blank and a 
-<code>#</code>
- as a comment. Numbers that belong together, such as the x and z of a place, are in brackets.
+ with a blank after it begins a comment.
 </p>
 <p>
-A word that a scene has once, such as 
-<code>land</code>
-, is followed by its values. 
-<code>spots</code>
-, 
-<code>shapes</code>
- and 
-<code>actors</code>
- have the name of each spot, shape and actor before its values. The others are lists, with a 
-<code>-</code>
- before each entry.
+Each word is also a method of 
+<code>World</code>
+ with the same parameters, so a program can add to a scene that it has read, or build one without a file. The words that belong to a shape are methods of the 
+<code>MeshBuilder</code>
+ that 
+<code>shape()</code>
+ returns (
+<a href="utr34.html#sec-mesh">section 6</a>
+).
 </p>
 <table>
 <thead>
@@ -3455,15 +4201,15 @@ What it adds
 <tbody>
 <tr>
 <td>
-<code>include</code>
+<code>include file</code>
 </td>
 <td>
-What another scene file, or each file in a list, says. Its name is relative to the directory of the file that includes it, or to the current one, or has all of its path.
+What another scene file says. Its name is relative to the directory of the file that includes it, or to the current one, or has all of its path.
 </td>
 </tr>
 <tr>
 <td>
-<code>seed</code>
+<code>seed n</code>
 </td>
 <td>
 Another land, and other places for what is scattered, for each whole number. It is 0 by default.
@@ -3471,17 +4217,15 @@ Another land, and other places for what is scattered, for each whole number. It 
 </tr>
 <tr>
 <td>
-<code>sky: {top, horizon, bottom}</code>
+<code>sky top horizon bottom</code>
 </td>
 <td>
-The colors of the sky. The name of a picture for 
-<code>top</code>
-, with nothing else, puts that around the scene.
+The colors of the sky. One value that is the name of a picture puts that around the scene.
 </td>
 </tr>
 <tr>
 <td>
-<code>sun: {from: [x, y, z], color, ambient}</code>
+<code>sun x y z color ambient</code>
 </td>
 <td>
 A light that shines from the direction x, y, z.
@@ -3489,7 +4233,7 @@ A light that shines from the direction x, y, z.
 </tr>
 <tr>
 <td>
-<code>fog: {color, near, far}</code>
+<code>fog color near far</code>
 </td>
 <td>
 Fog on all of the scene.
@@ -3497,7 +4241,7 @@ Fog on all of the scene.
 </tr>
 <tr>
 <td>
-<code>shadows: {amount, size}</code>
+<code>shadows amount size</code>
 </td>
 <td>
 Shadows, as 
@@ -3507,17 +4251,47 @@ Shadows, as
 </tr>
 <tr>
 <td>
-<code>effects: - {kind, amount, color}</code>
+<code>effect kind amount color</code>
 </td>
 <td>
-Effects on the whole picture, as of 
+An effect on the whole picture, as of 
 <code>Effect()</code>
 .
 </td>
 </tr>
 <tr>
 <td>
-<code>land: {size, high, hills, low, top, steep}</code>
+<code>light x z up color reach</code>
+</td>
+<td>
+A lamp 
+<code>up</code>
+ units above the ground, 2.5 by default, which is half as bright 
+<code>reach</code>
+ units away, 8 by default. A scene has up to seven.
+</td>
+</tr>
+<tr>
+<td>
+<code>spot name x z r</code>
+</td>
+<td>
+A place with a name. The land is level within 
+<code>r</code>
+ units of it, and nothing is scattered there.
+</td>
+</tr>
+<tr>
+<td>
+<code>path color width name1 name2 ...</code>
+</td>
+<td>
+A path from one spot to the next.
+</td>
+</tr>
+<tr>
+<td>
+<code>land size high hills low top steep</code>
 </td>
 <td>
 A square land around 0, 0, 
@@ -3531,7 +4305,7 @@ A square land around 0, 0,
 </tr>
 <tr>
 <td>
-<code>water: {y, color}</code>
+<code>water y color</code>
 </td>
 <td>
 Water that is 
@@ -3541,47 +4315,33 @@ Water that is
 </tr>
 <tr>
 <td>
-<code>spots: name: {at: [x, z], r}</code>
+<code>shape name file solid</code>
 </td>
 <td>
-A place with a name. The land is level within 
-<code>r</code>
- units of it, and nothing is scattered there.
-</td>
-</tr>
-<tr>
-<td>
-<code>paths: - {color, width, spots: [name1, name2, ...]}</code>
-</td>
-<td>
-A path from one spot to the next, 2 units wide by default.
-</td>
-</tr>
-<tr>
-<td>
-<code>shapes: name:</code>
-</td>
-<td>
-A shape: the list of its parts, or the file of a model (
+Begins a shape, or with a file names the model in it (
 <a href="utr34.html#sec-shapes">section 10.2</a>
 ).
 </td>
 </tr>
 <tr>
 <td>
-<code>lights: - {at: [x, z], up, color, reach}</code>
+<code>color</code>
+, 
+<code>box</code>
+, 
+<code>cone</code>
+, 
+<code>ball</code>
+, 
+<code>roof</code>
 </td>
 <td>
-A lamp 
-<code>up</code>
- units above the ground, 2.5 by default, which is half as bright 
-<code>reach</code>
- units away, 8 by default. A scene has up to seven.
+Add to the shape above them.
 </td>
 </tr>
 <tr>
 <td>
-<code>place: - {shape, at: [x, z], turn, scale, name, tag, up}</code>
+<code>place shape x z turn scale name tag up</code>
 </td>
 <td>
 A copy of a shape on the ground at x, z, turned by 
@@ -3597,7 +4357,7 @@ A copy of a shape on the ground at x, z, turned by
 </tr>
 <tr>
 <td>
-<code>scatter: - {shape, n, small, large, clear, around, reach}</code>
+<code>scatter shape n small large clear around reach</code>
 </td>
 <td>
 <code>n</code>
@@ -3616,7 +4376,7 @@ A copy of a shape on the ground at x, z, turned by
 </tr>
 <tr>
 <td>
-<code>actors: name: {file, at: [x, z], turn, scale, tag}</code>
+<code>actor name file x z turn scale tag</code>
 </td>
 <td>
 A character (
@@ -3626,7 +4386,7 @@ A character (
 </tr>
 <tr>
 <td>
-<code>particles: - {kind, at: [x, z], up}</code>
+<code>particles kind x z up</code>
 </td>
 <td>
 Smoke, a flame or the like, as 
@@ -3637,74 +4397,38 @@ Smoke, a flame or the like, as
 </tbody>
 </table>
 <p>
-The first value of a word can stand alone, as in 
-<code>seed: 7</code>
-, 
-<code>land: 100</code>
- or 
-<code>sky: evening.jpg</code>
-. The names of pictures and models are relative to the directory of the scene file, or to the current one.
+The names of pictures and models are relative to the directory of the scene file, or to the current one.
 </p>
 <p>
-The words of a file can be in any order. The land is made with all spots and paths of the file, and what is scattered keeps off everything that the file places.
-</p>
-<p>
-Each of these is also a method of 
-<code>World</code>
-: 
-<code>seed()</code>
+The lines of a file can be in any order, except that 
+<code>color</code>
 , 
-<code>sky()</code>
+<code>box</code>
 , 
-<code>sun()</code>
+<code>cone</code>
 , 
-<code>fog()</code>
-, 
-<code>shadows()</code>
-, 
-<code>effect()</code>
-, 
-<code>land()</code>
-, 
-<code>water()</code>
-, 
-<code>spot()</code>
-, 
-<code>path()</code>
-, 
-<code>shape()</code>
-, 
-<code>light()</code>
-, 
-<code>place()</code>
-, 
-<code>scatter()</code>
-, 
-<code>actor()</code>
+<code>ball</code>
  and 
-<code>particles()</code>
-. A program can add to a scene that it has read, or build one without a file. The parameters are the values in the order of the table, after the name if there is one, and with x, y and z on their own:
+<code>roof</code>
+ follow their 
+<code>shape</code>
+. The land is made with all spots and paths of the file, the fog covers the land wherever its line stands, and what is scattered keeps off everything that the file places.
 </p>
-<pre><code class="language-text">spot(&quot;camp&quot;, 0, 0, 6)
-path(&quot;#a08a62&quot;, 2, &quot;camp&quot;, &quot;lake&quot;)
-place(&quot;hut&quot;, 2, 3, 40)
-</code></pre>
 <p>
 <code>include()</code>
- fails if a file cannot be read or something in it makes no sense. The field 
+ fails if a file cannot be read or one of its lines makes no sense. The field 
 <code>problem</code>
- then says where and why, with the line if the file is not YAML, and with the word and the name or the number of the entry otherwise:
+ then says where and why:
 </p>
-<pre><code class="language-text">camp.yaml:12: Expected terminating } for YAML flow mapping
-camp.yaml:14: a color is written in quotes, as &quot;#3f78b8&quot;
-camp.yaml: place 2: no shape &quot;tre&quot;
-camp.yaml: scatter 1: has no &quot;clera&quot;
-camp.yaml: actors: guard: no file &quot;robott.x&quot;
+<pre><code class="language-text">camp.scene:12: no shape &quot;tre&quot;
+camp.scene:13: scatter has no &quot;clera&quot;
 </code></pre>
 <p>
-A value that is given twice, a name with nothing after it, and a second 
+A quote that is not closed, a value of the word that is given by its name with nothing after the 
+<code>=</code>
+, and a second 
 <code>land</code>
- in a file that is included are such mistakes as well. So are a land or hills of no size and a light of no reach. What comes before the mistake may have been carried out. A method that cannot do what it is told also fails and sets 
+ in a file are such mistakes as well. So are a land or hills of no size and a light of no reach. The lines before that one may have been carried out. A method that cannot do what it is told also fails and sets 
 <code>problem</code>
 . The land is made when the first thing is put on it. After that 
 <code>seed()</code>
@@ -3735,105 +4459,27 @@ A shape is made once and copied by
 <code>place</code>
  and 
 <code>scatter</code>
-. One kind is a list of parts, each of which is a call of the 
-<code>MeshBuilder</code>
- that 
-<code>shape()</code>
- returns (
-<a href="utr34.html#sec-mesh">section 6</a>
-):
-</p>
-<table>
-<thead>
-<tr>
-<th>
-Part
-</th>
-<th>
-What it adds
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>
-<code>color: c</code>
-</td>
-<td>
-The color of what follows it. A color written as 
+. One kind is built from boxes, cones, balls and roofs in the colors that 
+<code>color</code>
+ sets. A color written as 
 <code>c1..c2</code>
  is a different one between the two for each copy, so that no two trees of a wood are alike.
-</td>
-</tr>
-<tr>
-<td>
-<code>box: {at: [x, y, z], size: [dx, dy, dz]}</code>
-</td>
-<td>
-A box with its middle at x, y, z. One number for 
-<code>size</code>
- makes a cube.
-</td>
-</tr>
-<tr>
-<td>
-<code>cone: {at: [x, y, z], height, bottom, top, sides}</code>
-</td>
-<td>
-A cone that stands on x, y, z, with the radius 
-<code>bottom</code>
- below and 
-<code>top</code>
- above, 0 by default.
-</td>
-</tr>
-<tr>
-<td>
-<code>ball: {at: [x, y, z], r, sides}</code>
-</td>
-<td>
-A ball with its middle at x, y, z. Three numbers for 
-<code>r</code>
- are its radius along x, y and z.
-</td>
-</tr>
-<tr>
-<td>
-<code>roof: {at: [x, y, z], size: [dx, dy, dz]}</code>
-</td>
-<td>
-A roof of two slopes that stands on x, y, z.
-</td>
-</tr>
-</tbody>
-</table>
+</p>
 <p>
 The other kind is a model file of any format that 
 <code>DrawModel()</code>
  reads:
 </p>
-<pre><code class="language-yaml">shapes:
-  barrel: {file: barrel.gltf, solid: 0.4}
-place:
-  - {shape: barrel, at: [3, 4]}
-scatter:
-  - {shape: barrel, n: 12, around: camp, reach: 9}
+<pre><code class="language-text">shape    barrel barrel.gltf solid=0.4
+place    barrel 3 4
+scatter  barrel 12 around=camp reach=9
 </code></pre>
 <p>
 <code>solid</code>
  is the radius of the obstacle that a copy is for the characters, at a scale of 1. Without it, a built shape is in the way as far as it reaches below a height of 1, so that one walks under a roof or the crown of a tree, and a model is not in the way. 
 <code>solid=0</code>
- makes a built shape free to walk through, whose parts are then given as 
-<code>parts</code>
-:
+ makes a built shape free to walk through.
 </p>
-<pre><code class="language-yaml">shapes:
-  grass:
-    solid: 0
-    parts:
-      - color: &quot;#4c7a31&quot;
-      - cone: {at: [0, 0, 0], height: 0.4, bottom: 0.1, sides: 3}
-</code></pre>
 <p>
 All copies of built shapes that have no name become one mesh, so a wood of thousands of trees is drawn as one entry of the display list. A model is drawn once into a section, and each copy shows that section.
 </p>
@@ -3997,39 +4643,44 @@ The fields
 .
 </p>
 <p>
-In a file, a value of a spot, an actor or an entry of 
+On the lines 
+<code>spot</code>
+, 
 <code>place</code>
- that is not in the table above is a property. 
+ and 
+<code>actor</code>
+ of a file, a name that the word does not have is a property. 
 <code>about()</code>
- returns the properties, and a program adds what it wants to keep with a thing:
+ returns the properties as strings, and a program adds what it wants to keep with a thing:
 </p>
-<pre><code class="language-yaml">spots:
-  mill: {at: [30, 34], r: 6, label: The Old Mill}
-place:
-  - {shape: chest, at: [4, 2], holds: [gold, a key]}
-actors:
-  guard: {file: robot.x, at: [0, 20], says: Halt!}
+<pre><code class="language-text">spot     mill 30 34 6  label=&quot;The Old Mill&quot;
+place    chest 4 2  holds=gold locked=yes
+actor    guard robot.x 0 20  says=&quot;Halt!&quot;
 </code></pre>
 <pre><code class="language-text">say(guard.label, about(guard)[&quot;says&quot;])
 note(about(&quot;mill&quot;)[&quot;label&quot;])
 about(chest)[&quot;opened&quot;] := time
 </code></pre>
 <p>
-A copy with properties and no name is a thing whose name is that of its shape and a number, as in 
+A 
+<code>place</code>
+ with properties and no name is a thing whose name is that of its shape and a number, as in 
 <code>chest 1</code>
 .
 </p>
 <p>
-Three properties tell an actor what to do, as the methods of 
+Three names on 
+<code>actor</code>
+ tell a character what to do, as the methods of 
 <code>Actor</code>
  do: 
-<code>wander: r</code>
+<code>wander=r</code>
  within 
 <code>r</code>
  units of where it stands, 
-<code>patrol: [spot1, spot2, ...]</code>
- from place to place, each the name of a spot or a thing or an x and z in brackets, and 
-<code>follow: name</code>
+<code>patrol=spot1,spot2,...</code>
+ from place to place, and 
+<code>follow=name</code>
  behind another thing. They take effect when all of the file is there.
 </p>
 <p>
@@ -4062,43 +4713,39 @@ The field
 10.4 Words of a Program
 </h3>
 <p>
-A word that 
+A line whose word 
 <code>World</code>
  does not have is passed to 
-<code>other_word(word, value)</code>
-, with the value as Unicon's YAML library gives it: a string, a number, a list or a table. For a list the method is called with each entry. A class made from 
+<code>other_word(word, values, named)</code>
+, with the list of its values and the table of those that have a name, all as strings. A class made from 
 <code>World</code>
  replaces this method to give scene files words of its own. A word that it does not know goes on to the method of 
 <code>World</code>
 , which fails with 
-<code>no word of a scene</code>
+<code>no word</code>
 .
 </p>
 <pre><code class="language-unicon">class Valley : World(music)
-   method other_word(word, value)
+   method other_word(word, values, named)
       case word of {
-         &quot;chests&quot;: return chest(value[&quot;wood&quot;], value[&quot;at&quot;], value[&quot;holds&quot;])
-         &quot;music&quot;:  return music := value
+         &quot;chest&quot;: return chest(values[1], numeric(values[2]),
+                               numeric(values[3]), named[&quot;holds&quot;])
+         &quot;music&quot;: return music := values[1]
          }
-      return self.World.other_word(word, value)
+      return self.World.other_word(word, values, named)
    end
    ...
 end
 </code></pre>
-<pre><code class="language-yaml">music: evening.ogg
-chests:
-  - {wood: oak, at: [4, 2], holds: gold}
+<pre><code class="language-text">music    evening.ogg
+chest    oak 4 2 holds=gold
 </code></pre>
 <p>
-These words are carried out after 
+These lines are carried out with those of 
 <code>place</code>
  and 
-<code>actors</code>
-, when the land and the shapes of the file are there. If the method fails, so does 
-<code>include()</code>
-, with what the method put into 
-<code>problem</code>
-.
+<code>actor</code>
+, when the land and the shapes of the file are there.
 </p>
 <h3 id="sec-air">
 10.5 Light and Air that Change
@@ -4140,7 +4787,7 @@ end
 </code></pre>
 <p>
 <code>light()</code>
- returns the number of the lamp, from 1 to 7, in the order of the calls or of the entries in a file. It is the number of a light of the window, so 
+ returns the number of the lamp, from 1 to 7, in the order of the calls or of the lines in a file. It is the number of a light of the window, so 
 <code>WAttrib(&quot;light1=off&quot;)</code>
  puts the first lamp out and 
 <code>&quot;light1=on&quot;</code>
@@ -4151,19 +4798,19 @@ end
 </h3>
 <p>
 <code>clear()</code>
- empties the window and forgets the scene: the land, the shapes, the spots, the things, the lamps, the fog and the sky. Scripts, the time, the keys and the words on the screen stay. A program whose camera has the land and the obstacles of the scene in its fields 
+ empties the window and forgets the scene: the land, the shapes, the spots, the things, the lamps, the fog and the sky. Scripts, the time, the keys and the words on the screen stay. A camera whose fields 
 <code>ground</code>
  and 
 <code>obstacles</code>
- sets them again, to 
+ were those of the old scene is given the new ones, 
 <code>ground()</code>
  and 
 <code>obstacles</code>
- of the new one. One script can therefore lead through all scenes of a game:
+. One script can therefore lead through all scenes of a game:
 </p>
 <pre><code class="language-unicon">method game()
    local f
-   every f := &quot;meadow.yaml&quot; | &quot;mill.yaml&quot; do {
+   every f := &quot;meadow.scene&quot; | &quot;mill.scene&quot; do {
       cancel()                    # the scripts of the scene before
       clear()
       include(f) | stop(problem)
@@ -4190,124 +4837,94 @@ A script cannot be saved to a file. A game that saves keeps what has happened in
 <p>
 The next example has a valley with a village and a mill. The scene file:
 </p>
-<pre><code class="language-yaml"># watch.yaml - a valley with a village, a mill and a pond, for watch.icn
+<pre><code class="language-text"># watch.scene - a valley with a village, a mill and a pond, for watch.icn
 
-include: shapes.yaml
+include  shapes.scene
 
-sky: {top: &quot;#3f78b8&quot;, horizon: &quot;#dce8f0&quot;, bottom: &quot;#7a8478&quot;}
-sun: {from: [0.5, 0.8, -0.6], color: &quot;#fff0d0&quot;, ambient: &quot;#a8b0b8&quot;}
-fog: {color: &quot;#dce8f0&quot;, near: 90, far: 220}
-shadows: {amount: 0.45, size: 70}
-effects:
-  - {kind: bloom, amount: 0.12}
+sky      #3f78b8 #dce8f0 #7a8478
+sun      0.5 0.8 -0.6  color=#fff0d0 ambient=#a8b0b8
+fog      #dce8f0 90 220
+shadows  0.45 70
+effect   bloom 0.12
 
 # places, where the land is level
-spots:
-  square: {at: [0, 0], r: 9, label: The Square}
-  gate: {at: [0, 22], r: 3, label: The Gate}
-  mill: {at: [30, 34], r: 6, label: The Old Mill}
-  pond: {at: [-34, 14], r: 3, label: The Pond}
-paths:
-  - {color: &quot;#a08a62&quot;, width: 2.4, spots: [square, gate, mill]}
-  - {color: &quot;#a08a62&quot;, width: 1.8, spots: [square, pond]}
+spot     square   0   0  9  label=&quot;The Square&quot;
+spot     gate     0  22  3  label=&quot;The Gate&quot;
+spot     mill    30  34  6  label=&quot;The Old Mill&quot;
+spot     pond   -34  14  3  label=&quot;The Pond&quot;
+path     #a08a62 2.4  square gate mill
+path     #a08a62 1.8  square pond
 
-land: {size: 150, high: 13, hills: 30}
-water: {y: 1.6}
+land     150 high=13 hills=30
+water    1.6
 
 # a model is a shape too
-shapes:
-  statue: {file: ../../../uni/3d/models/robot.x, solid: 0.6}
+shape    statue ../../../uni/3d/models/robot.x solid=0.6
 
-place:
-  - {shape: hut, at: [-6, -5], turn: 40}
-  - {shape: hut, at: [6, -6], turn: -35}
-  - {shape: hut, at: [-7, 5], turn: 120}
-  - {shape: hut, at: [8, 4], turn: -90}
-  - {shape: statue, at: [3, 9], turn: 200, scale: 0.8}
-  - {shape: tower, at: [30, 36]}
-  - {shape: sails, at: [30, 33.6], name: sails, up: 6.4}
-  - {shape: post, at: [-2, 22]}
-  - {shape: post, at: [2, 22]}
-lights:
-  - {at: [-2, 22], up: 2.7, color: &quot;#ffcf70&quot;}
-  - {at: [2, 22], up: 2.7, color: &quot;#ffcf70&quot;}
-scatter:
-  - {shape: tree, n: 260, small: 0.7, large: 1.6, clear: 4}
-  - {shape: rock, n: 50, small: 0.5, large: 1.8, clear: 4}
-  - {shape: rock, n: 14, small: 0.3, large: 0.7, around: pond, reach: 9}
+place    hut   -6  -5   turn=40
+place    hut    6  -6   turn=-35
+place    hut   -7   5   turn=120
+place    hut    8   4   turn=-90
+place    statue 3 9     turn=200 scale=0.8
+place    tower 30  36
+place    sails 30  33.6 name=sails up=6.4
+place    post  -2  22
+place    post   2  22
+light    -2  22  up=2.7 color=#ffcf70
+light     2  22  up=2.7 color=#ffcf70
+scatter  tree  260  0.7 1.6  clear=4
+scatter  rock   50  0.5 1.8  clear=4
+scatter  rock   14  0.3 0.7  around=pond reach=9
 
-particles:
-  - {kind: smoke, at: [6, -6], up: 4.2}
+particles smoke  6 -6  up=4.2
 
-actors:
-  guard:
-    file: ../../../uni/3d/models/robot.x
-    at: [0, 20]
-    turn: 180
-    scale: 0.45
-    tag: people
-    says: Halt!  Who goes there?
-  miller:
-    file: ../../../uni/3d/models/robot.x
-    at: [26.5, 30.5]
-    turn: 215
-    scale: 0.45
-    tag: people
-    says: You came!  My lamp is out, and the stairs are steep.
-  tinker:
-    file: ../../../uni/3d/models/robot.x
-    at: [-8, 12]
-    scale: 0.4
-    tag: people
-    wander: 6
-  you:
-    file: ../../../uni/3d/models/robot.x
-    at: [0, 0]
-    scale: 0.45
+actor    guard   ../../../uni/3d/models/robot.x  0 20  turn=180 scale=0.45 tag=people says=&quot;Halt!  Who goes there?&quot;
+actor    miller  ../../../uni/3d/models/robot.x  26.5 30.5  turn=215 scale=0.45 tag=people says=&quot;You came!  My lamp is out, and the stairs are steep.&quot;
+actor    tinker  ../../../uni/3d/models/robot.x  -8 12  scale=0.4 tag=people wander=6
+actor    you     ../../../uni/3d/models/robot.x  0 0  scale=0.45
 </code></pre>
 <p>
 It includes the shapes:
 </p>
-<pre><code class="language-yaml"># shapes.yaml - the shapes of the village, for watch.yaml
+<pre><code class="language-text"># shapes.scene - the shapes of the village, for watch.scene
 
-shapes:
-  hut:
-    - color: &quot;#d9c7a0..#b8956a&quot;
-    - box: {at: [0, 1.2, 0], size: [4.4, 2.4, 3.4]}
-    - color: &quot;#7a4a30&quot;
-    - roof: {at: [0, 2.4, 0], size: [5.2, 1.7, 4.2]}
-    - color: &quot;#4a3526&quot;
-    - box: {at: [0, 0.8, 1.72], size: [0.9, 1.6, 0.1]}
+shape hut
+  color  #d9c7a0..#b8956a
+  box    0 1.2 0  4.4 2.4 3.4
+  color  #7a4a30
+  roof   0 2.4 0  5.2 1.7 4.2
+  color  #4a3526
+  box    0 0.8 1.72  0.9 1.6 0.1
 
-  tower:
-    - color: &quot;#cfc4ae&quot;
-    - cone: {at: [0, 0, 0], height: 7, bottom: 2.2, top: 1.5, sides: 14}
-    - color: &quot;#6b3a2c&quot;
-    - cone: {at: [0, 7, 0], height: 2, bottom: 1.9, sides: 14}
+shape tower
+  color  #cfc4ae
+  cone   0 0 0  7 2.2 1.5 14
+  color  #6b3a2c
+  cone   0 7 0  2 1.9 0 14
 
-  sails:
-    - color: &quot;#e9dcc0&quot;
-    - box: {at: [0, 2, 0], size: [0.7, 3.6, 0.08]}
-    - box: {at: [0, -2, 0], size: [0.7, 3.6, 0.08]}
-    - box: {at: [2, 0, 0], size: [3.6, 0.7, 0.08]}
-    - box: {at: [-2, 0, 0], size: [3.6, 0.7, 0.08]}
+shape sails
+  color  #e9dcc0
+  box    0 2 0  0.7 3.6 0.08
+  box    0 -2 0  0.7 3.6 0.08
+  box    2 0 0  3.6 0.7 0.08
+  box    -2 0 0  3.6 0.7 0.08
 
-  post:
-    - color: &quot;#5a4632&quot;
-    - cone: {at: [0, 0, 0], height: 2.6, bottom: 0.18, top: 0.18, sides: 8}
-    - color: &quot;#ffcf70&quot;
-    - ball: {at: [0, 2.7, 0], r: 0.22}
+shape post
+  color  #5a4632
+  cone   0 0 0  2.6 0.18 0.18 8
+  color  #ffcf70
+  ball   0 2.7 0  0.22
 
-  tree:
-    - color: &quot;#5b4030&quot;
-    - cone: {at: [0, 0, 0], height: 1.6, bottom: 0.24, top: 0.16, sides: 6}
-    - color: &quot;#1f4a24..#5c7a31&quot;
-    - cone: {at: [0, 1.2, 0], height: 2.6, bottom: 1.4, sides: 9}
-    - cone: {at: [0, 2.6, 0], height: 2.1, bottom: 1.0, sides: 9}
+shape tree
+  color  #5b4030
+  cone   0 0 0  1.6 0.24 0.16 6
+  color  #1f4a24..#5c7a31
+  cone   0 1.2 0  2.6 1.4 0 9
+  cone   0 2.6 0  2.1 1.0 0 9
 
-  rock:
-    - color: &quot;#77736a..#9a948a&quot;
-    - ball: {at: [0, 0.2, 0], r: [0.9, 0.6, 0.7], sides: 7}
+shape rock
+  color  #77736a..#9a948a
+  ball   0 0.2 0  0.9 0.6 0.7 7
 </code></pre>
 <p>
 The program has three scripts. One tells the story of the guard at the gate, one shows the name of each place that the player comes to, and one lets evening fall and lights the lamps.
@@ -4322,7 +4939,7 @@ The program has three scripts. One tells the story of the guard at the gate, one
 #
 import graphics3d, game
 
-# the valley in watch.yaml, with what happens there
+# the valley in watch.scene, with what happens there
 class Valley : World(you)
 
    method story()
@@ -4396,7 +5013,7 @@ class Valley : World(you)
 
 initially
    self.World.initially()
-   include(&quot;watch.yaml&quot;) | stop(problem)
+   include(&quot;watch.scene&quot;) | stop(problem)
    you := named(&quot;you&quot;)
    # the two lamps of the scene wait for the evening
    WAttrib(&quot;light1=off&quot;, &quot;light2=off&quot;)
@@ -4456,9 +5073,9 @@ procedure main(argv)
    else game.run()
 end
 </code></pre>
-<figure class="figure" id="figure-figure-11-the-guard-asks-and-the-story-waits-for-a-key">
+<figure class="figure" id="figure-figure-12-the-guard-asks-and-the-story-waits-for-a-key">
 <img src="utr34/watch.png" alt="Robots among houses and trees, and a question with two answers">
-<figcaption>Figure 11: The guard asks, and the story waits for a key.</figcaption>
+<figcaption>Figure 12: The guard asks, and the story waits for a key.</figcaption>
 </figure>
 <h2 id="sec-menu">
 11. Menus
@@ -4932,9 +5549,9 @@ procedure main(args)
    WriteImage(args[1])
 end
 </code></pre>
-<figure class="figure" id="figure-figure-12-the-ring-and-a-small-one-over-the-cube-both-menus-open">
+<figure class="figure" id="figure-figure-13-the-ring-and-a-small-one-over-the-cube-both-menus-open">
 <img src="utr34/menus.png" alt="A ring and a cube on a green field, with a see-through menu over">
-<figcaption>Figure 12: the ring and a small one over the cube Both menus open.</figcaption>
+<figcaption>Figure 13: the ring and a small one over the cube Both menus open.</figcaption>
 </figure>
 <h2 id="sec-diffs">
 12. Differences in Existing Classes
@@ -5184,15 +5801,15 @@ procedure golden(i)
    return g
 end
 </code></pre>
-<figure class="figure" id="figure-figure-13-the-first-frame-of-the-game">
+<figure class="figure" id="figure-figure-14-the-first-frame-of-the-game">
 <img src="utr34/hills.png" alt="A red ball and golden ones on green hills with trees">
-<figcaption>Figure 13: The first frame of the game.</figcaption>
+<figcaption>Figure 14: The first frame of the game.</figcaption>
 </figure>
 <h2 id="14-tests">
 14. Tests
 </h2>
 <p>
-Six programs of the OpenGL test suite cover the packages. The first needs no window: it checks vectors, noise, the state of the keys, the height and the normals of the land under a location and a scaling, obstacles, the geometry of the camera, the orientation of every triangle of a mesh, and the motion of objects and characters. The second runs a game loop with events, and checks land, meshes, moving objects, a pool and an animated character by the pixels where the camera says they are. The third plays scripts: their order and their time, what they wait for and are told, who speaks when, questions, notes, and a look of its own. The fourth reads scenes from files, right and wrong ones, with models, lamps and words of the program, changes the light and the air, and goes from one scene to the next in a script. The fifth uses menus with keys, clicks and the wheel, and checks where they open, what they return and when they hide. The sixth steers an actor around boxes and up slopes, with strides and footfalls, and checks where a camera stands among obstacles.
+Seven programs of the OpenGL test suite cover the packages. The first needs no window: it checks vectors, noise, the state of the keys, the height and the normals of the land under a location and a scaling, obstacles, the geometry of the camera, the orientation of every triangle of a mesh, and the motion of objects and characters. The second runs a game loop with events, and checks land, meshes, moving objects, a pool and an animated character by the pixels where the camera says they are. The third plays scripts: their order and their time, what they wait for and are told, who speaks when, questions, notes, and a look of its own. The fourth reads scenes from files, right and wrong ones, with models, lamps and words of the program, changes the light and the air, and goes from one scene to the next in a script. The fifth uses menus with keys, clicks and the wheel, and checks where they open, what they return and when they hide. The sixth steers an actor around boxes and up slopes, with strides and footfalls, and checks where a camera stands among obstacles. they open, what they return and when they hide. The seventh plays the controls of a touch screen with the mouse and with up to six fingers whose events it puts on the queue of the window: the layout at two densities, mirrored and scaled, buttons that hold and that tap, a finger that slides from one to another, the stick, taps, swipes, a pinch, a key and a button that hold the same name, touches that are taken away, a pause, and the outlines in a 2D window and in an overlay.
 </p>
 <h2 id="references">
 References
