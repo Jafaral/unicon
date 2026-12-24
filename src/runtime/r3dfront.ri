@@ -1245,6 +1245,7 @@ static int u3d_uniforms(struct u3d_shader *sh, struct u3d_token *k,
             goto nomemory;
          memcpy(s->name, at.t, at.n);
          s->name[at.n] = '\0';
+         s->namelen = at.n;
          s->type = thistype;
          s->loc = -1;
          if (thistype == U3D_STEXTURE)
@@ -1597,7 +1598,55 @@ struct u3d_use *u3d_newuse(int effect, word id, struct u3d_shader *sh)
    use->shader = sh;
    use->time = st->now;
    use->serial = ++st->useserial;
+   use->frame = 0;
    use->seen = st->walk;
+   return use;
+}
+
+/*
+ * u3d_useread(use, src) - the values of use are all there now, and its
+ * shader is that of the string at src.
+ */
+void u3d_useread(struct u3d_use *use, char *src)
+{
+   use->source = src;
+   use->colls = coll_tot;
+   if (u3d_cur->redrawing)
+      use->frame = u3d_cur->frame;
+}
+
+/*
+ * u3d_sameshader(effect, id, src, len) - the shader that this record had, if
+ * its source is the same string: one never changes, but a collection can
+ * move another to where it was.
+ */
+struct u3d_shader *u3d_sameshader(int effect, word id, char *src, long len)
+{
+   struct u3d_use *use = u3d_finduse(effect, id);
+
+   if (use == NULL || use->shader == NULL || use->source != src ||
+       use->colls != coll_tot || use->shader->len != len)
+      return NULL;
+   use->shader->seen = u3d_cur->walk;
+   return use->shader;
+}
+
+/*
+ * u3d_useagain(effect, id) - what u3d_newuse() made for this record, if its
+ * values were read in the redraw that is under way.  No program runs until
+ * it ends, so they are the same.
+ */
+struct u3d_use *u3d_useagain(int effect, word id)
+{
+   struct u3d_state *st = u3d_cur;
+   struct u3d_use *use;
+
+   if (st == NULL || !st->redrawing)
+      return NULL;
+   use = u3d_finduse(effect, id);
+   if (use == NULL || use->shader == NULL || use->frame != st->frame)
+      return NULL;
+   use->seen = use->shader->seen = st->walk;
    return use;
 }
 
