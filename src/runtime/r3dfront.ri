@@ -128,6 +128,8 @@ struct u3d_source {
    unsigned long gen;                   /* bt->gen when it was found */
    unsigned long checked;               /* the redraw that compared them */
    word colls;                          /* collections there had been then */
+   word ccalls;                         /*   and calls of C, array_ccalls */
+   unsigned int stamp[U3D_NSRC];        /*   and what stamps they had, or 0 */
    unsigned long used;                  /* when it was last found */
    };
 
@@ -3465,11 +3467,48 @@ static struct u3d_source *u3d_findsource(double **src, int num,
 }
 
 /*
+ * u3d_stamp() - the stamp of the array whose elements begin at v, which
+ * has one from now on, or 0 if it may be stored in without losing it.
+ */
+static unsigned int u3d_stamp(double *v)
+{
+   static unsigned int last;
+   struct b_realarray *ap;
+
+   ap = (struct b_realarray *)((char *)v - offsetof(struct b_realarray, a));
+   if (ap->listp == NULL || !ArrayUnshared(ap->listp) ||
+       offheap_hold((char *)ap, 0))
+      return 0;
+   if (ap->stamp == 0) {
+      if (++last == 0)
+         last = 1;
+      ap->stamp = last;
+      }
+   return ap->stamp;
+}
+
+/*
+ * u3d_unchanged() - whether nothing was stored in array i of s, whose
+ * elements begin at v, since it had the numbers that s was kept with.
+ */
+static int u3d_unchanged(struct u3d_source *s, int i, double *v)
+{
+   struct b_realarray *ap;
+
+   if (s->stamp[i] == 0 || s->colls != coll_tot ||
+       s->ccalls != ATOMIC_LOAD(array_ccalls))
+      return 0;
+   ap = (struct b_realarray *)((char *)v - offsetof(struct b_realarray, a));
+   return ArrayUnshared(ap->listp) && ap->stamp == s->stamp[i];
+}
+
+/*
  * u3d_samebatch() - the kept batch last drawn from the arrays src, if
  * their numbers, len[i] of array i, are still the ones it was kept with.
- * Within a redraw they are compared once, since no program runs until it
- * ends, and again after a garbage collection, which can move another
- * array to where one of them was.
+ * Those of an array that has the stamp it had then are.  The others are
+ * compared: once within a redraw, since no program runs until it ends,
+ * and again after a garbage collection, which can move another array to
+ * where one of them was.
  */
 static struct u3d_batch *u3d_samebatch(double **src, long *len, int flags)
 {
@@ -3491,11 +3530,14 @@ static struct u3d_batch *u3d_samebatch(double **src, long *len, int flags)
        s->colls != coll_tot) {
       copy = bt->copy;
       for (i = 0; i < U3D_NSRC; copy += len[i++])
-         if (len[i] > 0 &&
-             memcmp(copy, src[i], len[i] * sizeof(double)) != 0)
-            return NULL;
+         if (len[i] > 0 && !u3d_unchanged(s, i, src[i])) {
+            if (memcmp(copy, src[i], len[i] * sizeof(double)) != 0)
+               return NULL;
+            s->stamp[i] = u3d_stamp(src[i]);
+            }
       s->checked = st->redrawing ? st->frame : 0;
       s->colls = coll_tot;
+      s->ccalls = ATOMIC_LOAD(array_ccalls);
       }
    s->used = ++st->clock;
    bt->seen = st->frame;
@@ -3510,10 +3552,14 @@ static void u3d_addsource(struct u3d_batch *bt, double **src)
 {
    struct u3d_state *st = u3d_cur;
    struct u3d_source *s;
+   int i;
 
    if (bt->copy == NULL)
       return;
    s = u3d_findsource(src, bt->num, bt->flags, 1);
+   for (i = 0; i < U3D_NSRC; i++)
+      s->stamp[i] = (src[i] != NULL) ? u3d_stamp(src[i]) : 0;
+   s->ccalls = ATOMIC_LOAD(array_ccalls);
    s->bt = bt;
    s->gen = bt->gen;
    s->checked = st->redrawing ? st->frame : 0;
