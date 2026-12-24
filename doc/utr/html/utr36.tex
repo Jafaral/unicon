@@ -178,6 +178,7 @@ Name & What is new & Section \\
 \texttt{safearea} & New window attribute, read-only: the part of the window that is clear of notches, rounded corners and system bars, as \texttt{WxH+X+Y} & \hyperref[utr36-sec-screen-area]{7.3} \\
 \texttt{fullscreen} & On a phone, \texttt{on} makes the window reach under a notch, to every edge of the screen & \hyperref[utr36-sec-screen-area]{7.3} \\
 \texttt{Alert(\allowbreak{}w,\allowbreak{}\uscribettsp{}volume)} & Vibrates on a phone; \texttt{volume} is the strength & \hyperref[utr36-sec-screen-alert]{7.4} \\
+\texttt{getsensor(\allowbreak{}s)} & New function: the last values of the sensor \texttt{s} of a phone or tablet, \texttt{"tilt"}, \texttt{"acceleration"} or \texttt{"rotation"}, as a list of reals. Without \texttt{s} it generates the names of the sensors that the device has & \hyperref[utr36-sec-screen-sensors]{7.5} \\
 \end{longtable}
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}}
@@ -195,6 +196,7 @@ Name & Value & Section \\
 \hline
 \endlastfoot
 \texttt{UNICON\_\allowbreak{}APPDATA} & The directory for the files that the program writes and wants to find again & \hyperref[utr36-sec-run-files]{3.4} \\
+\texttt{UNICON\_\allowbreak{}PICTURES} & On Android and iOS, the directory for pictures that the user is to have & \hyperref[utr36-sec-run-files]{3.4} \\
 \texttt{TMPDIR} & On Android, a directory for temporary files & \hyperref[utr36-sec-run-files]{3.4} \\
 \end{longtable}
 
@@ -490,7 +492,17 @@ place := (getenv("UNICON_APPDATA") | ".") || "/scores.txt"
 \end{uscribeshaded}
 
 
-The packaged files are not a place for this. They are replaced when an app is updated, are read-only on iOS, and are in memory in a page.
+On Android and iOS a picture written to the directory that \texttt{UNICON\_\allowbreak{}PICTURES} names is given to the user. Android moves it to the user's pictures, in an album with the app's name, and iOS shows it in the app's folder in Files. A game can save what the window shows:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+place := (getenv("UNICON_PICTURES") | ".") || "/game-" || &now || ".jpg"
+WriteImage(place)
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+The packaged files are not a place for either. They are replaced when an app is updated, are read-only on iOS, and are in memory in a page.
 
 \section*{4. Web Pages}
 \phantomsection
@@ -696,7 +708,7 @@ The run-time system uses the C stack for calls between Unicon and its built-in f
 When the user leaves the app, the program waits where it next handles events, and goes on when the user returns. If the system took the OpenGL context away meanwhile, the run-time system makes it again, with the textures, models and shaders that the program had loaded, and draws the window. When the program ends, the app closes.
 
 
-All that a user sees of a run-time error is that the app closes. When a run ended with a run-time error, a crash or an exit status other than 0, or the system stopped the app while it was shown, the next start finds the file \texttt{stopped.\allowbreak{}txt} in the directory \texttt{UNICON\_\allowbreak{}APPDATA}. Android 10 records no reasons, so there the file is written only after a run-time error. It has the app's version, the device, the reason, the C stack of a crash on Android 12 and later, and the last lines of output, which include the message and the traceback of a run-time error. The host keeps the output of the program in \texttt{output.\allowbreak{}txt} in the same directory; a program has other names for its own files. It may show the reason:
+All that a user sees of a run-time error is that the app closes. When a run ended with a run-time error, a crash or an exit status other than 0, or the system stopped the app while it was shown, the next start finds the file \texttt{stopped.\allowbreak{}txt} in the directory \texttt{UNICON\_\allowbreak{}APPDATA}. Android 10 records no reasons, so there the file is written only after a run-time error. It has the version of the app that ended, and the new one after an update, the device, the reason, the C stack of a crash on Android 12 and later, and the last lines of output, which include the message and the traceback of a run-time error. The host keeps the output of the program in \texttt{output.\allowbreak{}txt} in the same directory; a program has other names for its own files. It may show the reason:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -930,6 +942,51 @@ Both attributes can only be read; setting one is run-time error 147.
 \label{utr36-sec-screen-alert}
 
 \texttt{Alert(\allowbreak{}w,\allowbreak{}\uscribettsp{}volume)} vibrates on a phone. \texttt{volume}, from 0 to 100 with a default of 50, is the strength, and on Android also the length, from 10 to 120 milliseconds. On a desktop it sounds the bell as always. That a device vibrates has not been tested yet.
+
+\subsection*{7.5 Sensors}
+\phantomsection
+\addcontentsline{toc}{subsection}{7.5 Sensors}
+\label{utr36-sec-screen-sensors}
+
+\texttt{getsensor(\allowbreak{}s)} returns the last values of a sensor as a list of reals.
+
+\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
+\caption{Sensors} \\
+\hline
+Name & Values \\
+\hline
+\endfirsthead
+\hline
+Name & Values \\
+\hline
+\endhead
+\hline
+\endfoot
+\hline
+\endlastfoot
+\texttt{"tilt"} & How the device is held, two angles in degrees. The first, from -90 to 90, is 0 when the left and right side of the screen are at one height, and grows as the right side goes down. The second is 0 when the device lies on its back, 90 when it stands upright, and beyond that when it leans over the user \\
+\texttt{"acceleration"} & Meters per second squared along x, y and z. It includes gravity: a device that lies on its back has 9.8 along z \\
+\texttt{"rotation"} & The speed at which the device turns about x, y and z, in degrees per second, positive when counter-clockwise as seen from the positive end of the axis \\
+\end{longtable}
+
+
+The axes are those of the screen as the user sees it, x to the right, y up and z toward the user, and turn with the picture when the system turns it.
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+if t := getsensor("tilt") then
+   ship.turn(t[1] / 30)          # steer by turning the phone
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+Angles for steering forward and back are best taken from the way the user holds the device at the start. \texttt{tilt} follows a change within a tenth of a second, so that a shake does not count as tilt.
+
+
+\texttt{getsensor(\allowbreak{})} generates the names of the sensors that the device has. \texttt{getsensor(\allowbreak{}s)} fails if it does not have \texttt{s}, or has no value yet. A sensor starts at its first use, which waits up to a quarter of a second for a value; a program asks again in each round of its loop. A value that is not a string is run-time error 103.
+
+
+Sensors are read with SDL graphics on Android, iOS and Windows, and in web pages. Other systems have none. A browser gives a page its sensors only if the page comes from a file or over \texttt{https}, and Safari on an iPhone or iPad asks the user for permission at the first touch after the first use; until then the function fails. Location, camera and microphone are not sensors in this sense.
 
 \section*{8. What Differs between the Systems}
 \phantomsection

@@ -140,6 +140,12 @@ classes for games on touch screens that of UTR 34 :cite:`UTR34`.
    * - ``Alert(w, volume)``
      - Vibrates on a phone; ``volume`` is the strength
      - :ref:`7.4 <sec-screen-alert>`
+   * - ``getsensor(s)``
+     - New function: the last values of the sensor ``s`` of a phone or
+       tablet, ``"tilt"``, ``"acceleration"`` or ``"rotation"``, as a list
+       of reals. Without ``s`` it generates the names of the sensors that
+       the device has
+     - :ref:`7.5 <sec-screen-sensors>`
    
 
 .. list-table:: Environment variables that a program finds
@@ -151,6 +157,10 @@ classes for games on touch screens that of UTR 34 :cite:`UTR34`.
    * - ``UNICON_APPDATA``
      - The directory for the files that the program writes and wants to
        find again
+     - :ref:`3.4 <sec-run-files>`
+   * - ``UNICON_PICTURES``
+     - On Android and iOS, the directory for pictures that the user is to
+       have
      - :ref:`3.4 <sec-run-files>`
    * - ``TMPDIR``
      - On Android, a directory for temporary files
@@ -474,7 +484,17 @@ place of its own there:
 
    place := (getenv("UNICON_APPDATA") | ".") || "/scores.txt"
 
-The packaged files are not a place for this. They are replaced when an
+On Android and iOS a picture written to the directory that
+``UNICON_PICTURES`` names is given to the user. Android moves it to the
+user's pictures, in an album with the app's name, and iOS shows it in the
+app's folder in Files. A game can save what the window shows:
+
+::
+
+   place := (getenv("UNICON_PICTURES") | ".") || "/game-" || &now || ".jpg"
+   WriteImage(place)
+
+The packaged files are not a place for either. They are replaced when an
 app is updated, are read-only on iOS, and are in memory in a page.
 
 .. _sec-web:
@@ -722,10 +742,11 @@ run ended with a run-time error, a crash or an exit status other than 0,
 or the system stopped the app while it was shown, the next start finds
 the file ``stopped.txt`` in the directory ``UNICON_APPDATA``. Android 10
 records no reasons, so there the file is written only after a run-time
-error. It has the app's version, the device, the reason, the C stack of
-a crash on Android 12 and later, and the last lines of output, which
-include the message and the traceback of a run-time error. The host
-keeps the output of the program in ``output.txt`` in the same directory;
+error. It has the version of the app that ended, and the new one after an
+update, the device, the reason, the C stack of a crash on Android 12 and
+later, and the last lines of output, which include the message and the
+traceback of a run-time error. The host keeps the output of the program
+in ``output.txt`` in the same directory;
 a program has other names for its own files. It may show the reason:
 
 ::
@@ -882,6 +903,57 @@ Both attributes can only be read; setting one is run-time error 147.
 default of 50, is the strength, and on Android also the length, from 10
 to 120 milliseconds. On a desktop it sounds the bell as always. That a
 device vibrates has not been tested yet.
+
+.. _sec-screen-sensors:
+
+7.5 Sensors
+-----------
+
+``getsensor(s)`` returns the last values of a sensor as a list of reals.
+
+.. list-table:: Sensors
+   :header-rows: 1
+
+   * - Name
+     - Values
+   * - ``"tilt"``
+     - How the device is held, two angles in degrees. The first, from -90
+       to 90, is 0 when the left and right side of the screen are at one
+       height, and grows as the right side goes down. The second is 0 when
+       the device lies on its back, 90 when it stands upright, and beyond
+       that when it leans over the user
+   * - ``"acceleration"``
+     - Meters per second squared along x, y and z. It includes gravity: a
+       device that lies on its back has 9.8 along z
+   * - ``"rotation"``
+     - The speed at which the device turns about x, y and z, in degrees
+       per second, positive when counter-clockwise as seen from the
+       positive end of the axis
+
+The axes are those of the screen as the user sees it, x to the right, y up
+and z toward the user, and turn with the picture when the system turns it.
+
+::
+
+   if t := getsensor("tilt") then
+      ship.turn(t[1] / 30)          # steer by turning the phone
+
+Angles for steering forward and back are best taken from the way the user
+holds the device at the start. ``tilt`` follows a change within a tenth of
+a second, so that a shake does not count as tilt.
+
+``getsensor()`` generates the names of the sensors that the device has.
+``getsensor(s)`` fails if it does not have ``s``, or has no value yet. A
+sensor starts at its first use, which waits up to a quarter of a second
+for a value; a program asks again in each round of its loop. A value that
+is not a string is run-time error 103.
+
+Sensors are read with SDL graphics on Android, iOS and Windows, and in web
+pages. Other systems have none. A browser gives a page its sensors only if
+the page comes from a file or over ``https``, and Safari on an iPhone or
+iPad asks the user for permission at the first touch after the first use;
+until then the function fails. Location, camera and microphone are not
+sensors in this sense.
 
 .. _sec-differ:
 

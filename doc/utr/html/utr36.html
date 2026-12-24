@@ -90,6 +90,8 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#sec-screen-alert">7.4 Alert()
 </a></li>
+<li class="toc-l2"><a href="#sec-screen-sensors">7.5 Sensors
+</a></li>
 <li class="toc-l1"><a href="#sec-differ">8. What Differs between the Systems
 </a></li>
 <li class="toc-l1"><a href="#sec-build">9. How a Target Is Built
@@ -418,6 +420,27 @@ Vibrates on a phone;
 <a href="utr36.html#sec-screen-alert">7.4</a>
 </td>
 </tr>
+<tr>
+<td>
+<code>getsensor(s)</code>
+</td>
+<td>
+New function: the last values of the sensor 
+<code>s</code>
+ of a phone or tablet, 
+<code>&quot;tilt&quot;</code>
+, 
+<code>&quot;acceleration&quot;</code>
+ or 
+<code>&quot;rotation&quot;</code>
+, as a list of reals. Without 
+<code>s</code>
+ it generates the names of the sensors that the device has
+</td>
+<td>
+<a href="utr36.html#sec-screen-sensors">7.5</a>
+</td>
+</tr>
 </tbody>
 </table>
 <table>
@@ -442,6 +465,17 @@ Section
 </td>
 <td>
 The directory for the files that the program writes and wants to find again
+</td>
+<td>
+<a href="utr36.html#sec-run-files">3.4</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>UNICON_PICTURES</code>
+</td>
+<td>
+On Android and iOS, the directory for pictures that the user is to have
 </td>
 <td>
 <a href="utr36.html#sec-run-files">3.4</a>
@@ -995,7 +1029,15 @@ A program that keeps something from one run to the next, such as a score or its 
 <pre><code class="language-text">place := (getenv(&quot;UNICON_APPDATA&quot;) | &quot;.&quot;) || &quot;/scores.txt&quot;
 </code></pre>
 <p>
-The packaged files are not a place for this. They are replaced when an app is updated, are read-only on iOS, and are in memory in a page.
+On Android and iOS a picture written to the directory that 
+<code>UNICON_PICTURES</code>
+ names is given to the user. Android moves it to the user's pictures, in an album with the app's name, and iOS shows it in the app's folder in Files. A game can save what the window shows:
+</p>
+<pre><code class="language-text">place := (getenv(&quot;UNICON_PICTURES&quot;) | &quot;.&quot;) || &quot;/game-&quot; || &amp;now || &quot;.jpg&quot;
+WriteImage(place)
+</code></pre>
+<p>
+The packaged files are not a place for either. They are replaced when an app is updated, are read-only on iOS, and are in memory in a page.
 </p>
 <h2 id="sec-web">
 4. Web Pages
@@ -1321,7 +1363,7 @@ All that a user sees of a run-time error is that the app closes. When a run ende
 <code>stopped.txt</code>
  in the directory 
 <code>UNICON_APPDATA</code>
-. Android 10 records no reasons, so there the file is written only after a run-time error. It has the app's version, the device, the reason, the C stack of a crash on Android 12 and later, and the last lines of output, which include the message and the traceback of a run-time error. The host keeps the output of the program in 
+. Android 10 records no reasons, so there the file is written only after a run-time error. It has the version of the app that ended, and the new one after an update, the device, the reason, the C stack of a crash on Android 12 and later, and the last lines of output, which include the message and the traceback of a run-time error. The host keeps the output of the program in 
 <code>output.txt</code>
  in the same directory; a program has other names for its own files. It may show the reason:
 </p>
@@ -1631,6 +1673,76 @@ Both attributes can only be read; setting one is run-time error 147.
  vibrates on a phone. 
 <code>volume</code>
 , from 0 to 100 with a default of 50, is the strength, and on Android also the length, from 10 to 120 milliseconds. On a desktop it sounds the bell as always. That a device vibrates has not been tested yet.
+</p>
+<h3 id="sec-screen-sensors">
+7.5 Sensors
+</h3>
+<p>
+<code>getsensor(s)</code>
+ returns the last values of a sensor as a list of reals.
+</p>
+<table>
+<caption>Sensors</caption>
+<thead>
+<tr>
+<th>
+Name
+</th>
+<th>
+Values
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>&quot;tilt&quot;</code>
+</td>
+<td>
+How the device is held, two angles in degrees. The first, from -90 to 90, is 0 when the left and right side of the screen are at one height, and grows as the right side goes down. The second is 0 when the device lies on its back, 90 when it stands upright, and beyond that when it leans over the user
+</td>
+</tr>
+<tr>
+<td>
+<code>&quot;acceleration&quot;</code>
+</td>
+<td>
+Meters per second squared along x, y and z. It includes gravity: a device that lies on its back has 9.8 along z
+</td>
+</tr>
+<tr>
+<td>
+<code>&quot;rotation&quot;</code>
+</td>
+<td>
+The speed at which the device turns about x, y and z, in degrees per second, positive when counter-clockwise as seen from the positive end of the axis
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+The axes are those of the screen as the user sees it, x to the right, y up and z toward the user, and turn with the picture when the system turns it.
+</p>
+<pre><code class="language-text">if t := getsensor(&quot;tilt&quot;) then
+   ship.turn(t[1] / 30)          # steer by turning the phone
+</code></pre>
+<p>
+Angles for steering forward and back are best taken from the way the user holds the device at the start. 
+<code>tilt</code>
+ follows a change within a tenth of a second, so that a shake does not count as tilt.
+</p>
+<p>
+<code>getsensor()</code>
+ generates the names of the sensors that the device has. 
+<code>getsensor(s)</code>
+ fails if it does not have 
+<code>s</code>
+, or has no value yet. A sensor starts at its first use, which waits up to a quarter of a second for a value; a program asks again in each round of its loop. A value that is not a string is run-time error 103.
+</p>
+<p>
+Sensors are read with SDL graphics on Android, iOS and Windows, and in web pages. Other systems have none. A browser gives a page its sensors only if the page comes from a file or over 
+<code>https</code>
+, and Safari on an iPhone or iPad asks the user for permission at the first touch after the first use; until then the function fails. Location, camera and microphone are not sensors in this sense.
 </p>
 <h2 id="sec-differ">
 8. What Differs between the Systems
