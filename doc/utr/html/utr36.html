@@ -342,60 +342,6 @@ Section
 <tbody>
 <tr>
 <td>
-<code>&amp;finger</code>
-</td>
-<td>
-New keyword: the finger, from 1 to 31, that made the last 
-<code>&amp;lpress</code>
-, 
-<code>&amp;ldrag</code>
- or 
-<code>&amp;lrelease</code>
-; 0 for a mouse and for other events. Run-time error 140 before the first event, as for 
-<code>&amp;x</code>
-</td>
-<td>
-<a href="utr36.html#sec-screen-touch">7.2</a>
-</td>
-</tr>
-<tr>
-<td>
-<code>t</code>
- in the attribute 
-<code>inputmask</code>
-</td>
-<td>
-Every finger on a touch screen is reported, as a left mouse button of its own
-</td>
-<td>
-<a href="utr36.html#sec-screen-touch">7.2</a>
-</td>
-</tr>
-<tr>
-<td>
-<code>dpi</code>
-</td>
-<td>
-New window attribute, read-only: the pixels of the window in an inch, an integer
-</td>
-<td>
-<a href="utr36.html#sec-screen-area">7.3</a>
-</td>
-</tr>
-<tr>
-<td>
-<code>safearea</code>
-</td>
-<td>
-New window attribute, read-only: the part of the window that is clear of notches, rounded corners and system bars, as 
-<code>WxH+X+Y</code>
-</td>
-<td>
-<a href="utr36.html#sec-screen-area">7.3</a>
-</td>
-</tr>
-<tr>
-<td>
 <code>fullscreen</code>
 </td>
 <td>
@@ -420,29 +366,19 @@ Vibrates on a phone;
 <a href="utr36.html#sec-screen-alert">7.4</a>
 </td>
 </tr>
-<tr>
-<td>
-<code>getsensor(s)</code>
-</td>
-<td>
-New function: the last values of the sensor 
-<code>s</code>
- of a phone or tablet, 
-<code>&quot;tilt&quot;</code>
-, 
-<code>&quot;acceleration&quot;</code>
- or 
-<code>&quot;rotation&quot;</code>
-, as a list of reals. Without 
-<code>s</code>
- it generates the names of the sensors that the device has
-</td>
-<td>
-<a href="utr36.html#sec-screen-sensors">7.5</a>
-</td>
-</tr>
 </tbody>
 </table>
+<p>
+Fingers, the attributes 
+<code>dpi</code>
+ and 
+<code>safearea</code>
+, and 
+<code>getsensor()</code>
+ work on desktops too and are described in UTR 34; 
+<a href="utr36.html#sec-screen">section 7</a>
+ tells what they are on a phone and in a page.
+</p>
 <table>
 <caption>Environment variables that a program finds</caption>
 <thead>
@@ -593,8 +529,8 @@ A Mac with Xcode, CMake
 </tbody>
 </table>
 <p>
-All need curl and tar. Each also builds the libraries that graphics need for its target: SDL3 
-[<a class="cite" href="#cite-sdl3">6</a>], FreeType, libjpeg-turbo and libpng, at fixed versions whose sources are checked against their SHA-256 sums. Google's installer asks to accept the license of the Android SDK. 
+All need curl and tar. Each also builds the libraries that graphics and sound need for its target: SDL3 
+[<a class="cite" href="#cite-sdl3">6</a>], FreeType, libjpeg-turbo, libpng, Opus and, for web pages, zlib, at fixed versions whose sources are checked against their SHA-256 sums. What the installers of Emscripten and of the Android SDK fetch is for them to check. Google's installer asks to accept the license of the Android SDK. 
 <code>configure</code>
  itself downloads nothing. To use another directory, give it to the script and to the option:
 </p>
@@ -628,6 +564,10 @@ Arguments that end in
 <code>-c</code>
 , 
 <code>-C</code>
+, 
+<code>-B</code>
+, 
+<code>-c</code>
 , 
 <code>-shared</code>
 , 
@@ -902,7 +842,7 @@ The key that signs a release or a bundle. Its password is asked for unless the e
 <td>
 A Gradle project in place of the app, in the directory 
 <code>program-android</code>
-, for Android Studio and for Java code of one's own
+, for Android Studio and for Java code of one's own. A project that exists gets the new program, and keeps its Gradle files and manifest if they were changed. Java code goes into files of its own, as Unicon's are replaced
 </td>
 </tr>
 <tr>
@@ -1774,65 +1714,15 @@ Both attributes can only be read; setting one is run-time error 147.
 </h3>
 <p>
 <code>getsensor(s)</code>
- returns the last values of a sensor as a list of reals.
-</p>
-<table>
-<caption>Sensors</caption>
-<thead>
-<tr>
-<th>
-Name
-</th>
-<th>
-Values
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>
-<code>&quot;tilt&quot;</code>
-</td>
-<td>
-How the device is held, two angles in degrees. The first, from -90 to 90, is 0 when the left and right side of the screen are at one height, and grows as the right side goes down. The second is 0 when the device lies on its back, 90 when it stands upright, and beyond that when it leans over the user
-</td>
-</tr>
-<tr>
-<td>
-<code>&quot;acceleration&quot;</code>
-</td>
-<td>
-Meters per second squared along x, y and z. It includes gravity: a device that lies on its back has 9.8 along z
-</td>
-</tr>
-<tr>
-<td>
-<code>&quot;rotation&quot;</code>
-</td>
-<td>
-The speed at which the device turns about x, y and z, in degrees per second, positive when counter-clockwise as seen from the positive end of the axis
-</td>
-</tr>
-</tbody>
-</table>
-<p>
-The axes are those of the screen as the user sees it, x to the right, y up and z toward the user, and turn with the picture when the system turns it.
-</p>
-<pre><code class="language-text">if t := getsensor(&quot;tilt&quot;) then
-   ship.turn(t[1] / 30)          # steer by turning the phone
-</code></pre>
-<p>
-Angles for steering forward and back are best taken from the way the user holds the device at the start. 
-<code>tilt</code>
- follows a change within a tenth of a second, so that a shake does not count as tilt.
-</p>
-<p>
-<code>getsensor()</code>
- generates the names of the sensors that the device has. 
-<code>getsensor(s)</code>
- fails if it does not have 
+ returns the last values of the sensor 
 <code>s</code>
-, or has no value yet. A sensor starts at its first use, which waits up to a quarter of a second for a value; a program asks again in each round of its loop. A value that is not a string is run-time error 103.
+, 
+<code>&quot;tilt&quot;</code>
+, 
+<code>&quot;acceleration&quot;</code>
+ or 
+<code>&quot;rotation&quot;</code>
+, as UTR 34 describes. The axes are those of the screen as the user sees it, and turn with the picture when the system turns it.
 </p>
 <p>
 Sensors are read with SDL graphics on Android, iOS and Windows, and in web pages. Other systems have none. A browser gives a page its sensors only if the page comes from a file or over 
@@ -2398,7 +2288,7 @@ Licenses.
 </strong>
  A page or an app is given to others with parts that have licenses of their own: Unicon's run-time system under the GNU Library General Public License, as 
 <code>COPYING</code>
- says for programs written in Unicon; SDL and zlib under the zlib license; libpng under its own; and FreeType and libjpeg-turbo under licenses that ask for a sentence of credit, which 
+ says for programs written in Unicon; SDL and zlib under the zlib license; libpng under its own; Opus under the BSD license; and FreeType and libjpeg-turbo under licenses that ask for a sentence of credit, which 
 <code>mobile/README.md</code>
  quotes. An app has the texts of these licenses in the file 
 <code>unicon.licenses.txt</code>

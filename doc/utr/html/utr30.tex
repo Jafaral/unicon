@@ -223,7 +223,7 @@ A 3D window can be drawn in through several bindings, such as those that \texttt
 Three run-time errors concern the new functions: 156, "section is open, or not one of this window", 157, "sections drawn in each other too deep", and 205 for a shader that does not compile, with the line and the compiler's message in \texttt{\&errortext}.
 
 
-A 3D window needs an OpenGL 3.3 core profile; where there is none, \texttt{open(\allowbreak{})} fails (\hyperref[utr31-sec-use]{section 4}). In the \texttt{graphics3d} package of \texttt{uni/\allowbreak{}3d}, \texttt{SkinnedModelObject3D(\allowbreak{}name,\allowbreak{}\uscribettsp{}"native")} draws a skinned model with \texttt{DrawModel(\allowbreak{})}, from a \texttt{.\allowbreak{}x} file or a glTF file (\hyperref[utr30-sec-models]{section 7.13}). There are no new keywords and no new syntax.
+A 3D window needs an OpenGL 3.3 core profile; where there is none, \texttt{open(\allowbreak{})} fails (\hyperref[utr36-sec-use]{section 4}). In the \texttt{graphics3d} package of \texttt{uni/\allowbreak{}3d}, \texttt{SkinnedModelObject3D(\allowbreak{}name,\allowbreak{}\uscribettsp{}"native")} draws a skinned model with \texttt{DrawModel(\allowbreak{})}, from a \texttt{.\allowbreak{}x} file or a glTF file (\hyperref[utr30-sec-models]{section 7.13}). There are no new keywords and no new syntax.
 
 \section*{2. Motivation}
 \phantomsection
@@ -287,6 +287,9 @@ window system error: no OpenGL ES 3.0
 
 
 X11 and native Windows builds draw with OpenGL only.
+
+
+A phone gives a program one window and one OpenGL context. On Android and iOS, in web pages, and in any SDL build when \texttt{UNICON\_\allowbreak{}ONEWINDOW} is set to anything but \texttt{0}, the program's first window is that window, and others that it opens, 2D or 3D, are shown in front of it. UTR 36 describes them. \hyperref[utr30-sec-sdl]{Section 8.2} describes how they are drawn.
 
 
 Mesa's software renderer has a core profile, so a machine with no graphics hardware can still open 3D windows. Indirect rendering to a remote X display, as with \texttt{ssh\uscribettsp{}-\allowbreak{}X}, usually offers no core profile.
@@ -417,10 +420,10 @@ The matrix functions change the \emph{live} matrices, the ones that \texttt{Tran
 \addcontentsline{toc}{subsection}{6.3 The backend}
 \label{utr30-sec-backend}
 
-\texttt{rglcore.\allowbreak{}ri} is the OpenGL 3.3 core backend. It needs nothing newer than OpenGL 1.1 from the system headers. The newer functions it calls (shaders, programs, uniforms, buffers, vertex arrays, framebuffers, \texttt{glGenerateMipmap}) are looked up by name when the first 3D window opens: with \texttt{glXGetProcAddressARB} on X11, \texttt{SDL\_\allowbreak{}GL\_\allowbreak{}GetProcAddress} on SDL and \texttt{wglGetProcAddress} on Windows. There is no GLEW or other loader library. If any function is missing, \texttt{open(\allowbreak{})} fails (\hyperref[utr31-sec-use]{section 4}).
+\texttt{rglcore.\allowbreak{}ri} is the OpenGL 3.3 core backend. It needs nothing newer than OpenGL 1.1 from the system headers. The newer functions it calls (shaders, programs, uniforms, buffers, vertex arrays, framebuffers, \texttt{glGenerateMipmap}) are looked up by name when the first 3D window opens: with \texttt{glXGetProcAddressARB} on X11, \texttt{SDL\_\allowbreak{}GL\_\allowbreak{}GetProcAddress} on SDL and \texttt{wglGetProcAddress} on Windows. There is no GLEW or other loader library. If any function is missing, \texttt{open(\allowbreak{})} fails (\hyperref[utr36-sec-use]{section 4}).
 
 
-Every function and every format the backend uses is in OpenGL ES 3.0 as well, so the same backend draws there (\hyperref[utr31-sec-use]{section 4}). It differs in these places, each decided when the program runs. The shaders begin with \texttt{\#version\uscribettsp{}300\uscribettsp{}es} and make \texttt{highp} the precision of floats, ints and samplers, in place of \texttt{\#version\uscribettsp{}330\uscribettsp{}core}; the rest of their source is the same. The vertex shader sets the size of a point, which OpenGL takes from \texttt{glPointSize(\allowbreak{})}. The depth of a frame is copied for the outline effect with \texttt{glBlitFramebuffer} into a framebuffer that holds the depth texture, where OpenGL uses \texttt{glCopyTexSubImage2D}, and so are the colors of a frame that has effects. Lines are cut at the sides of the view before they are drawn. The vertices of each draw that is not cached go into a small buffer of their own, as some drivers for phones take long for each write to a large one; \texttt{UNICON\_\allowbreak{}3DSTREAM=\allowbreak{}one} or \texttt{apart} in the environment chooses. The pixels of a canvas go to and from the GPU in the formats that OpenGL ES has (\hyperref[utr30-sec-sdl]{section 8.2}). And the values that the declarations of a program's shader give its uniforms are set by the backend (\hyperref[utr30-sec-shaders]{section 7.16}).
+Every function and every format the backend uses is in OpenGL ES 3.0 as well, so the same backend draws there (\hyperref[utr36-sec-use]{section 4}). It differs in these places, each decided when the program runs. The shaders begin with \texttt{\#version\uscribettsp{}300\uscribettsp{}es} and make \texttt{highp} the precision of floats, ints and samplers, in place of \texttt{\#version\uscribettsp{}330\uscribettsp{}core}; the rest of their source is the same. The vertex shader sets the size of a point, which OpenGL takes from \texttt{glPointSize(\allowbreak{})}. The depth of a frame is copied for the outline effect with \texttt{glBlitFramebuffer} into a framebuffer that holds the depth texture, where OpenGL uses \texttt{glCopyTexSubImage2D}, and so are the colors of a frame that has effects. Lines are cut at the sides of the view before they are drawn. The vertices of each draw that is not cached go into a small buffer of their own, as some drivers for phones take long for each write to a large one; \texttt{UNICON\_\allowbreak{}3DSTREAM=\allowbreak{}one} or \texttt{apart} in the environment chooses. The pixels of a canvas go to and from the GPU in the formats that OpenGL ES has (\hyperref[utr30-sec-sdl]{section 8.2}). And the values that the declarations of a program's shader give its uniforms are set by the backend (\hyperref[utr30-sec-shaders]{section 7.16}).
 
 
 Each context gets a shader program for what is lit and textured, and once they are used one each for particles, the sky and effects; one stream buffer for vertices that are drawn once, and the vertex buffers of its cached meshes. A core profile draws nothing without a vertex array object, and vertex array objects are never shared between OpenGL contexts. So each OpenGL context binds one vertex array object for good, and the vertex layout is given at each draw.
@@ -2200,7 +2203,7 @@ line 3: 'heet' : undeclared identifier
 A function that is declared otherwise than above, and a source with none of the functions, are reported the same way.
 
 
-\textbf{OpenGL ES.} With OpenGL ES (\hyperref[utr31-sec-use]{section 4}) the same source is compiled as GLSL ES 3.00 [14], with \texttt{highp} as the precision of every float, int and sampler. A shader that is to draw on phones too keeps to what both languages accept. GLSL ES never turns an int into a float by itself: a number that is a float has a decimal point (\texttt{1.\allowbreak{}0\uscribettsp{}-\allowbreak{}\uscribettsp{}x}, \texttt{float\uscribettsp{}h\uscribettsp{}=\allowbreak{}\uscribettsp{}0.\allowbreak{}0;}), and an int becomes one with \texttt{float(\allowbreak{}k)}. Constructors take either, as in \texttt{vec3(\allowbreak{}1,\allowbreak{}\uscribettsp{}0.\allowbreak{}4,\allowbreak{}\uscribettsp{}0)}.
+\textbf{OpenGL ES.} With OpenGL ES (\hyperref[utr36-sec-use]{section 4}) the same source is compiled as GLSL ES 3.00 [14], with \texttt{highp} as the precision of every float, int and sampler. A shader that is to draw on phones too keeps to what both languages accept. GLSL ES never turns an int into a float by itself: a number that is a float has a decimal point (\texttt{1.\allowbreak{}0\uscribettsp{}-\allowbreak{}\uscribettsp{}x}, \texttt{float\uscribettsp{}h\uscribettsp{}=\allowbreak{}\uscribettsp{}0.\allowbreak{}0;}), and an int becomes one with \texttt{float(\allowbreak{}k)}. Constructors take either, as in \texttt{vec3(\allowbreak{}1,\allowbreak{}\uscribettsp{}0.\allowbreak{}4,\allowbreak{}\uscribettsp{}0)}.
 
 
 The value that a declaration gives a uniform is not in GLSL ES, and can be written all the same: there the runtime leaves it out of what it compiles, works it out, and sets it. It works out numbers, \texttt{true} and \texttt{false}, the constructors of \texttt{float}, \texttt{int}, \texttt{uint}, \texttt{bool}, the vectors of those, \texttt{mat2}, \texttt{mat3} and \texttt{mat4}, arrays of any of them, and \texttt{+}, \texttt{-\allowbreak{}}, \texttt{*} and \texttt{/\allowbreak{}} between such values, number by number. An int is given to a \texttt{float} as its declaration is to the compiler of OpenGL. \texttt{\#if}, \texttt{\#ifdef} and their like choose the value where they ask for a number or for \texttt{GL\_\allowbreak{}ES}, which only GLSL ES defines. A value that only a compiler can work out, such as one that calls a function, names a constant or multiplies two matrices, is error 205 with OpenGL ES if the shader makes use of the uniform:
@@ -2682,10 +2685,16 @@ A window opened with \texttt{canvas=\allowbreak{}hidden} has no X window to draw
 SDL builds [18] draw 3D windows differently. There is one hidden window with a root context that is never deleted. Each 3D window has its own context, which shares objects with the root context and renders into a framebuffer object the size of the window. An on-screen 3D window is an OpenGL window, and a finished frame is copied straight to it. It is read back into the window's canvas only when something needs the canvas, so \texttt{Pixel(\allowbreak{})}, \texttt{WriteImage(\allowbreak{})} and \texttt{CopyArea(\allowbreak{})} see what was drawn. Subwindows, and every window with \texttt{UNICON\_\allowbreak{}GLDIRECT=\allowbreak{}0}, read each frame back.
 
 
+On Android and iOS, and with \texttt{UNICON\_\allowbreak{}ONEWINDOW=\allowbreak{}1}, there is one window and one context, made on the program's first window, which is therefore created before its context. Every 3D window renders into its own framebuffer object in that context, and the same context shows frames and canvases, those of 2D windows too. When another 3D window draws, the backend binds that window's textures and restores its viewport and background color. While other windows are open in front of the first, every change is shown by copying the last frame or canvas of each to the screen, from the back to the front. A hidden 3D window opened first makes the context on a window that the next \texttt{open(\allowbreak{})} takes over, and closing the window keeps it for the one opened after it.
+
+
+The system can take the context away while the program is in the background. The backend then makes its programs and buffers again, textures are filled from the pixels kept for them, and meshes, batches, models, glyphs and the program's own shaders are made again as they are drawn. Each 3D window is then redrawn from its display list. \texttt{UNICON\_\allowbreak{}GLLOSE=\allowbreak{}n} causes this after the \emph{n}th frame, for testing.
+
+
 The root context is made with the newest core profile there is, from 4.6 down to 3.3, forward compatible on macOS, and every window context with the same version. The context attributes are set again before every context is made, because SDL's own 2D renderers change them. If no core profile root context can be made, no 3D window opens.
 
 
-With OpenGL ES (\hyperref[utr31-sec-use]{section 4}) the root context and the others are OpenGL ES 3.0 contexts, made and shared the same way. On X11 and Windows SDL makes them with EGL, and on X11 its 2D renderers are told to use EGL too, since SDL loads OpenGL one way at a time. The pixels of a canvas are 32-bit words of blue, green, red and alpha. OpenGL ES uploads and reads them as they are where the driver has \texttt{GL\_\allowbreak{}EXT\_\allowbreak{}texture\_\allowbreak{}format\_\allowbreak{}BGRA8888} (or Apple's extension of that name) and \texttt{GL\_\allowbreak{}EXT\_\allowbreak{}read\_\allowbreak{}format\_\allowbreak{}bgra} and the machine is little-endian; otherwise they go as RGBA bytes, and red and blue change places on the CPU. Pixels that OpenGL reads three bytes at a time are read four at a time.
+With OpenGL ES (\hyperref[utr36-sec-use]{section 4}) the root context and the others are OpenGL ES 3.0 contexts, made and shared the same way. On X11 and Windows SDL makes them with EGL, and on X11 its 2D renderers are told to use EGL too, since SDL loads OpenGL one way at a time. The pixels of a canvas are 32-bit words of blue, green, red and alpha. OpenGL ES uploads and reads them as they are where the driver has \texttt{GL\_\allowbreak{}EXT\_\allowbreak{}texture\_\allowbreak{}format\_\allowbreak{}BGRA8888} (or Apple's extension of that name) and \texttt{GL\_\allowbreak{}EXT\_\allowbreak{}read\_\allowbreak{}format\_\allowbreak{}bgra} and the machine is little-endian; otherwise they go as RGBA bytes, and red and blue change places on the CPU. Pixels that OpenGL reads three bytes at a time are read four at a time.
 
 
 Because SDL contexts share buffers, textures and programs, these outlive the context that made them. The backend deletes them one by one when a 3D window is closed. Vertex array objects are not shared, hence one per OpenGL context (\hyperref[utr30-sec-backend]{section 6.3}).
@@ -2755,6 +2764,11 @@ A window whose shorter side has no more pixels than the value asks for draws eve
 \item 
 
 \textbf{Windows} drops the window frame and covers the monitor the window is on; \texttt{off} puts back the frame, place and size.
+
+
+\item 
+
+\textbf{Android and iOS} do this for the first window only. Without \texttt{fullscreen} it is the part of the screen clear of notches and system bars; with it, all of the screen. UTR 34 describes the attributes \texttt{dpi} and \texttt{safearea}.
 
 
 \end{itemize}
@@ -2836,7 +2850,7 @@ Images are not pixel-identical to those of earlier releases. The differences bel
 
 \item 
 
-\textbf{OpenGL 3.3.} A 3D window needs an OpenGL 3.3 core profile (\hyperref[utr31-sec-use]{section 4}).
+\textbf{OpenGL 3.3.} A 3D window needs an OpenGL 3.3 core profile (\hyperref[utr36-sec-use]{section 4}).
 
 
 \end{itemize}
@@ -2852,7 +2866,7 @@ What programs can observe stays the same: the display list, matrix and light sem
 \addcontentsline{toc}{subsection}{12.1 The test suite}
 \label{utr30-12-1-the-test-suite}
 
-\texttt{tests/\allowbreak{}opengl} runs under X11, on \texttt{\$DISPLAY} or on a private Xvfb server through \texttt{xvfb-\allowbreak{}run}. Mesa's software renderer is enough. SDL builds on Linux run them the same way, through SDL's X11 video driver, all but \texttt{fullscreen}, which needs a window manager, then once more with \texttt{UNICON\_\allowbreak{}GLDIRECT=\allowbreak{}0}, and once more with \texttt{UNICON\_\allowbreak{}GLES=\allowbreak{}1}, against the same expected output each time. A machine that cannot make an OpenGL ES 3.0 context skips that pass and prints a \texttt{SKIP} line. The tests that count pixels run once more with \texttt{UNICON\_\allowbreak{}SCALE=\allowbreak{}2}, as on a display of twice the density. With no display they run only \texttt{gl3d}, on SDL's offscreen driver. SDL builds on macOS run them on the Mac's display, all but \texttt{fullscreen}.
+\texttt{tests/\allowbreak{}opengl} runs under X11, on \texttt{\$DISPLAY} or on a private Xvfb server through \texttt{xvfb-\allowbreak{}run}. Mesa's software renderer is enough. SDL builds on Linux run them the same way, through SDL's X11 video driver, all but \texttt{fullscreen}, which needs a window manager, then once more with \texttt{UNICON\_\allowbreak{}GLDIRECT=\allowbreak{}0}, and once more with \texttt{UNICON\_\allowbreak{}GLES=\allowbreak{}1}, against the same expected output each time. A machine that cannot make an OpenGL ES 3.0 context skips that pass and prints a \texttt{SKIP} line. The tests that count pixels run once more with \texttt{UNICON\_\allowbreak{}SCALE=\allowbreak{}2}, as on a display of twice the density. Three more passes use \texttt{UNICON\_\allowbreak{}ONEWINDOW=\allowbreak{}1}: alone, with \texttt{UNICON\_\allowbreak{}GLES=\allowbreak{}1}, and with \texttt{UNICON\_\allowbreak{}GLLOSE=\allowbreak{}2}. With no display they run only \texttt{gl3d}, on SDL's offscreen driver. SDL builds on macOS run them on the Mac's display, all but \texttt{fullscreen}.
 
 
 The tests open 3D windows, subwindows and 2D windows next to them, and must run cleanly on any 3D build. \texttt{gl3d} checks 3D drawing by the pixels it reads back. These tests cover the renderer:

@@ -114,25 +114,6 @@ classes for games on touch screens that of UTR 34 :cite:`UTR34`.
    * - Name
      - What is new
      - Section
-   * - ``&finger``
-     - New keyword: the finger, from 1 to 31, that made the last
-       ``&lpress``, ``&ldrag`` or ``&lrelease``; 0 for a mouse and for
-       other events. Run-time error 140 before the first event, as for
-       ``&x``
-     - :ref:`7.2 <sec-screen-touch>`
-   * - ``t`` in the attribute ``inputmask``
-     - Every finger on a touch screen is reported, as a left mouse
-       button of its own
-     - :ref:`7.2 <sec-screen-touch>`
-   * - ``dpi``
-     - New window attribute, read-only: the pixels of the window in an
-       inch, an integer
-     - :ref:`7.3 <sec-screen-area>`
-   * - ``safearea``
-     - New window attribute, read-only: the part of the window that is
-       clear of notches, rounded corners and system bars, as
-       ``WxH+X+Y``
-     - :ref:`7.3 <sec-screen-area>`
    * - ``fullscreen``
      - On a phone, ``on`` makes the window reach under a notch, to
        every edge of the screen
@@ -140,13 +121,10 @@ classes for games on touch screens that of UTR 34 :cite:`UTR34`.
    * - ``Alert(w, volume)``
      - Vibrates on a phone; ``volume`` is the strength
      - :ref:`7.4 <sec-screen-alert>`
-   * - ``getsensor(s)``
-     - New function: the last values of the sensor ``s`` of a phone or
-       tablet, ``"tilt"``, ``"acceleration"`` or ``"rotation"``, as a list
-       of reals. Without ``s`` it generates the names of the sensors that
-       the device has
-     - :ref:`7.5 <sec-screen-sensors>`
-   
+
+Fingers, the attributes ``dpi`` and ``safearea``, and ``getsensor()`` work
+on desktops too and are described in UTR 34;
+:ref:`section 7 <sec-screen>` tells what they are on a phone and in a page.
 
 .. list-table:: Environment variables that a program finds
    :header-rows: 1
@@ -217,10 +195,11 @@ an option of ``configure`` selects the target:
      - The libraries only
      - A Mac with Xcode, CMake
 
-All need curl and tar. Each also builds the libraries that graphics need
-for its target: SDL3 :cite:`SDL3`, FreeType, libjpeg-turbo and libpng, at
-fixed versions whose sources are checked against their SHA-256 sums.
-Google's installer asks to accept the license of the Android SDK.
+All need curl and tar. Each also builds the libraries that graphics
+and sound need for its target: SDL3 :cite:`SDL3`, FreeType, libjpeg-turbo,
+libpng, Opus and, for web pages, zlib, at fixed versions whose sources are
+checked against their SHA-256 sums. What the installers of Emscripten and of
+the Android SDK fetch is for them to check. Google's installer asks to accept the license of the Android SDK.
 ``configure`` itself downloads nothing. To use another directory, give it
 to the script and to the option:
 
@@ -252,7 +231,7 @@ directory stands for all the files in it but those whose names begin with
 a period. The files are in the current directory or below it and keep
 their names, so the program opens them by the names that it uses on the
 desktop. The other options of ``unicon`` keep their meaning, but ``-c``,
-``-C``, ``-shared``, ``-x``, ``-E``, ``-y`` and ``-MM`` cannot be used
+``-C``, ``-B``, ``-c``, ``-shared``, ``-x``, ``-E``, ``-y`` and ``-MM`` cannot be used
 with a target.
 
 .. list-table:: Options of -web
@@ -342,7 +321,9 @@ with a target.
    * - ``-project``
      - A Gradle project in place of the app, in the directory
        ``program-android``, for Android Studio and for Java code of one's
-       own
+       own. A project that exists gets the new program, and keeps its
+       Gradle files and manifest if they were changed. Java code goes into
+       files of its own, as Unicon's are replaced
    * - ``-sdk dir``
      - The Android SDK
 
@@ -958,44 +939,10 @@ device vibrates has not been tested yet.
 7.5 Sensors
 -----------
 
-``getsensor(s)`` returns the last values of a sensor as a list of reals.
-
-.. list-table:: Sensors
-   :header-rows: 1
-
-   * - Name
-     - Values
-   * - ``"tilt"``
-     - How the device is held, two angles in degrees. The first, from -90
-       to 90, is 0 when the left and right side of the screen are at one
-       height, and grows as the right side goes down. The second is 0 when
-       the device lies on its back, 90 when it stands upright, and beyond
-       that when it leans over the user
-   * - ``"acceleration"``
-     - Meters per second squared along x, y and z. It includes gravity: a
-       device that lies on its back has 9.8 along z
-   * - ``"rotation"``
-     - The speed at which the device turns about x, y and z, in degrees
-       per second, positive when counter-clockwise as seen from the
-       positive end of the axis
-
-The axes are those of the screen as the user sees it, x to the right, y up
-and z toward the user, and turn with the picture when the system turns it.
-
-::
-
-   if t := getsensor("tilt") then
-      ship.turn(t[1] / 30)          # steer by turning the phone
-
-Angles for steering forward and back are best taken from the way the user
-holds the device at the start. ``tilt`` follows a change within a tenth of
-a second, so that a shake does not count as tilt.
-
-``getsensor()`` generates the names of the sensors that the device has.
-``getsensor(s)`` fails if it does not have ``s``, or has no value yet. A
-sensor starts at its first use, which waits up to a quarter of a second
-for a value; a program asks again in each round of its loop. A value that
-is not a string is run-time error 103.
+``getsensor(s)`` returns the last values of the sensor ``s``, ``"tilt"``,
+``"acceleration"`` or ``"rotation"``, as UTR 34 describes. The axes are
+those of the screen as the user sees it, and turn with the picture when the
+system turns it.
 
 Sensors are read with SDL graphics on Android, iOS and Windows, and in web
 pages. Other systems have none. A browser gives a page its sensors only if
@@ -1215,7 +1162,8 @@ with OpenGL ES.
 **Licenses.** A page or an app is given to others with parts that have
 licenses of their own: Unicon's run-time system under the GNU Library
 General Public License, as ``COPYING`` says for programs written in
-Unicon; SDL and zlib under the zlib license; libpng under its own; and
+Unicon; SDL and zlib under the zlib license; libpng under its own; Opus
+under the BSD license; and
 FreeType and libjpeg-turbo under licenses that ask for a sentence of
 credit, which ``mobile/README.md`` quotes. An app has the texts of these
 licenses in the file ``unicon.licenses.txt`` beside the program, and a

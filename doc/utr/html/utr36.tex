@@ -172,14 +172,12 @@ Name & What is new & Section \\
 \endfoot
 \hline
 \endlastfoot
-\texttt{\&finger} & New keyword: the finger, from 1 to 31, that made the last \texttt{\&lpress}, \texttt{\&ldrag} or \texttt{\&lrelease}; 0 for a mouse and for other events. Run-time error 140 before the first event, as for \texttt{\&x} & \hyperref[utr36-sec-screen-touch]{7.2} \\
-\texttt{t} in the attribute \texttt{inputmask} & Every finger on a touch screen is reported, as a left mouse button of its own & \hyperref[utr36-sec-screen-touch]{7.2} \\
-\texttt{dpi} & New window attribute, read-only: the pixels of the window in an inch, an integer & \hyperref[utr36-sec-screen-area]{7.3} \\
-\texttt{safearea} & New window attribute, read-only: the part of the window that is clear of notches, rounded corners and system bars, as \texttt{WxH+X+Y} & \hyperref[utr36-sec-screen-area]{7.3} \\
 \texttt{fullscreen} & On a phone, \texttt{on} makes the window reach under a notch, to every edge of the screen & \hyperref[utr36-sec-screen-area]{7.3} \\
 \texttt{Alert(\allowbreak{}w,\allowbreak{}\uscribettsp{}volume)} & Vibrates on a phone; \texttt{volume} is the strength & \hyperref[utr36-sec-screen-alert]{7.4} \\
-\texttt{getsensor(\allowbreak{}s)} & New function: the last values of the sensor \texttt{s} of a phone or tablet, \texttt{"tilt"}, \texttt{"acceleration"} or \texttt{"rotation"}, as a list of reals. Without \texttt{s} it generates the names of the sensors that the device has & \hyperref[utr36-sec-screen-sensors]{7.5} \\
 \end{longtable}
+
+
+Fingers, the attributes \texttt{dpi} and \texttt{safearea}, and \texttt{getsensor(\allowbreak{})} work on desktops too and are described in UTR 34; \hyperref[utr36-sec-screen]{section 7} tells what they are on a phone and in a page.
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*3)*1/3+2\tabcolsep*(1-1)\relax}}
 \caption{Environment variables that a program finds} \\
@@ -247,7 +245,7 @@ Script & Directory & Contents & It needs \\
 \end{longtable}
 
 
-All need curl and tar. Each also builds the libraries that graphics need for its target: SDL3 [6], FreeType, libjpeg-turbo and libpng, at fixed versions whose sources are checked against their SHA-256 sums. Google's installer asks to accept the license of the Android SDK. \texttt{configure} itself downloads nothing. To use another directory, give it to the script and to the option:
+All need curl and tar. Each also builds the libraries that graphics and sound need for its target: SDL3 [6], FreeType, libjpeg-turbo, libpng, Opus and, for web pages, zlib, at fixed versions whose sources are checked against their SHA-256 sums. What the installers of Emscripten and of the Android SDK fetch is for them to check. Google's installer asks to accept the license of the Android SDK. \texttt{configure} itself downloads nothing. To use another directory, give it to the script and to the option:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -270,7 +268,7 @@ unicon -web [options] program.icn ... [file | directory ...]
 \end{uscribeshaded}
 
 
-Arguments that end in \texttt{.\allowbreak{}icn} or \texttt{.\allowbreak{}u}, and names whose \texttt{.\allowbreak{}icn} file exists, are the program. The others are the files that it opens; a directory stands for all the files in it but those whose names begin with a period. The files are in the current directory or below it and keep their names, so the program opens them by the names that it uses on the desktop. The other options of \texttt{unicon} keep their meaning, but \texttt{-\allowbreak{}c}, \texttt{-\allowbreak{}C}, \texttt{-\allowbreak{}shared}, \texttt{-\allowbreak{}x}, \texttt{-\allowbreak{}E}, \texttt{-\allowbreak{}y} and \texttt{-\allowbreak{}MM} cannot be used with a target.
+Arguments that end in \texttt{.\allowbreak{}icn} or \texttt{.\allowbreak{}u}, and names whose \texttt{.\allowbreak{}icn} file exists, are the program. The others are the files that it opens; a directory stands for all the files in it but those whose names begin with a period. The files are in the current directory or below it and keep their names, so the program opens them by the names that it uses on the desktop. The other options of \texttt{unicon} keep their meaning, but \texttt{-\allowbreak{}c}, \texttt{-\allowbreak{}C}, \texttt{-\allowbreak{}B}, \texttt{-\allowbreak{}c}, \texttt{-\allowbreak{}shared}, \texttt{-\allowbreak{}x}, \texttt{-\allowbreak{}E}, \texttt{-\allowbreak{}y} and \texttt{-\allowbreak{}MM} cannot be used with a target.
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
 \caption{Options of -web} \\
@@ -349,7 +347,7 @@ Option & Meaning \\
 \texttt{-\allowbreak{}release} & An app to give to others, which cannot be debugged \\
 \texttt{-\allowbreak{}bundle} & A release as an app bundle, \texttt{program.\allowbreak{}aab}, the file that Google Play takes \\
 \texttt{-\allowbreak{}keystore\uscribettsp{}file}, \texttt{-\allowbreak{}keyalias\uscribettsp{}name} & The key that signs a release or a bundle. Its password is asked for unless the environment variable \texttt{UNICON\_\allowbreak{}KEYSTORE\_\allowbreak{}PASSWORD} has it. A file without a key is left unsigned: no device installs it, and Google Play does not take it \\
-\texttt{-\allowbreak{}project} & A Gradle project in place of the app, in the directory \texttt{program-\allowbreak{}android}, for Android Studio and for Java code of one's own \\
+\texttt{-\allowbreak{}project} & A Gradle project in place of the app, in the directory \texttt{program-\allowbreak{}android}, for Android Studio and for Java code of one's own. A project that exists gets the new program, and keeps its Gradle files and manifest if they were changed. Java code goes into files of its own, as Unicon's are replaced \\
 \texttt{-\allowbreak{}sdk\uscribettsp{}dir} & The Android SDK \\
 \end{longtable}
 
@@ -980,42 +978,7 @@ Both attributes can only be read; setting one is run-time error 147.
 \addcontentsline{toc}{subsection}{7.5 Sensors}
 \label{utr36-sec-screen-sensors}
 
-\texttt{getsensor(\allowbreak{}s)} returns the last values of a sensor as a list of reals.
-
-\begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*2)*1/2+2\tabcolsep*(1-1)\relax}}
-\caption{Sensors} \\
-\hline
-Name & Values \\
-\hline
-\endfirsthead
-\hline
-Name & Values \\
-\hline
-\endhead
-\hline
-\endfoot
-\hline
-\endlastfoot
-\texttt{"tilt"} & How the device is held, two angles in degrees. The first, from -90 to 90, is 0 when the left and right side of the screen are at one height, and grows as the right side goes down. The second is 0 when the device lies on its back, 90 when it stands upright, and beyond that when it leans over the user \\
-\texttt{"acceleration"} & Meters per second squared along x, y and z. It includes gravity: a device that lies on its back has 9.8 along z \\
-\texttt{"rotation"} & The speed at which the device turns about x, y and z, in degrees per second, positive when counter-clockwise as seen from the positive end of the axis \\
-\end{longtable}
-
-
-The axes are those of the screen as the user sees it, x to the right, y up and z toward the user, and turn with the picture when the system turns it.
-
-\begin{uscribeshaded}
-\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-if t := getsensor("tilt") then
-   ship.turn(t[1] / 30)          # steer by turning the phone
-\end{Verbatim}
-\end{uscribeshaded}
-
-
-Angles for steering forward and back are best taken from the way the user holds the device at the start. \texttt{tilt} follows a change within a tenth of a second, so that a shake does not count as tilt.
-
-
-\texttt{getsensor(\allowbreak{})} generates the names of the sensors that the device has. \texttt{getsensor(\allowbreak{}s)} fails if it does not have \texttt{s}, or has no value yet. A sensor starts at its first use, which waits up to a quarter of a second for a value; a program asks again in each round of its loop. A value that is not a string is run-time error 103.
+\texttt{getsensor(\allowbreak{}s)} returns the last values of the sensor \texttt{s}, \texttt{"tilt"}, \texttt{"acceleration"} or \texttt{"rotation"}, as UTR 34 describes. The axes are those of the screen as the user sees it, and turn with the picture when the system turns it.
 
 
 Sensors are read with SDL graphics on Android, iOS and Windows, and in web pages. Other systems have none. A browser gives a page its sensors only if the page comes from a file or over \texttt{https}, and Safari on an iPhone or iPad asks the user for permission at the first touch after the first use; until then the function fails. Location, camera and microphone are not sensors in this sense.
@@ -1161,7 +1124,7 @@ iOS & The build on a Mac; programs with text, 2D windows, dialogs and a keyboard
 \addcontentsline{toc}{section}{11. Licenses and Limits}
 \label{utr36-sec-limits}
 
-\textbf{Licenses.} A page or an app is given to others with parts that have licenses of their own: Unicon's run-time system under the GNU Library General Public License, as \texttt{COPYING} says for programs written in Unicon; SDL and zlib under the zlib license; libpng under its own; and FreeType and libjpeg-turbo under licenses that ask for a sentence of credit, which \texttt{mobile/\allowbreak{}README.\allowbreak{}md} quotes. An app has the texts of these licenses in the file \texttt{unicon.\allowbreak{}licenses.\allowbreak{}txt} beside the program, and a page shows them with \texttt{?licenses} at the end of its address. A page also contains Emscripten's C library and script, under the MIT license. A page and an iOS app have fonts in them: Source Code Pro, under the SIL Open Font License, and the Nimbus fonts, under the terms in \texttt{dat/\allowbreak{}fonts}. GDBM, which \texttt{open(\allowbreak{})} uses for DBM files, is under version 3 of the GNU General Public License. Its terms would apply to the whole app, so it is not part of any target.
+\textbf{Licenses.} A page or an app is given to others with parts that have licenses of their own: Unicon's run-time system under the GNU Library General Public License, as \texttt{COPYING} says for programs written in Unicon; SDL and zlib under the zlib license; libpng under its own; Opus under the BSD license; and FreeType and libjpeg-turbo under licenses that ask for a sentence of credit, which \texttt{mobile/\allowbreak{}README.\allowbreak{}md} quotes. An app has the texts of these licenses in the file \texttt{unicon.\allowbreak{}licenses.\allowbreak{}txt} beside the program, and a page shows them with \texttt{?licenses} at the end of its address. A page also contains Emscripten's C library and script, under the MIT license. A page and an iOS app have fonts in them: Source Code Pro, under the SIL Open Font License, and the Nimbus fonts, under the terms in \texttt{dat/\allowbreak{}fonts}. GDBM, which \texttt{open(\allowbreak{})} uses for DBM files, is under version 3 of the GNU General Public License. Its terms would apply to the whole app, so it is not part of any target.
 
 
 \textbf{Limits.}
