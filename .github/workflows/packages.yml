@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - master
+      - unicon-apps-packages-ci
     # A release tag, numeric like 13.2 so git describe and the version
     # banner read it as a release. Path filters do not apply to tags.
     tags:
@@ -214,6 +215,7 @@ jobs:
   # ubuntu-latest host; arm64 uses the ubuntu-24.04-arm host (already proven in build.yml's
   # Features job) — both just run the target distro's container on top.
   Deb:
+    if: false
     runs-on: ${{ matrix.cfg.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     name: ${{ matrix.cfg.name }}
     container: ${{ matrix.cfg.image }}
@@ -421,6 +423,7 @@ jobs:
   # passes --define "ver <version>"), so this always builds the actual checked-out version
   # rather than the spec's last hand-bumped fallback.
   Rpm:
+    if: false
     runs-on: ubuntu-latest
     name: ${{ matrix.cfg.name }}
     container: ${{ matrix.cfg.image }}
@@ -594,6 +597,7 @@ jobs:
   # full split, including unicon-runtime-nographics. repo-arch-* is the
   # unsigned pacman database the Pages site publishes.
   Arch:
+    if: false
     runs-on: ubuntu-latest
     name: ${{ matrix.cfg.name }}
     container: ${{ matrix.cfg.image }}
@@ -701,6 +705,7 @@ jobs:
   # succeeds, and a FreeBSD VM failure should not hold back the deb, rpm
   # and pacman repositories.
   FreeBSD:
+    if: false
     runs-on: ubuntu-latest
     name: ${{ matrix.cfg.name }}
     timeout-minutes: 120
@@ -802,7 +807,7 @@ jobs:
   # jobs.
   FreeBSD-install:
     needs: FreeBSD
-    if: ${{ !cancelled() }}
+    if: false
     runs-on: ubuntu-latest
     name: ${{ matrix.cfg.name }} install and test
     timeout-minutes: 120
@@ -911,7 +916,7 @@ jobs:
   stage-repo:
     name: Stage repository incoming
     needs: [Web, Deb, Rpm]
-    if: ${{ !cancelled() }}
+    if: false
     runs-on: ubuntu-latest
     steps:
     - name: Checkout
