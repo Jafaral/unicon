@@ -1136,8 +1136,10 @@ package in the same way for every target.
        text, 2D and 3D graphics, co-expressions, two fingers, saved
        files. In Node.js, 170 of the 199 programs of Unicon's test suites
        that were run there pass; the others need arguments, processes,
-       threads, sockets, C libraries, deep recursion or sound
-     - Firefox, Safari, Windows, browsers on phones, sound by ear
+       threads, sockets, C libraries, deep recursion or sound. A page
+       that writes text, made on MS Windows and opened in Chrome there
+     - Firefox, Safari, graphics on MS Windows, browsers on phones,
+       sound by ear
    * - Android
      - Android 11 on an emulator, x86_64: files, errors, co-expressions,
        threads, deep recursion, 2D and 3D graphics, sound, touch. A 3D game
