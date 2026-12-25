@@ -279,10 +279,22 @@ window system error: no OpenGL 3.3 core profile
 \end{uscribeshaded}
 
 
+An SDL build can draw with OpenGL ES 3.0 [8] instead. It always does on Android and iOS, which have no other OpenGL, and elsewhere when the environment variable \texttt{UNICON\_\allowbreak{}GLES} is \texttt{1} when the program starts. The renderer and its shaders are the same, and so is what is drawn. \texttt{glversion} then begins with \texttt{OpenGL\uscribettsp{}ES}, and where no such context can be made, \texttt{open(\allowbreak{})} fails with
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+window system error: no OpenGL ES 3.0
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+X11 and native Windows builds draw with OpenGL only.
+
+
 Mesa's software renderer has a core profile, so a machine with no graphics hardware can still open 3D windows. Indirect rendering to a remote X display, as with \texttt{ssh\uscribettsp{}-\allowbreak{}X}, usually offers no core profile.
 
 
-3D text needs FreeType [8], which the Xft and SDL text paths already use. In a build without it 3D text draws nothing.
+3D text needs FreeType [9], which the Xft and SDL text paths already use. In a build without it 3D text draws nothing.
 
 \section*{5. An example}
 \phantomsection
@@ -408,6 +420,9 @@ The matrix functions change the \emph{live} matrices, the ones that \texttt{Tran
 \label{utr30-sec-backend}
 
 \texttt{rglcore.\allowbreak{}ri} is the OpenGL 3.3 core backend. It needs nothing newer than OpenGL 1.1 from the system headers. The newer functions it calls (shaders, programs, uniforms, buffers, vertex arrays, framebuffers, \texttt{glGenerateMipmap}) are looked up by name when the first 3D window opens: with \texttt{glXGetProcAddressARB} on X11, \texttt{SDL\_\allowbreak{}GL\_\allowbreak{}GetProcAddress} on SDL and \texttt{wglGetProcAddress} on Windows. There is no GLEW or other loader library. If any function is missing, \texttt{open(\allowbreak{})} fails (\hyperref[utr31-sec-use]{section 4}).
+
+
+Every function and every format the backend uses is in OpenGL ES 3.0 as well, so the same backend draws there (\hyperref[utr31-sec-use]{section 4}). It differs in these places, each decided when the program runs. The shaders begin with \texttt{\#version\uscribettsp{}300\uscribettsp{}es} and make \texttt{highp} the precision of floats, ints and samplers, in place of \texttt{\#version\uscribettsp{}330\uscribettsp{}core}; the rest of their source is the same. The vertex shader sets the size of a point, which OpenGL takes from \texttt{glPointSize(\allowbreak{})}. The depth of a frame is copied for the outline effect with \texttt{glBlitFramebuffer} into a framebuffer that holds the depth texture, where OpenGL uses \texttt{glCopyTexSubImage2D}, and so are the colors of a frame that has effects. Lines are cut at the sides of the view before they are drawn. The vertices of each draw that is not cached go into a small buffer of their own, as some drivers for phones take long for each write to a large one; \texttt{UNICON\_\allowbreak{}3DSTREAM=\allowbreak{}one} or \texttt{apart} in the environment chooses. The pixels of a canvas go to and from the GPU in the formats that OpenGL ES has (\hyperref[utr30-sec-sdl]{section 8.2}). And the values that the declarations of a program's shader give its uniforms are set by the backend (\hyperref[utr30-sec-shaders]{section 7.16}).
 
 
 Each context gets a shader program for what is lit and textured, and once they are used one each for particles, the sky and effects; one stream buffer for vertices that are drawn once, and the vertex buffers of its cached meshes. A core profile draws nothing without a vertex array object, and vertex array objects are never shared between OpenGL contexts. So each OpenGL context binds one vertex array object for good, and the vertex layout is given at each draw.
@@ -859,7 +874,7 @@ Style & How it is drawn \\
 \end{longtable}
 
 
-Outlines are read in font units. Curves are flattened into 3 to 12 line segments depending on their length. Each filled contour is joined with the holes inside it into a single ring, which is then cut into triangles by ear clipping [9]. Glyph images for the texture style are rendered at 48 pixels per em into 1024 by 1024 single-channel textures, and the pixmap and bitmap styles get their own pages at the font's size. Outlines and glyph images are made the first time a glyph is drawn and kept with the font, which holds the glyph images of the eight sizes and styles drawn most recently.
+Outlines are read in font units. Curves are flattened into 3 to 12 line segments depending on their length. Each filled contour is joined with the holes inside it into a single ring, which is then cut into triangles by ear clipping [10]. Glyph images for the texture style are rendered at 48 pixels per em into 1024 by 1024 single-channel textures, and the pixmap and bitmap styles get their own pages at the font's size. Outlines and glyph images are made the first time a glyph is drawn and kept with the font, which holds the glyph images of the eight sizes and styles drawn most recently.
 
 
 Strings are UTF-8. A byte that does not start a well-formed UTF-8 sequence is taken as a Latin-1 character, so existing Latin-1 strings still draw. The string's position is multiplied by 64 before layout.
@@ -879,7 +894,7 @@ Font(W, "fonts/Amiri-Regular.ttf,24")
 \texttt{Font(\allowbreak{})} fails when there is no such file. A family is found as it is for 2D text. A character that the font lacks is drawn from a font of the system that has it, at the same size, so a string in several scripts needs no change of font.
 
 
-Letters of Arabic, Hebrew, Devanagari and other scripts that join, change or stack are chosen and placed by HarfBuzz [10], in builds that have the library. These builds also order each line by the Unicode Bidirectional Algorithm [11]. The string holds its characters in reading order, and the first letter in it tells the direction of the line. An Arabic line runs from right to left, and the numbers and the Latin words in it from left to right. The marks U+200E and U+200F, which draw nothing, set the direction where the first letter does not. The characters that embed, override or isolate a direction have no effect.
+Letters of Arabic, Hebrew, Devanagari and other scripts that join, change or stack are chosen and placed by HarfBuzz [11], in builds that have the library. These builds also order each line by the Unicode Bidirectional Algorithm [12]. The string holds its characters in reading order, and the first letter in it tells the direction of the line. An Arabic line runs from right to left, and the numbers and the Latin words in it from left to right. The marks U+200E and U+200F, which draw nothing, set the direction where the first letter does not. The characters that embed, override or isolate a direction have no effect.
 
 
 The position is always that of the left end of the line. \texttt{TextWidth(\allowbreak{})} gives the width of the text as drawn, in the overlay, and so where to start a line that ends at the right:
@@ -2027,7 +2042,7 @@ end
 \addcontentsline{toc}{subsection}{7.16 Shaders of the program's own}
 \label{utr30-sec-shaders}
 
-Where the built-in looks and effects do not reach, a program can write the shader. Its source, in GLSL [12], is a Unicon string given where the name of a look or of an effect goes:
+Where the built-in looks and effects do not reach, a program can write the shader. Its source, in GLSL [13], is a Unicon string given where the name of a look or of an effect goes:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -2188,6 +2203,19 @@ line 3: 'heet' : undeclared identifier
 
 
 A function that is declared otherwise than above, and a source with none of the functions, are reported the same way.
+
+
+\textbf{OpenGL ES.} With OpenGL ES (\hyperref[utr31-sec-use]{section 4}) the same source is compiled as GLSL ES 3.00 [14], with \texttt{highp} as the precision of every float, int and sampler. A shader that is to draw on phones too keeps to what both languages accept. GLSL ES never turns an int into a float by itself: a number that is a float has a decimal point (\texttt{1.\allowbreak{}0\uscribettsp{}-\allowbreak{}\uscribettsp{}x}, \texttt{float\uscribettsp{}h\uscribettsp{}=\allowbreak{}\uscribettsp{}0.\allowbreak{}0;}), and an int becomes one with \texttt{float(\allowbreak{}k)}. Constructors take either, as in \texttt{vec3(\allowbreak{}1,\allowbreak{}\uscribettsp{}0.\allowbreak{}4,\allowbreak{}\uscribettsp{}0)}.
+
+
+The value that a declaration gives a uniform is not in GLSL ES, and can be written all the same: there the runtime leaves it out of what it compiles, works it out, and sets it. It works out numbers, \texttt{true} and \texttt{false}, the constructors of \texttt{float}, \texttt{int}, \texttt{uint}, \texttt{bool}, the vectors of those, \texttt{mat2}, \texttt{mat3} and \texttt{mat4}, arrays of any of them, and \texttt{+}, \texttt{-\allowbreak{}}, \texttt{*} and \texttt{/\allowbreak{}} between such values, number by number. An int is given to a \texttt{float} as its declaration is to the compiler of OpenGL. \texttt{\#if}, \texttt{\#ifdef} and their like choose the value where they ask for a number or for \texttt{GL\_\allowbreak{}ES}, which only GLSL ES defines. A value that only a compiler can work out, such as one that calls a function, names a constant or a macro, or multiplies two matrices, is error 205 with OpenGL ES if the shader makes use of the uniform:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+Run-time error 205
+line 2: OpenGL ES gives uniform x no such value: sin is not a number or a type of numbers
+\end{Verbatim}
+\end{uscribeshaded}
 
 
 \textbf{Limits.} The version of the language is 3.30. The names above, \texttt{main}, and names that begin with \texttt{u\_\allowbreak{}}, \texttt{v\_\allowbreak{}}, \texttt{a\_\allowbreak{}} or \texttt{gl\_\allowbreak{}} are the renderer's. Clicks go by the vertices before \texttt{shape(\allowbreak{})} moves them. \texttt{surface(\allowbreak{})} can \texttt{discard} a point, or return an opacity less than 1; what is behind shows through in order when the material is see-through too (\hyperref[utr30-sec-seethrough]{section 7.14}). Particles, the sky, the overlay and 3D text of styles \texttt{pixmap} and \texttt{bitmap} are drawn without the shader.
@@ -2598,7 +2626,7 @@ PlayAudio(beep)                   # 440 Hz for a tenth of a second
 \end{uscribeshaded}
 
 
-Opus [13] is a free format that keeps speech and music in small files: speech at 24,000 bits a second takes a sixteenth of the size of a WAV file with 24,000 samples of 16 bits a second. A file in the usual form for it [14], with the name \texttt{.\allowbreak{}opus} or \texttt{.\allowbreak{}ogg}, is decoded while it plays, and loops without a gap. Programs such as \texttt{opusenc} and \texttt{ffmpeg} make them:
+Opus [15] is a free format that keeps speech and music in small files: speech at 24,000 bits a second takes a sixteenth of the size of a WAV file with 24,000 samples of 16 bits a second. A file in the usual form for it [16], with the name \texttt{.\allowbreak{}opus} or \texttt{.\allowbreak{}ogg}, is decoded while it plays, and loops without a gap. Programs such as \texttt{opusenc} and \texttt{ffmpeg} make them:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -2643,7 +2671,7 @@ All sounds are mixed by the runtime and given to SDL 3 or OpenAL as one stream, 
 \addcontentsline{toc}{subsection}{8.1 X11}
 \label{utr30-8-1-x11}
 
-The GLX framebuffer configuration of the window's visual is looked up, and contexts are made with \texttt{glXCreateContextAttribsARB} [15]. It asks for the newest core profile there is, from 4.6 down to 3.3, since some drivers, NVIDIA's among them, give exactly the version asked for. A failure is reported as an X error, which is caught, and a window that cannot have a core context fails to open.
+The GLX framebuffer configuration of the window's visual is looked up, and contexts are made with \texttt{glXCreateContextAttribsARB} [17]. It asks for the newest core profile there is, from 4.6 down to 3.3, since some drivers, NVIDIA's among them, give exactly the version asked for. A failure is reported as an X error, which is caught, and a window that cannot have a core context fails to open.
 
 
 Texture names come from the display's table and are made with \texttt{glGenTextures(\allowbreak{})} in whatever context was current. A core profile binds only names made in its own share group. So the core contexts of a display all share with one extra context of that display, and with its version. That context is never made current and lives as long as the display. Window contexts are destroyed when their windows close, and the share group survives them, so a closing window first deletes its own buffers, meshes and glyph textures, with its context current. The mesh caches are kept per window.
@@ -2656,10 +2684,13 @@ A window opened with \texttt{canvas=\allowbreak{}hidden} has no X window to draw
 \addcontentsline{toc}{subsection}{8.2 SDL}
 \label{utr30-sec-sdl}
 
-SDL builds [16] draw 3D windows differently. There is one hidden window with a root context that is never deleted. Each 3D window has its own context, which shares objects with the root context and renders into a framebuffer object the size of the window. An on-screen 3D window is an OpenGL window, and a finished frame is copied straight to it. It is read back into the window's canvas only when something needs the canvas, so \texttt{Pixel(\allowbreak{})}, \texttt{WriteImage(\allowbreak{})} and \texttt{CopyArea(\allowbreak{})} see what was drawn. A window with 3D subwindows becomes an OpenGL window at the first frame of one of them. Its canvas is copied to the screen, and over it the frame of each 3D subwindow, at its place. A 3D subwindow with another subwindow over it, a 3D window that has subwindows, and every window with \texttt{UNICON\_\allowbreak{}GLDIRECT=\allowbreak{}0} read each frame back.
+SDL builds [18] draw 3D windows differently. There is one hidden window with a root context that is never deleted. Each 3D window has its own context, which shares objects with the root context and renders into a framebuffer object the size of the window. An on-screen 3D window is an OpenGL window, and a finished frame is copied straight to it. It is read back into the window's canvas only when something needs the canvas, so \texttt{Pixel(\allowbreak{})}, \texttt{WriteImage(\allowbreak{})} and \texttt{CopyArea(\allowbreak{})} see what was drawn. A window with 3D subwindows becomes an OpenGL window at the first frame of one of them. Its canvas is copied to the screen, and over it the frame of each 3D subwindow, at its place. A 3D subwindow with another subwindow over it, a 3D window that has subwindows, and every window with \texttt{UNICON\_\allowbreak{}GLDIRECT=\allowbreak{}0} read each frame back.
 
 
 The root context is made with the newest core profile there is, from 4.6 down to 3.3, forward compatible on macOS, and every window context with the same version. The context attributes are set again before every context is made, because SDL's own 2D renderers change them. If no core profile root context can be made, no 3D window opens.
+
+
+With OpenGL ES (\hyperref[utr31-sec-use]{section 4}) the root context and the others are OpenGL ES 3.0 contexts, made and shared the same way. On X11 and Windows SDL makes them with EGL, and on X11 its 2D renderers are told to use EGL too, since SDL loads OpenGL one way at a time. The pixels of a canvas are 32-bit words of blue, green, red and alpha. OpenGL ES uploads and reads them as they are where the driver has \texttt{GL\_\allowbreak{}EXT\_\allowbreak{}texture\_\allowbreak{}format\_\allowbreak{}BGRA8888} (or Apple's extension of that name) and \texttt{GL\_\allowbreak{}EXT\_\allowbreak{}read\_\allowbreak{}format\_\allowbreak{}bgra} and the machine is little-endian; otherwise they go as RGBA bytes, and red and blue change places on the CPU. Pixels that OpenGL reads three bytes at a time are read four at a time.
 
 
 Because SDL contexts share buffers, textures and programs, these outlive the context that made them. The backend deletes them one by one when a 3D window is closed. Vertex array objects are not shared, hence one per OpenGL context (\hyperref[utr30-sec-backend]{section 6.3}).
@@ -2672,7 +2703,7 @@ As before, SDL builds open 3D windows only on the main thread.
 \addcontentsline{toc}{subsection}{8.3 macOS}
 \label{utr30-8-3-macos}
 
-macOS has no core profile older than 3.2. The SDL build asks for a core profile, forward compatible, and gets 4.1. The shader source declares \texttt{\#version\uscribettsp{}330\uscribettsp{}core} [12], which 4.1 accepts, so one source serves every platform. On Apple silicon \texttt{WAttrib(\allowbreak{}w,\allowbreak{}\uscribettsp{}"glversion")} then reports a version that begins \texttt{4.\allowbreak{}1\uscribettsp{}Metal}.
+macOS has no core profile older than 3.2. The SDL build asks for a core profile, forward compatible, and gets 4.1. The shader source declares \texttt{\#version\uscribettsp{}330\uscribettsp{}core} [13], which 4.1 accepts, so one source serves every platform. On Apple silicon \texttt{WAttrib(\allowbreak{}w,\allowbreak{}\uscribettsp{}"glversion")} then reports a version that begins \texttt{4.\allowbreak{}1\uscribettsp{}Metal}.
 
 \subsection*{8.4 Windows}
 \phantomsection
@@ -2723,7 +2754,7 @@ A window whose shorter side has no more pixels than the value asks for draws eve
 
 \item 
 
-\textbf{X11} asks the window manager with the \texttt{\_\allowbreak{}NET\_\allowbreak{}WM\_\allowbreak{}STATE\_\allowbreak{}FULLSCREEN} state [17] when the window manager lists it as supported. A window that is not resizable has its size limits lifted while it is fullscreen. Without such a window manager, the window covers the screen itself: it moves to the top-left corner and takes the size of the display, and \texttt{fullscreen=\allowbreak{}off} restores the old place and size.
+\textbf{X11} asks the window manager with the \texttt{\_\allowbreak{}NET\_\allowbreak{}WM\_\allowbreak{}STATE\_\allowbreak{}FULLSCREEN} state [19] when the window manager lists it as supported. A window that is not resizable has its size limits lifted while it is fullscreen. Without such a window manager, the window covers the screen itself: it moves to the top-left corner and takes the size of the display, and \texttt{fullscreen=\allowbreak{}off} restores the old place and size.
 
 
 \item 
@@ -2826,7 +2857,7 @@ What programs can observe stays the same: the display list, matrix and light sem
 \addcontentsline{toc}{subsection}{12.1 The test suite}
 \label{utr30-12-1-the-test-suite}
 
-\texttt{tests/\allowbreak{}opengl} runs under X11, on \texttt{\$DISPLAY} or on a private Xvfb server through \texttt{xvfb-\allowbreak{}run}. Mesa's software renderer is enough. SDL builds on Linux run them the same way, through SDL's X11 video driver, all but \texttt{fullscreen}, which needs a window manager, and then once more with \texttt{UNICON\_\allowbreak{}GLDIRECT=\allowbreak{}0}; with no display they run only \texttt{gl3d}, on SDL's offscreen driver. The tests that count pixels run once more with \texttt{UNICON\_\allowbreak{}SCALE=\allowbreak{}2}, as on a display of twice the density. SDL builds on macOS run them on the Mac's display, all but \texttt{fullscreen}.
+\texttt{tests/\allowbreak{}opengl} runs under X11, on \texttt{\$DISPLAY} or on a private Xvfb server through \texttt{xvfb-\allowbreak{}run}. Mesa's software renderer is enough. SDL builds on Linux run them the same way, through SDL's X11 video driver, all but \texttt{fullscreen}, which needs a window manager, then once more with \texttt{UNICON\_\allowbreak{}GLDIRECT=\allowbreak{}0}, and once more with \texttt{UNICON\_\allowbreak{}GLES=\allowbreak{}1}, against the same expected output each time. A machine that cannot make an OpenGL ES 3.0 context skips that pass and prints a \texttt{SKIP} line. The tests that count pixels run once more with \texttt{UNICON\_\allowbreak{}SCALE=\allowbreak{}2}, as on a display of twice the density. With no display they run only \texttt{gl3d}, on SDL's offscreen driver. SDL builds on macOS run them on the Mac's display, all but \texttt{fullscreen}.
 
 
 The tests open 3D windows, subwindows and 2D windows next to them, and must run cleanly on any 3D build. \texttt{gl3d} checks 3D drawing by the pixels it reads back. These tests cover the renderer:
@@ -2974,6 +3005,11 @@ The tests open 3D windows, subwindows and 2D windows next to them, and must run 
 
 \item 
 
+\texttt{uniforms} checks the values that declarations give the uniforms of a shader: numbers, vectors, matrices and arrays, with arithmetic, in \texttt{Shading(\allowbreak{})} and in \texttt{Effect(\allowbreak{})}, the line of an error after them, and with OpenGL ES the error for a value that the runtime cannot work out.
+
+
+\item 
+
 \texttt{wrong} gives each of the newer functions and attributes a wrong value and checks that it is refused and that nothing of it stays in the display list.
 
 
@@ -3108,34 +3144,40 @@ Mark Segal and Kurt Akeley. "The OpenGL Graphics System: A Specification (Versio
 \bibitem[7]{cite-gl41}
 Mark Segal and Kurt Akeley. "The OpenGL Graphics System: A Specification (Version 4.1 (Core Profile))". Khronos Group. 2010.
 
-\bibitem[8]{cite-freetype}
+\bibitem[8]{cite-gles30}
+Benj Lipchak. "OpenGL ES Version 3.0.6". Khronos Group. 2019.
+
+\bibitem[9]{cite-freetype}
 David Turner and Robert Wilhelm and Werner Lemberg. "The FreeType Project". Font rendering library.
 
-\bibitem[9]{cite-eberly-earclipping}
+\bibitem[10]{cite-eberly-earclipping}
 David Eberly. "Triangulation by Ear Clipping". Geometric Tools. 2002.
 
-\bibitem[10]{cite-harfbuzz}
+\bibitem[11]{cite-harfbuzz}
 "HarfBuzz Manual". https://harfbuzz.github.io. 2024.
 
-\bibitem[11]{cite-uax9}
+\bibitem[12]{cite-uax9}
 Mark Davis. "Unicode Bidirectional Algorithm". 2023.
 
-\bibitem[12]{cite-glsl330}
+\bibitem[13]{cite-glsl330}
 John Kessenich. "The OpenGL Shading Language, Language Version 3.30". Khronos Group. 2010.
 
-\bibitem[13]{cite-rfc6716}
+\bibitem[14]{cite-glsles300}
+Robert J. Simpson. "The OpenGL ES Shading Language, Language Version 3.00". Khronos Group. 2016.
+
+\bibitem[15]{cite-rfc6716}
 JM. Valin and K. Vos and T. Terriberry. "Definition of the Opus Audio Codec". RFC 6716. 2012.
 
-\bibitem[14]{cite-rfc7845}
+\bibitem[16]{cite-rfc7845}
 T. Terriberry and R. Lee and R. Giles. "Ogg Encapsulation for the Opus Audio Codec". RFC 7845. 2016.
 
-\bibitem[15]{cite-glxcreatecontext}
+\bibitem[17]{cite-glxcreatecontext}
 Khronos Group. "GLX\_ARB\_create\_context and GLX\_ARB\_create\_context\_profile". OpenGL extension specifications, OpenGL Registry. 2009.
 
-\bibitem[16]{cite-sdl3}
+\bibitem[18]{cite-sdl3}
 Sam Lantinga and others. "Simple DirectMedia Layer, version 3". Cross-platform multimedia library.
 
-\bibitem[17]{cite-ewmh}
+\bibitem[19]{cite-ewmh}
 freedesktop.org. "Extended Window Manager Hints". Window manager specification.
 
 \end{thebibliography}
