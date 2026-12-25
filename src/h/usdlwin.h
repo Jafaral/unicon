@@ -118,6 +118,8 @@ int  usdl_pointer(struct usdlwin *win, int *x, int *y);
 void usdl_global_pointer(int *x, int *y);
 char *usdl_get_clipboard(void);
 int  usdl_set_clipboard(char *s, int len);
+int  usdl_alert(int volume);
+int  usdl_alert_volume(void);
 
 #define USDL_SENSORVALUES 3             /* the most that a sensor has */
 int  usdl_sensor(const char *name, double *v);

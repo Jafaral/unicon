@@ -1,10 +1,10 @@
 #
 # What a window says of its screen, in its attributes dpi and safearea,
-# which can only be read.  On a desktop the safe area is the whole
-# window.
+# which can only be read, and Alert().  On a desktop the safe area is the
+# whole window.
 #
 procedure main()
-   local w, h, s, c
+   local w, h, s, c, f
 
    w := open("screenattr", "g", "size=200,100") |
       stop("can't open a window: ", &errortext)
@@ -38,7 +38,16 @@ procedure main()
       }
    show("resized", w)
 
-   every close(w | h)
+   # some systems ring the terminal's bell, on the standard error output
+   f := open("screenattr.err", "w") | stop("can't write screenattr.err")
+   fdup(f, &errout)
+   write("Alert: ", if Alert(w) === w & Alert(w, &null) === w &
+                       Alert(w, 0) === w & Alert(w, 100) === w then "ok"
+                    else "not the window")
+   &error := 1
+   Alert(w, "loud") | write("Alert(loud): error ", &errornumber)
+   every close(w | h | f)
+   remove("screenattr.err")
 end
 
 procedure show(label, w)

@@ -179,6 +179,11 @@ program on a desktop as it runs on a phone:
   Android, 163 on an iPhone and 132 on an iPad. On a desktop it is 96
   times the display's scale. All are the sizes that the system wants
   things to look, not measured ones.
+- `Alert()` vibrates instead of writing a bell character. Its volume, 0 to
+  100 and 50 if omitted, is the strength, and on Android the length too,
+  from 10 to 120 milliseconds. An Android app needs the permission
+  `android.permission.VIBRATE`; without it nothing happens but a message
+  in the system log. `UNICON_ONEWINDOW=1` does not change `Alert()`.
 - `getsensor()` reads SDL's accelerometer and gyroscope, and turns their
   values with the display. It does not use SDL's in a web page, where it
   follows the browser's motion events itself: Safari has to ask the user.

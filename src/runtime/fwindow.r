@@ -41,8 +41,8 @@ function{1} Alert(argv[argc])
       C_integer volume;
       OptWindow(w);
 
-      if (argc == warg) volume = 0;
-      else if (!def:C_integer(argv[warg], 0, volume))
+      if (argc == warg) volume = ALERTVOLUME;
+      else if (!def:C_integer(argv[warg], ALERTVOLUME, volume))
         runerr(101, argv[warg]);
       walert(w, volume);
       ReturnWindow;
@@ -1589,7 +1589,7 @@ function{1} EraseArea(argv[argc])
          makecurrent(w);
          erasetocolor(RED(wc->bg), GREEN(wc->bg), BLUE(wc->bg));
          if (w->window->buffermode == IMMEDIATE3D)
-            swapbuffers(w, 0);
+            swapsoon(w);
          ReturnWindow;
          }
 #endif                                  /* Graphics3D */

@@ -929,6 +929,13 @@ struct wbind_list {
 };
 
 /*
+ * The volume of Alert() if none is given
+ */
+#ifndef ALERTVOLUME
+#define ALERTVOLUME 0
+#endif                                  /* ALERTVOLUME */
+
+/*
  * Gamma Correction value to compensate for nonlinear monitor color response
  */
 #ifndef GammaCorrection
