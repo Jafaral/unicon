@@ -124,12 +124,12 @@ The additions to the language, the translator, the build and the C interface, ea
 
 \item 
 
-\texttt{configure\uscribettsp{}-\allowbreak{}-\allowbreak{}enable-\allowbreak{}libunicon} builds libunicon, \texttt{rt/\allowbreak{}lib/\allowbreak{}libunicon.\allowbreak{}so} and the static \texttt{rt/\allowbreak{}lib/\allowbreak{}libunicon.\allowbreak{}a}, and its header \texttt{rt/\allowbreak{}include/\allowbreak{}unicon.\allowbreak{}h} (\hyperref[utr36-sec-build]{section 2}).
+\texttt{configure\uscribettsp{}-\allowbreak{}-\allowbreak{}enable-\allowbreak{}libunicon} builds libunicon, \texttt{rt/\allowbreak{}lib/\allowbreak{}libunicon.\allowbreak{}so} and the static \texttt{rt/\allowbreak{}lib/\allowbreak{}libunicon.\allowbreak{}a}, and its header \texttt{rt/\allowbreak{}include/\allowbreak{}unicon.\allowbreak{}h} (\hyperref[utr33-sec-build]{section 2}).
 
 
 \item 
 
-\texttt{configure\uscribettsp{}-\allowbreak{}-\allowbreak{}host=\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{}\uscribettsp{}-\allowbreak{}-\allowbreak{}with-\allowbreak{}native-\allowbreak{}unicon=\allowbreak{}DIR} builds libunicon alone for another system, such as Android or iOS, with the tools of the native build in \texttt{DIR} (\hyperref[utr33-sec-build-cross]{section 2.2}).
+\texttt{configure\uscribettsp{}-\allowbreak{}-\allowbreak{}host=\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{}\uscribettsp{}-\allowbreak{}-\allowbreak{}with-\allowbreak{}native-\allowbreak{}unicon=\allowbreak{}DIR} builds libunicon alone for another system, such as Android, with the tools of the native build in \texttt{DIR} (\hyperref[utr33-sec-build-cross]{section 2.2}).
 
 
 \end{itemize}
@@ -206,7 +206,7 @@ make
 The option compiles a second, position-independent copy of the interpreter's run-time system and links it as \texttt{rt/\allowbreak{}lib/\allowbreak{}libunicon.\allowbreak{}so}; the header is \texttt{rt/\allowbreak{}include/\allowbreak{}unicon.\allowbreak{}h}. \texttt{make\uscribettsp{}install} installs both with the rest of the run-time library. iconx is built from the same sources and is unaffected, so programs run with iconx, and programs compiled with iconc, behave exactly as in a build without the option.
 
 
-The library requires concurrency support, which is enabled by default, and is available on Linux, the BSDs and Android, and as a static library on iOS. Configuring with \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}libunicon} on another platform is an error.
+The library requires concurrency support, which is enabled by default, and is available on Linux, the BSDs and Android. Configuring with \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}libunicon} on another platform is an error.
 
 
 A C program that uses the C interface includes \texttt{unicon.\allowbreak{}h} and links with the library:
@@ -225,7 +225,7 @@ where \texttt{\$RT} is the \texttt{rt} directory of the build or of the installa
 \addcontentsline{toc}{subsection}{2.1 The Static Library}
 \label{utr33-sec-build-static}
 
-The build also keeps the library as \texttt{rt/\allowbreak{}lib/\allowbreak{}libunicon.\allowbreak{}a}, for a program that is linked in one piece, as an app on a phone is. The archive holds the run-time system and the helper libraries it is built with. The libraries it was configured with, such as zlib, follow it on the link line; \texttt{rt/\allowbreak{}lib/\allowbreak{}libunicon.\allowbreak{}libs} lists them, with the directories they were found in:
+The build also keeps the library as \texttt{rt/\allowbreak{}lib/\allowbreak{}libunicon.\allowbreak{}a}, for a program that is linked in one piece. The archive holds the run-time system and the helper libraries it is built with. The libraries it was configured with, such as zlib, follow it on the link line; \texttt{rt/\allowbreak{}lib/\allowbreak{}libunicon.\allowbreak{}libs} lists them, with the directories they were found in:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -238,11 +238,11 @@ cc -I$RT/include -o host host.c $RT/lib/libunicon.a \textbackslash{}
 Among them is \texttt{-\allowbreak{}rdynamic}, which a C function that the Unicon program loads with \texttt{loadfunc(\allowbreak{})} needs to call the library.
 
 
-Only the C interface and the entry points of such functions are visible in the archive, as in the shared library, so a program can use any other name for its own. The archive for iOS has all names of the run-time system visible.
+Only the C interface and the entry points of such functions are visible in the archive, as in the shared library, so a program can use any other name for its own.
 
-\subsection*{2.2 Cross Builds: Android and iOS}
+\subsection*{2.2 Cross Builds}
 \phantomsection
-\addcontentsline{toc}{subsection}{2.2 Cross Builds: Android and iOS}
+\addcontentsline{toc}{subsection}{2.2 Cross Builds}
 \label{utr33-sec-build-cross}
 
 libunicon is built for a system other than the build machine in a second build directory, configured for that system with \texttt{-\allowbreak{}-\allowbreak{}host} and given the build directory of a native Unicon. Both are build directories outside the source tree:
@@ -269,13 +269,7 @@ With \texttt{-\allowbreak{}-\allowbreak{}with-\allowbreak{}native-\allowbreak{}u
 The C++ compiler, \texttt{CXX}, is needed only for text in 3D windows. \texttt{objcopy}, which makes the static library, is taken from where \texttt{AR} is; \texttt{make\uscribettsp{}OBJCOPY=\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{}} names another.
 
 
-The options \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}android}, \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}ios} and \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}web} of \texttt{configure} run these steps as a part of the native build, and \texttt{unicon} makes apps and web pages with the result, which UTR 36 [3] describes.
-
-
-\textbf{Android} (API level 29, Android 10, or later). An app loads its library with \texttt{dlopen(\allowbreak{})}, so the library's thread-local variables use the dynamic model there. 3D graphics use OpenGL ES 3.0, \texttt{libGLESv3}. A library that \texttt{configure} is to use, such as SDL3 for graphics, has to be built for Android too and named with its option, \texttt{-\allowbreak{}-\allowbreak{}with-\allowbreak{}SDL3=\allowbreak{}DIR}; \texttt{PKG\_\allowbreak{}CONFIG\_\allowbreak{}LIBDIR} keeps \texttt{pkg-\allowbreak{}config} from finding those of the build machine.
-
-
-\textbf{iOS.} \texttt{-\allowbreak{}-\allowbreak{}host=\allowbreak{}aarch64-\allowbreak{}apple-\allowbreak{}ios} builds \texttt{libunicon.\allowbreak{}a} only; the compiler named by \texttt{CC} selects the device or the simulator SDK. 3D graphics use OpenGL ES 3.0, the \texttt{OpenGLES} framework. A process cannot start another one on iOS, so \texttt{system(\allowbreak{})} and \texttt{open(\allowbreak{})} of a command fail there.
+\textbf{Android} (API level 29, Android 10, or later). An app loads its library with \texttt{dlopen(\allowbreak{})}, so the library's thread-local variables use the dynamic model there. A library that \texttt{configure} is to use, such as SDL3 for graphics, has to be built for Android too and named with its option, \texttt{-\allowbreak{}-\allowbreak{}with-\allowbreak{}SDL3=\allowbreak{}DIR}; \texttt{PKG\_\allowbreak{}CONFIG\_\allowbreak{}LIBDIR} keeps \texttt{pkg-\allowbreak{}config} from finding those of the build machine.
 
 \section*{3. Exporting Procedures with \$export}
 \phantomsection
@@ -805,7 +799,7 @@ unicon_value unicon_subscript(unicon_value v, unicon_value key);
 When there is no memory for a value or its text, a function that makes or reads it returns NULL, 0 or -1 in the same way, and \texttt{unicon\_\allowbreak{}status(\allowbreak{})} is \texttt{UNICON\_\allowbreak{}ERROR}. As an argument, that NULL would be \texttt{\&null}, so a host checks the values it makes before it passes them on.
 
 
-A string crosses the interface as bytes. In a build with Unicode strings (\texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}unicode}) [4], a string made by the host is a byte string, as program arguments are, and \texttt{unicon\_\allowbreak{}getstring(\allowbreak{})} returns the UTF-8 bytes of a Unicode string, or of a cset with members above 255, with their number in \texttt{len}. \texttt{unicon\_\allowbreak{}size(\allowbreak{})} and \texttt{unicon\_\allowbreak{}index(\allowbreak{})} are Unicon operations: they count bytes in a byte string and characters in a Unicode string. A host that passes text to be handled by character calls \texttt{unicode(\allowbreak{})} on it:
+A string crosses the interface as bytes. In a build with Unicode strings (\texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}unicode}) [3], a string made by the host is a byte string, as program arguments are, and \texttt{unicon\_\allowbreak{}getstring(\allowbreak{})} returns the UTF-8 bytes of a Unicode string, or of a cset with members above 255, with their number in \texttt{len}. \texttt{unicon\_\allowbreak{}size(\allowbreak{})} and \texttt{unicon\_\allowbreak{}index(\allowbreak{})} are Unicon operations: they count bytes in a byte string and characters in a Unicode string. A host that passes text to be handled by character calls \texttt{unicode(\allowbreak{})} on it:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -916,7 +910,7 @@ Errors in the run-time system itself (\texttt{syserr}), and signals such as \tex
 
 \item 
 
-\textbf{Platforms.} libunicon is built on Linux, the BSDs and Android, and as a static library for iOS.
+\textbf{Platforms.} libunicon is built for Linux, the BSDs and Android only.
 
 
 \item 
@@ -985,10 +979,7 @@ Jafar Al-Gharaibeh and Don Ward. "A Foreign Function Interface for Unicon". doc/
 \bibitem[2]{cite-jeffery-utr15}
 Clinton Jeffery. "How to Write a Unicon Technical Report". doc/utr/utr15.tex. 2013.
 
-\bibitem[3]{cite-utr36}
-Jafar Al-Gharaibeh. "Unicon Programs as Web Pages and Phone Apps". doc/utr/utr36.rst. 2026.
-
-\bibitem[4]{cite-utr25}
+\bibitem[3]{cite-utr25}
 Jafar Al-Gharaibeh and Bruce Rennie. "Native Unicode Support in the Unicon Runtime". doc/utr/utr25.rst. 2026.
 
 \end{thebibliography}
