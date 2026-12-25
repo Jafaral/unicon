@@ -528,21 +528,15 @@ word-sized hashes of its coordinates, of the normals, texture
 coordinates and colors it is drawn with, and of how they are read (the
 ``meshmode``, the ``dim`` and the ``normode``). A kept batch
 also keeps a copy of those numbers. When a redraw reads a batch
-from arrays it was drawn from before, each array that no
-element was assigned in since is taken as unchanged: it has a
-mark, which every assignment to an element clears. The other
-arrays are compared with the copy, once per redraw however many
-passes draw them. So are all of them after a garbage collection,
-which can move them, and after a call of a C function in the
-``loadfunc()`` convention, which can store in them unseen, and
-always the ones that threads share or that are outside the block
-region. Arrays not drawn before are hashed. A batch whose numbers match is drawn
+from arrays it was drawn from before, the arrays are compared
+with the copy, once per redraw however many passes draw them,
+and again if a garbage collection has moved them since; other
+arrays are hashed. A batch whose numbers match is drawn
 from its vertex buffer, with no vertex converted, triangulated
 or sent. One that does not match is streamed, so a program that
 rewrites the vertices of a mesh in place each frame, or swaps in
 another array, sees the change at the next ``Refresh()``, and
-pays for nothing but the comparison and the hashing. A batch
-that nothing was assigned in costs the same whatever its size. Several
+pays for nothing but the comparison and the hashing. Several
 arrays with the same numbers, such as copies of one model, share
 a batch. A see-through batch
 (:ref:`section 7.14 <sec-seethrough>`) is streamed and not kept.
@@ -2592,12 +2586,8 @@ object the size of the window. An on-screen 3D window is an
 OpenGL window, and a finished frame is copied straight to it. It
 is read back into the window's canvas only when something needs
 the canvas, so ``Pixel()``, ``WriteImage()`` and ``CopyArea()``
-see what was drawn. A window with 3D subwindows becomes an OpenGL
-window at the first frame of one of them. Its canvas is copied
-to the screen, and over it the frame of each 3D subwindow, at
-its place. A 3D subwindow with another subwindow over it, a 3D
-window that has subwindows, and every window with
-``UNICON_GLDIRECT=0`` read each frame back.
+see what was drawn. Subwindows, and every window with
+``UNICON_GLDIRECT=0``, read each frame back.
 
 On Android and iOS, and with ``UNICON_ONEWINDOW=1``, there is one
 window and one context, made on the program's first window, which
@@ -2977,11 +2967,6 @@ renderer:
   file, an index past the end of a list, JSON that is cut off,
   a missing buffer file, a required extension that is not read
   and a list of required extensions that holds a number fail.
-- ``stores`` changes a coordinate of a kept batch in every way
-  a program can: by assignment, swap, augmented and reversible
-  assignment, through a variable from ``!``, after a collection
-  and from another thread. It checks that each shows on the next
-  redraw.
 - ``batch`` draws a floor of 800 triangles under a sphere that
   casts a shadow on it, and reads a grid of pixels. It checks
   that the floor is drawn the same after several redraws, when
@@ -3091,7 +3076,7 @@ the outline effect, and about 2400 with bloom, a vignette and
 snow.
 
 The SDL row is for frames read back into the window's canvas,
-as windows with ``UNICON_GLDIRECT=0`` are drawn
+as subwindows and windows with ``UNICON_GLDIRECT=0`` are drawn
 (:ref:`section 8.2 <sec-sdl>`). The read back waits for the GPU
 to finish each frame and costs about a millisecond whatever the
 scene, and SDL's renderer, which shows the canvas, does not wait
