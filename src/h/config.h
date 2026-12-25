@@ -203,7 +203,6 @@
 #endif                                  /* Messaging && OLD_NTGCC */
 
 #define LoadFunc
-#define FieldTableCompression 1
 
 /* StackCheck seems to cause a crash when exiting through
  * pressing the [x] close window button, turn it off for now
