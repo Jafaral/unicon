@@ -84,8 +84,6 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l1"><a href="#sec-menu">11. Menus
 </a></li>
-<li class="toc-l2"><a href="#sec-menu-rtl">11.1 Menus from Right to Left
-</a></li>
 <li class="toc-l1"><a href="#sec-diffs">12. Differences in Existing Classes
 </a></li>
 <li class="toc-l1"><a href="#sec-example">13. A Small Game
@@ -337,7 +335,7 @@ A
 <code>gui3d</code>
 </td>
 <td>
-A see-through menu over a 3D window, for the keys and the mouse, from left to right or from right to left
+A see-through menu over a 3D window, for the keys and the mouse
 </td>
 <td>
 <a href="utr34.html#sec-menu">11</a>
@@ -4554,7 +4552,7 @@ Adds something to do. Choosing it hides the menu.
 <td>
 Shows a row dimmed, with the reason 
 <code>why</code>
- in place of its value and key. It cannot be chosen until 
+ at the right. It cannot be chosen until 
 <code>enable(title)</code>
 .
 </td>
@@ -4716,7 +4714,7 @@ The family and the size of the text. The rows are as high, and the menu as wide,
 <code>side</code>
 </td>
 <td>
-null
+<code>&quot;left&quot;</code>
 </td>
 <td>
 Where 
@@ -4727,27 +4725,6 @@ Where
 <code>&quot;right&quot;</code>
  or 
 <code>&quot;center&quot;</code>
-. Null is the left side, or the right one with 
-<code>direction</code>
- 
-<code>&quot;rtl&quot;</code>
-.
-</td>
-</tr>
-<tr>
-<td>
-<code>direction</code>
-</td>
-<td>
-null
-</td>
-<td>
-<code>&quot;rtl&quot;</code>
- lays the menu out from right to left (
-<a href="utr34.html#sec-menu-rtl">section 11.1</a>
-). Null, as 
-<code>&quot;ltr&quot;</code>
-, lays it out from left to right.
 </td>
 </tr>
 <tr>
@@ -4958,112 +4935,6 @@ end
 <figure class="figure" id="figure-figure-12-the-ring-and-a-small-one-over-the-cube-both-menus-open">
 <img src="utr34/menus.png" alt="A ring and a cube on a green field, with a see-through menu over">
 <figcaption>Figure 12: the ring and a small one over the cube Both menus open.</figcaption>
-</figure>
-<h3 id="sec-menu-rtl">
-11.1 Menus from Right to Left
-</h3>
-<p>
-A menu in a language that is written from right to left, such as Arabic, Hebrew or Persian, has the field 
-<code>direction</code>
- set to 
-<code>&quot;rtl&quot;</code>
-:
-</p>
-<pre><code class="language-text">menu := Menu(w)
-menu.direction := &quot;rtl&quot;
-</code></pre>
-<p>
-The layout is then the mirror image of the other one:
-</p>
-<ul>
-<li>
-<p>
-Headings, titles and the lines of notes start at the right. The values stand to the left of the titles, and the keys at the left edge.
-</p>
-</li>
-<li>
-<p>
-<code>show()</code>
- opens the menu at the right side of the window, unless 
-<code>side</code>
- names another. 
-<code>show(x, y)</code>
- opens it to the left of the point, where there is room.
-</p>
-</li>
-<li>
-<p>
-The left arrow key steps a choice on, and the right arrow key steps it back. A click on the right half of a choice steps it back.
-</p>
-</li>
-<li>
-<p>
-The bar of a menu that scrolls is at the left edge.
-</p>
-</li>
-</ul>
-<p>
-A text with Hebrew or Arabic letters runs from right to left also when it begins with a Latin word or a digit, and the Latin words and numbers in it keep their order. A text in Latin letters only, such as the name of a key, is written from left to right at its place in the row.
-</p>
-<p>
-The field takes effect at the next 
-<code>show()</code>
-, so a program can change its language while it runs. The layout is the same in every build. For the letters to join and run from right to left, Unicon has to be built with HarfBuzz, and 
-<code>&amp;features</code>
- then generates 
-<code>&quot;shaped 3D text&quot;</code>
-.
-</p>
-<p>
-The program below opens the same menu in both directions. The words of the second one are a translation of the first.
-</p>
-<pre><code class="language-unicon"># The same menu from left to right, in English, and from right to left, in
-# Arabic.  With an argument, an image of the window is written there.
-import gui3d
-
-procedure main(args)
-   local e, english, arabic
-   &amp;window := open(&quot;Directions&quot;, &quot;gl&quot;, &quot;size=760,280&quot;, &quot;bg=#6a8caa&quot;,
-                   &quot;buffer=on&quot;) | stop(&quot;no 3D window&quot;)
-   english := filled(Menu(), [&quot;View&quot;, &quot;Clouds&quot;, &quot;Orbit lines&quot;, &quot;all&quot;, &quot;planets&quot;,
-      &quot;3D glasses&quot;, &quot;none found&quot;, &quot;Sizes are not true to scale.&quot;,
-      &quot;Program&quot;, &quot;Help&quot;, &quot;Quit&quot;])
-   arabic := Menu()
-   arabic.direction := &quot;rtl&quot;
-   arabic.on := &quot;تشغيل&quot;
-   arabic.off := &quot;إيقاف&quot;
-   filled(arabic, [&quot;العرض&quot;, &quot;الغيوم&quot;, &quot;خطوط المدارات&quot;, &quot;الكل&quot;, &quot;الكواكب&quot;,
-      &quot;نظارات 3D&quot;, &quot;غير موجودة&quot;, &quot;الأحجام ليست بالمقياس الحقيقي.&quot;,
-      &quot;البرنامج&quot;, &quot;المساعدة&quot;, &quot;خروج&quot;])
-   english.show()
-   arabic.show()
-   Refresh()
-   if *args &gt; 0 then return WriteImage(args[1])
-   until (e := Event()) === (&quot;q&quot; | &quot;\e&quot;) do {
-      english.event(e)
-      arabic.event(e)
-      Refresh()
-      }
-end
-
-# the rows of a menu, in the words of a language
-procedure filled(menu, words)
-   menu.size := 16
-   menu.heading(words[1])
-   menu.toggle(words[2], &quot;c&quot;, 1)
-   menu.choice(words[3], &quot;o&quot;, words[4:6])
-   menu.toggle(words[6], &quot;g&quot;)
-   menu.disable(words[6], words[7])
-   menu.note(&quot;note&quot;, words[8])
-   menu.heading(words[9])
-   menu.action(words[10], &quot;f1&quot;)
-   menu.action(words[11], &quot;q&quot;)
-   return menu
-end
-</code></pre>
-<figure class="figure" id="figure-figure-13-the-one-at-the-right-is-in-arabic-and-is-its-mirror-image-the-same-menu-from-left-to-right-and-from-right-to-left">
-<img src="utr34/directions.png" alt="Two menus with the same rows. The one at the left is in English,">
-<figcaption>Figure 13: the one at the right is in Arabic and is its mirror image. The same menu from left to right and from right to left.</figcaption>
 </figure>
 <h2 id="sec-diffs">
 12. Differences in Existing Classes
@@ -5313,9 +5184,9 @@ procedure golden(i)
    return g
 end
 </code></pre>
-<figure class="figure" id="figure-figure-14-the-first-frame-of-the-game">
+<figure class="figure" id="figure-figure-13-the-first-frame-of-the-game">
 <img src="utr34/hills.png" alt="A red ball and golden ones on green hills with trees">
-<figcaption>Figure 14: The first frame of the game.</figcaption>
+<figcaption>Figure 13: The first frame of the game.</figcaption>
 </figure>
 <h2 id="14-tests">
 14. Tests

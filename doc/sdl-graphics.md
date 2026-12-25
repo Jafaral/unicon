@@ -98,15 +98,23 @@ nothing.
 A shown 3D window is an OpenGL window: each frame is copied on the
 graphics card from the window's frame buffer to the screen, and nothing is
 read back unless the program reads pixels (`Pixel()`, `WriteImage()`,
-`CopyArea()` from the window) or draws 2D on the frame. The frame of a 3D
-subwindow is copied over its parent's picture the same way, unless another
-subwindow lies over it. A 3D window that has subwindows still reads each
-frame back.
+`CopyArea()` from the window) or draws 2D on the frame. A subwindow and
+a window that has subwindows still read each frame back.
 `UNICON_GLDIRECT=0` reads every frame back, as before.
 
 `UNICON_VSYNC=1` makes each frame wait for the display's refresh, `0`
 does not wait, and `-1` waits unless the frame is late (or waits, where
 the driver cannot tell). Unset, the driver's setting holds, as on X11.
+
+`UNICON_GLES=1` draws 3D windows with OpenGL ES 3.0 instead of the OpenGL
+core profile, as builds for Android and iOS always do. On X11 SDL then
+makes its OpenGL contexts with EGL. What is drawn is the same;
+`WAttrib(w, "glversion")` begins with `OpenGL ES`.
+
+With OpenGL ES the vertices of each draw go into a small buffer of their
+own, as some drivers for phones take milliseconds for each write to a large
+one. Elsewhere all draws share one buffer. `UNICON_3DSTREAM=apart` or `one`
+in the environment chooses the way for the frames drawn from then on.
 
 ## Linux
 

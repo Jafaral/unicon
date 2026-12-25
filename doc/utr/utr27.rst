@@ -1169,7 +1169,7 @@ Error numbers, defined in ``src/runtime/data.r``:
      - Typical cause
    * - 1300--1308
      - SSL / certificate / cipher errors
-     - TLS context, handshake and connection
+     - TLS context and handshake
    * - 1302
      - bad ssl attribute
      - Unknown attribute name, bad ``op=`` value, empty value
