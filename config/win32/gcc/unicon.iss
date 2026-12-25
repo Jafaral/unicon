@@ -82,6 +82,7 @@ Source: "{#BuildDir}\rt\lib\*.*"; DestDir: "{app}\rt\lib"; Flags: ignoreversion
 Source: "{#BuildDir}\rt\include\*.h"; DestDir: "{app}\rt\include"; Flags: ignoreversion
 Source: "{#BuildDir}\rt\include\uri\*.h"; DestDir: "{app}\rt\include\uri"; Flags: ignoreversion
 Source: "{#BuildDir}\rt\include\openssl\*.h"; DestDir: "{app}\rt\include\openssl"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "{#BuildDir}\targets\web\*.*"; DestDir: "{app}\targets\web"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "COPYING"; DestDir: "{app}"; DestName: "COPYING.txt"; Flags: ignoreversion
 
 ; Documentation

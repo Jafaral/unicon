@@ -70,8 +70,8 @@ icn() { (cd "$src/uni/$1" && ls *.icn); }
 build unidep unidep "" filearg.icn fileargclass.icn main.icn symbolinfo.icn \
    symboltable.icn util.icn
 build unicon unicon "" unicon.icn unigram.icn unilex.icn tree.icn preproce.icn \
-   idol.icn unix.icn tokens.icn yyerror.icn main.icn cfy.icn ca.icn deps.icn \
-   nocc.icn
+   idol.icn unix.icn tokens.icn yyerror.icn main.icn cfy.icn ca.icn deps.icn target.icn \
+   web.icn app.icn apk.icn ios.icn nocc.icn
 build unidoc unidoc "" $(icn unidoc)
 build uscribe uscribe "" $(icn uscribe)
 build ulsp ulsp "$bld/uni/unidoc" launch-lsp.icn uri.icn \
