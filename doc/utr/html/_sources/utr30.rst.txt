@@ -308,8 +308,8 @@ window fails and sets ``&errortext``:
    window system error: no OpenGL 3.3 core profile
 
 An SDL build can draw with OpenGL ES 3.0 :cite:`GLES30` instead.
-It always does on Android and iOS, which have no other OpenGL,
-and elsewhere when the environment variable ``UNICON_GLES`` is
+It always does on Android, which has no other OpenGL, and
+elsewhere when the environment variable ``UNICON_GLES`` is
 ``1`` when the program starts. The renderer
 and its shaders are the same, and so is what is drawn.
 ``glversion`` then begins with ``OpenGL ES``, and where no such
@@ -320,13 +320,6 @@ context can be made, ``open()`` fails with
    window system error: no OpenGL ES 3.0
 
 X11 and native Windows builds draw with OpenGL only.
-
-A phone gives a program one window and one OpenGL context. On
-Android and iOS, in web pages, and in any SDL build when
-``UNICON_ONEWINDOW`` is set to anything but ``0``, the program's
-first window is that window, and others that it opens, 2D or 3D,
-are shown in front of it. UTR 36 describes them.
-:ref:`Section 8.2 <sec-sdl>` describes how they are drawn.
 
 Mesa's software renderer has a core profile, so a machine with no
 graphics hardware can still open 3D windows. Indirect rendering
@@ -2250,11 +2243,14 @@ numbers, ``true`` and ``false``, the constructors of ``float``,
 ``*`` and ``/`` between such values, number by number. An int is
 given to a ``float`` as its declaration is to the compiler of
 OpenGL. ``#if``, ``#ifdef`` and their like choose the value where
-they ask for a number or for ``GL_ES``, which only GLSL ES
-defines. A value that only a compiler can work out, such as one
+they ask for numbers, for ``__VERSION__``, which is 300, and for
+``GL_ES``, which only GLSL ES defines, with comparisons, ``!``,
+``&&`` and ``||``. Two values whose ``#if`` asks for anything
+else, such as a macro of the shader's own, are error 205. So is
+a value that only a compiler can work out, such as one
 that calls a function, names a constant or a macro, or
-multiplies two matrices, is error 205 with OpenGL ES if the shader makes use of
-the uniform:
+multiplies two matrices. Both are errors only with OpenGL ES, and
+only if the shader makes use of the uniform:
 
 ::
 
@@ -2619,28 +2615,6 @@ its place. A 3D subwindow with another subwindow over it, a 3D
 window that has subwindows, and every window with
 ``UNICON_GLDIRECT=0`` read each frame back.
 
-On Android and iOS, and with ``UNICON_ONEWINDOW=1``, there is one
-window and one context, made on the program's first window, which
-is therefore created before its context. Every 3D window renders
-into its own framebuffer object in that context, and the same
-context shows frames and canvases, those of 2D windows too. When
-another 3D window draws, the backend binds that window's textures
-and restores its viewport and background color. While other
-windows are open in front of the first, every change is shown by
-copying the last frame or canvas of each to the screen, from the
-back to the front, and the frames of 3D subwindows are read back. A hidden 3D
-window opened first makes the context on a window that the next
-``open()`` takes over, and closing the window keeps it for the
-one opened after it.
-
-The system can take the context away while the program is in the
-background. The backend then makes its programs and buffers
-again, textures are filled from the pixels kept for them, and
-meshes, batches, models, glyphs and the program's own shaders are
-made again as they are drawn. Each 3D window is then redrawn from
-its display list. ``UNICON_GLLOSE=n`` causes this after the
-*n*\ th frame, for testing.
-
 The root context is made with
 the newest core profile there is, from 4.6 down to 3.3, forward
 compatible on macOS, and every window context with the same
@@ -2650,9 +2624,12 @@ no core profile root context can be made, no 3D window opens.
 
 With OpenGL ES (:ref:`section 4 <sec-use>`) the root context and
 the others are OpenGL ES 3.0 contexts, made and shared the same
-way. On X11 and Windows SDL makes them with EGL, and on X11 its
-2D renderers are told to use EGL too, since SDL loads OpenGL one
-way at a time. The pixels of a canvas are 32-bit words of blue,
+way. On X11 SDL makes them with EGL, and its 2D renderers are
+told to use EGL too, since SDL loads OpenGL one way at a time.
+On Windows SDL makes them with WGL, as the functions of
+``opengl32.dll`` reach no context that EGL made; where the driver
+has no ``WGL_EXT_create_context_es2_profile``, there is no OpenGL
+ES. The pixels of a canvas are 32-bit words of blue,
 green, red and alpha. OpenGL ES uploads and reads them as they
 are where the driver has ``GL_EXT_texture_format_BGRA8888`` (or
 Apple's extension of that name) and ``GL_EXT_read_format_bgra``
@@ -2770,10 +2747,6 @@ fullscreen when it is mapped.
   and size.
 - **Windows** drops the window frame and covers the monitor the
   window is on; ``off`` puts back the frame, place and size.
-- **Android and iOS** do this for the first window only. Without ``fullscreen`` it is
-  the part of the screen clear of notches and system bars; with it,
-  all of the screen. UTR 34 describes the attributes ``dpi`` and
-  ``safearea``.
 
 A window manager may take a moment to resize the window, and on
 a system with several monitors it gives the window one of them.
@@ -2863,11 +2836,9 @@ with ``UNICON_GLES=1``, against the same expected output each
 time. A machine that cannot make an OpenGL ES 3.0 context skips
 that pass and prints a ``SKIP`` line. The tests that count pixels
 run once more with ``UNICON_SCALE=2``, as on a display of twice
-the density. Three more passes use ``UNICON_ONEWINDOW=1``: alone,
-with ``UNICON_GLES=1``, and with ``UNICON_GLLOSE=2``. With no
-display they run only ``gl3d``, on SDL's offscreen driver. SDL
-builds on macOS run them on the Mac's display, all but
-``fullscreen``.
+the density. With no display they run only ``gl3d``, on SDL's
+offscreen driver. SDL builds on macOS run them on the Mac's
+display, all but ``fullscreen``.
 
 The tests open 3D windows, subwindows and 2D windows next to
 them, and must run cleanly on any 3D build. ``gl3d`` checks 3D
