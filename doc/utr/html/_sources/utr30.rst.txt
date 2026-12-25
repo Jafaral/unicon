@@ -321,13 +321,6 @@ context can be made, ``open()`` fails with
 
 X11 and native Windows builds draw with OpenGL only.
 
-A phone gives a program one window and one OpenGL context. On
-Android and iOS, in web pages, and in any SDL build when
-``UNICON_ONEWINDOW`` is set to anything but ``0``, the program's
-first window is that window, and others that it opens, 2D or 3D,
-are shown in front of it. UTR 36 describes them.
-:ref:`Section 8.2 <sec-sdl>` describes how they are drawn.
-
 Mesa's software renderer has a core profile, so a machine with no
 graphics hardware can still open 3D windows. Indirect rendering
 to a remote X display, as with ``ssh -X``, usually offers no core
@@ -2613,28 +2606,6 @@ its place. A 3D subwindow with another subwindow over it, a 3D
 window that has subwindows, and every window with
 ``UNICON_GLDIRECT=0`` read each frame back.
 
-On Android and iOS, and with ``UNICON_ONEWINDOW=1``, there is one
-window and one context, made on the program's first window, which
-is therefore created before its context. Every 3D window renders
-into its own framebuffer object in that context, and the same
-context shows frames and canvases, those of 2D windows too. When
-another 3D window draws, the backend binds that window's textures
-and restores its viewport and background color. While other
-windows are open in front of the first, every change is shown by
-copying the last frame or canvas of each to the screen, from the
-back to the front, and the frames of 3D subwindows are read back. A hidden 3D
-window opened first makes the context on a window that the next
-``open()`` takes over, and closing the window keeps it for the
-one opened after it.
-
-The system can take the context away while the program is in the
-background. The backend then makes its programs and buffers
-again, textures are filled from the pixels kept for them, and
-meshes, batches, models, glyphs and the program's own shaders are
-made again as they are drawn. Each 3D window is then redrawn from
-its display list. ``UNICON_GLLOSE=n`` causes this after the
-*n*\ th frame, for testing.
-
 The root context is made with
 the newest core profile there is, from 4.6 down to 3.3, forward
 compatible on macOS, and every window context with the same
@@ -2764,10 +2735,6 @@ fullscreen when it is mapped.
   and size.
 - **Windows** drops the window frame and covers the monitor the
   window is on; ``off`` puts back the frame, place and size.
-- **Android and iOS** do this for the first window only. Without ``fullscreen`` it is
-  the part of the screen clear of notches and system bars; with it,
-  all of the screen. UTR 34 describes the attributes ``dpi`` and
-  ``safearea``.
 
 A window manager may take a moment to resize the window, and on
 a system with several monitors it gives the window one of them.
@@ -2857,11 +2824,9 @@ with ``UNICON_GLES=1``, against the same expected output each
 time. A machine that cannot make an OpenGL ES 3.0 context skips
 that pass and prints a ``SKIP`` line. The tests that count pixels
 run once more with ``UNICON_SCALE=2``, as on a display of twice
-the density. Three more passes use ``UNICON_ONEWINDOW=1``: alone,
-with ``UNICON_GLES=1``, and with ``UNICON_GLLOSE=2``. With no
-display they run only ``gl3d``, on SDL's offscreen driver. SDL
-builds on macOS run them on the Mac's display, all but
-``fullscreen``.
+the density. With no display they run only ``gl3d``, on SDL's
+offscreen driver. SDL builds on macOS run them on the Mac's
+display, all but ``fullscreen``.
 
 The tests open 3D windows, subwindows and 2D windows next to
 them, and must run cleanly on any 3D build. ``gl3d`` checks 3D

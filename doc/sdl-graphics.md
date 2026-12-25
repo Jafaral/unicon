@@ -106,9 +106,7 @@ frame back.
 
 `UNICON_VSYNC=1` makes each frame wait for the display's refresh, `0`
 does not wait, and `-1` waits unless the frame is late (or waits, where
-the driver cannot tell). Unset, the driver's setting holds, as on X11; a
-phone waits. With one window, as below, the variable can be changed while
-the program runs.
+the driver cannot tell). Unset, the driver's setting holds, as on X11.
 
 `UNICON_GLES=1` draws 3D windows with OpenGL ES 3.0 instead of the OpenGL
 core profile, as builds for Android and iOS always do. On X11 SDL then
@@ -134,77 +132,6 @@ is the whole window.
 
 `getsensor()` reads the accelerometer and gyroscope that SDL finds, and turns
 their values with the display. It fails on a computer without them.
-
-## One window, as on phones
-
-A phone gives a program one window that fills the screen, and one OpenGL
-context to draw in it. Builds for Android and iOS work that way, and any
-other build with 3D graphics does with `UNICON_ONEWINDOW=1`, to try a
-program on a desktop as it runs on a phone:
-
-- The first window that the program opens, 2D or 3D, is that window. The
-  windows opened while it is open are shown in front of it, in the middle or
-  at their `pos`, each with a title bar to move and close it by, or without
-  one with `titlebar=off`. With `resize=on` the lower right corner changes
-  the size. The window that was clicked or touched last is in front and gets
-  the keys; the first one stays behind.
-- A window that does not fit is drawn smaller on a phone, and over a first
-  window with `fullscreen=on`. In a web page and on a desktop the first
-  window's canvas grows instead, and its own size stays as it is.
-- Hidden windows and subwindows work as always. After the windows are
-  closed, others can be opened.
-- 2D windows are shown with OpenGL too.
-- The window is the part of the screen that is clear of notches and of the
-  system's own controls (the safe area); around it the screen is black. Its
-  size is what `WAttrib()` reports, not what `size=` asked for: on a phone
-  the requested size only chooses whether the window is upright or on its
-  side, and with `resize=on` the window turns with the phone instead.
-- `Refresh()` shows a 3D window at once, or, when the program draws several
-  of them by turns, all of them together, with one wait for the display.
-  What it draws meanwhile in 2D windows is shown with the next frame.
-  What other functions draw in a window with `buffer=off` is shown soon
-  after, as in a 2D window, since a phone's display makes every showing wait
-  for its next refresh.
-- 3D text is drawn in a font of the app's `fonts` directory or else of the
-  system, as an app has no Unicon installation with `dat/fonts`.
-- With `fullscreen=on`, given to `open()` or set later, the window is all
-  of the screen, under a notch too. `WAttrib(w, "safearea")` is then the
-  part of it that is clear, as `WxH+X+Y`, and a resize event tells the
-  program when that changes. Without `fullscreen` it is the whole window,
-  as it always is on a desktop.
-- A Unicon pixel is several device pixels on a phone's dense display, as it
-  is on a Retina display. Sizes and pointer positions are in Unicon pixels.
-  `WAttrib(w, "dpi")` is how many of them make an inch: 160 times the
-  display's scale divided by the device pixels of a Unicon pixel on
-  Android, 163 on an iPhone and 132 on an iPad. On a desktop it is 96
-  times the display's scale. All are the sizes that the system wants
-  things to look, not measured ones.
-- `Alert()` vibrates instead of writing a bell character. Its volume, 0 to
-  100 and 50 if omitted, is the strength, and on Android the length too,
-  from 10 to 120 milliseconds. An Android app needs the permission
-  `android.permission.VIBRATE`; without it nothing happens but a message
-  in the system log. `UNICON_ONEWINDOW=1` does not change `Alert()`.
-- `getsensor()` reads SDL's accelerometer and gyroscope, and turns their
-  values with the display. It does not use SDL's in a web page, where it
-  follows the browser's motion events itself: Safari has to ask the user.
-- No on-screen keyboard appears when a window opens. The keys of a hardware
-  keyboard are reported, and a phone's back button is the Escape key.
-- While the program is in the background it waits where it next handles
-  events, and nothing is drawn. If the system took the OpenGL context away
-  meanwhile, the 3D windows are set up and drawn again.
-
-A window can only be drawn in 3D, or opened, by the thread that opened the
-first one.
-
-These variables help to test with `UNICON_ONEWINDOW=1`:
-
-- `UNICON_SCALE=n` (1 to 4), which every SDL build has, makes a Unicon pixel
-  `n` by `n` device pixels. With `UNICON_ONEWINDOW=1` the window is then `n`
-  times as large on the screen.
-- `UNICON_SAFEAREA=left,top,right,bottom` takes so many units of the system's
-  window coordinates off each side of the safe area. The window is that
-  much smaller, or with `fullscreen=on` its `safearea` is.
-- `UNICON_GLLOSE=n` takes the OpenGL context away after the `n`th frame.
 
 ## Linux
 
