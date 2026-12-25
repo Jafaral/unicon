@@ -1052,7 +1052,10 @@ iOS follows from the system's documentation and has not been tested.
 A missing facility is reported as the function reports any failure:
 ``open()`` fails, ``system()`` fails or gives a status other than 0,
 ``loadfunc()`` is run-time error 216, and ``open()`` of a DBM file is
-run-time error 1045.
+run-time error 1045. A call of a function that the run-time system is
+built without, which are ``fetch()`` and those of ODBC everywhere and
+``loadfunc()`` on iOS, is run-time error 106, and the message names the
+function.
 
 A program is in a web page when ``&host`` is ``"emscripten"``, the name
 that a page's C library gives, and in a page or an app when

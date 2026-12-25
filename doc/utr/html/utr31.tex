@@ -79,7 +79,7 @@ This report specifies the foreign function interface of Unicon: its purpose, its
 The interface has two layers. The first is an optional third argument of \texttt{loadfunc(\allowbreak{})}: the C prototype of a function in a shared library. The second is C source embedded in a Unicon program, either in a \texttt{\$C} block or in a \texttt{.\allowbreak{}c} or \texttt{.\allowbreak{}h} file named by \texttt{\$include}; the translator compiles it and binds each function through the first layer. Two extensions to arrays support both layers: \texttt{array(\allowbreak{}n,\allowbreak{}\uscribettsp{}x,\allowbreak{}\uscribettsp{}ctype)} creates an array whose elements have a C type, and arrays created by \texttt{array(\allowbreak{})} have a fixed address for their whole lifetime.
 
 
-The language reference in \emph{Programming with Unicon} [2] documents \texttt{loadfunc(\allowbreak{})}, \texttt{array(\allowbreak{})}, \texttt{\$C}, \texttt{\$include} and run-time error 220. This report adds the rationale, the full semantics and worked examples. \hyperref[utr34-sec-summary]{Section 1.1} lists the changes to the language. \hyperref[utr31-sec-oldnew]{Section 2.1} compares the interface with the earlier mechanisms and states when a C compiler is required. The test suite is in \texttt{tests/\allowbreak{}ffi} and the example programs are in \texttt{uni/\allowbreak{}cint}.
+The language reference in \emph{Programming with Unicon} [2] documents \texttt{loadfunc(\allowbreak{})}, \texttt{array(\allowbreak{})}, \texttt{\$C}, \texttt{\$include} and run-time error 220. This report adds the rationale, the full semantics and worked examples. \hyperref[utr36-sec-summary]{Section 1.1} lists the changes to the language. \hyperref[utr31-sec-oldnew]{Section 2.1} compares the interface with the earlier mechanisms and states when a C compiler is required. The test suite is in \texttt{tests/\allowbreak{}ffi} and the example programs are in \texttt{uni/\allowbreak{}cint}.
 
 
 All examples were run on Ubuntu 24.04 (x86\_64, gcc 13.3). Their output is reproduced verbatim unless the text notes that it is abridged.
@@ -105,7 +105,7 @@ Function & Description \\
 \endfoot
 \hline
 \endlastfoot
-\texttt{loadfunc(\allowbreak{}lib,\allowbreak{}\uscribettsp{}name,\allowbreak{}\uscribettsp{}prototype)} & New optional third argument: the C prototype of function \texttt{name} in shared library \texttt{lib}. Returns a procedure that calls the function through libffi and converts its arguments and result (\hyperref[utr31-sec-use]{section 4}). \texttt{lib} may be a path or a bare library name such as \texttt{"m"} or \texttt{"c"} (\hyperref[utr31-sec-libs]{section 4.6}). The two-argument form is unchanged. \\
+\texttt{loadfunc(\allowbreak{}lib,\allowbreak{}\uscribettsp{}name,\allowbreak{}\uscribettsp{}prototype)} & New optional third argument: the C prototype of function \texttt{name} in shared library \texttt{lib}. Returns a procedure that calls the function through libffi and converts its arguments and result (\hyperref[utr36-sec-use]{section 4}). \texttt{lib} may be a path or a bare library name such as \texttt{"m"} or \texttt{"c"} (\hyperref[utr31-sec-libs]{section 4.6}). The two-argument form is unchanged. \\
 \texttt{array(\allowbreak{}n,\allowbreak{}\uscribettsp{}x,\allowbreak{}\uscribettsp{}ctype)} & New optional third argument: a C numeric type, such as \texttt{"uint8\_\allowbreak{}t"} or \texttt{"float"}, for every element (\hyperref[utr31-sec-typed]{section 5.2}). Every array created by \texttt{array(\allowbreak{})}, with or without a type, is allocated outside the block region and keeps its address for its whole lifetime (\hyperref[utr31-sec-arrays]{section 5.1}). \\
 \end{longtable}
 
@@ -258,7 +258,7 @@ libffi is a small library under the MIT license, packaged for every platform in 
 \endfoot
 \hline
 \endlastfoot
-Calling a function in an existing library & a C wrapper per function, written with \texttt{icall.\allowbreak{}h}, compiled into a shared library and loaded with the two-argument \texttt{loadfunc(\allowbreak{})} & \texttt{loadfunc(\allowbreak{}lib,\allowbreak{}\uscribettsp{}name,\allowbreak{}\uscribettsp{}prototype)} or a \texttt{\$C} declaration; nothing is compiled (\hyperref[utr31-sec-use]{section 4}) \\
+Calling a function in an existing library & a C wrapper per function, written with \texttt{icall.\allowbreak{}h}, compiled into a shared library and loaded with the two-argument \texttt{loadfunc(\allowbreak{})} & \texttt{loadfunc(\allowbreak{}lib,\allowbreak{}\uscribettsp{}name,\allowbreak{}\uscribettsp{}prototype)} or a \texttt{\$C} declaration; nothing is compiled (\hyperref[utr36-sec-use]{section 4}) \\
 \texttt{\$C} blocks & supported only by a separately built translator; the standard translator reported error 106 & supported by the standard translator, for the interpreter and \texttt{iconc} (\hyperref[utr31-sec-cblocks]{section 7}) \\
 Types & \texttt{int}, \texttt{double}, \texttt{char}, and arrays followed by their size & integers of every width the C compiler provides, \texttt{\_\allowbreak{}Bool}, \texttt{float}, \texttt{double}, strings, typed pointers, numeric arrays, structs as records, pointers to functions, and \texttt{.\allowbreak{}.\allowbreak{}.\allowbreak{}} (\hyperref[utr31-sec-protos]{section 4.2}) \\
 Arrays & lists copied into a C array and back & arrays created by \texttt{array(\allowbreak{})} passed in place, optionally with a C element type; lists copied (\hyperref[utr31-sec-arrays]{section 5}) \\
@@ -477,7 +477,7 @@ integer types, \texttt{enum} & an integer, or a value convertible to one; error 
 \texttt{\_\allowbreak{}Bool} & 0 or 1; any other value is error 101 & 0 or 1 \\
 \texttt{float}, \texttt{double} & a real, or a value convertible to one; error 102 if it is not, or, for \texttt{float}, if it is finite and exceeds the range of \texttt{float}. Infinities and NaNs pass unchanged & a real \\
 \texttt{char\uscribettsp{}*} & a string, or a value convertible to one (error 103); C receives a NUL-terminated copy. \texttt{\&null} passes NULL & a string, copied up to the first NUL byte. A NULL result fails \\
-\texttt{T\uscribettsp{}*}, \texttt{T[\allowbreak{}]\allowbreak{}} for a numeric type \texttt{T} & a list or an array, passed in place or copied (\hyperref[utr31-sec-arrayargs]{section 5.3}); any other value is error 108. \texttt{\&null} passes NULL & not allowed: the prototype is error 205 (\hyperref[utr33-sec-limits]{section 11}) \\
+\texttt{T\uscribettsp{}*}, \texttt{T[\allowbreak{}]\allowbreak{}} for a numeric type \texttt{T} & a list or an array, passed in place or copied (\hyperref[utr31-sec-arrayargs]{section 5.3}); any other value is error 108. \texttt{\&null} passes NULL & not allowed: the prototype is error 205 (\hyperref[utr36-sec-limits]{section 11}) \\
 \texttt{struct} \emph{name}, \texttt{struct} \emph{name} \texttt{*} with a layout & a record (\hyperref[utr31-sec-structs]{section 4.11}); any other value is error 107. \texttt{\&null} passes zeros, or NULL for a pointer & a new record. A NULL result fails \\
 a pointer to a function & a procedure, which C may call for the duration of the call (\hyperref[utr31-sec-callbacks]{section 4.12}), or an external value; any other value is error 106. \texttt{\&null} passes NULL & not allowed: the prototype is error 205 \\
 other pointers & an external value of the same pointer type; any other value is error 123. \texttt{\&null} passes NULL & an external value. A NULL result fails \\
@@ -1385,7 +1385,7 @@ library \{ prototype, prototype as name, ... \}
 declares functions in a shared library. Each becomes a Unicon procedure named after the function, or after the name following \texttt{as}. \texttt{as} serves C names that would shadow a Unicon function or that are Unicon reserved words. The braces may span several lines.
 
 
-\texttt{getenv(\allowbreak{})} and \texttt{abs(\allowbreak{})} are Unicon functions, and \texttt{link} is a reserved word, so a program that requires the C library's versions binds them under other names, or binds them with \texttt{loadfunc(\allowbreak{})} to local variables, which hide the built-in functions within the procedure, as in the first example of \hyperref[utr31-sec-use]{section 4}:
+\texttt{getenv(\allowbreak{})} and \texttt{abs(\allowbreak{})} are Unicon functions, and \texttt{link} is a reserved word, so a program that requires the C library's versions binds them under other names, or binds them with \texttt{loadfunc(\allowbreak{})} to local variables, which hide the built-in functions within the procedure, as in the first example of \hyperref[utr36-sec-use]{section 4}:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -1997,7 +1997,7 @@ round trip ok
 \addcontentsline{toc}{subsection}{8.3 sqlmini: SQLite without a line of C}
 \label{utr31-8-3-sqlmini-sqlite-without-a-line-of-c}
 
-SQLite [8] returns its handles through pointer parameters: \texttt{sqlite3\_\allowbreak{}open(\allowbreak{}const\uscribettsp{}char\uscribettsp{}*,\allowbreak{}\uscribettsp{}sqlite3\uscribettsp{}**)}. A prototype cannot express a pointer output parameter (\hyperref[utr33-sec-limits]{section 11}), so the program declares the handle as a pointer-sized integer and receives it in a one-element \texttt{intptr\_\allowbreak{}t} array:
+SQLite [8] returns its handles through pointer parameters: \texttt{sqlite3\_\allowbreak{}open(\allowbreak{}const\uscribettsp{}char\uscribettsp{}*,\allowbreak{}\uscribettsp{}sqlite3\uscribettsp{}**)}. A prototype cannot express a pointer output parameter (\hyperref[utr36-sec-limits]{section 11}), so the program declares the handle as a pointer-sized integer and receives it in a one-element \texttt{intptr\_\allowbreak{}t} array:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -2694,7 +2694,7 @@ The CI jobs run the tests on the other Linux distributions, Alpine on x86 and em
 \textbf{Structure layouts.} Nested structs, numeric array fields and unions in a layout, and lists of records as arrays of structs.
 
 
-\textbf{Pointer output parameters and array results.} Receiving a typed pointer through a parameter, and reading the elements behind a pointer result, would remove the two wrappers shown in \hyperref[utr33-sec-limits]{section 11}.
+\textbf{Pointer output parameters and array results.} Receiving a typed pointer through a parameter, and reading the elements behind a pointer result, would remove the two wrappers shown in \hyperref[utr36-sec-limits]{section 11}.
 
 
 \textbf{Constant expressions.} \texttt{\$include} of a header defines literal constants only. Constants defined by expressions, casts or conditional sections could be evaluated by the C compiler.
