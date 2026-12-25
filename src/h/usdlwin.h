@@ -72,6 +72,7 @@ struct usdl_event {
 int  usdl_init(void);
 char *usdl_error(void);
 void usdl_display_size(int *w, int *h);
+int  usdl_dpi(struct usdlwin *win);
 
 struct usdlwin *usdl_open(char *title, int x, int y, int w, int h,
                           int flags, void *owner);
