@@ -307,20 +307,6 @@ window fails and sets ``&errortext``:
 
    window system error: no OpenGL 3.3 core profile
 
-An SDL build can draw with OpenGL ES 3.0 :cite:`GLES30` instead.
-It always does on Android and iOS, which have no other OpenGL,
-and elsewhere when the environment variable ``UNICON_GLES`` is
-``1`` when the program starts. The renderer
-and its shaders are the same, and so is what is drawn.
-``glversion`` then begins with ``OpenGL ES``, and where no such
-context can be made, ``open()`` fails with
-
-::
-
-   window system error: no OpenGL ES 3.0
-
-X11 and native Windows builds draw with OpenGL only.
-
 Mesa's software renderer has a core profile, so a machine with no
 graphics hardware can still open 3D windows. Indirect rendering
 to a remote X display, as with ``ssh -X``, usually offers no core
@@ -449,27 +435,6 @@ the first 3D window opens: with ``glXGetProcAddressARB`` on X11,
 Windows. There is no GLEW or other loader library. If any
 function is missing, ``open()`` fails
 (:ref:`section 4 <sec-use>`).
-
-Every function and every format the backend uses is in OpenGL
-ES 3.0 as well, so the same backend draws there
-(:ref:`section 4 <sec-use>`). It differs in these places, each
-decided when the program runs. The shaders begin with
-``#version 300 es`` and make ``highp`` the precision of floats,
-ints and samplers, in place of ``#version 330 core``; the rest
-of their source is the same. The vertex shader sets the size of
-a point, which OpenGL takes from ``glPointSize()``. The depth
-of a frame is copied for the outline effect with
-``glBlitFramebuffer`` into a framebuffer that holds the depth
-texture, where OpenGL uses ``glCopyTexSubImage2D``, and so are
-the colors of a frame that has effects. Lines are cut at the
-sides of the view before they are drawn. The vertices of each
-draw that is not cached go into a small buffer of their own, as
-some drivers for phones take long for each write to a large one;
-``UNICON_3DSTREAM=one`` or ``apart`` in the environment chooses.
-The pixels of a canvas go to and from the GPU in the formats that OpenGL
-ES has (:ref:`section 8.2 <sec-sdl>`). And the values that the
-declarations of a program's shader give its uniforms are set by
-the backend (:ref:`section 7.16 <sec-shaders>`).
 
 Each context gets a shader program for what is lit and
 textured, and once they are used one each for particles, the sky
@@ -841,6 +806,12 @@ strips and loops are widened segment by segment, with square
 ends and no joins. The lines of the ``outline`` text style are
 widened the same way. In the shadow map, and for picking, a
 line stays one pixel wide.
+
+Where a shader has ``shape()``, only the vertex shader knows where
+the ends of a line are. There each segment is an instance of a strip
+of four corners that has the vertices of both ends as attributes, and
+the vertex shader moves the ends, clips the segment and places the
+corners in the same way.
 
 The program below draws lines one, three and seven pixels wide,
 and a line strip five pixels wide that goes into the distance.
@@ -2218,36 +2189,6 @@ differs from one driver to another:
 A function that is declared otherwise than above, and a source
 with none of the functions, are reported the same way.
 
-**OpenGL ES.** With OpenGL ES (:ref:`section 4 <sec-use>`) the
-same source is compiled as GLSL ES 3.00 :cite:`GLSLES300`, with
-``highp`` as the precision of every float, int and sampler. A
-shader that is to draw on phones too keeps to what both
-languages accept. GLSL ES never turns an int into a float by
-itself: a number that is a float has a decimal point
-(``1.0 - x``, ``float h = 0.0;``), and an int becomes one with
-``float(k)``. Constructors take either, as in
-``vec3(1, 0.4, 0)``.
-
-The value that a declaration gives a uniform is not in GLSL ES,
-and can be written all the same: there the runtime leaves it out
-of what it compiles, works it out, and sets it. It works out
-numbers, ``true`` and ``false``, the constructors of ``float``,
-``int``, ``uint``, ``bool``, the vectors of those, ``mat2``,
-``mat3`` and ``mat4``, arrays of any of them, and ``+``, ``-``,
-``*`` and ``/`` between such values, number by number. An int is
-given to a ``float`` as its declaration is to the compiler of
-OpenGL. ``#if``, ``#ifdef`` and their like choose the value where
-they ask for a number or for ``GL_ES``, which only GLSL ES
-defines. A value that only a compiler can work out, such as one
-that calls a function, names a constant or a macro, or
-multiplies two matrices, is error 205 with OpenGL ES if the shader makes use of
-the uniform:
-
-::
-
-   Run-time error 205
-   line 2: OpenGL ES gives uniform x no such value: sin is not a number or a type of numbers
-
 **Limits.** The version of the language is 3.30. The names above,
 ``main``, and names that begin with ``u_``, ``v_``, ``a_`` or
 ``gl_`` are the renderer's. Clicks go by the vertices before
@@ -2613,18 +2554,6 @@ version. The context attributes are set again before every
 context is made, because SDL's own 2D renderers change them. If
 no core profile root context can be made, no 3D window opens.
 
-With OpenGL ES (:ref:`section 4 <sec-use>`) the root context and
-the others are OpenGL ES 3.0 contexts, made and shared the same
-way. On X11 and Windows SDL makes them with EGL, and on X11 its
-2D renderers are told to use EGL too, since SDL loads OpenGL one
-way at a time. The pixels of a canvas are 32-bit words of blue,
-green, red and alpha. OpenGL ES uploads and reads them as they
-are where the driver has ``GL_EXT_texture_format_BGRA8888`` (or
-Apple's extension of that name) and ``GL_EXT_read_format_bgra``
-and the machine is little-endian; otherwise they go as RGBA
-bytes, and red and blue change places on the CPU. Pixels that
-OpenGL reads three bytes at a time are read four at a time.
-
 Because SDL contexts share buffers, textures and programs, these
 outlive the context that made them. The backend deletes them
 one by one when a 3D window is closed. Vertex array
@@ -2819,14 +2748,11 @@ limits, the default view, and the contents of ``&pick``.
 Xvfb server through ``xvfb-run``. Mesa's software renderer is
 enough. SDL builds on Linux run them the same way, through SDL's
 X11 video driver, all but ``fullscreen``, which needs a window
-manager, then once more with ``UNICON_GLDIRECT=0``, and once more
-with ``UNICON_GLES=1``, against the same expected output each
-time. A machine that cannot make an OpenGL ES 3.0 context skips
-that pass and prints a ``SKIP`` line. The tests that count pixels
-run once more with ``UNICON_SCALE=2``, as on a display of twice
-the density. With no display they run only ``gl3d``, on SDL's
-offscreen driver. SDL builds on macOS run them on the Mac's
-display, all but ``fullscreen``.
+manager, and then once more with ``UNICON_GLDIRECT=0``; with no
+display they run only ``gl3d``, on SDL's offscreen driver. The
+tests that count pixels run once more with ``UNICON_SCALE=2``,
+as on a display of twice the density. SDL builds on macOS run
+them on the Mac's display, all but ``fullscreen``.
 
 The tests open 3D windows, subwindows and 2D windows next to
 them, and must run cleanly on any 3D build. ``gl3d`` checks 3D
@@ -2972,7 +2898,9 @@ renderer:
   as wide as asked, that a line is as long as its ends are
   apart, that a line is as wide far away as nearby, and that a
   strip, a line through the near plane and a line of no length
-  are drawn.
+  are drawn. It also checks the width of a line that ``shape()``
+  moves, and that lines which ``shape()`` leaves in place look the
+  same as with no ``shape()``.
 - ``state`` checks what one draw must not leave for the next: a
   textured polygon after a sphere that has no texture, the alpha
   of an ``r,g,b,a`` color with ``rgbmode=24``, and colors given
@@ -3013,11 +2941,6 @@ renderer:
   :ref:`section 7.16 <sec-shaders>`, settings of every type,
   what light, shadows, fog, textures, copies and other effects
   do with a shader, and the error and the line of each mistake.
-- ``uniforms`` checks the values that declarations give the
-  uniforms of a shader: numbers, vectors, matrices and arrays,
-  with arithmetic, in ``Shading()`` and in ``Effect()``, the
-  line of an error after them, and with OpenGL ES the error for
-  a value that the runtime cannot work out.
 - ``wrong`` gives each of the newer functions and attributes a
   wrong value and checks that it is refused and that nothing of
   it stays in the display list.

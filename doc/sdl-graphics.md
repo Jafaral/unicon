@@ -108,31 +108,6 @@ frame back.
 does not wait, and `-1` waits unless the frame is late (or waits, where
 the driver cannot tell). Unset, the driver's setting holds, as on X11.
 
-`UNICON_GLES=1` draws 3D windows with OpenGL ES 3.0 instead of the OpenGL
-core profile, as builds for Android and iOS always do. On X11 SDL then
-makes its OpenGL contexts with EGL. What is drawn is the same;
-`WAttrib(w, "glversion")` begins with `OpenGL ES`.
-
-With OpenGL ES the vertices of each draw go into a small buffer of their
-own, as some drivers for phones take milliseconds for each write to a large
-one. Elsewhere all draws share one buffer. `UNICON_3DSTREAM=apart` or `one`
-in the environment chooses the way for the frames drawn from then on.
-
-## Touch screens
-
-With `t` in `inputmask`, each finger on a touch screen is reported as a left
-mouse button of its own, and `&finger` tells which one it is. Without it the
-first finger is the mouse.
-
-`WAttrib(w, "dpi")` is how many pixels of the window make an inch, 96 times
-the scale of the display: the size that the system wants things to look, not a
-measured one. `WAttrib(w, "safearea")` is the part of the window that is
-clear of what the system puts in front of it, as `WxH+X+Y`; on a desktop it
-is the whole window.
-
-`getsensor()` reads the accelerometer and gyroscope that SDL finds, and turns
-their values with the display. It fails on a computer without them.
-
 ## Linux
 
 Install the SDL3 and FreeType development packages, and fontconfig if you
