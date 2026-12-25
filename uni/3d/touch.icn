@@ -41,6 +41,7 @@ class Touch(
    free,             # the fingers that are on no control, oldest first
    ppmm,             # pixels in a millimetre
    given,            # not null if density() gave them
+   fingered,         # not null once a finger, not the mouse, went down
    factor,           # what scale() multiplies sizes by
    mirrored,         # not null for the left-handed layout
    clock,            # milliseconds of the events so far
@@ -129,6 +130,23 @@ class Touch(
       WAttrib(window, "safearea") ? while tab(upto(&digits)) do
          put(L, integer(tab(many(&digits))))
       return [L[3], L[4], L[1], L[2]]
+   end
+
+   #
+   # buzz(strength) - let the phone vibrate, "light", "medium" or "heavy";
+   # "medium" if omitted.  It does so with Alert(), which rings the bell of
+   # a desktop, so nothing happens until a finger has touched the window.
+   #
+   method buzz(strength)
+      local volume
+      volume := case \strength | "medium" of {
+         "light":  10
+         "medium": 40
+         "heavy":  100
+         default:  return runerr(205, strength)
+         }
+      if \fingered then Alert(window, volume)
+      return
    end
 
    #
@@ -229,6 +247,7 @@ class Touch(
    # a finger goes down: on a button, in the area of a stick, or on neither
    method down(f, x, y)
       local t, b, s
+      if f > 0 then fingered := 1
       if member(fingers_down, f) then up(f, x, y)   # its release was lost
       if f > 5 then fail
       t := touch_finger(&null, &null, &null, &null, x, y, clock, x, y)

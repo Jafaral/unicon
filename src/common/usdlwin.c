@@ -1298,11 +1298,110 @@ unsigned long usdl_ticks(void)
    return (unsigned long)SDL_GetTicks();
 }
 
+#if defined(PhoneSystem) && defined(__ANDROID__)
+#include <jni.h>
+
+/*
+ * Vibrate for ms milliseconds.  The phone's own vibrator is a haptic
+ * device of SDL's; those of game controllers may be listed with it.
+ */
+static void vibrate_l(float strength, int ms)
+{
+   static SDL_Haptic *vibrator;
+   static int asked;
+   JNIEnv *env;
+
+   if (!asked) {
+      asked = 1;
+      if (SDL_InitSubSystem(SDL_INIT_HAPTIC)) {
+         SDL_HapticID *ids = SDL_GetHaptics(NULL);
+         const char *name;
+         int i;
+
+         for (i = 0; ids != NULL && ids[i] != 0 && vibrator == NULL; i++)
+            if ((name = SDL_GetHapticNameForID(ids[i])) != NULL &&
+                strcmp(name, "VIBRATOR_SERVICE") == 0)
+               vibrator = SDL_OpenHaptic(ids[i]);
+         SDL_free(ids);
+         if (vibrator != NULL && !SDL_InitHapticRumble(vibrator)) {
+            SDL_CloseHaptic(vibrator);
+            vibrator = NULL;
+            }
+         }
+      }
+   if (vibrator == NULL) return;
+   SDL_PlayHapticRumble(vibrator, strength, (Uint32)ms);
+   /*
+    * An app without the VIBRATE permission gets a Java exception, which
+    * would end it at the next call to Java: say so in the log instead.
+    */
+   env = SDL_GetAndroidJNIEnv();
+   if (env != NULL && (*env)->ExceptionCheck(env)) {
+      (*env)->ExceptionDescribe(env);
+      (*env)->ExceptionClear(env);
+      }
+}
+#endif                                  /* PhoneSystem && __ANDROID__ */
+
 #if defined(PhoneSystem) && defined(__APPLE__)
 #include <CoreFoundation/CoreFoundation.h>
 #include <objc/message.h>
 #include <objc/runtime.h>
+
+/*
+ * On the main thread:
+ *
+ *    g = [[UIImpactFeedbackGenerator alloc] initWithStyle: style];
+ *    [g impactOccurredWithIntensity: strength];
+ *    [g release];
+ *
+ * An impact has a style and an intensity but no length.  A device that
+ * has no Taptic Engine does nothing.
+ */
+static void SDLCALL impact(void *p)
+{
+   int volume = (int)(intptr_t)p;
+   long style = (volume < 34) ? 0 : ((volume < 67) ? 1 : 2);
+   Class c = objc_getClass("UIImpactFeedbackGenerator");
+   id g;
+
+   if (c == NULL) return;
+   g = ((id (*)(Class, SEL))objc_msgSend)(c, sel_registerName("alloc"));
+   g = ((id (*)(id, SEL, long))objc_msgSend)(g,
+          sel_registerName("initWithStyle:"), style);
+   if (g == NULL) return;
+   ((void (*)(id, SEL, double))objc_msgSend)(g,
+      sel_registerName("impactOccurredWithIntensity:"),
+      0.4 + 0.6 * volume / 100);
+   ((void (*)(id, SEL))objc_msgSend)(g, sel_registerName("release"));
+}
 #endif                                  /* PhoneSystem && __APPLE__ */
+
+/*
+ * usdl_alert(volume) - on a phone, vibrate: volume, 0 to 100, says how
+ * hard, and how long from 10 to 120 milliseconds.  Returns 0 where there
+ * is nothing to vibrate, on any other system.
+ */
+int usdl_alert(int volume)
+{
+#ifdef PhoneSystem
+   if (volume < 0) volume = 0;
+   if (volume > 100) volume = 100;
+#ifdef __ANDROID__
+   LOCK();
+   if (usdl_init())
+      vibrate_l(0.2f + 0.8f * volume / 100, 10 + 110 * volume / 100);
+   UNLOCK();
+#else                                   /* __ANDROID__ */
+   if (usdl_init())
+      SDL_RunOnMainThread(impact, (void *)(intptr_t)volume, false);
+#endif                                  /* __ANDROID__ */
+   return 1;
+#else                                   /* PhoneSystem */
+   (void)volume;
+   return 0;
+#endif                                  /* PhoneSystem */
+}
 
 /*
  * Sensors.  A sensor has values in a coordinate system of the device: x
@@ -1624,6 +1723,19 @@ const char *usdl_sensor_name(int i, int *there)
    if (i < 0 || i >= NSENSORS) return NULL;
    *there = usdl_sensor(sensornames[i], v) > 0;
    return sensornames[i];
+}
+
+/*
+ * usdl_alert_volume() - the volume of an Alert() that is given none: on
+ * a phone the middle one, as 0 is the bell's usual volume on X11.
+ */
+int usdl_alert_volume(void)
+{
+#ifdef PhoneSystem
+   return 50;
+#else                                   /* PhoneSystem */
+   return 0;
+#endif                                  /* PhoneSystem */
 }
 
 /*

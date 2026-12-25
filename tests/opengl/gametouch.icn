@@ -381,6 +381,22 @@ procedure main()
    write("fg and linewidth as before: ", Fg(w), " ", WAttrib(w, "linewidth"))
    touch.release_all()
 
+   write("--- buzz")
+   Alert := alert
+   down(1, 400, 100)
+   up(1, 400, 100)
+   every touch.buzz(&null | "light" | "medium" | "heavy")
+   touch := Touch(w, keys)
+   touch.buzz("heavy")
+   down(0, 400, 100)
+   up(0, 400, 100)
+   touch.buzz("heavy")
+   write("with the mouse: nothing")
+   &error := 1
+   touch.buzz("loud")
+   write("buzz(loud): error ", &errornumber)
+   &error := 0
+
    write("--- in a game loop")
    loop := Loop(w)
    loop.touch := Touch(w, loop.keys)
@@ -479,6 +495,12 @@ procedure controls()
          if keys.down("b") then "held" else "let go")
    up(2, b.x, b.y)
    write("and lifted: b ", if keys.down("b") then "held" else "let go")
+end
+
+# instead of Alert()
+procedure alert(win, volume)
+   write("alert ", volume, if win === w then "" else " to another window")
+   return win
 end
 
 # in the overlay of a 3D window the outlines are made once and moved

@@ -81,7 +81,8 @@ that turns while the left arrow key is held down:
 The packages ``game`` and ``gui3d`` are new. They and ``graphics3d``
 have these new classes and procedures. Touch screens and sensors add a
 keyword, a letter of an attribute, two read-only attributes and a
-function to the language, and phones change what an attribute does.
+function to the language, and phones change what an attribute and a
+function do.
 
 .. list-table:: New keyword, attributes and function
    :header-rows: 1
@@ -111,7 +112,7 @@ function to the language, and phones change what an attribute does.
        sensors that the device has
      - :ref:`2.4 <sec-sensors>`
 
-.. list-table:: Changed attribute
+.. list-table:: Changed attribute and function
    :header-rows: 1
 
    * - Name
@@ -120,6 +121,9 @@ function to the language, and phones change what an attribute does.
    * - ``fullscreen``
      - On a phone, ``on`` makes the window reach under a notch, to
        every edge of the screen
+     - :ref:`2.3 <sec-screen>`
+   * - ``Alert(w, volume)``
+     - Vibrates on a phone. On a desktop it is as before
      - :ref:`2.3 <sec-screen>`
 
 .. list-table:: New classes
@@ -488,6 +492,11 @@ out on a desktop.
    * - ``safe()``
      - The part of the window that controls are placed in, its safe
        area, as ``[x, y, width, height]``.
+   * - ``buzz(strength)``
+     - Lets a phone vibrate, ``"light"``, ``"medium"`` or ``"heavy"``;
+       ``"medium"`` if omitted. Nothing happens until a finger has
+       touched the window, so a desktop, where ``Alert()`` rings the
+       bell, stays silent.
    * - ``draw(w)``
      - Draws the controls as outlines, dim when idle and bright while
        touched, in ``w`` or in the window. In the overlay of a 3D window
@@ -617,6 +626,12 @@ edges of the screen, and its controls do not:
 ::
 
    w := open("Game", "gl", "size=960,540", "fullscreen=on", "resize=on")
+
+``Alert(w, volume)`` vibrates on a phone. ``volume``, from 0 to 100,
+is how strong, and on Android how long, from 10 to 120 milliseconds; it
+is 50 if omitted. On an iPhone it is a light, a medium or a heavy impact.
+On a device that cannot vibrate nothing happens and ``Alert()`` succeeds.
+``Touch.buzz()`` calls it.
 
 .. _sec-sensors:
 
