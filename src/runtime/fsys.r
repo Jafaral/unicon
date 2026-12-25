@@ -4736,7 +4736,11 @@ function{1} system(s, o)
       else
          i = mswinsystem(s);
 #else                                   /*NT*/
+#ifdef HAVE_SYSTEM
       i = (C_integer)system(s);
+#else                                   /* HAVE_SYSTEM */
+      runerr(121);
+#endif                                  /* HAVE_SYSTEM */
 #endif                                  /*NT*/
 
       return C_integer i;

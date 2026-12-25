@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@NAME@</title>
+@HEAD@
+<style>
+:root { color-scheme: light dark; --line: #8886; --dim: #777; }
+body { font: 16px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 960px;
+   padding: 1.2em; }
+canvas { display: block; max-width: 100%; outline: none; touch-action: none; }
+canvas:not(.used) { position: absolute; visibility: hidden; }
+pre { font: 14px/1.45 ui-monospace, Menlo, monospace; white-space: pre-wrap;
+   border: 1px solid var(--line); border-radius: 6px; padding: .8em; margin: 1em 0; }
+pre:empty { display: none; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .1em 1.2em;
+   font-variant-numeric: tabular-nums; }
+dl:empty { display: none; }
+dt { color: var(--dim); } dd { margin: 0; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0"></canvas>
+<pre id="output" aria-live="polite"></pre>
+<dl id="numbers"></dl>
+<!-- the files that every program has -->
+@FILES@
+<!-- the program's own -->
+@PROGRAM@
+<script>
+"use strict";
+/*
+ * The page of a Unicon program (see mobile/README.md).  The script elements
+ * above hold its files, each in base64, most of them gzipped: the program's
+ * are in /program, the run-time system's in /page.
+ *
+ * With ?stats at the end of its address the page shows how fast the program
+ * runs, and with ?licenses the licenses of what is in it.
+ */
+const name = document.title;
+const asked = new URLSearchParams(location.search);
+const stats = asked.has("stats");
+const output = document.getElementById("output");
+const canvas = document.getElementById("canvas");
+const numbers = {};
+
+function number(what, value) {
+   if (!stats)
+      return;
+   if (!(what in numbers)) {
+      const dl = document.getElementById("numbers");
+      const dt = dl.appendChild(document.createElement("dt"));
+      dt.textContent = what;
+      numbers[what] = dl.appendChild(document.createElement("dd"));
+      }
+   numbers[what].textContent = value;
+   }
+
+/*
+ * Unicon shows a frame by waiting for requestAnimationFrame(), so the time
+ * from its callback to the next request is what the program took to make a
+ * frame, OpenGL calls included.  The time that it slept, in delay(), is
+ * not part of that: a program does so to draw no more frames than it wants.
+ */
+const frames = { n: 0, since: 0, busy: 0, slept: 0, sleeps: 0, slowest: 0,
+   longest: 0, start: 0, last: 0 };
+const rates = new Map();                /* seconds at each rate */
+const request = window.requestAnimationFrame.bind(window);
+const timeout = window.setTimeout.bind(window);
+
+window.setTimeout = (f, ms, ...v) => {
+   const from = performance.now();
+   return timeout(() => {
+      frames.sleeps += performance.now() - from;
+      f(...v);
+      }, ms);
+   };
+
+/* the rates so far, to the nearest 5, those that lasted longest first */
+function show_rates(rate) {
+   rate = Math.round(rate / 5) * 5;
+   rates.set(rate, (rates.get(rate) || 0) + 1);
+   number("Seconds at each rate", [...rates].sort((a, b) => b[1] - a[1])
+      .slice(0, 6).map(([r, s]) => s + " s at " + r).join(", "));
+   }
+
+window.requestAnimationFrame = (f) => {
+   const from = performance.now();
+   canvas.classList.add("used");
+   if (frames.start) {
+      const slept = Math.min(frames.sleeps, from - frames.start);
+      const took = from - frames.start - slept;
+      frames.slept += slept;
+      frames.busy += took;
+      frames.slowest = Math.max(frames.slowest, took);
+      frames.n++;
+      if (from - frames.since >= 1000) {
+         const all = from - frames.since;
+         number("Frames a second", (frames.n * 1000 / all).toFixed(1));
+         number("Program's time for a frame",
+            (frames.busy / frames.n).toFixed(2) + " ms, slowest " +
+            frames.slowest.toFixed(1) + " ms");
+         number("Asleep in a frame",
+            (frames.slept / frames.n).toFixed(2) + " ms");
+         number("Longest wait between frames",
+            frames.longest.toFixed(1) + " ms");
+         show_rates(frames.n * 1000 / all);
+         show_memory();
+         Object.assign(frames, { n: 0, busy: 0, slept: 0, slowest: 0,
+            longest: 0, since: from });
+         }
+      }
+   else frames.since = from;
+   return request((t) => {
+      const now = performance.now();
+      if (frames.last)
+         frames.longest = Math.max(frames.longest, now - frames.last);
+      frames.last = frames.start = now;
+      frames.sleeps = 0;
+      f(t);
+      });
+   };
+
+function show_memory() {
+   if (Module.HEAPU8)
+      number("Memory", (Module.HEAPU8.length / 1048576).toFixed(0) + " MB");
+   }
+
+/*
+ * The program's standard output and standard error, as they are written: a
+ * prompt has no new line at its end.
+ */
+const written = [];                     /* bytes that the page doesn't show yet */
+const decoder = new TextDecoder();
+let column = 0;                         /* 0 at the start of a line */
+
+function put(byte) {
+   if (written.length === 0)
+      timeout(show_written, 0);
+   written.push(byte);
+   }
+
+function show_written() {
+   if (written.length === 0)
+      return;
+   if (!numbers["First output"])
+      number("First output", performance.now().toFixed(0) +
+         " ms after the page was opened");
+   column = written.at(-1) === 10 ? 0 : 1;
+   output.append(decoder.decode(new Uint8Array(written), { stream: true }));
+   written.length = 0;
+   }
+
+/* a line from the page itself */
+function show(line) {
+   show_written();
+   output.append((column ? "\n" : "") + line + "\n");
+   column = 0;
+   }
+
+/* an exception ends the program, such as a call stack that is too deep */
+function fail(why) {
+   show("The program was stopped: " + why);
+   }
+window.addEventListener("error", (e) => fail(e.message));
+window.addEventListener("unhandledrejection", (e) => fail(e.reason));
+
+/* a right click is for the program and not for the browser's menu */
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+var Module = {
+   canvas,
+   arguments: ["/program"],
+   print: show,
+   printErr: show,
+   stdin: () => null,
+   preRun() {
+      const FS = Module.FS;
+      const data = "/data/" +
+         name.replaceAll("/", "_").replace(/^\.{0,2}$/, "_$&");
+
+      for (const [path, bytes] of files) {
+         FS.mkdirTree(path.slice(0, path.lastIndexOf("/")));
+         FS.writeFile(path, bytes, { canOwn: true });
+         }
+      files.clear();
+      /*
+       * What the program writes in the directory UNICON_APPDATA stays in
+       * the browser, in the database of that name.
+       */
+      FS.mkdirTree(data);
+      FS.mount(Module.IDBFS, { autoPersist: true }, data);
+      Module.ENV.UNICON_APPDATA = data;
+      Module.addRunDependency("data");
+      FS.syncfs(true, (why) => {
+         if (why)
+            show("What was saved before cannot be read: " +
+               (why.message || why));
+         Module.removeRunDependency("data");
+         });
+      /*
+       * The memory of a page is in use from the moment it is allocated, so
+       * co-expressions get less than Unicon takes from the size of the
+       * machine's: 128 KB each, in words here.
+       */
+      Module.ENV.COEXPSIZE = "16384";
+      /*
+       * The browser asks for sound between two frames.  A buffer for a sixth
+       * of a second lasts until a long frame is done.
+       */
+      Module.ENV.SDL_AUDIO_DEVICE_SAMPLE_FRAMES = "4096";
+      },
+   onRuntimeInitialized() {
+      for (const fd of [1, 2]) {
+         const tty = Module.FS.getStream(fd).tty;
+         tty.ops = { ...tty.ops, put_char: (_, byte) => put(byte),
+            fsync() {} };
+         }
+      number("Ready to run", performance.now().toFixed(0) +
+         " ms after the page was opened");
+      },
+   onExit(status) {
+      show_written();
+      show_memory();
+      number("Exit status", status);
+      },
+   onAbort: fail
+   };
+
+/* the page's files, by their paths */
+const files = new Map();
+
+async function unpack(element) {
+   const at = "data:;base64," + element.textContent;
+   let bytes = new Uint8Array(await (await fetch(at)).arrayBuffer());
+   element.textContent = "";
+   if (element.dataset.gzip !== undefined)
+      bytes = new Uint8Array(await new Response(new Blob([bytes]).stream()
+         .pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+   files.set(element.dataset.file, bytes);
+   }
+
+/* unpack the files and run the page's script */
+async function start() {
+   await Promise.all([...document.querySelectorAll("script[data-file]")]
+      .map(unpack));
+
+   const take = (path) => {
+      const bytes = files.get(path);
+      files.delete(path);
+      return bytes;
+      };
+   const licenses = take("/page/licenses.txt");
+   if (asked.has("licenses")) {
+      output.textContent = new TextDecoder().decode(licenses);
+      return;
+      }
+   const code = take("/page/page.wasm");
+   Module.instantiateWasm = (imports, done) => {
+      WebAssembly.instantiate(code, imports)
+         .then((it) => done(it.instance, it.module)).catch(fail);
+      return {};
+      };
+   const script = document.createElement("script");
+   script.textContent = new TextDecoder().decode(take("/page/page.js"));
+   document.body.append(script);
+   }
+
+if ("Suspending" in WebAssembly)
+   start().catch(fail);
+else
+   fail("This browser has no WebAssembly stack switching (JSPI), which " +
+      "co-expressions and waiting need: Chrome 137, Firefox 153 and " +
+      "Safari 27.3 or newer have it.");
+</script>
+</body>
+</html>
