@@ -282,6 +282,22 @@ int sdl_displaysize(int which)
 }
 
 /*
+ * The window w is on: that of the outermost parent of a subwindow, and
+ * NULL while it is hidden.
+ */
+static struct usdlwin *sdl_topwin(wsp ws)
+{
+   while (ws->parent)
+      ws = ws->parent->window;
+   return ws->win;
+}
+
+int sdl_dpi(wbp w)
+{
+   return usdl_dpi(sdl_topwin(w->window));
+}
+
+/*
  * Subwindows have no window of their own: they are drawn over their
  * parent's canvas, later ones on top, when the top-level window is shown.
  */
