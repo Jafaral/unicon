@@ -1,0 +1,26 @@
+name: OpenGL ES on Windows
+on:
+  push:
+    branches:
+      - sdl-opengl-es-windows-ci
+jobs:
+  GL:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+    - uses: msys2/setup-msys2@v2
+      with:
+        msystem: UCRT64
+        install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-sdl3 mingw-w64-ucrt-x86_64-angleproject
+    - uses: actions/checkout@v6
+    - name: Probe
+      run: |
+        set +e
+        mkdir p; cd p; gcc ../probe.c -o probe $(pkg-config --cflags --libs sdl3) -lopengl32 -lgdi32 || exit 1
+        pacman -Ql mingw-w64-ucrt-x86_64-angleproject | grep 'dll$'
+        for a in "0" "1" "1 1"; do echo "== $a"; ./probe $a; done
+        cp /ucrt64/bin/lib*EGL*.dll /ucrt64/bin/lib*GLESv2*.dll .
+        for a in "1" "1 1"; do echo "== angle $a"; ./probe $a; done; true
