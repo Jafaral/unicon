@@ -1,0 +1,88 @@
+#
+# Where fingers and the mouse are in a phone's window: UNICON_ONEWINDOW=1
+# with a notch and two device pixels to a Unicon pixel.  The window is
+# the safe area at first, and then with fullscreen=on the whole screen.
+# The SDL events are put on SDL's own queue, as the touchsdl test of the
+# graphics tests does.
+#
+global push_finger, push_button, winid
+
+record finger_ev(type, touch, id, x, y, window)
+record button_ev(type, window, which, button, down, x, y)
+
+$define FINGER_DOWN      16r700
+$define FINGER_UP        16r701
+$define BUTTON_DOWN      16r401
+$define BUTTON_UP        16r402
+
+procedure sdl(name, proto)
+   return loadfunc("SDL3", name, proto) | stop("can't load ", name)
+end
+
+procedure main()
+   local w, head, from_id, title_of, i, p
+
+   setenv("UNICON_ONEWINDOW", "1")
+   setenv("UNICON_SCALE", "2")
+   setenv("UNICON_SAFEAREA", "40,20,30,10")
+   w := open("phonetouch", "g", "size=200,100", "inputmask=t") |
+      stop("no window: ", &errortext)
+
+   head := " = 128 8 {uint32_t type 0 4, "
+   push_finger := sdl("SDL_PushEvent", "_Bool SDL_PushEvent(const struct f *); " ||
+      "struct f as finger_ev" || head || "int64_t touch 16 8, " ||
+      "uint64_t id 24 8, float x 32 4, float y 36 4, uint32_t window 52 4}")
+   push_button := sdl("SDL_PushEvent", "_Bool SDL_PushEvent(const struct b *); " ||
+      "struct b as button_ev" || head || "uint32_t window 16 4, " ||
+      "uint32_t which 20 4, uint8_t button 24 1, _Bool down 25 1, " ||
+      "float x 28 4, float y 32 4}")
+   from_id := sdl("SDL_GetWindowFromID", "void *SDL_GetWindowFromID(uint32_t)")
+   title_of := sdl("SDL_GetWindowTitle", "const char *SDL_GetWindowTitle(void *)")
+   every i := 1 to 100 do
+      if p := from_id(i) & title_of(p) == "phonetouch" then {
+         winid := i
+         break
+         }
+   \winid | stop("no SDL window")
+
+   while Event(w, 200)
+   places(w, [[40, 20], [200, 100], [369, 189]])
+   WAttrib(w, "fullscreen=on")
+   while Event(w, 200)
+   places(w, [[40, 20], [200, 100], [369, 189], [0, 0], [399, 199]])
+   close(w)
+end
+
+# places on the screen, which is 400 by 200 device pixels, in the window
+procedure places(w, L)
+   local p
+   write("window ", WAttrib(w, "size"), ", safearea ", WAttrib(w, "safearea"))
+   every p := !L do {
+      writes(p[1], ",", p[2], ": finger ")
+      finger(w, FINGER_DOWN, p)
+      finger(w, FINGER_UP, p)
+      writes(where(w), ", mouse ")
+      button(w, BUTTON_DOWN, p)
+      button(w, BUTTON_UP, p)
+      write(where(w))
+      }
+end
+
+procedure finger(w, type, p)
+   push_finger(finger_ev(type, 7, 1, p[1] / 400.0, p[2] / 200.0, winid)) = 1 |
+      stop("push failed")
+end
+
+procedure button(w, type, p)
+   push_button(button_ev(type, winid, 0, 1, if type = BUTTON_DOWN then 1 else 0,
+                         p[1], p[2])) = 1 | stop("push failed")
+end
+
+# where the press and the release that wait are
+procedure where(w)
+   local s
+   Event(w, 1000) === &lpress | stop("no press")
+   s := &x || "," || &y
+   Event(w, 1000) === &lrelease | stop("no release")
+   return s || (if s ~== &x || "," || &y then " released elsewhere" else "")
+end

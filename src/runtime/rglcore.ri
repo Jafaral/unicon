@@ -32,6 +32,13 @@
 #define U3DB_ES 0
 #endif                                  /* SDLGraphics */
 
+/* does one OpenGL context draw for every window? */
+#ifdef SDLGraphics
+#define U3DB_ONE usdl_gl_one()
+#else                                   /* SDLGraphics */
+#define U3DB_ONE 0
+#endif                                  /* SDLGraphics */
+
 /*
  * Functions newer than OpenGL 1.1 are looked up by name when the first
  * 3D window opens, so that no extension loading library is needed.  For
@@ -385,6 +392,9 @@ struct u3db_context {
    int apart, nstream;                  /* if set, and the last one used */
    GLuint streamed;                     /* what u3db_stream() wrote to */
    GLuint blanktex;                     /* u3db_blank(), in its share group */
+   int kept;                            /* clear and view are set: */
+   GLfloat clear[4];                    /*    its background color and */
+   GLint view[4];                       /*    viewport (u3db_makecurrent()) */
    };
 
 #define U3DB_STREAMSIZE (4L << 20)
@@ -1257,6 +1267,12 @@ static void u3db_seetexture(struct u3db_context *b, int smooth)
 }
 
 /*
+ * Where one OpenGL context draws for every window (U3DB_ONE), the
+ * graphics context that it drew with last.
+ */
+static struct u3db_context *u3db_last;
+
+/*
  * u3db_makecurrent() - the OpenGL context that is current is going to
  * draw with b.  A core profile draws nothing without a vertex array
  * object.
@@ -1265,10 +1281,50 @@ void u3db_makecurrent(void *bp)
 {
    struct u3db_context *b = bp;
    GLint vao = 0;
-   int i;
+   int i, other;
 
    u3db_cur = b;
    glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &vao);
+   other = (U3DB_ONE && u3db_last != b);
+   if (other) {
+      /*
+       * The one OpenGL context drew for another window last: it has
+       * that one's background color and viewport, which go with b's
+       * when b draws again, its arrays on and its textures bound.
+       */
+      if (u3db_last != NULL) {
+         glGetFloatv(GL_COLOR_CLEAR_VALUE, u3db_last->clear);
+         glGetIntegerv(GL_VIEWPORT, u3db_last->view);
+         u3db_last->kept = 1;
+         }
+      if (b->kept) {
+         glClearColor(b->clear[0], b->clear[1], b->clear[2], b->clear[3]);
+         U3DB_VIEWPORT(b->view[0], b->view[1], b->view[2], b->view[3]);
+         }
+      u3db_last = b;
+      }
+   if (vao != 0 && other) {
+      if (b->skinned) {
+         gl_EnableVertexAttribArray(3);
+         gl_EnableVertexAttribArray(4);
+         }
+      else {
+         gl_DisableVertexAttribArray(3);
+         gl_DisableVertexAttribArray(4);
+         }
+      gl_DisableVertexAttribArray(5);
+      gl_ActiveTexture(GL_TEXTURE0 + 3);
+      glBindTexture(GL_TEXTURE_2D, b->bonetex ? b->bonetex : u3db_blank(b));
+      for (i = 0; i < U3D_MAXSHADOWS; i++) {
+         gl_ActiveTexture(GL_TEXTURE0 + u3db_mapunit[i]);
+         glBindTexture(GL_TEXTURE_2D, b->shadowsize[i] ? b->shadowtex[i] :
+                                                         u3db_blank(b));
+         }
+      gl_ActiveTexture(GL_TEXTURE0);
+      b->textures = NULL;
+      gl_BindSampler(0, b->smoothed ? b->smooth : 0);
+      u3db_smooth(b);
+      }
    if (vao == 0) {
       GLuint v;
       gl_GenVertexArrays(1, &v);
@@ -1563,7 +1619,39 @@ void u3db_freecontext(void *bp)
       }
    if (u3db_cur == b)
       u3db_cur = NULL;
+   if (u3db_last == b)
+      u3db_last = NULL;
    free(b);
+}
+
+/*
+ * u3db_lost(b) - the OpenGL context that b's objects were made in is
+ * gone, and they with it; another is current.  Make them again: the
+ * programs and the buffer now, the rest when it is next drawn with.
+ * Returns 0 if they cannot be made.
+ */
+int u3db_lost(void *bp)
+{
+   struct u3db_context *b = bp, *nb;
+
+   if ((nb = u3db_newcontext()) == NULL)
+      return 0;
+   nb->kept = b->kept;
+   memcpy(nb->clear, b->clear, sizeof(b->clear));
+   memcpy(nb->view, b->view, sizeof(b->view));
+   *b = *nb;
+   b->cur = &b->main;
+   free(nb);
+   /* what u3db_canvas() set in the old one, and what b last drew with */
+   glEnable(GL_DEPTH_TEST);
+   glEnable(GL_BLEND);
+   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+   if (b->kept) {
+      glClearColor(b->clear[0], b->clear[1], b->clear[2], b->clear[3]);
+      U3DB_VIEWPORT(b->view[0], b->view[1], b->view[2], b->view[3]);
+      }
+   u3db_last = b;
+   return 1;
 }
 
 void u3db_freemesh(struct u3d_mesh *m)
@@ -1626,8 +1714,19 @@ double u3db_pixels(void)
 
 void u3db_clear(void)
 {
-   if (u3db_cur != NULL)
-      u3db_apart(u3db_cur);
+   struct u3db_context *b = u3db_cur;
+
+   if (b != NULL)
+      u3db_apart(b);
+   /* what u3db_lost() gives a new OpenGL context */
+   if (U3DB_ONE && b != NULL) {
+      glGetFloatv(GL_COLOR_CLEAR_VALUE, b->clear);
+      if (b->inpart)
+         memcpy(b->view, b->pview, sizeof(b->view));
+      else
+         glGetIntegerv(GL_VIEWPORT, b->view);
+      b->kept = 1;
+      }
    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
 
@@ -3020,6 +3119,22 @@ int u3db_seethrough(unsigned int name)
    pthread_mutex_unlock(&u3db_seethrumtx);
 #endif                                  /* Concurrent */
    return rv;
+}
+
+/*
+ * u3db_forget() - the one OpenGL context is a new one: nothing is bound
+ * in it, and no texture has a name yet.
+ */
+void u3db_forget(void)
+{
+   u3db_last = NULL;
+#ifdef Concurrent
+   pthread_mutex_lock(&u3db_seethrumtx);
+#endif                                  /* Concurrent */
+   u3db_nseethru = 0;
+#ifdef Concurrent
+   pthread_mutex_unlock(&u3db_seethrumtx);
+#endif                                  /* Concurrent */
 }
 
 /*

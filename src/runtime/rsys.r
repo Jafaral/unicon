@@ -736,7 +736,12 @@ int idelay(int n)
    t.tv_sec = n / 1000;
    t.tv_usec = (n % 1000) * 1000;
    DEC_NARTHREADS;
+#host #ifdef __EMSCRIPTEN__
+   /* gives control back to the browser, which select() does not */
+   emscripten_sleep(n);
+#host #else                             /* __EMSCRIPTEN__ */
    select(1, NULL, NULL, NULL, &t);
+#host #endif                            /* __EMSCRIPTEN__ */
    INC_NARTHREADS_CONTROLLED;
 #endif                                  /* KbhitPoll || KbhitIoctl */
    return Succeeded;

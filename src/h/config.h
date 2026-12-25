@@ -1018,13 +1018,14 @@ Deliberate Syntax Error
 #endif                                  /* Graphics */
 
 /*
- * Android and iOS have OpenGL ES and no desktop OpenGL: SDL graphics
+ * Android, iOS and web pages have OpenGL ES (WebGL 2 in a page) and no
+ * desktop OpenGL: SDL graphics
  * there is compiled for OpenGL ES 3.0 alone.  Other systems choose it
  * with UNICON_GLES=1 when a program starts.  The C compiler decides
  * this: rtt knows neither system, and reads nothing that depends on it.
  */
 #if defined(SDLGraphics) && !defined(GraphicsGLES)
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
 #define GraphicsGLES 1
 #elif defined(__APPLE__)
 #include <TargetConditionals.h>

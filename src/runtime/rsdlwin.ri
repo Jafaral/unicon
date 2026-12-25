@@ -174,6 +174,9 @@ stringint siPatternSyms[] = {
 int wmap(wbp w);
 static int sdl_mapwindow(wbp w);
 static void handle_event(struct usdl_event *ev);
+#if defined(Graphics3D) && HAVE_LIBGL
+static void sdl_gl_check(void);
+#endif                                  /* Graphics3D && HAVE_LIBGL */
 static void present(wsp ws, int force);
 #if defined(Graphics3D) && HAVE_LIBGL
 static void sdl_gl_resize(wbp w);
@@ -298,6 +301,34 @@ int sdl_dpi(wbp w)
 }
 
 /*
+ * The part of w that is clear of notches and of the system's controls.
+ * The arguments come in as the whole window; a subwindow has the part of
+ * its parent's that is in it.
+ */
+void sdl_safearea(wbp w, int *x, int *y, int *wd, int *ht)
+{
+   wsp ws = w->window;
+   int left, top, right, bottom, dx = 0, dy = 0;
+
+   if (!usdl_safe_area(sdl_topwin(ws), &left, &top, &right, &bottom))
+      return;
+   for (; ws->parent; ws = ws->parent->window) {
+      dx += (ws->posx == -(MaxInt) ? 0 : ws->posx) + ws->border;
+      dy += (ws->posy == -(MaxInt) ? 0 : ws->posy) + ws->border;
+      }
+   left = Max(left - dx, 0);
+   top = Max(top - dy, 0);
+   right = Min(right - dx, *wd);
+   bottom = Min(bottom - dy, *ht);
+   if (left >= right || top >= bottom)
+      left = top = right = bottom = 0;
+   *x = left;
+   *y = top;
+   *wd = right - left;
+   *ht = bottom - top;
+}
+
+/*
  * Subwindows have no window of their own: they are drawn over their
  * parent's canvas, later ones on top, when the top-level window is shown.
  */
@@ -413,6 +444,7 @@ struct ucanvas *sdl_pix(wsp ws)
 #define MAXPANES 8
 struct sdlpanes {
    int n;
+   int max;                             /* 0 if there cannot be any now */
    struct usdlpane pane[MAXPANES];
    wsp ws[MAXPANES];
    };
@@ -456,7 +488,7 @@ static void find_panes(struct wbind_list *c, int ox, int oy,
    gc.clipw = Min(clip->clipx + clip->clipw, x + (int)cw->width) - gc.clipx;
    gc.cliph = Min(clip->clipy + clip->cliph, y + (int)cw->height) - gc.clipy;
    if (cw->gl && usdl_gl_stale(cw->gl)) {
-      if (ps->n == MAXPANES)
+      if (ps->n == ps->max)
          sdl_pix(cw);
       else if (gc.clipw > 0 && gc.cliph > 0) {
          p = &ps->pane[ps->n];
@@ -532,6 +564,7 @@ static void present(wsp ws, int force)
    gc.cliph = ws->pix->height;
 #if defined(Graphics3D) && HAVE_LIBGL
    ps.n = 0;
+   ps.max = usdl_gl_panes(ws->win) ? MAXPANES : 0;
    find_panes(ws->children, 0, 0, &gc, &ps);
    for (i = 0; i < ps.n; i++)
       if (ps.ws[i])
@@ -769,9 +802,10 @@ static int lastbutton;                  /* most recently pressed button */
 
 /*
  * Bring a window's knowledge of its configuration up to date after the
- * user resized it; queue a resize event for the program.
+ * user resized it; queue a resize event for the program.  safe is not 0
+ * if the window's safe area changed, which queues one too.
  */
-static void handle_config(wbp w, int width, int height)
+static void handle_config(wbp w, int width, int height, int safe)
    {
    struct descrip d;
    wsp ws = w->window;
@@ -779,15 +813,20 @@ static void handle_config(wbp w, int width, int height)
    ws->x = Min(ws->x, width - FWIDTH(w));
    ws->y = Min(ws->y, height);
 
-   if (width == (int)ws->width && height == (int)ws->height)
-      return;
-   ws->width = width;
-   ws->height = height;
-   resizePixmap(w, width, height);
 #if defined(Graphics3D) && HAVE_LIBGL
-   if (ws->is_3D)
-      sdl_gl_resize(w);
+   sdl_gl_check();                      /* before a redraw with what is lost */
 #endif                                  /* Graphics3D && HAVE_LIBGL */
+   if (width != (int)ws->width || height != (int)ws->height) {
+      ws->width = width;
+      ws->height = height;
+      resizePixmap(w, width, height);
+#if defined(Graphics3D) && HAVE_LIBGL
+      if (ws->is_3D)
+         sdl_gl_resize(w);
+#endif                                  /* Graphics3D && HAVE_LIBGL */
+      }
+   else if (!safe)
+      return;
 
    if (!ISEXPOSED(w))
       return;
@@ -925,7 +964,7 @@ static void dispatch_event(struct usdl_event *ev, wsp ws, wbp wb)
       break;
 
    case USDL_EV_RESIZE:
-      handle_config(wb, ev->w, ev->h);
+      handle_config(wb, ev->w, ev->h, ev->safe);
       break;
 
    case USDL_EV_MOVE:
@@ -979,6 +1018,9 @@ static void handle_event(struct usdl_event *ev)
    wsp ws;
    wbp wb;
 
+#if defined(Graphics3D) && HAVE_LIBGL
+   sdl_gl_check();
+#endif                                  /* Graphics3D && HAVE_LIBGL */
    if (ev->type == USDL_EV_NONE || ev->owner == NULL) return;
    /*
     * Another thread may close the window while this one delivers the
@@ -1046,6 +1088,21 @@ static void end_events(void)
    }
 
 /*
+ * The next event, if there is one.  A program on a phone waits here while
+ * it is in the background; another of its threads may collect meanwhile.
+ */
+static int next_event(struct usdl_event *ev)
+   {
+   while (!usdl_poll(ev)) {
+      if (!usdl_background()) return 0;
+      DEC_NARTHREADS;
+      usdl_foreground();
+      INC_NARTHREADS_CONTROLLED;
+      }
+   return 1;
+   }
+
+/*
  * Handle whatever the window system has sent, now (no rate limit);
  * used after the program changes a window's size or state, so that
  * WAttrib() sees the result.
@@ -1055,7 +1112,7 @@ static void drain_events(void)
    struct usdl_event ev;
    if (!begin_events())
       return;
-   while (usdl_poll(&ev))
+   while (next_event(&ev))
       handle_event(&ev);
    end_events();
    }
@@ -1082,7 +1139,7 @@ int pollevent()
    now = usdl_ticks();
    if (wdsplys != NULL && now - lastpoll >= 4) {
       lastpoll = now;
-      while (usdl_poll(&ev))
+      while (next_event(&ev))
          handle_event(&ev);
       usdl_lock();              /* a closer may free a window state */
       for (ws = wstates; ws; ws = ws->next)
@@ -1126,7 +1183,7 @@ int sdl_delay(int n)
       INC_NARTHREADS_CONTROLLED;
       if (r) {
          handle_event(&ev);
-         while (usdl_poll(&ev))
+         while (next_event(&ev))
             handle_event(&ev);
          }
       usdl_lock();              /* a closer may free a window state */
@@ -1220,7 +1277,7 @@ int wgetq(wbp w, dptr res, int t)
       INC_NARTHREADS_CONTROLLED;
       if (r) {
          handle_event(&ev);
-         while (usdl_poll(&ev))
+         while (next_event(&ev))
             handle_event(&ev);
          }
       else if (wdsplys == NULL) {
@@ -1528,6 +1585,23 @@ FILE *wopen(char *name, struct b_list *lp, dptr attr, int n, int *err_index, int
    }
 
 /*
+ * A phone's window has the size of its screen, whatever was asked for:
+ * go by the size it has.
+ */
+static void sdl_realsize(wbp w)
+   {
+#if defined(Graphics3D) && HAVE_LIBGL
+   wsp ws = w->window;
+   int ww = ws->width, hh = ws->height;
+
+   if (usdl_gl_one()) {
+      usdl_get_size(ws->win, &ww, &hh);
+      handle_config(w, ww, hh, 0);
+      }
+#endif                                  /* Graphics3D && HAVE_LIBGL */
+   }
+
+/*
  * Create the on-screen window for a canvas.
  */
 static int sdl_mapwindow(wbp w)
@@ -1549,12 +1623,26 @@ static int sdl_mapwindow(wbp w)
    ws->win = usdl_open(ws->windowlabel ? ws->windowlabel : "", x, y,
                        ws->width, ws->height, flags, (void *)ws);
    if (ws->win == NULL) {
+#if defined(Graphics3D) && HAVE_LIBGL
+      if (usdl_gl_one()) {              /* it says what failed */
+         set_errortext_detail(144, usdl_error());
+         return Failed;
+         }
+#endif                                  /* Graphics3D && HAVE_LIBGL */
       set_errortext(144);
       return Failed;
       }
 #if defined(Graphics3D) && HAVE_LIBGL
    if (flags & USDL_OPENGL)
       usdl_gl_attach(ws->gl, ws->win);  /* its context draws for it */
+   if (usdl_gl_one()) {
+      /* the first window's 3D subwindows, shown as panes, go to its canvas */
+      wsp other;
+      usdl_lock();
+      for (other = wstates; other; other = other->next)
+         if (other != ws) present(other, 0);
+      usdl_unlock();
+      }
 #endif                                  /* Graphics3D && HAVE_LIBGL */
    if (ws->windowlabel)
       usdl_set_title(ws->win, ws->windowlabel);
@@ -1566,6 +1654,7 @@ static int sdl_mapwindow(wbp w)
    if (ws->fullscreen)
       setfullscreen(w, 1);
    usdl_sync(ws->win);
+   sdl_realsize(w);
    if (ws->posx == -(MaxInt) || ws->posy == -(MaxInt))
       usdl_get_position(ws->win, &ws->posx, &ws->posy);
    if (ws->iconic != IconicState && ws->iconic != MaximizedState)
@@ -1688,6 +1777,7 @@ int do_config(wbp w, int status)
             usdl_set_position(ws->win, ws->posx, ws->posy);
          }
       usdl_sync(ws->win);
+      sdl_realsize(w);
       drain_events();
       present(ws, 1);
       }
@@ -1799,7 +1889,7 @@ int setfullscreen(wbp w, int on)
    usdl_sync(ws->win);
    usdl_get_size(ws->win, &ww, &hh);
    if (ww > 0 && hh > 0)
-      handle_config(w, ww, hh);
+      handle_config(w, ww, hh, 0);
    return Succeeded;
    }
 
@@ -4693,6 +4783,16 @@ void free_context(wcp wc)
 int create3Dcontext(wbp w)
    {
    wsp ws = w->window;
+   /*
+    * Where one OpenGL context draws for every window, it is made on the
+    * program's window: that comes first, with the size and the title
+    * that were asked for.  A hidden window has the context made on a
+    * window that the next one to be shown takes over.
+    */
+   if (usdl_gl_one() && ws->gl == NULL && ws->win == NULL &&
+       !ISSUBWIN(ws) && ws->iconic != HiddenState &&
+       ws->iconic != RootState && sdl_mapwindow(w) != Succeeded)
+      return Failed;
    /* the first 3D window looks up the renderer's OpenGL functions */
    if (ws->gl == NULL && usdl_gl_ready() && !u3d_init()) {
       set_errortext_detail(144, usdl_gl_es() ? "no OpenGL ES 3.0" :
@@ -4709,6 +4809,8 @@ int create3Dcontext(wbp w)
       set_errortext(144);
       return Failed;
       }
+   if (usdl_gl_one() && ws->win != NULL)
+      usdl_gl_attach(ws->gl, ws->win);  /* made before the context */
    makecurrent(w);
    /* as for a new window's context: the viewport covers the window */
    glViewport(0, 0, (GLsizei)ws->width, (GLsizei)ws->height);
@@ -4771,6 +4873,7 @@ void sdl_gl_swap(wbp w)
       if (ws->win && !ISSUBWIN(ws) && ws->children == NULL &&
           usdl_gl_swap(ws->gl, ws->win)) {
          usdl_unlock();
+         usdl_gl_frame();
          return;
          }
       if (ISSUBWIN(ws)) {
@@ -4780,6 +4883,7 @@ void sdl_gl_swap(wbp w)
          if (top->win && subwin_shown(ws) && usdl_gl_keep(ws->gl, top->win)) {
             usdl_unlock();
             present(ws, 1);
+            usdl_gl_frame();
             return;
             }
          }
@@ -4787,7 +4891,100 @@ void sdl_gl_swap(wbp w)
       usdl_gl_show(ws->gl, ws->pix, 0, 0);
       /* unlike a 2D draw, a 3D frame is finished: show every one */
       present(ws, 1);
+      usdl_gl_frame();
       }
+   }
+
+/*
+ * What was drawn may be only a part of a frame, and buffer=off shows it.
+ * In the phone window model it may be shown a little later, as 2D drawing
+ * is: returns whether it is left for that.  sdl_gl_finish(w) says that the
+ * frame is whole, and shows it if it was left.
+ */
+int sdl_gl_later(wbp w)
+   {
+   wsp ws = w->window;
+   int later;
+
+   usdl_lock();
+   later = ws->gl && ws->pix && ws->win && !ISSUBWIN(ws) &&
+           ws->children == NULL && usdl_gl_later(ws->gl, ws->win);
+   usdl_unlock();
+   if (later)
+      usdl_gl_frame();
+   return later;
+   }
+
+void sdl_gl_finish(wbp w)
+   {
+   if (usdl_gl_one())
+      present(w->window, 1);
+   }
+
+/*
+ * A phone's system can take the one OpenGL context away while the
+ * program is in the background, and all that was made in it; the
+ * program then goes on with a new one (usdl_gl_generation() changes).
+ * Every 3D window forgets its objects and makes them again, the
+ * textures get their pixels back, and the windows are drawn anew from
+ * their display lists.  Called where events are handled, as the loss is
+ * found there.
+ */
+static void sdl_gl_check(void)
+   {
+   static int gen;
+   wsp ws;
+   wbp w, *again;
+   wdp wd;
+   int n = 0, i;
+
+   if (usdl_gl_generation() == gen)
+      return;
+   usdl_lock();
+   if (usdl_gl_generation() == gen) {   /* another thread did it */
+      usdl_unlock();
+      return;
+      }
+   gen = usdl_gl_generation();
+   u3d_nocurrent();
+   u3d_forget();
+   for (ws = wstates; ws; ws = ws->next)
+      if (ws->gl != NULL && ws->u3d != NULL && (w = binding_of(ws)) != NULL &&
+          usdl_gl_current(ws->gl)) {
+         if (!u3d_lost(w))
+            fprintf(stderr, "cannot draw in a 3D window again after its "
+                    "OpenGL context was lost\n");
+         u3d_makecurrent(w);
+         n++;
+         }
+   for (wd = wdsplys; wd; wd = wd->next)
+      renew_textures(wd);
+
+   /*
+    * Draw the windows without the lock, as a redraw can allocate (see
+    * handle_event()); the references keep them meanwhile.
+    */
+   again = malloc((n + 1) * sizeof(wbp));
+   n = 0;
+   if (again != NULL)
+      for (ws = wstates; ws; ws = ws->next)
+         if (ws->gl != NULL && ws->u3d != NULL &&
+             (w = binding_of(ws)) != NULL) {
+            w->refcount++;
+            again[n++] = w;
+            }
+   usdl_unlock();
+   for (i = 0; i < n; i++)
+      if (again[i]->window->u3d != NULL) {
+         u3d_nocurrent();
+         makecurrent(again[i]);
+         redraw3D(again[i]);
+         }
+   usdl_lock();
+   for (i = 0; i < n; i++)
+      free_binding(again[i]);
+   usdl_unlock();
+   free(again);
    }
 
 /*

@@ -6,10 +6,13 @@ which needs a window manager, then once more with UNICON_GLDIRECT=0,
 which reads every frame back instead of drawing it straight to the
 screen, then those that count pixels with UNICON_SCALE=2, as on a display
 with two by two pixels for each one of a window, and once more with
-UNICON_GLES=1, which draws with OpenGL ES 3.0 as phones do; the references
-are the same for all of them.  A machine that cannot make an OpenGL ES 3.0
-context (esprobe.icn finds out) skips the last pass with a SKIP line.
-Builds without 3D graphics skip them all.
+UNICON_GLES=1, which draws with OpenGL ES 3.0 as phones do.  Three more
+passes use UNICON_ONEWINDOW=1, the phone window model with one window and
+one OpenGL context: alone, with UNICON_GLES=1, and with UNICON_GLLOSE=2,
+which takes the context away after the second frame.  The references are
+the same for all passes.  A machine that cannot make an OpenGL ES 3.0
+context (esprobe.icn finds out) skips the passes that need one with a SKIP
+line.  Builds without 3D graphics skip them all.
 
 The tests (gl3d to pickmodel, in the order the Makefile lists them)
 exercise 3D windows, subwindows, textures and display lists and must run
@@ -62,6 +65,8 @@ darken on either side of a sphere.  colors checks the colors of
 Colors() by the pixels near the corners of a triangle, and on lines,
 points and a large batch. attribs checks that a redraw starts from the
 attributes the display list began with, and what EraseArea() sets back.
+twotex draws frame after frame with a texture that only one of two
+bindings has.
 clones draws in one window through several clones, each with its own
 attributes. layers checks which see-through things and particles are in
 front by their layer. overlay checks the shapes, text and pictures of
@@ -80,6 +85,7 @@ uniforms checks the values that the declarations of such a shader give
 its uniforms: numbers, vectors, matrices and arrays, which the runtime
 works out itself for OpenGL ES, and the error for what it cannot.
 hidden draws in 3D windows that are hidden, reads them, and shows one.
+covered reads a window that another one covers in part.
 edges draws corner cases: a matrix left pushed, lights given to open()
 and to Clone(), long lists of coordinates, records that Texture() and a
 redraw refuse, a picture that Texture() gets again, and models with
@@ -97,6 +103,12 @@ goes from one scene to the next in a script. menu uses the menus of the
 package gui3d with keys, clicks and the wheel, and checks where they open,
 what they return, when they hide, and that a menu from right to left is the
 mirror image of one from left to right.
+onewindow checks what the phone window model must do and every other
+build does too: hidden windows beside the one on the screen, a texture
+made from a hidden 2D window, other windows on the screen, and the window
+opened again for 2D and 3D.  phonewins puts events of the mouse, a finger
+and the keys on SDL's queue, and checks which of several windows in that
+model gets them, and that one is moved, resized and closed by its frame.
 pickmodel clicks in its window with xdotool, and runs only
 where xdotool is installed; it checks that picking finds a DrawModel()
 model in the pose it was last drawn in.

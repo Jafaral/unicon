@@ -21,7 +21,11 @@
  * wordexp(3) expands a wildcard file name for open() the way the shell
  * does, without running commands.  Where there is none, glob(3) is used.
  */
-#if defined(__OpenBSD__) || defined(__ANDROID__) || defined(__HAIKU__)
+#ifdef __APPLE__
+   #include <TargetConditionals.h>
+#endif
+#if defined(__OpenBSD__) || defined(__ANDROID__) || defined(__HAIKU__) || \
+    defined(__EMSCRIPTEN__) || (defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
    #define NoWordExp 1
 #else
    #include <wordexp.h>
@@ -57,6 +61,11 @@
 #define tmpfile mstmpfile
 FILE *mstmpfile();
 #endif                                  /* __ANDROID__ */
+#ifdef __EMSCRIPTEN__
+/* for idelay() (rsys.r) and coclean() (rcoexpr.r) */
+void emscripten_sleep(unsigned int ms);
+void unicon_coforget(word *cs);
+#endif                                  /* __EMSCRIPTEN__ */
 #endif                                  /* UNIX */
 
 
