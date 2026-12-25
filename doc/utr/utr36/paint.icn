@@ -1,0 +1,95 @@
+# paint.icn - paint with the fingers, or with the mouse.  Each finger has a
+# color of its own.  The strokes are kept in a file and drawn again the next
+# time; the button at the bottom clears them.
+#
+global w, strokes, place, below
+
+procedure main()
+   local at, from
+
+   w := open("Paint", "g", "size=480,640", "resize=on", "fullscreen=on",
+      "bg=white", "fillstyle=solid", "inputmask=t") | stop("no window")
+   place := (getenv("UNICON_APPDATA") | ".") || "/strokes.txt"
+   strokes := restore()
+   at := table()                        # where each finger is
+   show()
+   repeat {
+      case Event(w) of {
+         &lpress:
+            if &y > below then {
+               strokes := []
+               show()
+               }
+            else
+               at[&finger] := [&x, &y]
+         &ldrag:
+            if from := \at[&finger] then {
+               put(strokes, [&finger, from[1], from[2], &x, &y])
+               line(strokes[-1])
+               at[&finger] := [&x, &y]
+               }
+         &lrelease: {
+            delete(at, &finger)
+            save()
+            }
+         &resize: show()
+         "q" | "\e": break              # Escape: the back button
+         }
+      }
+end
+
+# everything: the strokes, and the button in the clear part of the screen
+procedure show()
+   local inch, left, top, wide, high
+
+   inch := WAttrib(w, "dpi")
+   WAttrib(w, "safearea") ? {
+      wide := integer(tab(many(&digits))); move(1)
+      high := integer(tab(many(&digits))); move(1)
+      left := integer(tab(many(&digits))); move(1)
+      top := integer(tab(0))
+      }
+   below := top + high - inch / 3
+   EraseArea(w)
+   WAttrib(w, "linewidth=" || inch / 16)
+   every line(!strokes)
+   Fg(w, "light gray")
+   FillRectangle(w, left, below, wide, inch / 3)
+   Fg(w, "black")
+   Font(w, "sans," || inch / 6)
+   DrawString(w, left + (wide - TextWidth(w, "Clear")) / 2, below + 2 * inch / 9,
+      "Clear")
+end
+
+procedure line(s)
+   static colors
+   initial colors := ["dark blue", "red", "dark green", "orange", "purple"]
+   Fg(w, colors[s[1] % *colors + 1])
+   DrawLine(w, s[2], s[3], s[4], s[5])
+end
+
+procedure restore()
+   local f, L, s
+   L := []
+   if f := open(place) then {
+      while s := read(f) do
+         s ? {
+            put(L, [])
+            while tab(upto(&digits ++ '-')) do
+               put(L[-1], integer(tab(many(&digits ++ '-'))))
+            }
+      close(f)
+      }
+   return L
+end
+
+procedure save()
+   local f, s, i
+   f := open(place, "w") | fail
+   every s := !strokes do {
+      every i := 1 to 5 do
+         writes(f, s[i], " ")
+      write(f)
+      }
+   close(f)
+end

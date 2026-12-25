@@ -52,7 +52,8 @@ given. The other files and all the files in the directories go with it
 under the names given, relative to the current directory, so the program
 opens them by the same names as on the desktop. Files whose names begin
 with a period are left out of a directory. A warning names the functions
-called that the target does not have, such as `system()` on iOS.
+called that the target does not have, such as `system()` on iOS. A call of
+one that the app is built without, such as `fetch()`, is run-time error 106.
 
 DBM database files, `open(name, "d")`, are left out of apps: they come
 from GDBM, whose license, version 3 of the GPL, would apply to the app.
@@ -70,9 +71,9 @@ from GDBM, whose license, version 3 of the GPL, would apply to the app.
 | `-category game` | the kind of app: `game`, `audio`, `video`, `image`, `social`, `news`, `maps` or `productivity`. Android 16 keeps the orientation of a game on a tablet, and no other app's |
 
 An app needs an identifier of its own to be given to others. The host
-sets three environment variables for the program: `TMPDIR`, a directory
-for temporary files, `UNICON_APPDATA`, a directory the program may write
-to, and `UNICON_PICTURES`, a directory for pictures that the user is to
+sets environment variables for the program: `TMPDIR`, on Android, a
+directory for temporary files, `UNICON_APPDATA`, a directory the program may
+write to, and `UNICON_PICTURES`, a directory for pictures that the user is to
 have. The packaged files are replaced when the app is updated.
 
 `-package` makes the package alone, in the directory `program-package`:
@@ -94,7 +95,7 @@ emulator on a PC.
 | `-bundle` | a release as an app bundle, `program.aab`, the file that Google Play takes |
 | `-keystore file`, `-keyalias name` | the key of a release or a bundle. The password is asked for, or read from the environment variable `UNICON_KEYSTORE_PASSWORD`. Without them the file is left unsigned: a device does not install it, and Google Play does not take it |
 | `-sdk dir` | the Android SDK |
-| `-project` | write a Gradle project instead, `program-android`, for Android Studio and Java code of one's own |
+| `-project` | write a Gradle project instead, `program-android`, for Android Studio and Java code of one's own; a project that exists gets the new program, and keeps its Gradle files and manifest if they were changed |
 
 The description of the app in a Gradle project is the file
 `app/package/unicon.app`; `gradle.properties` tells what is in it.

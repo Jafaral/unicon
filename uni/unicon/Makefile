@@ -5,12 +5,12 @@ AUTO_H = $(UNICON_TOP_BUILDDIR)/src/h/auto.h
 
 export PATH:=$(BIN):$(PATH)
 
-U= unicon.u unigram.u unilex.u tree.u preproce.u idol.u unix.u tokens.u yyerror.u main.u cfy.u ca.u deps.u nocc.u
+U= unicon.u unigram.u unilex.u tree.u preproce.u idol.u unix.u tokens.u yyerror.u main.u cfy.u ca.u deps.u target.u web.u app.u apk.u ios.u nocc.u
 
 # Don't delete unigram.u and idol.u, needed for bootstrapping
-UDEL= unicon.u unilex.u tree.u preproce.u unix.u tokens.u yyerror.u main.u cfy.u ca.u deps.u nocc.u
+UDEL= unicon.u unilex.u tree.u preproce.u unix.u tokens.u yyerror.u main.u cfy.u ca.u deps.u target.u web.u app.u apk.u ios.u nocc.u
 
-UCFILES= unicon.icn unigram.icn unilex.icn tree.icn preproce.icn idol.u unix.icn tokens.icn yyerror.icn main.icn cfy.icn ca.icn deps.icn
+UCFILES= unicon.icn unigram.icn unilex.icn tree.icn preproce.icn idol.u unix.icn tokens.icn yyerror.icn main.icn cfy.icn ca.icn deps.icn target.icn web.icn app.icn apk.icn ios.icn
 
 # Files from this dir that (for now) we copy into lib/ for use by external
 # programs.  Long term, need to reconcile with or replace by stuff in parser/
@@ -72,6 +72,21 @@ ca.u : ca.icn
 	$(ICONT) $(UFLAGS) -c $<
 
 deps.u : deps.icn ytab_h.icn
+	$(ICONT) $(UFLAGS) -c $<
+
+target.u : target.icn
+	$(ICONT) $(UFLAGS) -c $<
+
+web.u : web.icn
+	$(ICONT) $(UFLAGS) -c $<
+
+app.u : app.icn
+	$(ICONT) $(UFLAGS) -c $<
+
+apk.u : apk.icn
+	$(ICONT) $(UFLAGS) -c $<
+
+ios.u : ios.icn
 	$(ICONT) $(UFLAGS) -c $<
 
 # Commented out to avoid bootstrap problem.

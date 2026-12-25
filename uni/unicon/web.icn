@@ -1,0 +1,251 @@
+#
+# web.icn: unicon -web, a program as a web page
+#
+# targets/web/page.html is the page without a program: the run-time
+# system as WebAssembly, the fonts, and the script that starts it all.
+# The program's files go into it at the line @PROGRAM@, each as
+#
+#    <script type="text/plain" data-file="/program/name">...</script>
+#
+# whose text is the file in base64. With the attribute data-gzip it is
+# the file as gzip packs it.
+#
+
+#
+# web_target(): the target
+#
+procedure web_target()
+   local options, missing
+
+   options := table()
+   every options["name" | "icon" | "opus"] := "value"
+   missing := table()
+   missing["system"] := "system() runs nothing in a web page"
+   missing["exec"] := "exec() runs nothing in a web page"
+   missing["fork"] := "fork() fails in a web page"
+   missing["fetch"] := "fetch() has no DBM database in a web page"
+   missing["loadfunc"] := "loadfunc() loads no C library in a web page"
+   missing["spawn"] := "a web page has no threads"
+   return target("web", "web", "--enable-web, or the package unicon-web",
+      ".html", options, missing, web_make)
+end
+
+#
+# web_make(pkg, dir): write the page. Fails, after a message, if it
+# cannot.
+#
+procedure web_make(pkg, dir)
+   local in, out, line, name, rate, i, f, null
+
+   name := \pkg.options["name"] | pkg.name
+   if rate := \pkg.options["opus"] then {
+      null := if &features == "MS Windows NT" then "NUL" else "/dev/null"
+      if system("ffmpeg -version > " || null || " 2>&1") ~= 0 then {
+         write(&errout, "unicon: -opus needs the program ffmpeg")
+         fail
+         }
+      }
+   in := open(dir || "/page.html") | {
+      write(&errout, "unicon: cannot read ", dir, "/page.html")
+      fail
+      }
+   out := (not target_isdir(pkg.out) & open(pkg.out, "wu")) | {
+      write(&errout, "unicon: cannot write ", pkg.out)
+      fail
+      }
+   while line := read(in) do {
+      case line of {
+         "@PROGRAM@":
+            every f := !pkg.files do
+               web_file(out, f, rate) | return web_give_up(pkg, out)
+         "@HEAD@":
+            if \pkg.options["icon"] then
+               web_icon(out, pkg.options["icon"]) | return web_give_up(pkg, out)
+         default: {
+            if i := find("@NAME@", line) then
+               line[i+:6] := web_quote(name)
+            web_write(out, line || "\n") | return web_give_up(pkg, out)
+            }
+         }
+      }
+   close(in)
+   web_write(out) | return web_give_up(pkg, out)
+   close(out)
+   iwrite(&errout, pkg.out, ": ", web_size(stat(pkg.out).size))
+   return
+end
+
+#
+# Remove the unfinished page, and fail
+#
+procedure web_give_up(pkg, out)
+   close(out)
+   remove(pkg.out)
+end
+
+#
+# Write the strings s to the page, or without any what was written before.
+# Fails, after a message, if it cannot, as when the disk is full.
+#
+procedure web_write(out, s[])
+   local limit, done, part
+   limit := &error
+   &error := -1
+   done := 1
+   every part := !s do
+      writes(out, part) | (done := &null)
+   if *s = 0 then
+      flush(out) | (done := &null)
+   &error := limit
+   if \done then
+      return
+   write(&errout, "unicon: cannot write the page: ", &errortext)
+end
+
+#
+# A size in bytes as people read it
+#
+procedure web_size(n)
+   return if n < 1000000 then (n + 500) / 1000 || " KB"
+          else n / 1000000 || "." || (n % 1000000) / 100000 || " MB"
+end
+
+#
+# The file f as an element of the page
+#
+procedure web_file(out, f, rate)
+   local s, name, z, kind
+
+   name := f.name
+   s := (if \rate & map(name)[-4:0] == ".wav" then web_opus(f, rate)
+         else target_read(f)) | fail
+   kind := ""
+   z := web_gzip(s) | fail
+   if *z < *s then {
+      s := z
+      kind := " data-gzip"
+      }
+   return web_write(out, "<script type=\"text/plain\" data-file=\"/program/",
+      web_quote(name), "\"", kind, ">\n") & web_base64(out, s) &
+      web_write(out, "</script>\n")
+end
+
+#
+# The page's icon, a PNG file
+#
+procedure web_icon(out, name)
+   local s
+   s := target_read(packed(name, name)) | fail
+   return web_write(out,
+      "<link rel=\"icon\" type=\"image/png\" href=\"data:;base64,\n") &
+      web_base64(out, s) & web_write(out, "\">\n")
+end
+
+#
+# s as the text of an element or the value of an attribute
+#
+procedure web_quote(s)
+   local r
+   r := ""
+   s ? {
+      while r ||:= tab(upto('&<>"')) do
+         r ||:= case move(1) of {
+            "&": "&amp;"
+            "<": "&lt;"
+            ">": "&gt;"
+            "\"": "&quot;"
+            }
+      r ||:= tab(0)
+      }
+   return r
+end
+
+#
+# s as gzip packs it, or s itself if this Unicon has no compression. Fails,
+# after a message, if the temporary file cannot be written. gzip's last four
+# bytes are the size of s.
+#
+procedure web_gzip(s)
+   local name, f, z, limit, size, i
+   if not (&features == "libz file compression") then
+      return s
+   name := tempname("uni", ".gz",, 5)
+   limit := &error
+   &error := -1
+   if f := open(name, "wz") then {
+      writes(f, s)
+      close(f)
+      if f := open(name, "ru") then {
+         z := ""
+         while z ||:= reads(f, 1000000)
+         close(f)
+         }
+      }
+   &error := limit
+   remove(name)
+   size := 0
+   every i := 1 to 4 do
+      size := size * 256 + ord((\z)[-i])
+   if \z & size = *s % 4294967296 then
+      return z
+   write(&errout, "unicon: cannot write the temporary file ", name)
+end
+
+#
+# The WAV file f as an Opus file with rate bits a second, such as 48k.
+# It keeps its name: PlayAudio() goes by what a file holds.
+#
+procedure web_opus(f, rate)
+   local name, s
+   name := tempname("uni", ".opus",, 5)
+   if system("ffmpeg -nostdin -v error -y -i " || quotes(f.path) ||
+         " -c:a libopus -b:a " || quotes(rate) || " " || quotes(name)) = 0 then
+      s := target_read(packed(name, name))
+   else
+      write(&errout, "unicon: ffmpeg cannot convert ", f.path)
+   remove(name)
+   return \s
+end
+
+#
+# Write s to the page in base64, in lines of 76 characters.
+#
+procedure web_base64(out, s)
+   local line, a, b, c, n, text
+   static pair, chars
+   initial {
+      # the two characters of every 12 bits
+      chars := &ucase || &lcase || &digits || "+/"
+      pair := []
+      every put(pair, !chars || !chars)
+      }
+   n := *s % 3
+   text := []
+   s ? {
+      while &pos <= *s - n do {
+         line := ""
+         every 1 to 19 do {
+            if &pos > *s - n then break
+            a := ord(move(1))
+            b := ord(move(1))
+            c := ord(move(1))
+            line ||:= pair[ishift(a, 4) + ishift(b, -4) + 1]
+            line ||:= pair[ishift(iand(b, 15), 8) + c + 1]
+            }
+         put(text, line, "\n")
+         if *text = 2000 then {
+            web_write ! push(text, out) | fail
+            text := []
+            }
+         }
+      if n = 1 then
+         put(text, pair[ishift(ord(move(1)), 4) + 1], "==\n")
+      else if n = 2 then {
+         a := ord(move(1))
+         b := ord(move(1))
+         put(text, pair[ishift(a, 4) + ishift(b, -4) + 1],
+            chars[ishift(iand(b, 15), 2) + 1], "=\n")
+         }
+      }
+   return web_write ! push(text, out)
+end

@@ -1,0 +1,265 @@
+#
+# apptest.icn -- a packaged program that tries, on the device, what an
+#  app relies on.  It runs the test named by the first line of the file
+#  "test" in the directory $UNICON_APPDATA, or by its first argument,
+#  or "hello".  A window size may follow the name, and attributes for the
+#  window after it, as in "draw 480,800 resize=on inputmask=mct".
+#
+#     hello    the packaged files, the environment, exit status 3
+#     error    a run-time error, with its traceback
+#     coexp    co-expressions, threads and garbage collections
+#     deep     procedure calls nested until the run-time system reports
+#              an overflow; deepgen does it inside a generator, where
+#              every call also takes space on the C stack
+#     sound    plays a WAV file
+#     draw     a 3D scene with text over it, drawn until the window is
+#              closed; reports the events and the time a frame takes
+#     draw2d   a 2D window, drawn until the window is closed
+#     screen   a window under the notch, with a frame around its safe area;
+#              a touch vibrates, the harder the further to the right
+#
+# Lines written here appear in the system log of an Android device
+# (adb logcat -s unicon).
+#
+
+global size, attributes
+
+procedure main(args)
+   local f, name
+
+   name := args[1] | "hello"
+   size := args[2] | "800,480"
+   attributes := args[3:0] | []
+   if f := open((getenv("UNICON_APPDATA") | ".") || "/test") then {
+      read(f) ? {
+         name := tab(upto(' ') | 0)
+         if tab(many(' ')) then
+            size := tab(upto(' ') | 0)
+         while tab(many(' ')) do
+            put(attributes, tab(upto(' ') | 0))
+         }
+      close(f)
+      }
+   write("apptest: ", name, " (", &version, ", ", &host, ")")
+   case name of {
+      "hello": hello()
+      "error": error()
+      "coexp": coexp()
+      "deep":  write("plain recursion reached ", plain(1))
+      "deepgen": {
+         T := table()
+         T[1] := 1
+         write("generator recursion reached ", gen(1))
+         }
+      "sound": sound()
+      "draw":  draw()
+      "draw2d": draw2d()
+      "screen": screen()
+      default: stop("apptest: no test named ", image(name))
+      }
+   write("apptest: ", name, " done")
+end
+
+procedure hello()
+   local f, d
+
+   f := open("data/sub/greeting.txt") | stop("cannot open the data file")
+   write(read(f))
+   close(f)
+   write("current directory ", chdir())
+   write("TMPDIR ", getenv("TMPDIR") | "unset")
+   write("UNICON_APPDATA ", d := getenv("UNICON_APPDATA") | ".")
+   # a file the program keeps from one run to the next
+   if f := open(d || "/runs") then {
+      write("earlier runs: ", read(f))
+      close(f)
+      }
+   f := open(d || "/runs", "a") | stop("cannot write to ", d)
+   writes(f, "x")
+   close(f)
+   exit(3)
+end
+
+procedure error()
+   inner([1, 2, 3])
+end
+
+procedure inner(L)
+   return L[2] + "two"
+end
+
+procedure coexp()
+   local c, L, T, R, i, n, k
+
+   # co-expressions that hold real numbers across activations
+   L := []
+   every i := 1 to 200 do
+      put(L, create |(i * 1.5))
+   n := 0.0
+   every 1 to 50 do
+      every n +:= @!L
+   write("200 co-expressions, sum ", n)
+
+   k := &collections
+   every 1 to 20 do {
+      c := create !([: 1 to 20000 :])
+      while @c
+      }
+   collect()
+   write("collections ", &collections - k, " (at least 1 expected)")
+
+   if &features == "concurrent threads" then {
+      R := mutex([])
+      T := []
+      every i := 1 to 4 do
+         put(T, thread put(R, work(i)))
+      every wait(!T)
+      n := 0
+      every n +:= !R
+      write("4 threads, sum ", n)
+      }
+   else
+      write("no threads in this build")
+end
+
+procedure work(i)
+   local t, n
+
+   t := table()
+   every n := 1 to 30000 do
+      t[n] := string(n) || "-" || i
+   return *t + i
+end
+
+
+global T
+
+procedure plain(n)
+   if n = (1000 | 2000 | 5000) * (1 | 10 | 100 | 1000) then write("depth ", n)
+   if n >= 2000000 then return n
+   return plain(n + 1)
+end
+
+procedure gen(n)
+   if n = (1000 | 2000 | 5000) * (1 | 10 | 100 | 1000) then write("depth ", n)
+   if n >= 2000000 then return n
+   every key(T) do
+      return gen(n + 1)
+end
+
+procedure sound()
+   write("PlayAudio(\"sounds/tone.wav\") ",
+      if PlayAudio("sounds/tone.wav") then "plays" else "fails")
+   delay(2500)
+   write("PlayAudio of a missing file ",
+      if PlayAudio("sounds/none.wav") then "plays" else "fails")
+end
+
+procedure draw()
+   local w, spin, text, n, t
+
+   w := open ! (["apptest", "gl", "size=" || size, "bg=very dark blue"] |||
+      attributes) | stop("no 3D window: ", &errortext)
+   write("window ", WAttrib(w, "width"), "x", WAttrib(w, "height"))
+   WAttrib(w, "buffer=on")              # show nothing before Refresh()
+   PushMatrix(w)
+   Translate(w, 0, 0, -4)
+   spin := Rotate(w, 0, 0, 1, 0)
+   Fg(w, "red");    DrawCube(w, -1.2, 0, 0, 0.8)
+   Fg(w, "green");  DrawSphere(w, 0, 0, 0, 0.5)
+   Fg(w, "yellow"); DrawTorus(w, 1.2, 0, 0, 0.15, 0.4)
+   PopMatrix(w)
+   text := DrawString(Clone(w, "overlay=on", "fg=white", "font=sans,18"),
+      12, 26, "")
+   n := 0
+   t := milliseconds()
+   repeat {
+      text.str := "Unicon " || WAttrib(w, "width") || "x" ||
+         WAttrib(w, "height")
+      Refresh(w)
+      spin.angle +:= 3
+      if (n +:= 1) % 100 = 0 then {
+         write("100 frames, ", (milliseconds() - t) / 100.0, " ms each")
+         t := milliseconds()
+         }
+      while *Pending(w) > 0 do
+         report(w, Event(w))
+      delay(30)
+      }
+end
+
+# The time of day in milliseconds.
+procedure milliseconds()
+   local t
+
+   t := gettimeofday()
+   return t.sec * 1000 + t.usec / 1000
+end
+
+procedure draw2d()
+   local w, n
+
+   w := open ! (["apptest", "g", "size=" || size, "bg=dark blue",
+      "fg=white"] ||| attributes) | stop("no window: ", &errortext)
+   n := 0
+   repeat {
+      EraseArea(w)
+      Fg(w, "yellow")
+      FillRectangle(w, 20, 20, 100, 60)
+      Fg(w, "red")
+      FillCircle(w, WAttrib(w, "width") / 2, WAttrib(w, "height") / 2, 50)
+      Fg(w, "white")
+      DrawString(w, 20, 120, "Unicon " || WAttrib(w, "width") || "x" ||
+         WAttrib(w, "height") || " frame " || (n +:= 1))
+      WFlush(w)
+      while *Pending(w) > 0 do
+         report(w, Event(w))
+      delay(100)
+      }
+end
+
+# Write the event e of w; end the program if it closes the window.
+procedure report(w, e)
+   write("event ", image(e), " at ", &x, ",", &y, " finger ", &finger,
+      "; window ",
+      WAttrib(w, "width"), "x", WAttrib(w, "height"))
+   if e === (-11 | "\e" | "q") then {      # window closed, Escape
+      write("apptest: window closed")
+      exit(0)
+      }
+end
+
+procedure screen()
+   local w, e, v
+
+   w := open("apptest", "g", "size=" || size, "resize=on", "fullscreen=on",
+             "bg=dark blue", "fg=white") |
+      stop("no window: ", &errortext)
+   frame(w)
+   repeat {
+      e := Event(w)
+      case e of {
+         &lpress: {
+            v := 100 * &x / WAttrib(w, "width")
+            Alert(w, v)
+            write("Alert(w, ", v, ") at ", &x, ",", &y)
+            }
+         &resize: frame(w)
+         "\e" | "q": return
+         }
+      }
+end
+
+# the safe area of w, drawn as a frame and in the log
+procedure frame(w)
+   local s
+
+   s := WAttrib(w, "safearea")
+   write("size ", WAttrib(w, "size"), ", dpi ", WAttrib(w, "dpi"),
+      ", safearea ", s)
+   EraseArea(w)
+   s ? DrawRectangle(w, (tab(upto('+')), move(1), tab(upto('+'))),
+                     (move(1), tab(0)),
+                     (tab(1), tab(upto('x'))) - 1,
+                     (move(1), tab(upto('+'))) - 1)
+end
