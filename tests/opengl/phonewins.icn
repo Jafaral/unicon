@@ -1,0 +1,203 @@
+#
+# Several windows in the phone window model: UNICON_ONEWINDOW=1, where the
+# second one and those after it are shown in the first.  Which window gets
+# the mouse, a finger and the keys; a window moved by its title bar, made
+# larger by its corner, and closed by its box.  The SDL events are put on
+# SDL's own queue, as in phonetouch.
+#
+global push_finger, push_button, push_motion, push_key, winid, names
+
+record finger_ev(type, touch, id, x, y, window)
+record button_ev(type, window, which, button, down, x, y)
+record motion_ev(type, window, which, state, x, y)
+record key_ev(type, window, which, scancode, key, mod, down)
+
+$define KEY_DOWN         16r300
+$define MOTION           16r400
+$define BUTTON_DOWN      16r401
+$define BUTTON_UP        16r402
+$define FINGER_DOWN      16r700
+$define FINGER_UP        16r701
+
+procedure sdl(name, proto)
+   return loadfunc("SDL3", name, proto) | stop("can't load ", name)
+end
+
+procedure main()
+   local w, v, g, head, from_id, title_of, i, p
+
+   setenv("UNICON_ONEWINDOW", "1")
+   setenv("UNICON_SCALE", "1")
+   w := open("phonewins", "g", "size=400,300", "inputmask=mt") |
+      stop("no window: ", &errortext)
+
+   head := " = 128 8 {uint32_t type 0 4, "
+   push_finger := sdl("SDL_PushEvent", "_Bool SDL_PushEvent(const struct f *); " ||
+      "struct f as finger_ev" || head || "int64_t touch 16 8, " ||
+      "uint64_t id 24 8, float x 32 4, float y 36 4, uint32_t window 52 4}")
+   push_button := sdl("SDL_PushEvent", "_Bool SDL_PushEvent(const struct b *); " ||
+      "struct b as button_ev" || head || "uint32_t window 16 4, " ||
+      "uint32_t which 20 4, uint8_t button 24 1, _Bool down 25 1, " ||
+      "float x 28 4, float y 32 4}")
+   push_motion := sdl("SDL_PushEvent", "_Bool SDL_PushEvent(const struct m *); " ||
+      "struct m as motion_ev" || head || "uint32_t window 16 4, " ||
+      "uint32_t which 20 4, uint32_t state 24 4, float x 28 4, float y 32 4}")
+   push_key := sdl("SDL_PushEvent", "_Bool SDL_PushEvent(const struct k *); " ||
+      "struct k as key_ev" || head || "uint32_t window 16 4, " ||
+      "uint32_t which 20 4, uint32_t scancode 24 4, uint32_t key 28 4, " ||
+      "uint16_t mod 32 2, _Bool down 36 1}")
+   from_id := sdl("SDL_GetWindowFromID", "void *SDL_GetWindowFromID(uint32_t)")
+   title_of := sdl("SDL_GetWindowTitle", "const char *SDL_GetWindowTitle(void *)")
+   every i := 1 to 100 do
+      if p := from_id(i) & title_of(p) == "phonewins" then {
+         winid := i
+         break
+         }
+   \winid | stop("no SDL window")
+
+   # in the middle: the frame begins at (98,78), the window at (100,100)
+   v := open("second", "g", "size=200,120", "inputmask=mftc", "resize=on") |
+      stop("no second window: ", &errortext)
+   names := table()
+   names[w] := "first"
+   names[v] := "second"
+   write("moved by ", WAttrib(v, "posx") - WAttrib(w, "posx"), ",",
+         WAttrib(v, "posy") - WAttrib(w, "posy"))
+
+   while Event(w | v, 100)
+
+   say("a click in the second")
+   click(150, 150)
+   what(w, v)
+   say("a key")
+   key()
+   what(w, v)
+   say("a click in the first, and a key")
+   click(20, 30)
+   key()
+   what(w, v)
+   say("a button that goes down in the first and up in the second")
+   button(BUTTON_DOWN, 30, 200)
+   button(BUTTON_UP, 150, 200)
+   what(w, v)
+   say("a finger in each")
+   finger(FINGER_DOWN, 110, 121)
+   finger(FINGER_UP, 110, 121)
+   finger(FINGER_DOWN, 40, 50)
+   finger(FINGER_UP, 40, 50)
+   what(w, v)
+
+   say("the title bar, moved by 30,-40")
+   button(BUTTON_DOWN, 150, 90)
+   push(MOTION, 160, 80)
+   push(MOTION, 180, 50)
+   button(BUTTON_UP, 180, 50)
+   what(w, v)
+   write("moved by ", WAttrib(v, "posx") - WAttrib(w, "posx"), ",",
+         WAttrib(v, "posy") - WAttrib(w, "posy"))
+   say("a click where it is now")
+   click(131, 62)
+   what(w, v)
+
+   say("the corner, by 50,20")
+   button(BUTTON_DOWN, 329, 179)
+   push(MOTION, 379, 199)
+   button(BUTTON_UP, 379, 199)
+   what(w, v)
+   write("the second: ", WAttrib(v, "size"), ", the first: ",
+         WAttrib(w, "size"))
+
+   # a third one, to the right of the first, which stays as large as it is
+   g := open("third", "g", "size=100,50",
+             "pos=" || (WAttrib(w, "posx") + 420) || "," || WAttrib(w, "posy")) |
+      stop("no third window: ", &errortext)
+   names[g] := "third"
+   write("the third: ", WAttrib(g, "size"), ", the first: ",
+         WAttrib(w, "size"))
+   while Event(w | v | g, 100)
+   say("a click in the third, and one between them")
+   click(430, 30)
+   click(410, 30)
+   what(w, v, g)
+
+   say("the box that closes the second")
+   click(371, 50)
+   what(w, v, g)
+   close(v)
+   say("a click where it was")
+   click(200, 100)
+   what(w, g)
+   close(g)
+
+   say("a button that goes down before another opens, and up after")
+   button(BUTTON_DOWN, 20, 30)
+   what(w)
+   v := open("second", "g", "size=200,120") | stop("no window: ", &errortext)
+   names[v] := "second"
+   button(BUTTON_UP, 150, 150)
+   what(w, v)
+   say("one that goes down in a window that closes then")
+   button(BUTTON_DOWN, 150, 150)
+   what(w, v)
+   close(v)
+   button(BUTTON_UP, 150, 150)
+   click(150, 150)
+   what(w)
+
+   v := open("second", "g", "size=200,120") | stop("no window: ", &errortext)
+   names[v] := "second"
+   say("a key after the first is closed, which had the keys")
+   click(20, 30)
+   what(w, v)
+   close(w)
+   key()
+   what(v)
+   close(v)
+end
+
+procedure say(s)
+   write(s, ":")
+end
+
+procedure push(type, x, y)
+   push_motion(motion_ev(type, winid, 0, 1, x, y)) = 1 | stop("push failed")
+end
+
+procedure button(type, x, y)
+   push_button(button_ev(type, winid, 0, 1, if type = BUTTON_DOWN then 1 else 0,
+                         x, y)) = 1 | stop("push failed")
+end
+
+procedure click(x, y)
+   button(BUTTON_DOWN, x, y)
+   button(BUTTON_UP, x, y)
+end
+
+# F1, which is the same on every keyboard
+procedure key()
+   push_key(key_ev(KEY_DOWN, winid, 0, 58, 16r4000003A, 0, 1)) = 1 |
+      stop("push failed")
+end
+
+procedure finger(type, x, y)
+   push_finger(finger_ev(type, 7, 1, x / 400.0, y / 300.0, winid)) = 1 |
+      stop("push failed")
+end
+
+# the events that wait in the windows
+procedure what(L[])
+   local w, e
+   every w := !L do
+      while e := Event(w, 200) do
+         write("  ", names[w], ": ", case e of {
+            &lpress: "press " || &x || "," || &y
+            &ldrag: "drag " || &x || "," || &y
+            &lrelease: "release " || &x || "," || &y
+            &resize: "resize " || &x || "," || &y
+            -11: "closed"
+            -16: "has the keys"
+            -15: "has not the keys"
+            65470: "F1"
+            default: image(e)
+            })
+end

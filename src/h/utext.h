@@ -11,6 +11,16 @@ int uc_font_file(char *family, int bold, int italic, int size, char *path,
                  int len, int *fidx);
 int uc_font_with(unsigned int c, int bold, char *path, int len, int *fidx);
 
+/*
+ * The index of a face also tells the styles to give a variable font, whose
+ * one file has a whole family.  A face is opened by the index without
+ * them, and uc_style_face() then sets them in it, an FT_Face.
+ */
+#define UC_FACE_BOLD    0x40000000
+#define UC_FACE_ITALIC  0x20000000
+#define UC_FACE_STYLES  (UC_FACE_BOLD | UC_FACE_ITALIC)
+void uc_style_face(void *face, int fidx);
+
 /* the rest is in utext.c, in builds with HarfBuzz */
 
 /* a part of a line with one direction and one script */

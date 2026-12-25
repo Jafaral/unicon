@@ -1,0 +1,87 @@
+#
+# A phone's window, tried with UNICON_ONEWINDOW=1: the window is the safe
+# area of the screen, or with fullscreen=on all of the screen, and
+# safearea and dpi say what is clear of it and how dense it is.  Each of
+# three screens is tried by a run of this program of its own, since the
+# variables are read once.
+#
+procedure main(args)
+   if *args = 0 then {
+      setenv("UNICON_ONEWINDOW", "1")
+      setenv("UNICON_SCALE", "1")
+      screen("no notch", "0,0,0,0")
+      screen("a notch", "30,10,20,5")
+      # what is no whole Unicon pixel is not in the safe area
+      setenv("UNICON_SCALE", "2")
+      screen("two to a pixel", "31,10,21,5")
+      }
+   else
+      every try(args[1], "g" | "gl")
+end
+
+procedure screen(label, cut)
+   setenv("UNICON_SAFEAREA", cut)
+   system(&progname || " '" || label || "'") = 0 | stop(label, " failed")
+end
+
+procedure try(label, mode)
+   local w, h, s, c
+
+   write("--- ", label, ", ", if mode == "g" then "2D" else "3D")
+   w := open("phonearea", mode, "size=200,100", "bg=black") |
+      stop("no window: ", &errortext)
+   drain(w)
+   write("dpi ", WAttrib(w, "dpi"))
+   write("window ", WAttrib(w, "size"), ", ", insets(w))
+   WAttrib(w, "fullscreen=on") | write("fullscreen=on failed")
+   write("fullscreen, ", insets(w), ", events: ", drain(w))
+   WAttrib(w, "fullscreen=off") | write("fullscreen=off failed")
+   write("window ", WAttrib(w, "size"), ", ", insets(w), ", events: ",
+         drain(w))
+   close(w)
+
+   # given to open(), beside a hidden window
+   h := open("behind", mode, "size=80,60", "canvas=hidden") |
+      stop("no hidden window: ", &errortext)
+   w := open("phonearea", mode, "size=200,100", "bg=black",
+             "fullscreen=on") | stop("no window again: ", &errortext)
+   write("opened fullscreen, ", insets(w), ", events: ", drain(w))
+   write("hidden window ", WAttrib(h, "safearea"), ", dpi ", WAttrib(h, "dpi"))
+   c := Clone(w)
+   write("clone, ", insets(c))
+   # a subwindow, with a border of 1, and one that is under the notch
+   s := Clone(w, "g", "pos=9,1", "size=80,30") |
+      stop("no subwindow: ", &errortext)
+   write("subwindow, ", insets(s))
+   s := Clone(w, "g", "pos=0,0", "size=5,3") |
+      stop("no small subwindow: ", &errortext)
+   write("a small one in the corner, ", WAttrib(s, "safearea"))
+   close(w)
+
+   # fullscreen was that window's
+   w := open("phonearea", mode, "size=200,100", "bg=black") |
+      stop("no third window: ", &errortext)
+   write("window ", WAttrib(w, "size"), ", ", insets(w))
+   close(w)
+   close(h)
+end
+
+# how far the safe area is from the left, top, right and bottom
+procedure insets(w)
+   local n
+   n := []
+   WAttrib(w, "safearea") ? while tab(upto(&digits)) do
+      put(n, integer(tab(many(&digits))))
+   return "insets " || n[3] || "," || n[4] || "," ||
+      WAttrib(w, "width") - n[3] - n[1] || "," ||
+      WAttrib(w, "height") - n[4] - n[2]
+end
+
+# take the events that wait, and tell what they are
+procedure drain(w)
+   local s, e
+   s := ""
+   while e := Event(w, 200) do
+      s ||:= (if e === &resize then "resize " else image(e) || " ")
+   return if *s > 0 then trim(s) else "none"
+end

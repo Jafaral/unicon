@@ -5367,11 +5367,15 @@ int wattrib(wbp w, char *s, long len, dptr answer, char * abuf, int abuflen)
       case A_DPI:
          MakeInt(WINDOWDPI(w), answer);
          break;
-      case A_SAFEAREA:
-         /* a desktop's system puts nothing in front of a window */
-         sprintf(abuf, "%dx%d+0+0", (int)ws->width, (int)ws->height);
+      case A_SAFEAREA: {
+         int x = 0, y = 0, wd = ws->width, ht = ws->height;
+#ifdef SDLGraphics
+         sdl_safearea(w, &x, &y, &wd, &ht);
+#endif                                  /* SDLGraphics */
+         sprintf(abuf, "%dx%d+%d+%d", wd, ht, x, y);
          MakeStr(abuf, strlen(abuf), answer);
          break;
+         }
       case A_CURSOR:
          sprintf(abuf,"%s",(ISCURSORON(w)?"on":"off"));
          MakeStr(abuf, strlen(abuf), answer);

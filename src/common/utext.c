@@ -439,11 +439,23 @@ int utext_joins(unsigned int c)
 void *utext_openfont(const char *file, int index)
 {
    hb_blob_t *blob = hb_blob_create_from_file(file);
-   hb_face_t *face = hb_face_create(blob, index);
+   hb_face_t *face = hb_face_create(blob, index & ~UC_FACE_STYLES);
    hb_font_t *font = NULL;
+   hb_variation_t v[2];
+   int n = 0;
 
-   if (hb_face_get_glyph_count(face) > 0)
+   if (hb_face_get_glyph_count(face) > 0) {
       font = hb_font_create(face);      /* it measures in units of the font */
+      if (index & UC_FACE_BOLD) {
+         v[n].tag = HB_TAG('w', 'g', 'h', 't');
+         v[n++].value = 700;
+         }
+      if (index & UC_FACE_ITALIC) {
+         v[n].tag = HB_TAG('i', 't', 'a', 'l');
+         v[n++].value = 1;
+         }
+      hb_font_set_variations(font, v, n);
+      }
    hb_face_destroy(face);
    hb_blob_destroy(blob);
    return font;

@@ -339,6 +339,88 @@ int init_texnames(wcp wc)
 }
 
 /*
+ * renew_name(np, old, name, n) - replace the texture name at np, one of the
+ * n old ones, with the new one in its place.
+ */
+static void renew_name(unsigned int *np, GLuint *old, GLuint *name, int n)
+{
+   int i;
+
+   if (*np == 0)
+      return;
+   for (i = 0; i < n && old[i] != *np; i++)
+      ;
+   *np = (i < n) ? name[i] : 0;
+}
+
+/*
+ * renew_textures(wd) - the OpenGL context that wd's textures were made
+ * in is gone, and another is current: give each texture a new name and
+ * the pixels that are kept for it, and whatever had an old name the new
+ * one: bindings, the attributes that a window's display list starts with,
+ * and those in its Attribs records (see dlist_attribs()).
+ */
+void renew_textures(wdp wd)
+{
+   GLuint *name, *old;
+   wcp wc;
+   wsp ws;
+   int i;
+
+   if (wd->stex == NULL || wd->maxstex <= 0)
+      return;
+   name = malloc(wd->maxstex * sizeof(GLuint));
+   old = malloc(wd->maxstex * sizeof(GLuint));
+   if (name == NULL || old == NULL) {
+      free(name);
+      free(old);
+      return;
+      }
+   glGenTextures(wd->maxstex, name);
+   for (i = 0; i < wd->maxstex; i++) {
+      old[i] = wd->stex[i].texName;
+      wd->stex[i].texName = name[i];
+      }
+   for (i = 0; i < wd->ntextures; i++)
+      if (wd->stex[i].tex != NULL && wd->stex[i].width > 0) {
+         u3db_bindtexture(name[i]);
+         texture(wd->stex[i].width, wd->stex[i].height, wd->stex[i].tex,
+                 wd->stex[i].alpha, 0);
+         }
+   for (wc = wcntxts; wc; wc = wc->next)
+      if (wc->display == wd)
+         renew_name(&wc->texname, old, name, wd->maxstex);
+   for (ws = wstates; ws; ws = ws->next) {
+      union block *bp;
+
+      if (ws->display != wd || ws->funclist.vword.bptr == NULL)
+         continue;
+      renew_name(&ws->start3d.texname, old, name, wd->maxstex);
+      for (bp = BlkD(ws->funclist, List)->listhead; BlkType(bp) == T_Lelem;
+           bp = Blk(bp, Lelem)->listnext)
+         for (i = 0; i < Blk(bp, Lelem)->nused; i++) {
+            struct b_lelem *ep = Blk(bp, Lelem);
+            dptr dp = &ep->lslots[(ep->first + i) % ep->nslots];
+            struct b_record *rp;
+            struct u3d_attrs a;
+
+            if (!is:record(*dp))
+               continue;
+            rp = BlkD(*dp, Record);
+            if (is:integer(rp->fields[1]) &&
+                IntVal(rp->fields[1]) == REDRAW_ATTRIBS &&
+                is:string(rp->fields[2]) && StrLen(rp->fields[2]) == sizeof(a)) {
+               memcpy(&a, StrLoc(rp->fields[2]), sizeof(a));
+               renew_name(&a.texname, old, name, wd->maxstex);
+               memcpy(StrLoc(rp->fields[2]), &a, sizeof(a));
+               }
+            }
+      }
+   free(name);
+   free(old);
+}
+
+/*
  * Emergent piece of redundant code for installing a texture, growing if needed.
  * If alpha is set, tex has an alpha byte for each pixel after the RGB ones.
  */
@@ -539,7 +621,10 @@ int redraw3D(wbp w)
 #ifdef UAudio
    audioeye(w);
 #endif                                  /* UAudio */
-   swapbuffers(w, 0);
+   if (ws->buffermode == IMMEDIATE3D)
+      swapsoon(w);                      /* Refresh() shows it now */
+   else
+      swapbuffers(w, 0);
    return Succeeded;
 }
 
@@ -4463,11 +4548,13 @@ int texture_24img(wbp w, struct imgdata im)
 }
 
 /*
- * findfont3d(name) - find the file of a 3D font in dat/fonts of the Unicon
- * installation.  Returns its full name, or NULL.
+ * findfont3d(name, face) - find the file of a 3D font.  Returns its full
+ * name, or NULL.  The fonts are in dat/fonts of the Unicon installation, or
+ * for a phone app where uc_app_font() looks, which sets *face, the index of
+ * the face in the file.
  */
 #if HAVE_FONT3D
-static char *findfont3d(char *name)
+static char *findfont3d(char *name, int *face)
 {
    char *p, *q;
 #ifdef WIN32
@@ -4478,6 +4565,10 @@ static char *findfont3d(char *name)
    static char *full_name = NULL;
    struct stat sb;
 
+#ifdef SDLGraphics
+   if ((p = uc_app_font(name, face)) != NULL)
+      return p;
+#endif                                  /* SDLGraphics */
    if (full_name==NULL) {
       full_name = (char *) malloc(sizeof(char)*255);
       findonpath("unicon", full_name, 255);
@@ -4553,7 +4644,7 @@ static char *font3dfile(wfp f)
 {
    char path[1024];
 
-   if (f->file == NULL && (f->file = findfont3d(f->name)) == NULL) {
+   if (f->file == NULL && (f->file = findfont3d(f->name, &f->face)) == NULL) {
       if (uc_font_file("sans", 0, 0, f->size, path, sizeof(path), &f->face))
          f->file = strdup(path);
       else {
@@ -4923,12 +5014,13 @@ int mkfont3d(wbp w, char *s)
            if (name[0] == '\0')
               strcpy(name, family);
            snprintf(fn, sizeof(fn) - 8, "%s", name);
-           if (flags & (FONTFLAG_BOLD+FONTFLAG_ITALIC)) strcat(fn, "BI");
+           if ((flags & FONTFLAG_BOLD) && (flags & FONTFLAG_ITALIC))
+              strcat(fn, "BI");
            else if (flags & FONTFLAG_BOLD) strcat(fn, "BD");
            else if (flags & FONTFLAG_ITALIC) strcat(fn, "I");
            strcat(fn, ".TTF");
 #if HAVE_FONT3D
-           if ((q = findfont3d(fn)) != NULL)
+           if ((q = findfont3d(fn, &face)) != NULL)
               free(q);
            else if (!uc_font_file(name, (flags & FONTFLAG_BOLD) != 0,
                        (flags & (FONTFLAG_ITALIC + FONTFLAG_OBLIQUE)) != 0,
@@ -4937,11 +5029,10 @@ int mkfont3d(wbp w, char *s)
 #endif                                  /* HAVE_FONT3D */
            }
 #if HAVE_FONT3D
-        /* one for each spec, as WAttrib() tells the spec */
+        /* one for each spec, as WAttrib() tells the spec; it has one face */
         for (fp = start_font; fp != NULL; fp = fp->next)
            if (fp->spec != NULL && !strcmp(fp->spec, s) &&
-               !strcmp(fp->name, fn) && fp->size == size && fp->type == tp &&
-               fp->face == face)
+               !strcmp(fp->name, fn) && fp->size == size && fp->type == tp)
               break;
         if (fp == NULL) {
            if (!add_3dfont(fn, size, tp))

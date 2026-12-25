@@ -186,6 +186,7 @@ void uc_draw_text(struct ucanvas *c, struct ucgc *gc, struct ucfont *f,
                   int x, int y, char *s, int n, int image);
 char *uc_font_error(void);
 int  uc_font_family_mono(char *family);
+char *uc_app_font(char *name, int *fidx); /* a font for 3D text, on a phone */
 
 /*
  * The lock taken around canvas and font work; it must be recursive.

@@ -43,6 +43,7 @@
 #include <ft2build.h>
 #include FT_FREETYPE_H
 #include FT_SYNTHESIS_H
+#include FT_MULTIPLE_MASTERS_H
 
 #ifdef HAVE_LIBFONTCONFIG
 #include <fontconfig/fontconfig.h>
@@ -1361,16 +1362,61 @@ static int strihas(const char *s, const char *sub)
 }
 
 /*
- * How well does face (of a file) match the requested style?  Higher is
- * better; -1 means the file cannot be read.
+ * vary_face(face, styles, set) - which of the styles, UC_FACE_BOLD and
+ * UC_FACE_ITALIC, a variable font has by its axes; set tells to draw the
+ * face with those.
  */
-static int face_score(char *path, int fidx, int flags, long *nfaces)
+static int vary_face(FT_Face face, int styles, int set)
+{
+   int has = 0;
+#if FREETYPE_MAJOR * 100 + FREETYPE_MINOR >= 209
+   FT_MM_Var *mm;
+   FT_Fixed at[16], bold = 700 * 0x10000L;
+   FT_UInt i;
+
+   if (!styles || !FT_HAS_MULTIPLE_MASTERS(face) ||
+       FT_Get_MM_Var(face, &mm) != 0)
+      return 0;
+   if (mm->num_axis <= sizeof(at) / sizeof(at[0])) {
+      for (i = 0; i < mm->num_axis; i++) {
+         FT_Var_Axis *a = &mm->axis[i];
+         at[i] = a->def;
+         if ((styles & UC_FACE_BOLD) && a->maximum >= bold &&
+             a->tag == FT_MAKE_TAG('w', 'g', 'h', 't')) {
+            at[i] = bold;
+            has |= UC_FACE_BOLD;
+            }
+         if ((styles & UC_FACE_ITALIC) && a->maximum >= 0x10000L &&
+             a->tag == FT_MAKE_TAG('i', 't', 'a', 'l')) {
+            at[i] = 0x10000L;
+            has |= UC_FACE_ITALIC;
+            }
+         }
+      if (set && has)
+         FT_Set_Var_Design_Coordinates(face, mm->num_axis, at);
+      }
+   FT_Done_MM_Var(face->glyph->library, mm);
+#endif                                  /* FREETYPE >= 2.9 */
+   return has;
+}
+
+void uc_style_face(void *face, int fidx)
+{
+   vary_face((FT_Face)face, fidx & UC_FACE_STYLES, 1);
+}
+
+/*
+ * How well does face *fidx (of a file) match the requested style?  Higher
+ * is better; -1 means the file cannot be read.  The styles that a variable
+ * font is to be given are added to *fidx.
+ */
+static int face_score(char *path, int *fidx, int flags, long *nfaces)
 {
    FT_Face face;
-   int score = 0, bold, italic;
+   int score = 0, bold, italic, vary = 0;
    const char *st;
 
-   if (FT_New_Face(ftlib, path, fidx, &face) != 0)
+   if (FT_New_Face(ftlib, path, *fidx, &face) != 0)
       return -1;
    if (nfaces) *nfaces = face->num_faces;
    if (!FT_IS_SCALABLE(face) && face->num_fixed_sizes == 0) {
@@ -1385,6 +1431,15 @@ static int face_score(char *path, int fidx, int flags, long *nfaces)
       bold = 1;
    if (!italic && (strihas(st, "italic") || strihas(st, "oblique")))
       italic = 1;
+   /* an index with more than the face is of one of its instances */
+   if ((*fidx >> 16) == 0) {
+      if (!bold && (flags & UC_FONT_BOLD)) vary |= UC_FACE_BOLD;
+      if (!italic && (flags & UC_FONT_ITALIC)) vary |= UC_FACE_ITALIC;
+      vary = vary_face(face, vary, 0);
+      if (vary & UC_FACE_BOLD) bold = 1;
+      if (vary & UC_FACE_ITALIC) italic = 1;
+      *fidx |= vary;
+      }
    if (bold == ((flags & UC_FONT_BOLD) != 0)) score += 10;
    if (italic == ((flags & UC_FONT_ITALIC) != 0)) score += 10;
    /* prefer plain widths and weights over exotic variants, unless asked */
@@ -1407,19 +1462,48 @@ static int face_score(char *path, int fidx, int flags, long *nfaces)
 static int best_face(char *path, int flags, int *fidx)
 {
    long nfaces = 1, i;
-   int best = -1, s;
+   int best = -1, s, idx;
    *fidx = 0;
    for (i = 0; i < nfaces && i < 64; i++) {
-      s = face_score(path, (int)i, flags, &nfaces);
-      if (s > best) { best = s; *fidx = (int)i; }
+      idx = (int)i;
+      s = face_score(path, &idx, flags, &nfaces);
+      if (s > best) { best = s; *fidx = idx; }
       }
    return best;
 }
 
 /*
+ * A phone has no fontconfig, and its apps bring files of their own; so
+ * does a web page, which has no system fonts either.
+ */
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif                                  /* __APPLE__ */
+#if defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IPHONE) || \
+    defined(__EMSCRIPTEN__)
+#define PhoneFonts
+#endif                                  /* __ANDROID__ || iOS || web page */
+
+/*
+ * Files of dat/fonts go with an iOS app, which cannot count on reading the
+ * system's fonts, and with a web page.  They serve the portable families,
+ * so that an app looks the same on a device and in the simulator.
+ */
+#if defined(PhoneFonts) && !defined(__ANDROID__)
+#define OwnFonts
+#endif                                  /* PhoneFonts && !__ANDROID__ */
+
+/*
  * Directories searched when fontconfig is not available or finds nothing.
  */
 static char *font_dirs[] = {
+#ifdef PhoneFonts
+   "fonts",                             /* the app's own, beside the program */
+   "$UNICON_FONTS",                     /* and from the host program */
+#endif                                  /* PhoneFonts */
+#ifdef __ANDROID__
+   "/system/fonts",
+#endif                                  /* __ANDROID__ */
 #ifdef _WIN32
    "$WINDIR/Fonts",
    "$LOCALAPPDATA/Microsoft/Windows/Fonts",
@@ -1427,6 +1511,8 @@ static char *font_dirs[] = {
 #ifdef __APPLE__
    "/System/Library/Fonts",
    "/System/Library/Fonts/Supplemental",
+   "/System/Library/Fonts/Core",        /* iOS */
+   "/System/Library/Fonts/CoreAddition",
    "/Library/Fonts",
    "~/Library/Fonts",
 #endif                                  /* __APPLE__ */
@@ -1460,24 +1546,48 @@ static char *font_dirs[] = {
  * tried with the common extensions and with " Bold", "-Bold", etc.
  */
 static char *mono_files[] = {
+#ifdef OwnFonts
+   "SourceCodePro-Regular", "SourceCodePro-Bold", "SourceCodePro-It",
+   "SourceCodePro-BoldIt",
+#endif                                  /* OwnFonts */
    "Menlo", "SFNSMono", "Monaco", "DejaVuSansMono", "LiberationMono",
    "FreeMono", "NotoSansMono", "NotoMono",
    "Courier New", "Andale Mono", "consola", "lucon", "cour",
+#ifdef __ANDROID__
+   "DroidSansMono", "CutiveMono",
+#endif                                  /* __ANDROID__ */
    NULL };
 static char *typewriter_files[] = {
+#ifdef OwnFonts
+   "nimbu26", "nimbu27", "nimbu28", "nimbu29",
+#endif                                  /* OwnFonts */
    "Courier", "Courier New", "LiberationMono", "FreeMono",
-   "NotoSansMono", "NotoMono", "DejaVuSansMono", "Menlo", "cour", NULL };
+   "NotoSansMono", "NotoMono", "DejaVuSansMono", "Menlo", "cour",
+#ifdef __ANDROID__
+   "CutiveMono", "DroidSansMono",
+#endif                                  /* __ANDROID__ */
+   NULL };
 /*
  * The X11 backend asks for Helvetica/Arial and Times, so faces with their
  * metrics (Liberation) come before others.
  */
 static char *sans_files[] = {
+#ifdef OwnFonts
+   "nimbu14", "nimbu15", "nimbu16", "nimbu17",
+#endif                                  /* OwnFonts */
    "Helvetica", "HelveticaNeue", "Arial", "arial", "LiberationSans",
    "Arimo", "Geneva", "DejaVuSans", "NotoSans", "FreeSans", "segoeui",
+#ifdef __ANDROID__
+   "Roboto", "RobotoStatic", "DroidSans",
+#endif                                  /* __ANDROID__ */
    NULL };
 static char *serif_files[] = {
+#ifdef OwnFonts
+   "nimbu22", "nimbu23", "nimbu24", "nimbu25",
+#endif                                  /* OwnFonts */
    "Times", "Times New Roman", "times", "LiberationSerif", "Tinos",
-   "NewYork", "Georgia", "DejaVuSerif", "NotoSerif", "FreeSerif", NULL };
+   "NewYork", "Georgia", "DejaVuSerif", "NotoSerif", "FreeSerif",
+   NULL };
 static char *arial_files[] = {
    "Arial", "arial", "LiberationSans", "Arimo", NULL };
 
@@ -1845,7 +1955,7 @@ static int find_fontconfig(char **families, int flags, int size, int named,
       FcPatternDestroy(pat);
       }
    for (j = 0; j < n_ok; j++) FcStrFree(ok_fam[j]);
-   return ok ? face_score(path, *fidx, flags, NULL) : -1;
+   return ok ? face_score(path, fidx, flags, NULL) : -1;
 }
 #endif                                  /* HAVE_LIBFONTCONFIG */
 
@@ -1988,7 +2098,7 @@ static int has_char(char *path, int fidx, unsigned int c, long *nfaces)
    FT_Face face;
    int has;
 
-   if (FT_New_Face(ftlib, path, fidx, &face) != 0)
+   if (FT_New_Face(ftlib, path, fidx & ~UC_FACE_STYLES, &face) != 0)
       return 0;
    if (nfaces)
       *nfaces = face->num_faces;
@@ -2211,14 +2321,16 @@ static struct ucfont *open_face(char *path, int fidx, int flags, int size,
    FT_Face face;
 
    /* synthesize styles the chosen face lacks */
-   if (FT_New_Face(ftlib, path, fidx, &face) != 0) {
+   if (FT_New_Face(ftlib, path, fidx & ~UC_FACE_STYLES, &face) != 0) {
       snprintf(font_err, sizeof(font_err), "cannot open font %s", path);
       return NULL;
       }
-   if ((flags & UC_FONT_BOLD) && !(face->style_flags & FT_STYLE_FLAG_BOLD)
+   uc_style_face(face, fidx);
+   if ((flags & UC_FONT_BOLD) && !(fidx & UC_FACE_BOLD) &&
+       !(face->style_flags & FT_STYLE_FLAG_BOLD)
        && !strihas(face->style_name ? face->style_name : "", "bold"))
       synth |= 1;
-   if ((flags & UC_FONT_ITALIC) &&
+   if ((flags & UC_FONT_ITALIC) && !(fidx & UC_FACE_ITALIC) &&
        !(face->style_flags & FT_STYLE_FLAG_ITALIC) &&
        !strihas(face->style_name ? face->style_name : "", "italic") &&
        !strihas(face->style_name ? face->style_name : "", "oblique"))
@@ -2351,6 +2463,63 @@ struct ucfont *uc_font_open(char *family, int flags, int size,
    f = font_open_l(family, flags, size, core);
    UCUNLOCK();
    return f;
+}
+
+/*
+ * uc_app_font(name, fidx) - the file for the font file name of 3D text, which
+ * elsewhere is one of dat/fonts in the Unicon installation.  An app has
+ * no installation: its own fonts directory comes first, and else a font
+ * of the system stands in for it, face *fidx of its file.  The caller
+ * frees the result; NULL where the program is no phone app, or if there is
+ * no font.
+ */
+char *uc_app_font(char *name, int *fidx)
+{
+#ifdef PhoneFonts
+   /* the files that mkfont3d() takes for the portable families */
+   static struct { char *name, *family; } std[] = {
+      { "nimbu14", "sans" }, { "nimbu15", "sansBD" }, { "nimbu16", "sansI" },
+      { "nimbu17", "sansBI" }, { "nimbu22", "serif" }, { "nimbu23", "serifBD" },
+      { "nimbu24", "serifI" }, { "nimbu25", "serifBI" },
+      { "nimbu26", "typewriter" }, { "nimbu27", "typewriterBD" },
+      { "nimbu28", "typewriterI" }, { "nimbu29", "typewriterBI" },
+      };
+   char path[1024], family[256];
+   int i, n, flags = 0, load, score;
+
+   snprintf(path, sizeof(path), "fonts/%s", name);
+   if (file_exists(path))
+      return strdup(path);
+   snprintf(family, sizeof(family), "%s", name);
+   n = strlen(family);
+   if (n > 4 && strieq(family + n - 4, ".ttf"))
+      family[n -= 4] = '\0';
+   for (i = 0; i < (int)(sizeof(std) / sizeof(std[0])); i++)
+      if (!strcmp(family, std[i].name))
+         n = snprintf(family, sizeof(family), "%s", std[i].family);
+   /* mkfont3d() ends the name of a family's file with its style */
+   if (n > 2 && !strcmp(family + n - 2, "BI")) {
+      flags = UC_FONT_BOLD | UC_FONT_ITALIC;
+      family[n - 2] = '\0';
+      }
+   else if (n > 2 && !strcmp(family + n - 2, "BD")) {
+      flags = UC_FONT_BOLD;
+      family[n - 2] = '\0';
+      }
+   else if (n > 1 && family[n - 1] == 'I') {
+      flags = UC_FONT_ITALIC;
+      family[n - 1] = '\0';
+      }
+   UCLOCK();
+   score = ft_init() ? resolve_font(family, flags, 14, path, sizeof(path),
+                                    fidx, &load) : -1;
+   UCUNLOCK();
+   return (score < 0) ? NULL : strdup(path);
+#else                                   /* PhoneFonts */
+   (void)name;
+   (void)fidx;
+   return NULL;
+#endif                                  /* PhoneFonts */
 }
 
 /*

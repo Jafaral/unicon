@@ -1,0 +1,51 @@
+#
+# A texture of one binding while another one draws in the same window without
+# it.  Every frame has to show what the first one did, whatever happened to
+# the OpenGL context between two frames.
+#
+procedure main()
+   local w, c, i
+
+   w := open("twotex", "gl", "size=200,200", "bg=black", "buffer=on",
+             "texmode=on") | stop("no 3D window: ", &errortext)
+   Texcoord(w, 0.0,0.0, 0.0,1.0, 1.0,1.0, 1.0,0.0)
+   Texture(w, plain("green"))
+   c := Clone(w, "texmode=off")
+   Fg(c, "diffuse red; ambient red; emission red")
+   square(c, -1.0)
+   square(w, 0.1)
+   # what EraseArea() leaves is what the list starts with
+   every i := 1 to 6 do {
+      Refresh(w)
+      write("frame ", i, ": left ", at(w, 60, 100), ", right ", at(w, 140, 100))
+      while *Pending(w) > 0 do Event(w)
+      if i = 3 then {
+         EraseArea(w)
+         square(w, 0.1)
+         square(c, -1.0)
+         }
+      }
+   close(w)
+end
+
+procedure plain(color)
+   local t
+   t := open(color, "g", "canvas=hidden", "size=64,64", "bg=" || color) |
+      stop("no texture: ", &errortext)
+   EraseArea(t)
+   return t
+end
+
+procedure square(w, x)
+   FillPolygon(w, x, -1.0, -3.0, x, 1.0, -3.0, x + 0.9, 1.0, -3.0,
+               x + 0.9, -1.0, -3.0)
+end
+
+procedure at(w, x, y)
+   return case Pixel(w, x, y, 1, 1) of {
+      "65535,0,0": "red"
+      "0,65535,0": "green"
+      "0,0,0": "black"
+      default: "neither"
+      }
+end

@@ -40,7 +40,7 @@ struct usdlgl;
 #define USDL_EV_BUP      4
 #define USDL_EV_MOTION   5      /* buttons: held buttons, bit (button-1) */
 #define USDL_EV_WHEEL    6      /* wheel: +1 up, -1 down */
-#define USDL_EV_RESIZE   7      /* w, h: new size */
+#define USDL_EV_RESIZE   7      /* w, h: new size; safe: new safe area */
 #define USDL_EV_MOVE     8      /* x, y: new position */
 #define USDL_EV_CLOSE    9      /* close requested by the user */
 #define USDL_EV_EXPOSE   10
@@ -66,6 +66,7 @@ struct usdl_event {
    int wheel;
    int touch;                   /* a mouse event SDL made from a finger or pen */
    int finger, cancel;
+   int safe;
    unsigned long time;          /* milliseconds */
    };
 
@@ -127,6 +128,9 @@ typedef void (*usdl_glproc)(void);
 int  usdl_gl_setup(void);
 int  usdl_gl_ready(void);
 int  usdl_gl_es(void);
+int  usdl_gl_one(void);
+int  usdl_gl_generation(void);
+void usdl_gl_frame(void);
 usdl_glproc usdl_gl_proc(const char *name);
 struct usdlgl *usdl_gl_open(void);
 int  usdl_gl_current(struct usdlgl *g);
@@ -136,7 +140,9 @@ int  usdl_gl_size(struct usdlgl *g, int w, int h);
 int  usdl_gl_show(struct usdlgl *g, struct ucanvas *c, int x, int y);
 int  usdl_gl_attach(struct usdlgl *g, struct usdlwin *win);
 int  usdl_gl_swap(struct usdlgl *g, struct usdlwin *win);
+int  usdl_gl_later(struct usdlgl *g, struct usdlwin *win);
 int  usdl_gl_keep(struct usdlgl *g, struct usdlwin *top);
+int  usdl_gl_panes(struct usdlwin *top);
 int  usdl_gl_stale(struct usdlgl *g);
 int  usdl_gl_refresh(struct usdlgl *g, struct ucanvas *c);
 void usdl_gl_close(struct usdlgl *g);
@@ -148,8 +154,12 @@ void usdl_gl_readpixels(int x, int y, int w, int h, unsigned int format,
 
 int  usdl_poll(struct usdl_event *ev);
 int  usdl_wait(struct usdl_event *ev, int timeout_ms);
+int  usdl_background(void);
+void usdl_foreground(void);
 unsigned long usdl_ticks(void);
 void usdl_set_fullscreen(struct usdlwin *win, int on);
+int  usdl_safe_area(struct usdlwin *win, int *left, int *top, int *right,
+                    int *bottom);
 
 /* cursor shapes for usdl_set_cursor() */
 #define USDL_CURSOR_ARROW       0

@@ -1,0 +1,162 @@
+#
+# What the phone window model must do (UNICON_ONEWINDOW=1, where one
+# OpenGL context draws for every window), and every other build does
+# too: hidden windows next to the one on the screen, each with its own
+# size and background; a texture made from a hidden 2D window and edited
+# in place; a second window on the screen, which in that model is shown in
+# the first one; the window closed and opened again, as a 2D one.
+#
+procedure quad(w)
+   Texcoord(w, 0.0,0.0, 0.0,1.0, 1.0,1.0, 1.0,0.0)
+   FillPolygon(w, -1.0,-1.0,-3.0, -1.0,1.0,-3.0, 1.0,1.0,-3.0, 1.0,-1.0,-3.0)
+end
+
+procedure main()
+   local src, h, w, v, t
+
+   # a hidden 3D window first, then the one on the screen
+   h := open("behind", "gl", "size=80,60", "bg=blue", "gamma=1.0",
+             "canvas=hidden") | stop("no hidden 3D window: ", &errortext)
+   Fg(h, "diffuse green; ambient green; emission green")
+   DrawSphere(h, 0, 0, -4, 1)
+   Refresh(h)
+   look("hidden", h, 40, 30)
+   look("beside it", h, 3, 3)
+
+   src := open("src", "g", "size=64,64", "bg=white", "gamma=1.0",
+               "canvas=hidden") | stop("no hidden 2D window: ", &errortext)
+   Fg(src, "blue")
+   FillRectangle(src, 0, 0, 32, 32)
+
+   w := open("onewindow", "gl", "size=256,256", "bg=black", "gamma=1.0") |
+      stop("no 3D window: ", &errortext)
+   write("size: ", WAttrib(w, "width"), " by ", WAttrib(w, "height"))
+   WAttrib(w, "texmode=on")
+   t := Texture(w, src) | stop("Texture(window) failed")
+   quad(w)
+   Refresh(w)
+   look("texture, drawn on", w, 64, 64)
+   look("texture, left alone", w, 192, 192)
+   Fg(t, "red")
+   FillRectangle(t, 32, 32, 32, 32) | stop("FillRectangle(texture) failed")
+   Refresh(w)
+   look("texture, edited", w, 192, 192)
+   CopyArea(src, t, 0, 0, 32, 32, 32, 0) | stop("CopyArea(window,texture) failed")
+   Refresh(w)
+   look("texture, copied to", w, 192, 64)
+
+   # each window keeps its own background and size
+   Refresh(h)
+   look("hidden again", h, 40, 30)
+   look("beside it", h, 3, 3)
+   EraseArea(w)
+   Refresh(w)
+   look("erased", w, 128, 128)
+
+   # a second window on the screen, and a third, 3D one
+   v := open("second", "g", "size=50,50", "bg=red", "gamma=1.0") |
+      stop("no second window: ", &errortext)
+   write("second: ", WAttrib(v, "size"), " ", WAttrib(v, "canvas"))
+   look("second", v, 25, 25)
+   t := open("third", "gl", "size=400,80", "bg=green", "gamma=1.0") |
+      stop("no third window: ", &errortext)
+   Refresh(t)
+   write("third: ", WAttrib(t, "size"), ", the first: ", WAttrib(w, "size"))
+   look("third", t, 390, 70)
+   WAttrib(v, "size=60,40")
+   WAttrib(v, "canvas=hidden")
+   # X11 graphics moves a hidden window off the screen and calls it normal
+   write("second: ", WAttrib(v, "size"), " ",
+         if &features == "X Windows" & WAttrib(v, "posx") >= 8000 then "hidden"
+         else WAttrib(v, "canvas"))
+   WAttrib(v, "canvas=normal")
+   write("second: ", WAttrib(v, "size"), " ", WAttrib(v, "canvas"))
+   Refresh(w)
+   look("the first still", w, 128, 128)
+
+   # the first one goes before the others
+   close(w)
+   Refresh(t)
+   look("third still", t, 390, 70)
+   close(v)
+   close(t)
+
+   # the window again, for 2D, while the hidden one lives on
+   w := open("onewindow", "g", "size=120,90", "bg=white", "gamma=1.0") |
+      stop("no window again: ", &errortext)
+   write("size: ", WAttrib(w, "width"), " by ", WAttrib(w, "height"))
+   Fg(w, "red")
+   FillRectangle(w, 0, 0, 60, 90)
+   WSync(w)
+   look("2D, filled", w, 30, 45)
+   look("2D, beside it", w, 90, 45)
+   Refresh(h)
+   look("hidden still", h, 40, 30)
+   close(w)
+
+   # and for 3D once more
+   w := open("onewindow", "gl", "size=100,100", "bg=red", "gamma=1.0") |
+      stop("no 3D window again: ", &errortext)
+   Fg(w, "diffuse blue; ambient blue; emission blue")
+   DrawSphere(w, 0, 0, -4, 1)
+   Refresh(w)
+   look("3D again", w, 50, 50)
+   look("beside it", w, 3, 3)
+   close(w)
+   close(h)
+   close(src)
+
+   filters()
+end
+
+#
+# Two windows that draw by turns, one with smooth textures and one whose
+# textures show their pixels, of which there are two across.
+#
+procedure filters()
+   local a, b, t
+   t := open("pixels", "g", "size=2,2", "bg=red", "canvas=hidden") |
+      stop("no texture: ", &errortext)
+   Fg(t, "blue")
+   FillRectangle(t, 1, 0, 1, 2)
+   a := textured("linear", t)
+   b := textured("nearest", t)
+   every 1 to 2 do {
+      write("linear: ", if across(a) > 8 then "smooth" else "in pixels")
+      write("nearest: ", if across(b) > 2 then "smooth" else "in pixels")
+      }
+   every close(a | b | t)
+end
+
+procedure textured(filter, t)
+   local w
+   w := open(filter, "gl", "size=100,100", "bg=black", "gamma=1.0",
+             "texmode=on") | stop("no 3D window: ", &errortext)
+   WAttrib(w, "texfilter=" || filter) | stop("no texfilter=", filter)
+   Texture(w, t) | stop("Texture() failed")
+   quad(w)
+   return w
+end
+
+# how many colors there are across the middle of w
+procedure across(w)
+   local s, x
+   Refresh(w)
+   s := set()
+   every x := 20 to 80 do insert(s, Pixel(w, x, 50, 1, 1))
+   return *s
+end
+
+procedure look(what, w, x, y)
+   local s, v
+   s := ""
+   Pixel(w, x, y, 1, 1) ? while tab(upto(&digits)) do {
+      v := tab(many(&digits))
+      s ||:= if v > 32767 then 1 else 0
+      }
+   write(what, ": ", case s of {
+      "000": "black"; "100": "red"; "010": "green"; "001": "blue"
+      "111": "white"
+      default: s
+      })
+end

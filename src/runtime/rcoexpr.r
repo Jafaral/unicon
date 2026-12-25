@@ -757,6 +757,9 @@ void coclean(struct b_coexpr *cp) {
       had_thread = 1;           /* still return its private heaps below */
     }
     if (!IS_TS_THREAD(cp->status)) {
+#host #ifdef __EMSCRIPTEN__
+      unicon_coforget(cp->cstate);      /* the engine has a stack for it */
+#host #endif                            /* __EMSCRIPTEN__ */
 #ifndef NO_COEXPR_SEMAPHORE_FIX
       if (cp->semp) {SEM_CLOSE(cp->semp); cp->semp = NULL;}
 #endif                  /* NO_COEXPR_SEMAPHORE_FIX */

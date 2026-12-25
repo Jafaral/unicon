@@ -384,6 +384,8 @@ int u3db_init(void);
 void *u3db_newcontext(void);
 void u3db_makecurrent(void *b);
 void u3db_freecontext(void *b);
+void u3db_forget(void);
+int u3db_lost(void *b);
 void u3db_freemesh(struct u3d_mesh *m);
 void u3db_freetexture(unsigned int name);
 void u3db_canvas(double r, double g, double b);
@@ -438,6 +440,7 @@ static struct u3d_state *u3d_cur;
 #endif                                  /* Concurrent */
 
 static void u3d_freefonts(struct u3d_state *st);
+static void u3d_lostfonts(struct u3d_state *st);
 static void u3d_freeemitters(struct u3d_state *st, unsigned long before);
 static void u3d_freeuses(struct u3d_state *st, unsigned long before);
 static double u3d_seconds(void);
@@ -4746,6 +4749,25 @@ static void u3d_freeraster(struct u3d_font *f, struct u3d_raster *r)
    free(r->page);
 }
 
+/*
+ * u3d_lostfonts(st) - the textures of the glyphs are gone with the OpenGL
+ * context that they were made in; send their pages to new ones.
+ */
+static void u3d_lostfonts(struct u3d_state *st)
+{
+   struct u3d_raster *r;
+   int i, j, k;
+
+   for (i = 0; i < st->nfonts; i++)
+      for (j = 0; j < st->font[i]->nrasters; j++) {
+         r = &st->font[i]->raster[j];
+         for (k = 0; k < r->npages; k++) {
+            r->page[k].tex = 0;
+            r->page[k].dirty = 1;
+            }
+         }
+}
+
 static void u3d_freefonts(struct u3d_state *st)
 {
    int i, j, k;
@@ -4808,10 +4830,11 @@ static struct u3d_font *u3d_getfont(char *name, int index)
       }
    if ((f = calloc(1, sizeof(struct u3d_font))) == NULL)
       return NULL;
-   if (FT_New_Face(lib, name, index, &f->face)) {
+   if (FT_New_Face(lib, name, index & ~UC_FACE_STYLES, &f->face)) {
       free(f);
       return NULL;
       }
+   uc_style_face(f->face, index);
    FT_Select_Charmap(f->face, FT_ENCODING_UNICODE);
    f->name = strdup(name);
    f->index = index;
@@ -4865,7 +4888,8 @@ static struct u3d_font *u3d_fontwith(struct u3d_font *f, unsigned int c)
    struct u3d_font *g;
    unsigned int *more;
    char path[1024];
-   int i, index, bold = (f->face->style_flags & FT_STYLE_FLAG_BOLD) != 0;
+   int i, index, bold = (f->index & UC_FACE_BOLD) ||
+                        (f->face->style_flags & FT_STYLE_FLAG_BOLD);
    int weight = bold ? 2 : 1;
 
    if (c < ' ' || FT_Get_Char_Index(f->face, c) != 0)
@@ -6331,6 +6355,10 @@ static void u3d_freefonts(struct u3d_state *st)
 {
 }
 
+static void u3d_lostfonts(struct u3d_state *st)
+{
+}
+
 int u3d_drawstring(double x, double y, double z, char *s, char *fontfile,
                    int index, int size, int style)
 {
@@ -7150,4 +7178,52 @@ int u3d_pick(wbp w, unsigned int *buf, int size)
    if (rv != Succeeded || st->pickused > size)
       return -1;
    return st->nhits;
+}
+
+/*
+ * u3d_forget() - the OpenGL context that draws for every window is a
+ * new one, with nothing made in it yet.
+ */
+void u3d_forget(void)
+{
+   u3db_forget();
+}
+
+/*
+ * u3d_lost(w) - the OpenGL context that the state of w's window drew
+ * with is gone, and every object that was made in it; another one is
+ * current.  Forget the objects: the backend makes its own again, and
+ * meshes, batches, models, glyphs and the program's shaders are made
+ * again when they are next drawn, as they were the first time.  Returns
+ * 0 if the backend cannot make its own.
+ */
+int u3d_lost(wbp w)
+{
+   struct u3d_state *st = w->window->u3d;
+   struct u3d_shader *sh;
+   struct u3d_model *gm;
+   int i, ok;
+
+   if (st == NULL)
+      return 1;
+   ok = u3db_lost(st->backend);
+   u3d_lostfonts(st);
+   while ((gm = st->models) != NULL) {
+      st->models = gm->next;
+      free(gm);
+      }
+   for (i = 0; i < U3D_MAXBATCHES; i++)
+      free(st->batch[i].copy);
+   memset(st->mesh, 0, sizeof(st->mesh));
+   memset(st->batch, 0, sizeof(st->batch));
+   memset(st->source, 0, sizeof(st->source));
+   /* the programs are gone: nothing of them is to be deleted */
+   for (sh = st->shaders; sh != NULL; sh = sh->next) {
+      free(sh->program);
+      sh->program = NULL;
+      }
+   u3d_freeuses(st, ~0UL);
+   st->shadowready = 0;
+   st->nmaps = 0;
+   return ok;
 }

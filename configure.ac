@@ -1353,6 +1353,19 @@ if ! test "x$graphics" = "xno"; then
           cv_libGL=yes
 	  cv_opengl=yes
 	  AC_DEFINE([HAVE_LIBGL], [1])
+       elif test "x$sdlgraphics" = "xyes" -a "x$unicon_android" = "xyes" ; then
+          # Android: 3D through OpenGL ES 3.0, in libGLESv3
+          AC_CHECK_HEADERS([GLES3/gl3.h],
+                           [cv_opengl=yes], [cv_opengl=no; break])
+          if test "x$cv_opengl" = "xyes" ; then
+             AC_CHECK_LIB([GLESv3], [glBindVertexArray],
+                          [cv_libGL=yes], [cv_libGL=no; cv_opengl=no])
+          fi
+          if test "x$cv_opengl" = "xyes" ; then
+             AC_DEFINE([HAVE_LIBGL], [1])
+             AC_DEFINE([GraphicsGLES], [1], [3D graphics through OpenGL ES 3.0])
+             LIBS="$LIBS -lGLESv3"
+          fi
        elif test "x$sdlgraphics" = "xyes" -a "x$unicon_os" = "xmacos" ; then
           # SDL graphics on macOS: 3D through the OpenGL framework
           AC_CHECK_HEADERS([OpenGL/gl.h],
