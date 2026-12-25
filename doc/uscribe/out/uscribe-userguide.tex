@@ -39,7 +39,9 @@
 \DeclareRobustCommand{\uscribettsp}{\ \hspace{0pt plus .2em minus .05em}}
 \pdfstringdefDisableCommands{\def\uscribettsp{ }}
 \makeatletter
-\newcommand{\uscribeterm}[1]{\sbox\z@{\normalfont\bfseries #1}%
+\newcommand{\uscribeterm}[1]{\edef\uscribetermfn{\number\value{footnote}}%
+  \sbox\z@{\normalfont\bfseries #1}%
+  \setcounter{footnote}{\uscribetermfn}%
   \ifdim\wd\z@>\linewidth\item[]\hskip-\labelsep{\normalfont\bfseries\raggedright #1\par}%
   \else\item[{#1}]\fi}
 \makeatother
@@ -948,7 +950,7 @@ leave with \texttt{end}
 \section{Definition lists}
 \label{markup-definition-lists}
 
-A term on its own line followed by an indented body. Blank lines inside the body start a new paragraph.
+A term on its own line followed by an indented body. The term takes the same inline markup as other text. Blank lines inside the body start a new paragraph.
 
 
 Source:
@@ -1617,46 +1619,46 @@ uscribe [options]
 \section{Options}
 \label{cli-options}
 \begin{description}
-\uscribeterm{**--manifest=FILE**}
+\uscribeterm{\textbf{--manifest=FILE}}
 
 Plain-text chapter list: one source path per line. Lines starting with \texttt{\#} and blank lines are ignored. Paths are relative to the process current working directory. Default: \texttt{book.\allowbreak{}manifest} in the current directory.
 
-\uscribeterm{**--config=FILE**}
+\uscribeterm{\textbf{--config=FILE}}
 
 Book-level settings file. If omitted, uscribe loads \texttt{book.\allowbreak{}conf} next to the manifest when that file exists. See \hyperref[config-book-configuration]{Book Configuration} for the key list, path rules, and defaults. Any command-line option overrides the file.
 
-\uscribeterm{**--title=TITLE**}
+\uscribeterm{\textbf{--title=TITLE}}
 
 Book title for \texttt{<title>}, the sidebar heading, the index page, and the LaTeX \texttt{\allowbreak{}\textbackslash{}\allowbreak{}\textbackslash{}title}. Default: from \texttt{book.\allowbreak{}conf}, else \texttt{Untitled\uscribettsp{}Book}.
 
-\uscribeterm{**--copyright=TEXT**}
+\uscribeterm{\textbf{--copyright=TEXT}}
 
 Optional footer copyright (text after (c)), e.g. \texttt{2026,\allowbreak{}\uscribettsp{}Jafar\uscribettsp{}Al-\allowbreak{}Gharaibeh}. HTML only. Every HTML page always ends with \texttt{Powered\uscribettsp{}by\uscribettsp{}uscribe}; chapter pages also link \textbf{pdf} (the book PDF from \texttt{-\allowbreak{}-\allowbreak{}name}, or a sibling PDF for reports) and \textbf{source} (\texttt{\_\allowbreak{}sources/\allowbreak{}name.\allowbreak{}rst.\allowbreak{}txt}, viewable as plain text in the browser).
 
-\uscribeterm{**--name=STEM**}
+\uscribeterm{\textbf{--name=STEM}}
 
 Basename for the book \texttt{.\allowbreak{}tex} / \texttt{.\allowbreak{}pdf} (default: \texttt{book}). HTML footers and the index link to \texttt{STEM.\allowbreak{}pdf}. A trailing \texttt{.\allowbreak{}pdf} or \texttt{.\allowbreak{}tex} is stripped. Letters, digits, \texttt{\_\allowbreak{}}, and \texttt{-\allowbreak{}} only. Ignored for report collections (one file per report, named like the HTML stem).
 
-\uscribeterm{**--logo=FILE**}
+\uscribeterm{\textbf{--logo=FILE}}
 
 Optional logo. HTML copies it into \texttt{targetDir/\allowbreak{}\_\allowbreak{}static/\allowbreak{}} and shows it in the sidebar. LaTeX / PDF copies it into \texttt{targetDir} and places it on the title page (page 1), not as a chapter figure.
 
-\uscribeterm{**--format=FMT**}
+\uscribeterm{\textbf{--format=FMT}}
 
 Output format: \texttt{html} (default), \texttt{latex}, or \texttt{pdf}.
 
 
 - \texttt{html} --- one page per chapter plus index/search/themes.   Report manifests get a catalog table on \texttt{index.\allowbreak{}html}. Each   report page's sidebar lists that report's sections. Book   chapter pages list every chapter and expand the current   chapter with a numbered local TOC (\texttt{1.\allowbreak{}1}, \texttt{2.\allowbreak{}3.\allowbreak{}1}, ...).   Tree lines are off unless \texttt{toctree:\uscribettsp{}true} in \texttt{book.\allowbreak{}conf}.   See \hyperref[reports-reports]{Reports}. - \texttt{latex} --- for books, a single \texttt{STEM.\allowbreak{}tex} (default   \texttt{book.\allowbreak{}tex}); for report manifests (every chapter is a   report), one \texttt{.\allowbreak{}tex} per report - \texttt{pdf} --- like \texttt{latex}, then run \texttt{pdflatex}, \texttt{xelatex}, or   \texttt{lualatex} (whichever is first in \texttt{PATH}) twice for TOC/xrefs
 
-\uscribeterm{**--targetDir=DIR**}
+\uscribeterm{\textbf{--targetDir=DIR}}
 
 Output directory. Default: \texttt{.\allowbreak{}/\allowbreak{}htmlBook} for HTML, \texttt{.\allowbreak{}/\allowbreak{}latexBook} for latex/pdf. Created if missing.
 
-\uscribeterm{**--theme=NAME**}
+\uscribeterm{\textbf{--theme=NAME}}
 
 Initial HTML theme: \texttt{basic}, \texttt{classic}, or \texttt{dark} (or a custom name under \texttt{-\allowbreak{}-\allowbreak{}themePath}). Default: \texttt{basic}. Ignored for latex/pdf.
 
-\uscribeterm{**--themePath=DIR**}
+\uscribeterm{\textbf{--themePath=DIR}}
 
 Directory that contains theme subdirectories (\texttt{DIR/\allowbreak{}basic/\allowbreak{}static}, ...). If omitted, uscribe searches \texttt{.\allowbreak{}/\allowbreak{}themes}, \texttt{.\allowbreak{}.\allowbreak{}/\allowbreak{}themes}, \texttt{themes}, then Unicon's \texttt{uni/\allowbreak{}uscribe/\allowbreak{}themes} using the \texttt{Binaries\uscribettsp{}at} / \texttt{Libraries\uscribettsp{}at} strings in \texttt{\&features}. HTML only.
 
