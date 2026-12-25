@@ -81,8 +81,7 @@ that turns while the left arrow key is held down:
 The packages ``game`` and ``gui3d`` are new. They and ``graphics3d``
 have these new classes and procedures. Touch screens and sensors add a
 keyword, a letter of an attribute, two read-only attributes and a
-function to the language, and phones change what an attribute and a
-function do.
+function to the language.
 
 .. list-table:: New keyword, attributes and function
    :header-rows: 1
@@ -111,20 +110,6 @@ function do.
        as a list of reals. Without ``s`` it generates the names of the
        sensors that the device has
      - :ref:`2.4 <sec-sensors>`
-
-.. list-table:: Changed attribute and function
-   :header-rows: 1
-
-   * - Name
-     - What is new
-     - Section
-   * - ``fullscreen``
-     - On a phone, ``on`` makes the window reach under a notch, to
-       every edge of the screen
-     - :ref:`2.3 <sec-screen>`
-   * - ``Alert(w, volume)``
-     - Vibrates on a phone. On a desktop it is as before
-     - :ref:`2.3 <sec-screen>`
 
 .. list-table:: New classes
    :header-rows: 1
@@ -470,8 +455,6 @@ out on a desktop.
    * - ``pinch()``
      - While two fingers on no control are down, how far apart they are
        as a ratio of how far they were at first.
-   * - ``fingers()``
-     - A table of the fingers that are down, with ``[x, y]`` for each.
    * - ``interrupted()``
      - Succeeds once after the system took touches away. A game pauses
        on it.
@@ -492,11 +475,6 @@ out on a desktop.
    * - ``safe()``
      - The part of the window that controls are placed in, its safe
        area, as ``[x, y, width, height]``.
-   * - ``buzz(strength)``
-     - Lets a phone vibrate, ``"light"``, ``"medium"`` or ``"heavy"``;
-       ``"medium"`` if omitted. Nothing happens until a finger has
-       touched the window, so a desktop, where ``Alert()`` rings the
-       bell, stays silent.
    * - ``draw(w)``
      - Draws the controls as outlines, dim when idle and bright while
        touched, in ``w`` or in the window. In the overlay of a 3D window
@@ -572,9 +550,6 @@ game that draws the stick itself.
    * - ``enable(flag)``
      - With a null ``flag`` it takes no touch, as during a cool-down,
        until it is enabled again.
-   * - ``refused()``
-     - Succeeds if a finger arrived in this frame while it was not
-       enabled.
 
 Its fields ``x``, ``y`` and ``r`` are its centre and radius in pixels.
 
@@ -604,34 +579,13 @@ in ``open()``.
 
 ``WAttrib(w, "dpi")`` is the number of the window's pixels in an inch,
 an integer. It is nominal, the size that the system wants things to
-look, not a measure of the glass: on Android 160 times the display's
-scale, on an iPhone 163 and on an iPad 132 for a pixel that is one
-point, and on a desktop 96 times the display's scale with SDL graphics,
-the resource ``Xft.dpi`` or else 96 on X11, and the setting of the
-display on Windows.
+look, not a measure of the glass: 96 times the display's scale with SDL
+graphics, the resource ``Xft.dpi`` or else 96 on X11, and the setting of
+the display on Windows.
 
 ``WAttrib(w, "safearea")`` is the part of the window that is clear of
 notches, rounded corners and system bars, as ``WxH+X+Y``, the form of
-``geometry``. On a desktop it is the whole window. When it changes, as
-when the phone is turned over, the window gets a ``&resize`` event, even
-if its size stays the same.
-
-The window of a program on a phone is the safe area of the screen, with
-black around it, and its ``safearea`` is all of it. With
-``fullscreen=on``, given to ``open()`` or set later, the window fills the
-screen under the notch too, and ``safearea`` says where there is room
-for what must be seen and touched. The scene of a game then reaches the
-edges of the screen, and its controls do not:
-
-::
-
-   w := open("Game", "gl", "size=960,540", "fullscreen=on", "resize=on")
-
-``Alert(w, volume)`` vibrates on a phone. ``volume``, from 0 to 100,
-is how strong, and on Android how long, from 10 to 120 milliseconds; it
-is 50 if omitted. On an iPhone it is a light, a medium or a heavy impact.
-On a device that cannot vibrate nothing happens and ``Alert()`` succeeds.
-``Touch.buzz()`` calls it.
+``geometry``. On a desktop it is the whole window.
 
 .. _sec-sensors:
 
@@ -660,9 +614,7 @@ On a device that cannot vibrate nothing happens and ``Alert()`` succeeds.
        positive end of the axis
    * - ``"battery"``
      - The charge in percent, then 1.0 if the device is plugged in and
-       0.0 if it is not. Most Android phones have a third value, the
-       current into the battery in milliamperes, which is negative
-       while the battery is used
+       0.0 if it is not
 
 The axes are those of the screen as the user sees it, x to the right, y up
 and z toward the user, and turn with the picture when the system turns it.
@@ -682,10 +634,10 @@ sensor starts at its first use, which waits up to a quarter of a second
 for a value; a program asks again in each round of its loop. A value that
 is not a string is run-time error 103.
 
-Sensors are read with SDL graphics on Android, iOS and Windows, and in web
-pages. Other systems have none, and there the function fails. The battery is
-that of a laptop too, but not of a device that shows a web page, and the
-system is asked for it at most once in a second.
+Sensors are read with SDL graphics, where SDL finds them: on Windows and
+on phones. Other systems have none, and there the function fails. The
+battery is that of a laptop too, and the system is asked for it at most
+once in a second.
 Location, camera and microphone are not sensors in this sense.
 
 .. _sec-moving:
