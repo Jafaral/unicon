@@ -477,6 +477,7 @@ procedure unicon_help()
    unicon_usage(1)
    every iwrite ( ! [
    "options may be one of:",
+   "   -apk        : make an Android app of the program and the files named",
    "   -b          : keep string and cset literals as bytes (no Unicode tag)",
    "   -B          : bundle VM (iconx) into executable",
    "   -c          : compile only, do not link",
@@ -487,17 +488,20 @@ procedure unicon_help()
    "   -features   : report Unicon features supported in this build",
    "   -fs         : prevent removal of unreferenced declarations",
    "   -G          : generate graphics (wiconx) executable",
+   "   -ios        : write an Xcode project of the program and the files named",
    "   -M          : report error message to the authorities",
    "   -MM         : write make rules for the ucode of each file, translate nothing",
    "   -N          : record source file names without their directories",
    "   -o ofile    : generate executable named ofile",
    "   -O          : optimize (under construction)",
+   "   -package    : write the program and the files named to a directory",
    "   -s          : work silently",
    "   -shared     : build a shared library with C functions for $export",
    "   -t          : turn on tracing",
    "   -u          : warn of undeclared variables",
    "   -v i        : set diagnostic verbosity level to i",
    "   -version    : report Unicon version",
+   "   -web        : make a web page with the program and the files named",
    "   -x args     : execute immediately",
    "   -y          : parse (syntax check) only, do not compile",
    "   -Z          : compress icode",
@@ -592,8 +596,12 @@ procedure unicon(argv)
    local tmpfnames, tmpopt, skip, parseonly,
       EmptyNode, N_Empty, i, thepath, tmp_s, ucodefile,
       cmd, wilog, flog2, locallinks, localimports, k,
-      files, n, local_name, v, mw_tmpname, rv, pe, srcpath, shared_icode
+      files, n, local_name, v, mw_tmpname, rv, pe, srcpath, shared_icode,
+      pkg, pkg_icode
 
+   # a program for another system: the rest of the options is compiled
+   # as always
+   pkg := target_args(argv)
    fset:='s'  # doing -fs by default now
    plainnames := ofilename := dbname := depsonly := &null
    deplist := []
@@ -640,6 +648,8 @@ procedure unicon(argv)
    iconc_parsed := table()
    iconc_imports := table()
    ca_init()
+   if \pkg & not target_ready(pkg) then
+      return 1
 
    every i := 1 to *argv do {
       # after -x, args are for execution
@@ -1049,6 +1059,10 @@ procedure unicon(argv)
       # -shared: the icode goes into the library, by way of a temporary file
       if \shared then
          exename := " -o " || quotes(shared_icode := tempname("uni",,, 5)) || " "
+      # and so it goes into the package for another system
+      if \pkg then
+         exename := " -o " || quotes(pkg_icode := tempname("uni",
+            if &features == "MS Windows NT" then ".exe" else "",, 5)) || " "
       if \exename then cmd ||:= exename
       cmd ||:= ilinkopt
       cmd ||:= linkline
@@ -1058,6 +1072,7 @@ procedure unicon(argv)
 
       rv := mysystem(cmd)
       if rv === 0 then {
+         if \pkg then target_warn(pkg, translateducode)
          # if no errors, and we linked them from source, remove the .u
          /keeptmp & every remove(!\translateducode)
          }
@@ -1065,6 +1080,12 @@ procedure unicon(argv)
          if rv === 0 then
             rv := shared_build(shared_icode, keeptmp)
          /keeptmp & remove(shared_icode)
+         if rv ~=== 0 then errors +:= 1
+         }
+      if \pkg then {
+         if rv === 0 then
+            rv := target_build(pkg, pkg_icode)
+         /keeptmp & remove(pkg_icode)
          if rv ~=== 0 then errors +:= 1
          }
       if &features=="MS Windows NT" & &features=="console window" then {

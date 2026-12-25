@@ -173,6 +173,34 @@ graphics, which have no sound. To build Unicon with sound, install:
 
 `unicon -features` then shows `Audio` and `Opus audio`.
 
+### Programs for web pages
+
+`unicon -web game.icn sounds images` makes a web page, `game.html`, of a
+program and its files. It needs a build with the run-time system for web
+pages, which is off by default:
+```
+sh mobile/web/tools.sh
+./configure --enable-web
+make
+```
+The first command installs the compiler and libraries for it, about 2 GB in
+`~/.unicon/web`, and is needed once. See [web pages](doc/web-pages.md).
+
+### Phone apps
+
+`unicon -apk game.icn sounds images` makes an Android app, `game.apk`, of a
+program and its files, and `unicon -ios`, on a Mac, an Xcode project of an
+iPhone and iPad app. They need a build with the run-time system for these
+systems, which is off by default:
+```
+sh mobile/android/tools.sh
+./configure --enable-android
+make
+```
+The first command installs the tools for it, about 3 GB with Google's Android
+SDK, and is needed once. For iOS, `ios` takes the place of `android`. See
+[phone apps](mobile/README.md).
+
 ### Linux
 Use the package manager in your Linux distribution to get the build utilities and C compiler.
 For example, on a Debian system

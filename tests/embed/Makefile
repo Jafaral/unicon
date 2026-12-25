@@ -20,7 +20,7 @@ SANLIB := $(if $(findstring -fsanitize=thread,$(LINKFLAGS)),libtsan.so,$(if $(fi
 export PYPRELOAD := $(if $(SANLIB),$(shell $(CC) -print-file-name=$(SANLIB)))
 
 ifneq ($(wildcard $(LIBUNICON)),)
-TARGETS=basic report unicode hthreads uthreads robust run python shared fromunicon fromthreads
+TARGETS=basic report unicode hthreads uthreads robust run package python shared fromunicon fromthreads
 ifeq ($(shell command -v python3),)
 SKIP+=python
 endif
@@ -55,6 +55,7 @@ hthreads: host_hthreads
 uthreads: host_uthreads
 robust: host_robust libnested.so
 run: host_run runprog
+package: host_app
 shared: host_shared
 fromunicon fromthreads: libexported.so
 python shared fromunicon run: libconv.so
@@ -69,6 +70,13 @@ embedlib: $(srcdir)/embedlib.icn
 
 runprog: $(srcdir)/run.icn
 	@$(UCI) -s -N -o runprog $(srcdir)/run.icn
+
+# The host program of a phone app, which links the static library and
+# what it needs.
+MOBILE := $(abspath $(srcdir)/../../mobile)
+host_app: $(MOBILE)/host/main.c
+	@$(CC) $(LINKFLAGS) -I$(INCDIR) -o $@ $< $(LIBDIR)/libunicon.a \
+	   $(shell cat $(LIBDIR)/libunicon.libs 2>/dev/null)
 
 libexported.so: $(srcdir)/exported.icn
 	@$(UCI) -s -N -shared -o libexported.so $(srcdir)/exported.icn
@@ -105,6 +113,7 @@ host_run: $(srcdir)/host_run.c $(LIBDIR)/libunicon.a
 
 clean Clean distclean: cleanhosts
 cleanhosts:
-	-@rm -f $(addprefix host_,basic report unicode hthreads uthreads robust run shared)
-	-@rm -f embedlib runprog libexported.so exported.h libother.so other.h
+	-@rm -f $(addprefix host_,basic report unicode hthreads uthreads robust run app shared)
+	-@rm -f embedlib runprog libexported.so
+	-@rm -rf pkgdir pkgcopy pkgdata pkgextra new..txt exported.h libother.so other.h
 	-@rm -f libconv.so libnested.so

@@ -23,7 +23,7 @@ make install
 `tools.sh` installs in `~/.unicon/android` what the option needs: the
 Android SDK with the NDK, Google's C compiler, unless there is an SDK
 already, in `$ANDROID_HOME` or where Android Studio puts it; and SDL3,
-FreeType, libjpeg-turbo, libpng and Opus, at pinned versions, built with
+FreeType, HarfBuzz, libjpeg-turbo, libpng and Opus, at pinned versions, built with
 the NDK. Google's `sdkmanager` asks you to accept the license of the SDK. The
 whole takes about 3 GB. `configure` downloads nothing, and stops with a
 message when something is missing.
@@ -52,7 +52,8 @@ given. The other files and all the files in the directories go with it
 under the names given, relative to the current directory, so the program
 opens them by the same names as on the desktop. Files whose names begin
 with a period are left out of a directory. A warning names the functions
-called that the target does not have, such as `system()` on iOS.
+called that the target does not have, such as `system()` on iOS. A call of
+one that the app is built without, such as `fetch()`, is run-time error 106.
 
 DBM database files, `open(name, "d")`, are left out of apps: they come
 from GDBM, whose license, version 3 of the GPL, would apply to the app.
@@ -70,9 +71,9 @@ from GDBM, whose license, version 3 of the GPL, would apply to the app.
 | `-category game` | the kind of app: `game`, `audio`, `video`, `image`, `social`, `news`, `maps` or `productivity`. Android 16 keeps the orientation of a game on a tablet, and no other app's |
 
 An app needs an identifier of its own to be given to others. The host
-sets three environment variables for the program: `TMPDIR`, a directory
-for temporary files, `UNICON_APPDATA`, a directory the program may write
-to, and `UNICON_PICTURES`, a directory for pictures that the user is to
+sets environment variables for the program: `TMPDIR`, on Android, a
+directory for temporary files, `UNICON_APPDATA`, a directory the program may
+write to, and `UNICON_PICTURES`, a directory for pictures that the user is to
 have. The packaged files are replaced when the app is updated.
 
 `-package` makes the package alone, in the directory `program-package`:
@@ -94,7 +95,7 @@ emulator on a PC.
 | `-bundle` | a release as an app bundle, `program.aab`, the file that Google Play takes |
 | `-keystore file`, `-keyalias name` | the key of a release or a bundle. The password is asked for, or read from the environment variable `UNICON_KEYSTORE_PASSWORD`. Without them the file is left unsigned: a device does not install it, and Google Play does not take it |
 | `-sdk dir` | the Android SDK |
-| `-project` | write a Gradle project instead, `program-android`, for Android Studio and Java code of one's own |
+| `-project` | write a Gradle project instead, `program-android`, for Android Studio and Java code of one's own; a project that exists gets the new program, and keeps its Gradle files and manifest if they were changed |
 
 The description of the app in a Gradle project is the file
 `app/package/unicon.app`; `gradle.properties` tells what is in it.
@@ -171,6 +172,9 @@ In the app:
   serif and monospaced fonts too, unless `fonts` has the files of the same
   names as Unicon's `dat/fonts`, such as `nimbu14.ttf` for sans: packaging
   those makes it look as on the desktop.
+- 3D text joins and places the letters of scripts such as Arabic, and runs
+  from right to left where they do. Characters that the text's font lacks
+  come from the system's fonts, or from any font file in `fonts`.
 - A 3D window with `buffer=off`, as windows open, draws the whole scene
   again at every drawing function. `WAttrib(w, "buffer=on")` before a
   scene is set up, and `Refresh(w)` for each frame, make an app start
@@ -229,9 +233,10 @@ writes to the directory `UNICON_APPDATA`.
 An app on iOS cannot count on reading the system's font files, so every
 app has files of Unicon's `dat/fonts`: Source Code Pro for `mono` and
 `fixed`, and Nimbus Sans, Roman and Mono for `sans`, `serif` and
-`typewriter`. They have the letters of the Western European languages; for
-others, package a font file `Name.ttf` in a directory `fonts` and use
-`Font(w, "Name,20")`.
+`typewriter`. They have the letters of the Western European languages. For
+others, package a font file `Name.ttf` in a directory `fonts`: 3D text
+takes from it the characters that its own font lacks, and
+`Font(w, "Name,20")` is the font itself.
 
 When a program ends with an error, the app shows what it wrote last. The
 same text is in the console of Xcode, and here for a connected device
@@ -248,7 +253,8 @@ An app is given out with parts that have licenses of their own. It holds
 their texts, in the file `unicon.licenses.txt` beside the program: the
 Unicon run-time system, under the GNU Library General Public License, as
 `COPYING` says for programs written in Unicon; SDL, under the zlib
-license; libpng, under its own; Opus, under the BSD license; FreeType,
+license; libpng, under its own; Opus, under the BSD license; HarfBuzz,
+under the "Old MIT" license; FreeType,
 "Portions of this software are copyright The FreeType Project
 (www.freetype.org). All rights reserved."; and libjpeg-turbo, "This
 software is based in part on the work of the Independent JPEG Group."

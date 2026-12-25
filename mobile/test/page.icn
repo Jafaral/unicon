@@ -1,0 +1,39 @@
+#
+# page.icn - a program that tries in a browser what a web page relies on
+#
+# It writes a line for each part, and ends when a key is pressed in its
+# window, whose left half is red and whose right half is yellow. The end is
+# in a co-expression. config/scripts/ci-web-page.mjs checks it all.
+#
+procedure main()
+   local w, L, i
+
+   # more than a browser has room for at the same time: a co-expression
+   # that is collected gives back its stack
+   every 1 to 100 do {
+      L := list(300)
+      every i := 1 to *L do {
+         L[i] := create |i
+         @L[i]
+         }
+      L := &null
+      collect()
+      delay(1)
+      }
+   write("30000 co-expressions")
+
+   w := open("Page", "g", "size=200,100", "fg=red", "bg=yellow") |
+      stop("no window: ", &errortext)
+   every 1 to 10 do {
+      FillRectangle(w, 0, 0, 100, 100)
+      WSync(w)
+      }
+   writes("Press a key: ")
+   flush(&output)
+   @create {
+      Event(w)
+      write("the end")
+      exit(0)
+      }
+   write("not reached")
+end

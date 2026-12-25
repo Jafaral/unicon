@@ -1,0 +1,359 @@
+#
+# app.icn: what the targets for phones have in common, and unicon -package
+#
+# An app is described by options, which are the same for unicon -apk and
+# unicon -ios (apk.icn, ios.icn).
+#
+
+global app_dir, app_program
+
+#
+# package_target(): the package alone, a directory with the program's
+# icode, its files, and the list of them. The host program runs it
+# (mobile/host/main.c).
+#
+procedure package_target()
+   return target("package", , , "-package", app_options(), table(), package_make)
+end
+
+procedure package_make(pkg, dir)
+   target_write(pkg, pkg.out) | fail
+   iwrite(&errout, pkg.out, ": ", *pkg.files, " files")
+   return
+end
+
+#
+# app_options(): the options of every app
+#
+procedure app_options()
+   local options
+
+   options := table()
+   every options["name" | "id" | "version" | "build" | "orientation" |
+      "icon" | "category"] := "value"
+   options["immersive"] := "flag"
+   return options
+end
+
+#
+# app_describe(pkg, idchars): the app of the package pkg as a table: its
+# name, id, version, build, orientation and immersive, and the file of its
+# icon and its category if it has them. idchars are the characters that an identifier can
+# have besides letters, digits and dots. Stops, after a message, if an
+# option cannot be used.
+#
+procedure app_describe(pkg, idchars)
+   local app, id, v
+
+   # for app_stop()
+   app_program := pkg.files[1].path
+
+   app := table()
+   app["name"] := \pkg.options["name"] | pkg.name
+   app["version"] := \pkg.options["version"] | "1.0"
+   app["orientation"] := \pkg.options["orientation"] | "any"
+   app["immersive"] := \pkg.options["immersive"] | "no"
+   app["icon"] := pkg.options["icon"]
+   if not (app["orientation"] == ("landscape" | "portrait" | "any")) then
+      app_stop("-orientation is landscape, portrait or any")
+   if upto('\n\r', app["name" | "version"]) then
+      app_stop("-name and -version are one line of text each")
+
+   if id := \pkg.options["id"] then
+      app["id"] := id
+   else {
+      id := ""
+      map(pkg.name) ? while tab(upto(&lcase ++ &digits)) do
+         id ||:= tab(many(&lcase ++ &digits))
+      if not any(&lcase, id) then
+         id := "app" || id
+      app["id"] := "org.unicon." || id
+      if id == "app" then
+         write(&errout, "unicon: warning: the app's identifier is ", app["id"],
+            ", as the program's name has no letters for it: ",
+            "give -id, or it replaces other apps of that name")
+      }
+   app["id"] ? (app_id(idchars) & pos(0)) |
+      app_stop("-id ", app["id"], ": give words of letters",
+         if any('_', idchars) then ", digits and underscores"
+         else ", digits and hyphens",
+         " with dots between them, as in org.example.game")
+
+   if app["build"] := \pkg.options["build"] then {
+      ((app["build"] ? (tab(many(&digits)) & pos(0))) &
+            0 < integer(app["build"]) <= 2100000000) |
+         app_stop("-build ", app["build"],
+            " is not an integer from 1 to 2100000000")
+      app["build"] := integer(app["build"])
+      }
+   else {
+      v := []
+      app["version"] ? {
+         while put(v, integer(tab(many(&digits)))) do ="." | break
+         pos(0) & 0 < *v <= 3 & app["version"][-1] ~== "."
+         } | app_stop("-version ", app["version"],
+            ": give numbers and dots, as in 1.2, or -build too")
+      while *v < 3 do
+         put(v, 0)
+      if v[1] > 200000 | (v[2] | v[3]) > 99 then
+         app_stop("-version ", app["version"],
+            ": give -build too, an integer that grows with every release")
+      app["build"] := v[1] * 10000 + v[2] * 100 + v[3]
+      if app["build"] = 0 then app["build"] := 1
+      }
+
+   app_png(\app["icon"])
+   if app["category"] := \pkg.options["category"] then
+      app["category"] == app_categories() |
+         app_stop("-category is game, audio, video, image, social, news, ",
+            "maps or productivity")
+   return app
+end
+
+#
+# The kinds of apps, by the names that Android has for them.
+#
+procedure app_categories()
+   suspend "game" | "audio" | "video" | "image" | "social" | "news" |
+      "maps" | "productivity"
+end
+
+procedure app_png(name)
+   match("\x89PNG\r\n\x1a\n", app_read(name)) |
+      app_stop(name, " is not a PNG file")
+   return
+end
+
+# match an app's identifier: two words or more
+procedure app_id(chars)
+   app_id_word(chars) | fail
+   ="." | fail
+   repeat {
+      app_id_word(chars) | fail
+      ="." | return
+      }
+end
+
+procedure app_id_word(chars)
+   tab(any(&letters)) | fail
+   tab(many(&letters ++ &digits ++ chars))
+   return
+end
+
+#
+# app_conf(dir, pkg): the lines name=value of the target's file
+# target.conf, which make wrote last
+#
+procedure app_conf(dir, pkg)
+   local f, t, l
+
+   f := open(dir || "/target.conf") |
+      app_stop("-", pkg.target.option, ": ", dir, " is not complete: run make")
+   t := table()
+   while l := read(f) do
+      l ? t[tab(find("="))] := (move(1), tab(0))
+   close(f)
+   return t
+end
+
+#
+# app_work(): a directory for the files in between, which app_clean()
+# removes
+#
+procedure app_work()
+   if /app_dir then {
+      app_dir := tempname("uni", ".app",, 5)
+      app_dir := app_absolute(app_dir)
+      mkdir(app_dir) | stop("unicon: cannot make ", app_dir)
+      }
+   return app_dir
+end
+
+# the name of the file or directory f from any other directory
+procedure app_absolute(f)
+   return if any('/\\', f) | f[2] == ":" then f else chdir() || "/" || f
+end
+
+procedure app_clean()
+   app_remove(\app_dir)
+   app_dir := &null
+end
+
+# remove the directory dir with all that is in it
+procedure app_remove(dir)
+   local f
+
+   lstat(dir) | fail
+   every f := app_entries(dir) do {
+      f := dir || "/" || f
+      if lstat(f).mode[1] == "d" then
+         app_remove(f)
+      else
+         remove(f)
+      }
+   rmdir(dir)
+end
+
+procedure app_entries(dir)
+   local d, L, f
+
+   d := open(dir) | fail
+   L := []
+   while put(L, read(d))
+   close(d)
+   every f := !sort(L) do
+      if not (f == ("." | "..")) then
+         suspend f
+end
+
+#
+# app_files(dir): generate the files in the directory dir and in those
+# under it, by their names in dir
+#
+procedure app_files(dir)
+   local f
+
+   every f := app_entries(dir) do
+      if stat(dir || "/" || f).mode[1] == "d" then
+         suspend f || "/" || app_files(dir || "/" || f)
+      else
+         suspend f
+end
+
+#
+# app_copy(from, dest): copy the file from, or all the files in the
+# directory from, to dest
+#
+procedure app_copy(from, dest)
+   local in, out, f, st, errors
+
+   st := stat(from) | app_stop("cannot find ", from)
+   if st.mode[1] == "d" then {
+      every f := app_files(from) do
+         app_copy(from || "/" || f, dest || "/" || f)
+      return
+      }
+   in := open(from, "ru") | app_stop("cannot read ", from)
+   app_mkdirs(dest)
+   out := open(dest, "wu") | app_stop("cannot write ", dest)
+   errors := &error
+   &error := -1
+   while writes(out, reads(in, 1000000))
+   close(in)
+   close(out)
+   &error := errors
+   stat(dest).size = st.size | app_stop("cannot write ", dest)
+   return
+end
+
+# make the directories in the file name
+procedure app_mkdirs(name)
+   local d
+
+   every d := name[1:find("/", name)] do
+      if *d > 0 & not stat(d) then
+         mkdir(d) | app_stop("cannot make the directory ", d)
+   return
+end
+
+procedure app_read(name)
+   # target_read() has said why
+   return target_read(packed(name, name)) | app_stop()
+end
+
+procedure app_write(name, s)
+   app_mkdirs(name)
+   target_put(name, s) | app_stop("cannot write ", name)
+   return
+end
+
+#
+# app_run(program, argument, ...): run a program, and fail unless it
+# succeeds. No shell reads the arguments; a null one is left out.
+#
+procedure app_run(args[])
+   flush(&output)
+   return system(app_command(args)) = 0
+end
+
+# the same, without what the program writes on standard output
+procedure app_quiet(args[])
+   return system(app_command(args), , "/dev/null") = 0
+end
+
+# the same, without what it writes on standard error either, for a program
+# that may fail
+procedure app_try(args[])
+   return system(app_command(args), , "/dev/null", "/dev/null") = 0
+end
+
+procedure app_command(args)
+   local L
+
+   L := []
+   every put(L, string(\!args))
+   return L
+end
+
+#
+# app_stop(s, ...): end unicon with a message, and leave no files
+#
+procedure app_stop(s[])
+   local m
+
+   m := "unicon: "
+   every m ||:= !s
+   if *s > 0 then write(&errout, m)
+   app_leave()
+   exit(1)
+end
+
+#
+# app_leave(): remove the files in between and the icode, before unicon
+# ends or runs what the user interrupts
+#
+procedure app_leave()
+   app_clean()
+   remove(\app_program)
+   return
+end
+
+#
+# app_words(s, separators): generate the words of s, which has blanks and
+# commas between them, or the characters separators
+#
+procedure app_words(s, separators)
+   local w
+
+   /separators := ' ,'
+   s ? while tab(upto(~separators)) do {
+      w := tab(many(~separators))
+      suspend w
+      }
+end
+
+procedure app_replace(s, old, new)
+   local r
+
+   r := ""
+   s ? {
+      while r ||:= tab(find(old)) do {
+         r ||:= new
+         move(*old)
+         }
+      return r || tab(0)
+      }
+end
+
+# s as text of an XML file
+procedure app_xml(s)
+   s := app_replace(s, "&", "&amp;")
+   s := app_replace(s, "<", "&lt;")
+   return app_replace(s, ">", "&gt;")
+end
+
+# a size in bytes as people read it
+procedure app_size(n)
+   return if n < 1000000 then (n + 500) / 1000 || " KB"
+          else n / 1000000 || "." || (n % 1000000) / 100000 || " MB"
+end

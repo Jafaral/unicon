@@ -1,0 +1,358 @@
+#
+# ios.icn: unicon -ios, a program as an Xcode project of an iPhone and
+# iPad app
+#
+# targets/ios has for the device's SDK and the simulator's one static
+# library, made with Unicon: the host program, the run-time system and
+# the libraries it needs. The project links the app from it, and puts the
+# package, with fonts, in the app as the directory "package". Xcode signs the app and
+# installs it.
+#
+
+record ios_id(id)
+record ios_settings(list)
+
+#
+# ios_target(): the target
+#
+procedure ios_target()
+   local options, missing
+
+   options := app_options()
+   options["team"] := "value"
+   options["run"] := "flag"
+   missing := table()
+   missing["system"] := "system() runs no program on iOS"
+   missing["exec"] := "exec() runs no program on iOS"
+   missing["fork"] := "fork() starts no process on iOS"
+   missing["fetch"] := "fetch() has no DBM database on iOS"
+   missing["loadfunc"] := "loadfunc() loads no library on iOS"
+   return target("ios", "ios", "--enable-ios", "-ios", options, missing,
+      ios_make)
+end
+
+#
+# ios_make(pkg, dir): write the Xcode project
+#
+procedure ios_make(pkg, dir)
+   local app, conf, sdk, out, icon, name, project, font
+
+   app := app_describe(pkg, '-') | fail
+   ios_version(app["version"]) |
+      app_stop("-version ", app["version"], ": give numbers and dots, as in 1.2")
+   conf := app_conf(dir, pkg)
+   out := pkg.out
+   name := ios_name(pkg.name)
+   project := out || "/" || name || ".xcodeproj"
+
+   every sdk := app_words(conf["sdks"]) do
+      app_copy(dir || "/" || sdk, out || "/lib/" || sdk)
+   target_write(pkg, out || "/package") | app_stop("cannot write the package")
+   # the program's own font files stay
+   every font := app_files(dir || "/fonts") do
+      if not stat(out || "/package/fonts/" || font) then
+         app_copy(dir || "/fonts/" || font, out || "/package/fonts/" || font)
+   app_write(out || "/main.c",
+      "/* main() is in lib/<sdk>/libuniconapp.a */\n" ||
+      "typedef int unicon_app;\n")
+   app_write(out || "/Info.plist", ios_plist(app))
+   if \app["icon"] then {
+      icon := out || "/Assets.xcassets/AppIcon.appiconset/icon.png"
+      app_copy(app["icon"], icon)
+      # Xcode takes one size
+      app_try("sips", "-z", "1024", "1024", icon) |
+         iwrite(&errout, "unicon: warning: ", icon, " has to be 1024x1024")
+      app_write(out || "/Assets.xcassets/Contents.json",
+         "{\"info\":{\"author\":\"xcode\",\"version\":1}}\n")
+      app_write(out || "/Assets.xcassets/AppIcon.appiconset/Contents.json",
+         "{\"images\":[{\"filename\":\"icon.png\",\"idiom\":\"universal\"," ||
+         "\"platform\":\"ios\",\"size\":\"1024x1024\"}]," ||
+         "\"info\":{\"author\":\"xcode\",\"version\":1}}\n")
+      }
+   app_write(project || "/project.pbxproj",
+      ios_project(app, conf, pkg.options["team"], name))
+   iwrite(&errout, project, ": open it in Xcode, choose the iPad or iPhone, ",
+      "and press Run")
+   if \pkg.options["run"] then
+      ios_run(out, app, name)
+   app_clean()
+   return
+end
+
+# the program's name with only what the name of an executable may have
+procedure ios_name(prog)
+   local s
+
+   s := ""
+   prog ? while tab(upto(&letters ++ &digits ++ '_-')) do
+      s ||:= tab(many(&letters ++ &digits ++ '_-'))
+   return if *s = 0 then "app" else s
+end
+
+procedure ios_plist(app)
+   local landscape, portrait, down, phone, pad, k
+
+   k := "\t\t<string>UIInterfaceOrientation"
+   landscape := k || "LandscapeLeft</string>\n" ||
+      k || "LandscapeRight</string>\n"
+   portrait := k || "Portrait</string>\n"
+   down := k || "PortraitUpsideDown</string>\n"
+   case app["orientation"] of {
+      "landscape": phone := pad := landscape
+      "portrait":  { phone := portrait; pad := portrait || down }
+      default:     { phone := portrait || landscape
+                     pad := portrait || down || landscape }
+      }
+   return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" ||
+      "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" " ||
+      "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n" ||
+      "<plist version=\"1.0\">\n<dict>\n" ||
+      ios_key("CFBundleDevelopmentRegion", "en") ||
+      ios_key("CFBundleDisplayName", app["name"]) ||
+      ios_key("CFBundleExecutable", "$(EXECUTABLE_NAME)") ||
+      ios_key("CFBundleIdentifier", "$(PRODUCT_BUNDLE_IDENTIFIER)") ||
+      ios_key("CFBundleInfoDictionaryVersion", "6.0") ||
+      ios_key("CFBundleName", app["name"]) ||
+      ios_key("CFBundlePackageType", "APPL") ||
+      ios_key("CFBundleShortVersionString", app["version"]) ||
+      ios_key("CFBundleVersion", app["build"]) ||
+      (ios_key("LSApplicationCategoryType", ios_category(\app["category"])) |
+       "") ||
+      "\t<key>LSRequiresIPhoneOS</key>\n\t<true/>\n" ||
+      "\t<key>UIFileSharingEnabled</key>\n\t<true/>\n" ||
+      "\t<key>LSSupportsOpeningDocumentsInPlace</key>\n\t<true/>\n" ||
+      "\t<key>UIApplicationSupportsIndirectInputEvents</key>\n\t<true/>\n" ||
+      "\t<key>UILaunchScreen</key>\n\t<dict/>\n" ||
+      "\t<key>UIRequiredDeviceCapabilities</key>\n\t<array>\n" ||
+      "\t\t<string>arm64</string>\n\t\t<string>opengles-3</string>\n" ||
+      "\t</array>\n" ||
+      "\t<key>UIRequiresFullScreen</key>\n\t<true/>\n" ||
+      "\t<key>UIStatusBarHidden</key>\n\t" ||
+      (if app["immersive"] === "yes" then "<true/>" else "<false/>") || "\n" ||
+      "\t<key>UIViewControllerBasedStatusBarAppearance</key>\n\t<false/>\n" ||
+      "\t<key>UISupportedInterfaceOrientations</key>\n\t<array>\n" ||
+      phone || "\t</array>\n" ||
+      "\t<key>UISupportedInterfaceOrientations~ipad</key>\n\t<array>\n" ||
+      pad || "\t</array>\n</dict>\n</plist>\n"
+end
+
+# the App Store's name for a kind of apps (see app_categories())
+procedure ios_category(s)
+   return "public.app-category." || case s of {
+      "game":   "games"
+      "audio":  "music"
+      "image":  "photography"
+      "social": "social-networking"
+      "maps":   "navigation"
+      default:  s
+      }
+end
+
+procedure ios_key(k, v)
+   return "\t<key>" || k || "</key>\n\t<string>" || app_xml(v) || "</string>\n"
+end
+
+#
+# The project file.  Its objects have the names 1 to 21, written as the 24
+# hexadecimal digits that Xcode uses.
+#
+procedure ios_project(app, conf, team, name)
+   local s, l, icon
+
+   icon := app["icon"]
+   s := "// !$*UTF8*$!\n{\n\tarchiveVersion = 1;\n\tclasses = {\n\t};\n" ||
+      "\tobjectVersion = 54;\n\tobjects = {\n"
+
+   # the files, and what the target does with them
+   s ||:= ios_object(1, "PBXFileReference", ["lastKnownFileType", "sourcecode.c.c",
+      "path", "main.c", "sourceTree", "<group>"])
+   s ||:= ios_object(2, "PBXFileReference", ["lastKnownFileType", "folder",
+      "path", "package", "sourceTree", "<group>"])
+   s ||:= ios_object(3, "PBXFileReference", ["explicitFileType",
+      "wrapper.application", "includeInIndex", 0, "path", name || ".app",
+      "sourceTree", "BUILT_PRODUCTS_DIR"])
+   s ||:= ios_object(4, "PBXFileReference", ["lastKnownFileType",
+      "text.plist.xml", "path", "Info.plist", "sourceTree", "<group>"])
+   s ||:= ios_object(5, "PBXBuildFile", ["fileRef", ios_ref(1)])
+   s ||:= ios_object(6, "PBXBuildFile", ["fileRef", ios_ref(2)])
+   if \icon then {
+      s ||:= ios_object(7, "PBXFileReference", ["lastKnownFileType",
+         "folder.assetcatalog", "path", "Assets.xcassets",
+         "sourceTree", "<group>"])
+      s ||:= ios_object(8, "PBXBuildFile", ["fileRef", ios_ref(7)])
+      }
+   s ||:= ios_object(9, "PBXGroup", ["children",
+      [ios_ref(2), ios_ref(1), ios_ref(4)] ||| (if \icon then [ios_ref(7)] else []) |||
+         [ios_ref(3)], "sourceTree", "<group>"])
+   s ||:= ios_object(10, "PBXSourcesBuildPhase", ["buildActionMask", 2147483647,
+      "files", [ios_ref(5)], "runOnlyForDeploymentPostprocessing", 0])
+   s ||:= ios_object(11, "PBXFrameworksBuildPhase", ["buildActionMask",
+      2147483647, "files", [], "runOnlyForDeploymentPostprocessing", 0])
+   s ||:= ios_object(12, "PBXResourcesBuildPhase", ["buildActionMask",
+      2147483647, "files", [ios_ref(6)] ||| (if \icon then [ios_ref(8)] else []),
+      "runOnlyForDeploymentPostprocessing", 0])
+
+   # the target and the project
+   s ||:= ios_object(13, "PBXNativeTarget", ["buildConfigurationList", ios_ref(16),
+      "buildPhases", [ios_ref(10), ios_ref(11), ios_ref(12)], "buildRules", [],
+      "dependencies", [], "name", name, "productName", name,
+      "productReference", ios_ref(3),
+      "productType", "com.apple.product-type.application"])
+   s ||:= ios_object(14, "PBXProject", ["buildConfigurationList", ios_ref(19),
+      "compatibilityVersion", "Xcode 12.0", "developmentRegion", "en",
+      "hasScannedForEncodings", 0, "knownRegions", ["en", "Base"],
+      "mainGroup", ios_ref(9), "projectDirPath", "", "projectRoot", "",
+      "targets", [ios_ref(13)]])
+
+   # the settings
+   l := ["$(inherited)", "-luniconapp", "-Wl,-u,_main",
+      "-Wl,-stack_size,0x1000000"]
+   every put(l, app_words(conf["libs"], ' '))
+   l := ["ARCHS[sdk=iphoneos*]", "arm64",
+      "ARCHS[sdk=iphonesimulator*]", conf["simulator"],
+      "CODE_SIGN_STYLE", "Automatic",
+      "DEVELOPMENT_TEAM", \team | "",
+      "ENABLE_BITCODE", "NO",
+      "ENABLE_DEBUG_DYLIB", "NO",
+      "GENERATE_INFOPLIST_FILE", "NO",
+      "INFOPLIST_FILE", "Info.plist",
+      "LIBRARY_SEARCH_PATHS", "$(SRCROOT)/lib/$(PLATFORM_NAME)",
+      "OTHER_LDFLAGS", l,
+      "SUPPORTED_PLATFORMS", conf["sdks"],
+      "PRODUCT_BUNDLE_IDENTIFIER", app["id"],
+      "PRODUCT_NAME", name,
+      "TARGETED_DEVICE_FAMILY", "1,2"]
+   if \icon then
+      l |||:= ["ASSETCATALOG_COMPILER_APPICON_NAME", "AppIcon"]
+   s ||:= ios_configurations(16, l, [], [])
+   s ||:= ios_configurations(19, ["ALWAYS_SEARCH_USER_PATHS", "NO",
+      "IPHONEOS_DEPLOYMENT_TARGET", conf["min"], "SDKROOT", "iphoneos"],
+      ["DEBUG_INFORMATION_FORMAT", "dwarf", "GCC_OPTIMIZATION_LEVEL", 0],
+      ["DEBUG_INFORMATION_FORMAT", "dwarf-with-dsym",
+       "VALIDATE_PRODUCT", "YES"])
+   return s || "\t};\n\trootObject = " || ios_value(ios_ref(14)) || ";\n}\n"
+end
+
+#
+# The list n of the configurations Debug, n+1, and Release, n+2, which
+# share the settings all.
+#
+procedure ios_configurations(n, all, debug, release)
+   return ios_object(n, "XCConfigurationList",
+         ["buildConfigurations", [ios_ref(n + 1), ios_ref(n + 2)],
+          "defaultConfigurationIsVisible", 0,
+          "defaultConfigurationName", "Release"]) ||
+      ios_object(n + 1, "XCBuildConfiguration",
+         ["buildSettings", ios_settings(all ||| debug), "name", "Debug"]) ||
+      ios_object(n + 2, "XCBuildConfiguration",
+         ["buildSettings", ios_settings(all ||| release), "name", "Release"])
+end
+
+procedure ios_ref(n)
+   return ios_id(right(n, 24, "0"))
+end
+
+procedure ios_object(n, isa, l)
+   return "\t\t" || ios_value(ios_ref(n)) || " = " ||
+      ios_dictionary(["isa", isa] ||| l, "\t\t") || ";\n"
+end
+
+procedure ios_dictionary(l, indent)
+   local s, i
+
+   s := "{\n"
+   every i := 1 to *l by 2 do
+      s ||:= indent || "\t" || ios_value(l[i]) || " = " ||
+         ios_value(l[i + 1], indent || "\t") || ";\n"
+   return s || indent || "}"
+end
+
+#
+# v as the project file has it.
+#
+procedure ios_value(v, indent)
+   local s
+
+   case type(v) of {
+      "ios_id":       return v.id
+      "ios_settings": return ios_dictionary(v.list, indent)
+      "integer":      return string(v)
+      "list": {
+         s := "(\n"
+         every s ||:= indent || "\t" || ios_value(!v) || ",\n"
+         return s || indent || ")"
+         }
+      }
+   if *v > 0 & not upto(~(&letters ++ &digits ++ '_./'), v) then
+      return v
+   return "\"" || app_replace(app_replace(v, "\\", "\\\\"), "\"", "\\\"") || "\""
+end
+
+#
+# Is s a version as Xcode wants it: up to three integers with dots between
+# them?
+#
+procedure ios_version(s)
+   s ? {
+      tab(many(&digits)) | fail
+      every 1 to 2 do
+         if ="." then tab(many(&digits)) | fail
+      return pos(0)
+      }
+end
+
+#
+# Build the app for the simulator, install it there, start it, and show
+# what it writes.
+#
+procedure ios_run(out, app, name)
+   local f, l, id, i, booted
+
+   app_run("xcodebuild", "-quiet", "-project",
+      out || "/" || name || ".xcodeproj", "-target", name,
+      "-sdk", "iphonesimulator", "-configuration", "Debug", "SYMROOT=build") |
+      app_stop("xcodebuild failed")
+   # the iPad or iPhone simulator that is running, else the last iPad in the
+   # list, which is one of the newest system
+   f := open("xcrun simctl list devices available", "p")
+   while l := read(f) do
+      if find("iPad" | "iPhone", l) then
+         l ? if tab(find("(") + 1) & (i := tab(many(&digits ++ 'ABCDEF-'))) &
+                *i = 36 & =")" then
+               if find("(Booted)", l) then /booted := i
+               else if find("iPad", l) then id := i
+   close(f)
+   if /booted then {
+      \id | app_stop("no simulator found: add one in Xcode")
+      booted := id
+      }
+   ios_show()
+   # boots it if it isn't, and waits until it can take an app
+   app_quiet("xcrun", "simctl", "bootstatus", booted, "-b") |
+      app_stop("the simulator does not start: try it in Xcode")
+   app_run("xcrun", "simctl", "install", booted,
+      out || "/build/Debug-iphonesimulator/" || name || ".app") |
+      app_stop("cannot install the app in the simulator")
+   # it runs until it is interrupted, and unicon with it
+   app_leave()
+   app_run("xcrun", "simctl", "launch", "--console-pty", booted, app["id"]) |
+      app_stop("cannot start the app in the simulator")
+   return
+end
+
+#
+# Open Xcode's window on the simulators: Device Hub since Xcode 27, and the
+# Simulator before it. An app runs without it, out of sight.
+#
+procedure ios_show()
+   local f, dir, app
+
+   f := open("xcode-select -p", "p") | fail
+   dir := read(f)
+   close(f)
+   # dir is Xcode.app/Contents/Developer
+   every app := \dir || ("/../Applications/DeviceHub.app" |
+         "/Applications/Simulator.app") do
+      if stat(app) then
+         return app_run("open", app)
+end
