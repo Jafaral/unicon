@@ -38,12 +38,6 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#sec-keys">2.1 Keys
 </a></li>
-<li class="toc-l2"><a href="#sec-touch">2.2 Touch
-</a></li>
-<li class="toc-l2"><a href="#sec-screen">2.3 The Screen of a Window
-</a></li>
-<li class="toc-l2"><a href="#sec-sensors">2.4 Sensors
-</a></li>
 <li class="toc-l1"><a href="#sec-moving">3. Objects that Move
 </a></li>
 <li class="toc-l2"><a href="#sec-pool">3.1 Pools
@@ -112,7 +106,7 @@ placeholder="Search..." aria-label="Filter section list">
 <p class="report-pdf"><a href="utr34.pdf">pdf</a> | <a href="_sources/utr34.rst.txt">txt</a></p>
 <div class="report-abstract">
 <p class="report-abstract-label">Abstract</p>
-<p>The package graphics3d provides classes for scenes of objects, models and cameras on top of the 3D functions of Unicon, the package game provides what moves them, and the package gui3d provides menus over them. This report describes the parts that games and other moving scenes are made of: a game loop with the state of the keys and of the fingers on a touch screen, objects that move and pools of them, a camera that follows an object and relates points of the scene to pixels, a landscape with a shape and colors of its own that tells how high it is, meshes built from many shapes, obstacles, characters that walk about by themselves, stories told by scripts, whole scenes read from files, and see-through menus.</p>
+<p>The package graphics3d provides classes for scenes of objects, models and cameras on top of the 3D functions of Unicon, the package game provides what moves them, and the package gui3d provides menus over them. This report describes the parts that games and other moving scenes are made of: a game loop with the state of the keys, objects that move and pools of them, a camera that follows an object and relates points of the scene to pixels, a landscape with a shape and colors of its own that tells how high it is, meshes built from many shapes, obstacles, characters that walk about by themselves, stories told by scripts, whole scenes read from files, and see-through menus.</p>
 <p class="report-keywords"><span class="report-keywords-label">Keywords:</span> Unicon, 3D graphics, games, game loop, camera, terrain, animation, package graphics3d, package game, package gui3d, menus, technical report.</p>
 </div>
 <p class="report-organization">Unicon Project<br><a href="http://unicon.org">http://unicon.org</a></p>
@@ -179,108 +173,14 @@ end
 1.1 Summary of Changes
 </h3>
 <p>
-The packages 
+The language and its built-in functions are unchanged. The packages 
 <code>game</code>
  and 
 <code>gui3d</code>
  are new. They and 
 <code>graphics3d</code>
- have these new classes and procedures. Touch screens and sensors add a keyword, a letter of an attribute, two read-only attributes and a function to the language.
+ have these new classes and procedures:
 </p>
-<table>
-<caption>New keyword, attributes and function</caption>
-<thead>
-<tr>
-<th>
-Name
-</th>
-<th>
-What it is
-</th>
-<th>
-Section
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>
-<code>&amp;finger</code>
-</td>
-<td>
-The finger that made the last 
-<code>&amp;lpress</code>
-, 
-<code>&amp;ldrag</code>
- or 
-<code>&amp;lrelease</code>
-, from 1; 0 for a mouse and for all other events
-</td>
-<td>
-<a href="utr34.html#sec-touch">2.2</a>
-</td>
-</tr>
-<tr>
-<td>
-<code>t</code>
- in 
-<code>inputmask</code>
-</td>
-<td>
-Every finger on a touch screen is reported, as a left mouse button of its own
-</td>
-<td>
-<a href="utr34.html#sec-touch">2.2</a>
-</td>
-</tr>
-<tr>
-<td>
-<code>dpi</code>
-</td>
-<td>
-Read-only: the pixels of the window in an inch, an integer
-</td>
-<td>
-<a href="utr34.html#sec-screen">2.3</a>
-</td>
-</tr>
-<tr>
-<td>
-<code>safearea</code>
-</td>
-<td>
-Read-only: the part of the window that is clear of notches, rounded corners and system bars, as 
-<code>WxH+X+Y</code>
-</td>
-<td>
-<a href="utr34.html#sec-screen">2.3</a>
-</td>
-</tr>
-<tr>
-<td>
-<code>getsensor(s)</code>
-</td>
-<td>
-The last values of the sensor 
-<code>s</code>
- of a phone or tablet, 
-<code>&quot;tilt&quot;</code>
-, 
-<code>&quot;acceleration&quot;</code>
-, 
-<code>&quot;rotation&quot;</code>
- or 
-<code>&quot;battery&quot;</code>
-, as a list of reals. Without 
-<code>s</code>
- it generates the names of the sensors that the device has
-</td>
-<td>
-<a href="utr34.html#sec-sensors">2.4</a>
-</td>
-</tr>
-</tbody>
-</table>
 <table>
 <caption>New classes</caption>
 <thead>
@@ -326,50 +226,6 @@ Which keys are held down, and which were just pressed
 </td>
 <td>
 <a href="utr34.html#sec-keys">2.1</a>
-</td>
-</tr>
-<tr>
-<td>
-<code>Touch(w, keys)</code>
-</td>
-<td>
-<code>game</code>
-</td>
-<td>
-The fingers on a touch screen: controls that hold keys down, taps, swipes and a pinch
-</td>
-<td>
-<a href="utr34.html#sec-touch">2.2</a>
-</td>
-</tr>
-<tr>
-<td>
-<code>TouchStick</code>
-</td>
-<td>
-<code>game</code>
-</td>
-<td>
-A stick under a thumb, made by 
-<code>Touch.stick()</code>
-</td>
-<td>
-<a href="utr34.html#sec-touch">2.2</a>
-</td>
-</tr>
-<tr>
-<td>
-<code>TouchButton</code>
-</td>
-<td>
-<code>game</code>
-</td>
-<td>
-A round button that holds a key, made by 
-<code>Touch.button()</code>
-</td>
-<td>
-<a href="utr34.html#sec-touch">2.2</a>
 </td>
 </tr>
 <tr>
@@ -779,9 +635,7 @@ With every event of the window, as
 <code>drag(dx, dy, e)</code>
 </td>
 <td>
-When the mouse moves with a button held down, with the number of pixels it moved. A finger that is on no control of a 
-<code>Touch</code>
- is a mouse here, the one that has been down longest if there are several.
+When the mouse moves with a button held down, with the number of pixels it moved.
 </td>
 </tr>
 <tr>
@@ -901,18 +755,6 @@ The longest step, 0.1 seconds by default.
 </td>
 <td>
 Where the mouse was at its last event.
-</td>
-</tr>
-<tr>
-<td>
-<code>touch</code>
-</td>
-<td>
-The 
-<code>Touch</code>
- of the window, if the program made one (
-<a href="utr34.html#sec-touch">section 2.2</a>
-).
 </td>
 </tr>
 </tbody>
@@ -1048,18 +890,6 @@ A program without a
 ).
 </p>
 <p>
-<code>hold(k)</code>
- holds the key 
-<code>k</code>
- down as the keyboard does, and 
-<code>let_go(k)</code>
- takes one 
-<code>hold(k)</code>
- back. A key is up when the keyboard has let it go and every hold of it was taken back. A control on the screen holds its key this way (
-<a href="utr34.html#sec-touch">section 2.2</a>
-), and so can a program that plays itself.
-</p>
-<p>
 The program below flies a ship. 
 <code>update()</code>
  asks for the keys that are held down, 
@@ -1176,667 +1006,6 @@ end
 <img src="utr34/ship.png" alt="A ship with a burning engine over a grid">
 <figcaption>Figure 1: The ship after a second and a half of up and left.</figcaption>
 </figure>
-<h3 id="sec-touch">
-2.2 Touch
-</h3>
-<p>
-On a touch screen a game is played with the thumbs. A window whose 
-<code>inputmask</code>
- attribute has the letter 
-<code>t</code>
- reports every finger as a pointer of its own: 
-<code>&amp;lpress</code>
- when it goes down, 
-<code>&amp;ldrag</code>
- when it moves and 
-<code>&amp;lrelease</code>
- when it lifts, with 
-<code>&amp;x</code>
- and 
-<code>&amp;y</code>
-. The keyword 
-<code>&amp;finger</code>
- tells the fingers apart. A finger has the lowest number from 1 that is free when it goes down and keeps it until it lifts; a mouse is finger 0. A touch that the system takes away, as when a notification is pulled down or the window loses the input focus, is released at 
-<code>&amp;x</code>
- and 
-<code>&amp;y</code>
- of -1. Without the 
-<code>t</code>
- the first finger is the mouse and the others are ignored.
-</p>
-<p>
-<code>Touch(w, keys)</code>
- is to the fingers what 
-<code>Keys</code>
- is to the keyboard. It sets the 
-<code>t</code>
-, takes every event, and gives the game controls on the screen that hold keys of 
-<code>keys</code>
- down. The game then asks 
-<code>keys.down(&quot;f&quot;)</code>
- and does not care whether the key or the button is held. A 
-<code>GameLoop</code>
- passes its events to the 
-<code>Touch</code>
- in its field 
-<code>touch</code>
-:
-</p>
-<pre><code class="language-unicon">class Game : GameLoop(stick, fire, rocket)
-   method update(dt)
-      local a
-      if keys.down(&quot;f&quot;) then shoot()            # the key or the button
-      if keys.pressed(&quot;d&quot;) then launch()
-      if a := stick.angle() then steer(a, stick.push())
-   end
-initially(w)
-   self.GameLoop.initially(w)
-   touch := Touch(window, keys)
-   stick := touch.stick(&quot;left&quot;, 22, 9)          # ring and knob, in mm
-   fire := touch.button(&quot;f&quot;, 15)                # holds the key f
-   rocket := touch.button(&quot;d&quot;, 11, &quot;tap&quot;)       # one press per arrival
-   fire.place(22, 20)                           # from the right and bottom
-   rocket.place_at(fire, 21, 180)               # 21 mm to its left
-   touch.slide(fire, rocket)
-end
-</code></pre>
-<p>
-Sizes and places are given in millimetres, so that a button is as large under the thumb on a phone as on a tablet; what the methods return is in pixels. How many pixels a millimetre has follows from the window's 
-<code>dpi</code>
- attribute, unless 
-<code>density(d)</code>
- says it. Places are counted from the edges of the window's 
-<code>safearea</code>
-, so no control is under a notch. Both are read again when the window's size changes. Every rule holds for the mouse as well, which is how a game for fingers is tried out on a desktop.
-</p>
-<table>
-<caption>Methods of ``Touch``</caption>
-<thead>
-<tr>
-<th>
-Method
-</th>
-<th>
-What it does
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>
-<code>stick(side, ring, knob)</code>
-</td>
-<td>
-Makes a 
-<code>TouchStick</code>
- on the 
-<code>&quot;left&quot;</code>
- or the 
-<code>&quot;right&quot;</code>
-, with a ring and a knob that many mm across.
-</td>
-</tr>
-<tr>
-<td>
-<code>button(key, size, mode)</code>
-</td>
-<td>
-Makes a 
-<code>TouchButton</code>
-, 
-<code>size</code>
- mm across, that holds 
-<code>key</code>
-. With the mode 
-<code>&quot;hold&quot;</code>
-, the default, the key is down while a finger is on the button; with 
-<code>&quot;tap&quot;</code>
- it is down for the frame in which a finger arrives, so that a thumb that rests on the button presses it once.
-</td>
-</tr>
-<tr>
-<td>
-<code>slide(from, onto, ...)</code>
-</td>
-<td>
-A finger that went down on 
-<code>from</code>
- also sets off the 
-<code>onto</code>
- buttons that it slides to, and holds 
-<code>from</code>
- until it lifts.
-</td>
-</tr>
-<tr>
-<td>
-<code>tap()</code>
-</td>
-<td>
-<code>[x, y]</code>
- of a touch on no control that went down and up within 300 ms and moved less than 2 mm, since the last frame.
-</td>
-</tr>
-<tr>
-<td>
-<code>swipe()</code>
-</td>
-<td>
-<code>[dx, dy]</code>
- in mm of a touch on no control that moved more than 8 mm and lifted within 500 ms, since the last frame.
-</td>
-</tr>
-<tr>
-<td>
-<code>pinch()</code>
-</td>
-<td>
-While two fingers on no control are down, how far apart they are as a ratio of how far they were at first.
-</td>
-</tr>
-<tr>
-<td>
-<code>fingers()</code>
-</td>
-<td>
-A table of the fingers that are down, with 
-<code>[x, y]</code>
- for each.
-</td>
-</tr>
-<tr>
-<td>
-<code>interrupted()</code>
-</td>
-<td>
-Succeeds once after the system took touches away. A game pauses on it.
-</td>
-</tr>
-<tr>
-<td>
-<code>release_all()</code>
-</td>
-<td>
-Lets go of every control and forgets every finger. A 
-<code>GameLoop</code>
- calls it when 
-<code>paused</code>
- changes, so that controls answer only to touches that begin after a pause.
-</td>
-</tr>
-<tr>
-<td>
-<code>mirror(on)</code>
-</td>
-<td>
-The left-handed layout: every control is mirrored about the vertical centre line of the window.
-</td>
-</tr>
-<tr>
-<td>
-<code>scale(f)</code>
-</td>
-<td>
-Makes every control 
-<code>f</code>
- times its size. A button is never less than 9 mm across.
-</td>
-</tr>
-<tr>
-<td>
-<code>mm(x)</code>
-, 
-<code>density(d)</code>
-</td>
-<td>
-The pixels in 
-<code>x</code>
- mm; 
-<code>density(d)</code>
- sets the pixels in a millimetre, and with a null 
-<code>d</code>
- goes back to those of the window.
-</td>
-</tr>
-<tr>
-<td>
-<code>safe()</code>
-</td>
-<td>
-The part of the window that controls are placed in, its safe area, as 
-<code>[x, y, width, height]</code>
-.
-</td>
-</tr>
-<tr>
-<td>
-<code>draw(w)</code>
-</td>
-<td>
-Draws the controls as outlines, dim when idle and bright while touched, in 
-<code>w</code>
- or in the window. In the overlay of a 3D window the outlines stay and each call moves them; a 2D window is drawn on anew.
-</td>
-</tr>
-<tr>
-<td>
-<code>event(e)</code>
-, 
-<code>frame(dt)</code>
-</td>
-<td>
-For a program with a loop of its own: it passes every event to 
-<code>event(e)</code>
-, and calls 
-<code>frame(dt)</code>
- at the end of each frame, before 
-<code>clear_pressed()</code>
- of the keys.
-</td>
-</tr>
-</tbody>
-</table>
-<p>
-A finger belongs to the control that it went down on until it lifts. A press is given to the button under it, to the nearest one if several are; else to a stick whose area it is in and that no finger has; else it is on no control and can be a tap, a swipe or one end of a pinch. Up to five fingers are followed. A key and a button that hold the same name do not let go of each other.
-</p>
-<p>
-A 
-<code>TouchStick</code>
- is a floating stick. Its centre is where the finger lands, and a finger that goes further than the ring drags the ring along, so that a thumb never runs off it. Shortly after the finger has left, the stick is back at its resting place.
-</p>
-<table>
-<caption>Methods of ``TouchStick``</caption>
-<thead>
-<tr>
-<th>
-Method
-</th>
-<th>
-What it does
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>
-<code>angle()</code>
-</td>
-<td>
-Where the stick is pushed to, in degrees counter-clockwise from the x axis of the window: 0 is right and 90 is up. It fails in the dead zone and while no finger has the stick.
-</td>
-</tr>
-<tr>
-<td>
-<code>push()</code>
-</td>
-<td>
-How far it is pushed, from 0.0 to 1.0 at the ring.
-</td>
-</tr>
-<tr>
-<td>
-<code>active()</code>
-, 
-<code>shown()</code>
-</td>
-<td>
-Succeed while a finger has it, and until 0.4 seconds after.
-</td>
-</tr>
-<tr>
-<td>
-<code>place(x, y)</code>
-</td>
-<td>
-Its resting place, in mm from its side of the safe area and from the bottom: 26 and 24 by default.
-</td>
-</tr>
-<tr>
-<td>
-<code>area(x, y, w, h)</code>
-</td>
-<td>
-Where a finger takes the stick, as fractions of the window from its top left corner. By default it is the 45 percent of the width on its side, below the top 15 percent.
-</td>
-</tr>
-<tr>
-<td>
-<code>dead(d)</code>
-, 
-<code>far(d)</code>
-</td>
-<td>
-Nothing is pushed within 
-<code>d</code>
- mm of the centre, 1.5 by default; further than 
-<code>far</code>
-, 6 by default, the stick holds its key.
-</td>
-</tr>
-<tr>
-<td>
-<code>key(name)</code>
-</td>
-<td>
-The key that it holds while pushed far, such as the one of the engine. It holds none by default.
-</td>
-</tr>
-</tbody>
-</table>
-<p>
-Its fields 
-<code>cx</code>
-, 
-<code>cy</code>
- and 
-<code>r</code>
- are the centre and the radius of the ring in pixels, and 
-<code>kx</code>
-, 
-<code>ky</code>
- and 
-<code>kr</code>
- those of the knob, for a game that draws the stick itself.
-</p>
-<table>
-<caption>Methods of ``TouchButton``</caption>
-<thead>
-<tr>
-<th>
-Method
-</th>
-<th>
-What it does
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>
-<code>place(x, y)</code>
-</td>
-<td>
-Its centre, in mm from the right edge of the safe area and from the bottom.
-</td>
-</tr>
-<tr>
-<td>
-<code>place_at(b, d, a)</code>
-</td>
-<td>
-Its centre is 
-<code>d</code>
- mm from that of the button 
-<code>b</code>
-, in the direction 
-<code>a</code>
- degrees counter-clockwise from the x axis.
-</td>
-</tr>
-<tr>
-<td>
-<code>pad(d)</code>
-</td>
-<td>
-It takes a touch up to 
-<code>d</code>
- mm outside its circle, 1.5 by default.
-</td>
-</tr>
-<tr>
-<td>
-<code>held()</code>
-</td>
-<td>
-Succeeds while a finger is on it.
-</td>
-</tr>
-<tr>
-<td>
-<code>arrived()</code>
-</td>
-<td>
-Succeeds if a finger went down on it or slid onto it in this frame.
-</td>
-</tr>
-<tr>
-<td>
-<code>enable(flag)</code>
-</td>
-<td>
-With a null 
-<code>flag</code>
- it takes no touch, as during a cool-down, until it is enabled again.
-</td>
-</tr>
-<tr>
-<td>
-<code>refused()</code>
-</td>
-<td>
-Succeeds if a finger arrived in this frame while it was not enabled.
-</td>
-</tr>
-</tbody>
-</table>
-<p>
-Its fields 
-<code>x</code>
-, 
-<code>y</code>
- and 
-<code>r</code>
- are its centre and radius in pixels.
-</p>
-<p>
-The program below is the ship of 
-<a href="utr34.html#sec-keys">section 2.1</a>
- for two thumbs. The stick turns it, and the button holds the 
-<code>up</code>
- key, which is its engine on a keyboard too. A tap on the scene pauses it, and so does a touch that is taken away.
-</p>
-<pre><code class="language-unicon"># touch.icn - fly a ship with a stick and a button on the screen.  The
-# stick turns it, the button or the up key is its engine, a tap on the
-# scene pauses and q ends it.  A mouse does for a finger.
-#
-#    touch [out.png]     draw one frame into a file, or fly
-#
-import graphics3d, game
-
-class Flight : GameLoop(ship, cam, stick, engine, hud)
-
-   method update(dt)
-      local a, h, v
-      # the stick turns the ship to its side, the further the faster
-      if a := stick.angle() then
-         ship.orientation_angles.addxyz(0, -90 * stick.push() * cos(dtor(a)) * dt, 0)
-      h := dtor(ship.orientation_angles.y)
-      v := ship.velocity
-      if keys.down(&quot;up&quot;) then                   # the key or the button
-         v.addxyz(20 * sin(h) * dt, 0, 20 * cos(h) * dt)
-      v.mul(exp(-0.8 * dt))
-      ship.step(dt)
-      cam.follow(ship, dt, 0.6)
-   end
-
-   method event(e)
-      case e of {
-         &quot;q&quot;: quit()
-         &amp;lrelease: if touch.tap() then paused := if /paused then 1 else &amp;null
-         }
-      if touch.interrupted() then paused := 1
-   end
-
-   method draw()
-      touch.draw(hud)
-      Refresh(window)
-   end
-
-initially(w)
-   self.GameLoop.initially(w)
-   ship := Ship(&quot;ship&quot;)
-   ship.set_locationxyz(0.0, 1.5, 0.0)
-   ship.render()
-   cam := Camera()
-   cam.distance := 4.5
-   hud := Clone(window, &quot;overlay=on&quot;)
-   touch := Touch(window, keys)
-   stick := touch.stick(&quot;left&quot;, 22, 9)
-   stick.place(20, 18)
-   engine := touch.button(&quot;up&quot;, 15)
-   engine.place(22, 20)
-end
-
-# what flies, facing along the z axis
-class Ship : MovingObject3D()
-   method render_details()
-      MeshBuilder(&quot;#d8dde6&quot;).
-         triangle(0, 0.3, 1.6, -0.5, 0, -0.9, 0.5, 0, -0.9).
-         triangle(0, 0.3, 1.6, 0, 0.6, -0.9, -0.5, 0, -0.9).
-         triangle(0, 0.3, 1.6, 0.5, 0, -0.9, 0, 0.6, -0.9).
-         color(&quot;#c8452e&quot;).
-         triangle(0.2, 0.1, 0.5, 1.5, 0, -1.0, 0.3, 0.1, -0.8).
-         triangle(-0.2, 0.1, 0.5, -0.3, 0.1, -0.8, -1.5, 0, -1.0).draw()
-   end
-initially(name)
-   self.MovingObject3D.initially(name)
-end
-
-procedure main(argv)
-   local game, i
-   &amp;window := open(&quot;Touch&quot;, &quot;gl&quot;, &quot;size=640,360&quot;, &quot;fovangle=50&quot;, &quot;gamma=1.0&quot;,
-                   &quot;resize=on&quot;) | stop(&quot;no 3D window: &quot;, &amp;errortext)
-   WAttrib(&quot;buffer=on&quot;)             # each frame is shown by Refresh()
-   WAttrib(&quot;light0=on, ambient #606878; diffuse #a8a49c; from 0.6,0.9,-0.6&quot;)
-   Skybox(&quot;#101830&quot;, &quot;#506890&quot;, &quot;#182030&quot;)
-   Fog(&quot;#506890&quot;, 40, 120)
-   Fg(&quot;emission #4f88bc; diffuse black; ambient black&quot;)
-   every i := -200 to 200 by 5 do {
-      DrawLine(i, 0, -200, i, 0, 200)
-      DrawLine(-200, 0, i, 200, 0, i)
-      }
-   Fg(&quot;emission black; diffuse white; ambient white&quot;)
-   game := Flight()
-   if *argv &gt; 0 then {
-      # one finger pushes the stick up and to the right, another is on
-      # the button, for a second and a half
-      put(Pending(), &amp;lpress, ior(100, ishift(1, 19)), 270,
-          &amp;ldrag, ior(125, ishift(1, 19)), 245,
-          &amp;lpress, ior(560, ishift(2, 19)), 285)
-      game.frame()
-      every 1 to 45 do game.update(1 / 30.0)
-      game.draw()
-      WriteImage(argv[1]) | stop(&quot;cannot write &quot;, argv[1])
-      }
-   else game.run()
-end
-</code></pre>
-<figure class="figure" id="figure-figure-2-one-finger-pushes-the-stick-up-and-to-the-right-another-holds-the-button">
-<img src="utr34/touch.png" alt="A ship over a grid, a stick at the lower left and a button at the lower right">
-<figcaption>Figure 2: One finger pushes the stick up and to the right, another holds the button.</figcaption>
-</figure>
-<h3 id="sec-screen">
-2.3 The Screen of a Window
-</h3>
-<p>
-Two attributes of a window say what a program needs to know of the screen it is on, and 
-<code>Touch</code>
- goes by them. They can only be read; to set one is run-time error 147, as for 
-<code>displaywidth</code>
-, and error 145 in 
-<code>open()</code>
-.
-</p>
-<p>
-<code>WAttrib(w, &quot;dpi&quot;)</code>
- is the number of the window's pixels in an inch, an integer. It is nominal, the size that the system wants things to look, not a measure of the glass: 96 times the display's scale with SDL graphics, the resource 
-<code>Xft.dpi</code>
- or else 96 on X11, and the setting of the display on Windows.
-</p>
-<p>
-<code>WAttrib(w, &quot;safearea&quot;)</code>
- is the part of the window that is clear of notches, rounded corners and system bars, as 
-<code>WxH+X+Y</code>
-, the form of 
-<code>geometry</code>
-. On a desktop it is the whole window.
-</p>
-<h3 id="sec-sensors">
-2.4 Sensors
-</h3>
-<p>
-<code>getsensor(s)</code>
- returns the last values of a sensor as a list of reals.
-</p>
-<table>
-<caption>Sensors</caption>
-<thead>
-<tr>
-<th>
-Name
-</th>
-<th>
-Values
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>
-<code>&quot;tilt&quot;</code>
-</td>
-<td>
-How the device is held, two angles in degrees. The first, from -90 to 90, is 0 when the left and right side of the screen are at one height, and grows as the right side goes down. The second is 0 when the device lies on its back, 90 when it stands upright, and beyond that when it leans over the user
-</td>
-</tr>
-<tr>
-<td>
-<code>&quot;acceleration&quot;</code>
-</td>
-<td>
-Meters per second squared along x, y and z. It includes gravity: a device that lies on its back has 9.8 along z
-</td>
-</tr>
-<tr>
-<td>
-<code>&quot;rotation&quot;</code>
-</td>
-<td>
-The speed at which the device turns about x, y and z, in degrees per second, positive when counter-clockwise as seen from the positive end of the axis
-</td>
-</tr>
-<tr>
-<td>
-<code>&quot;battery&quot;</code>
-</td>
-<td>
-The charge in percent, then 1.0 if the device is plugged in and 0.0 if it is not
-</td>
-</tr>
-</tbody>
-</table>
-<p>
-The axes are those of the screen as the user sees it, x to the right, y up and z toward the user, and turn with the picture when the system turns it.
-</p>
-<pre><code class="language-text">if t := getsensor(&quot;tilt&quot;) then
-   ship.turn(t[1] / 30)          # steer by turning the phone
-</code></pre>
-<p>
-Angles for steering forward and back are best taken from the way the user holds the device at the start. 
-<code>tilt</code>
- follows a change within a tenth of a second, so that a shake does not count as tilt.
-</p>
-<p>
-<code>getsensor()</code>
- generates the names of the sensors that the device has. 
-<code>getsensor(s)</code>
- fails if it does not have 
-<code>s</code>
-, or has no value yet. A sensor starts at its first use, which waits up to a quarter of a second for a value; a program asks again in each round of its loop. A value that is not a string is run-time error 103.
-</p>
-<p>
-Sensors are read with SDL graphics, where SDL finds them: on Windows and on phones. Other systems have none, and there the function fails. The battery is that of a laptop too, and the system is asked for it at most once in a second. Location, camera and microphone are not sensors in this sense.
-</p>
 <h2 id="sec-moving">
 3. Objects that Move
 </h2>
@@ -2124,9 +1293,9 @@ procedure main(argv)
    else game.run()
 end
 </code></pre>
-<figure class="figure" id="figure-figure-3-the-fountain-after-three-seconds">
+<figure class="figure" id="figure-figure-2-the-fountain-after-three-seconds">
 <img src="utr34/fountain.png" alt="Boxes, balls and cones that fly up and fall down">
-<figcaption>Figure 3: The fountain after three seconds.</figcaption>
+<figcaption>Figure 2: The fountain after three seconds.</figcaption>
 </figure>
 <h2 id="sec-camera">
 4. The Camera
@@ -2368,9 +1537,9 @@ procedure draw_car(o)
    m.draw()
 end
 </code></pre>
-<figure class="figure" id="figure-figure-4-follow-as-it-is-and-after-orbit-and-zoom">
+<figure class="figure" id="figure-figure-3-follow-as-it-is-and-after-orbit-and-zoom">
 <img src="utr34/views.png" alt="A car on a road from four sides">
-<figcaption>Figure 4: follow() as it is, and after orbit() and zoom().</figcaption>
+<figcaption>Figure 3: follow() as it is, and after orbit() and zoom().</figcaption>
 </figure>
 <h3 id="sec-screen">
 4.1 Points and Pixels
@@ -2516,9 +1685,9 @@ procedure main(argv)
    else game.run()
 end
 </code></pre>
-<figure class="figure" id="figure-figure-5-names-from-to-screen-and-flags-from-ground-at">
+<figure class="figure" id="figure-figure-4-names-from-to-screen-and-flags-from-ground-at">
 <img src="utr34/labels.png" alt="A tower, a tent and a well with their names, and two flags">
-<figcaption>Figure 5: Names from to_screen(), and flags from ground_at().</figcaption>
+<figcaption>Figure 4: Names from to_screen(), and flags from ground_at().</figcaption>
 </figure>
 <h2 id="sec-land">
 5. The Land
@@ -2719,9 +1888,9 @@ procedure tone(x, y, z, slope)
           else mixcolor(&quot;#5f8f3a&quot;, &quot;#3c5f33&quot;, y / 15.0) # grass
 end
 </code></pre>
-<figure class="figure" id="figure-figure-6-an-island-of-193-by-193-points">
+<figure class="figure" id="figure-figure-5-an-island-of-193-by-193-points">
 <img src="utr34/island.png" alt="A mountainous island in a blue sea">
-<figcaption>Figure 6: An island of 193 by 193 points.</figcaption>
+<figcaption>Figure 5: An island of 193 by 193 points.</figcaption>
 </figure>
 <h3 id="sec-noise">
 5.1 Noise and Colors
@@ -2794,9 +1963,9 @@ procedure map_color(h)
           else mixcolor(&quot;#8a6f45&quot;, &quot;white&quot;, (h - 0.65) / 0.2)
 end
 </code></pre>
-<figure class="figure" id="figure-figure-7-the-same-place-with-more-and-more-octaves">
+<figure class="figure" id="figure-figure-6-the-same-place-with-more-and-more-octaves">
 <img src="utr34/octaves.png" alt="Four gray patterns with more and more detail, and four maps">
-<figcaption>Figure 7: The same place with more and more octaves.</figcaption>
+<figcaption>Figure 6: The same place with more and more octaves.</figcaption>
 </figure>
 <h2 id="sec-mesh">
 6. Meshes of Many Shapes
@@ -3057,9 +2226,9 @@ procedure tree(m, x, z, s)
    m.ball(x, 2.1 * s, z, 1.0 * s, 1.3 * s, 1.0 * s, 10)
 end
 </code></pre>
-<figure class="figure" id="figure-figure-8-the-village-has-12500-triangles-in-a-single-mesh">
+<figure class="figure" id="figure-figure-7-the-village-has-12500-triangles-in-a-single-mesh">
 <img src="utr34/village.png" alt="Houses around a church, among trees">
-<figcaption>Figure 8: The village has 12500 triangles in a single mesh.</figcaption>
+<figcaption>Figure 7: The village has 12500 triangles in a single mesh.</figcaption>
 </figure>
 <h2 id="sec-obstacles">
 7. Obstacles
@@ -3235,9 +2404,9 @@ procedure main(argv)
    else Event(w)
 end
 </code></pre>
-<figure class="figure" id="figure-figure-9-the-paths-of-nine-balls-between-rocks">
+<figure class="figure" id="figure-figure-8-the-paths-of-nine-balls-between-rocks">
 <img src="utr34/paths.png" alt="Lines from left to right that bend around gray circles">
-<figcaption>Figure 9: The paths of nine balls between rocks.</figcaption>
+<figcaption>Figure 8: The paths of nine balls between rocks.</figcaption>
 </figure>
 <h2 id="sec-actor">
 8. Characters
@@ -3627,9 +2796,9 @@ procedure main(argv)
    else game.run()
 end
 </code></pre>
-<figure class="figure" id="figure-figure-10-the-robot-in-front-waves-at-the-two-that-pass">
+<figure class="figure" id="figure-figure-9-the-robot-in-front-waves-at-the-two-that-pass">
 <img src="utr34/robots.png" alt="Five robots and three crates, one robot waving">
-<figcaption>Figure 10: The robot in front waves at the two that pass.</figcaption>
+<figcaption>Figure 9: The robot in front waves at the two that pass.</figcaption>
 </figure>
 <p>
 The hero of a game goes where the player steers it. 
@@ -4192,9 +3361,9 @@ procedure main(argv)
    else game.run()
 end
 </code></pre>
-<figure class="figure" id="figure-figure-11-the-first-wave-a-note-at-the-top-and-a-line-that-is-said">
+<figure class="figure" id="figure-figure-10-the-first-wave-a-note-at-the-top-and-a-line-that-is-said">
 <img src="utr34/briefing.png" alt="A ship, rocks ahead of it, a line at the top and one at the bottom">
-<figcaption>Figure 11: The first wave: a note at the top, and a line that is said.</figcaption>
+<figcaption>Figure 10: The first wave: a note at the top, and a line that is said.</figcaption>
 </figure>
 <h2 id="sec-world">
 10. Scenes
@@ -5289,9 +4458,9 @@ procedure main(argv)
    else game.run()
 end
 </code></pre>
-<figure class="figure" id="figure-figure-12-the-guard-asks-and-the-story-waits-for-a-key">
+<figure class="figure" id="figure-figure-11-the-guard-asks-and-the-story-waits-for-a-key">
 <img src="utr34/watch.png" alt="Robots among houses and trees, and a question with two answers">
-<figcaption>Figure 12: The guard asks, and the story waits for a key.</figcaption>
+<figcaption>Figure 11: The guard asks, and the story waits for a key.</figcaption>
 </figure>
 <h2 id="sec-menu">
 11. Menus
@@ -5786,9 +4955,9 @@ procedure main(args)
    WriteImage(args[1])
 end
 </code></pre>
-<figure class="figure" id="figure-figure-13-the-ring-and-a-small-one-over-the-cube-both-menus-open">
+<figure class="figure" id="figure-figure-12-the-ring-and-a-small-one-over-the-cube-both-menus-open">
 <img src="utr34/menus.png" alt="A ring and a cube on a green field, with a see-through menu over">
-<figcaption>Figure 13: the ring and a small one over the cube Both menus open.</figcaption>
+<figcaption>Figure 12: the ring and a small one over the cube Both menus open.</figcaption>
 </figure>
 <h3 id="sec-menu-rtl">
 11.1 Menus from Right to Left
@@ -5892,9 +5061,9 @@ procedure filled(menu, words)
    return menu
 end
 </code></pre>
-<figure class="figure" id="figure-figure-14-the-one-at-the-right-is-in-arabic-and-is-its-mirror-image-the-same-menu-from-left-to-right-and-from-right-to-left">
+<figure class="figure" id="figure-figure-13-the-one-at-the-right-is-in-arabic-and-is-its-mirror-image-the-same-menu-from-left-to-right-and-from-right-to-left">
 <img src="utr34/directions.png" alt="Two menus with the same rows. The one at the left is in English,">
-<figcaption>Figure 14: the one at the right is in Arabic and is its mirror image. The same menu from left to right and from right to left.</figcaption>
+<figcaption>Figure 13: the one at the right is in Arabic and is its mirror image. The same menu from left to right and from right to left.</figcaption>
 </figure>
 <h2 id="sec-diffs">
 12. Differences in Existing Classes
@@ -6144,15 +5313,15 @@ procedure golden(i)
    return g
 end
 </code></pre>
-<figure class="figure" id="figure-figure-15-the-first-frame-of-the-game">
+<figure class="figure" id="figure-figure-14-the-first-frame-of-the-game">
 <img src="utr34/hills.png" alt="A red ball and golden ones on green hills with trees">
-<figcaption>Figure 15: The first frame of the game.</figcaption>
+<figcaption>Figure 14: The first frame of the game.</figcaption>
 </figure>
 <h2 id="14-tests">
 14. Tests
 </h2>
 <p>
-Seven programs of the OpenGL test suite cover the packages. The first needs no window: it checks vectors, noise, the state of the keys, the height and the normals of the land under a location and a scaling, obstacles, the geometry of the camera, the orientation of every triangle of a mesh, and the motion of objects and characters. The second runs a game loop with events, and checks land, meshes, moving objects, a pool and an animated character by the pixels where the camera says they are. The third plays scripts: their order and their time, what they wait for and are told, who speaks when, questions, notes, and a look of its own. The fourth reads scenes from files, right and wrong ones, with models, lamps and words of the program, changes the light and the air, and goes from one scene to the next in a script. The fifth uses menus with keys, clicks and the wheel, and checks where they open, what they return and when they hide. The sixth steers an actor around boxes and up slopes, with strides and footfalls, and checks where a camera stands among obstacles. they open, what they return and when they hide. The seventh plays the controls of a touch screen with the mouse and with up to six fingers whose events it puts on the queue of the window: the layout at two densities, mirrored and scaled, buttons that hold and that tap, a finger that slides from one to another, the stick, taps, swipes, a pinch, a key and a button that hold the same name, touches that are taken away, a pause, and the outlines in a 2D window and in an overlay.
+Six programs of the OpenGL test suite cover the packages. The first needs no window: it checks vectors, noise, the state of the keys, the height and the normals of the land under a location and a scaling, obstacles, the geometry of the camera, the orientation of every triangle of a mesh, and the motion of objects and characters. The second runs a game loop with events, and checks land, meshes, moving objects, a pool and an animated character by the pixels where the camera says they are. The third plays scripts: their order and their time, what they wait for and are told, who speaks when, questions, notes, and a look of its own. The fourth reads scenes from files, right and wrong ones, with models, lamps and words of the program, changes the light and the air, and goes from one scene to the next in a script. The fifth uses menus with keys, clicks and the wheel, and checks where they open, what they return and when they hide. The sixth steers an actor around boxes and up slopes, with strides and footfalls, and checks where a camera stands among obstacles.
 </p>
 <h2 id="references">
 References
