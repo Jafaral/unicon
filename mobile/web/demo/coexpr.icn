@@ -1,0 +1,74 @@
+#
+# coexpr.icn - co-expressions in a web page: generators in lock step,
+# coroutines that pass values both ways, a sieve in which every prime
+# is a co-expression, and the time that an activation takes
+#
+procedure main()
+   local letters, squares, c, primes, source, p, i, n, t, L, sum
+
+   write("In lock step:")
+   letters := create !"unicon"
+   squares := create (i := seq(), i * i)
+   while write("   ", @letters, " ", right(@squares, 3))
+
+   write("\nPassing values both ways:")
+   c := create partner(&main)
+   n := 1
+   every 1 to 4 do {
+      p := n @ c
+      write("   sent ", n, ", got ", p)
+      n := p + 1
+      }
+
+   write("\nA sieve, one co-expression for each prime:")
+   source := create 2 to 230
+   primes := 0
+   writes("  ")
+   while p := @source do {
+      writes(" ", p)
+      primes +:= 1
+      source := sieve(source, p)
+      }
+   write("\n   ", primes, " primes")
+
+   write("\nA thousand at the same time:")
+   L := list(1000)
+   every i := 1 to *L do L[i] := create i to i + 1
+   sum := 0
+   every 1 to 2 do every sum +:= @!L
+   write("   sum ", sum)
+
+   L := &null
+   collect()
+   n := 100000
+   c := create |1
+   t := now()
+   every 1 to n do @c
+   t := now() - t
+   write("\n", n, " activations: ", integer(t), " ms, ",
+      integer(t * 1000000 / n), " nanoseconds each")
+end
+
+# answers each number with its double
+procedure partner(who)
+   local x
+   x := 2
+   repeat x := (2 * x) @ who
+end
+
+procedure sieve(source, p)
+   return create not_multiples(source, p)
+end
+
+procedure not_multiples(source, p)
+   local n
+   while n := @source do
+      if n % p ~= 0 then suspend n
+end
+
+# milliseconds
+procedure now()
+   local t
+   t := gettimeofday()
+   return t.sec * 1000.0 + t.usec / 1000.0
+end

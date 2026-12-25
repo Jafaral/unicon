@@ -660,8 +660,11 @@ PLUGIN_LDFLAGS
 GL_LDFLAGS
 GL_CFLAGS
 JV_LDFLAGS
+TARGET_OPTIONS
+TARGETS
 NATIVE_UNICON
 LIBUNICON_LIBS
+LIBUNICON_SO
 LIBUNICON_CFLAGS
 LIBUNICON
 PLUGINS
@@ -740,6 +743,9 @@ CPPFLAGS
 LDFLAGS
 CFLAGS
 CC
+ios_tools
+android_tools
+web_tools
 host_os
 host_vendor
 host_cpu
@@ -807,6 +813,9 @@ enable_audio
 enable_voip
 enable_plugins
 enable_libunicon
+enable_web
+enable_android
+enable_ios
 enable_iconc
 enable_stdc
 enable_iconcurrency
@@ -1511,6 +1520,15 @@ Optional Features:
   --enable-libunicon      Also build libunicon, the run-time system as a
                           library that C programs and other languages call
                           (iconx is unaffected)
+  --enable-web[=DIR]      Also build what unicon -web needs to make web pages;
+                          DIR has the tools that mobile/web/tools.sh installs
+                          (default ~/.unicon/web)
+  --enable-android[=DIR]  Also build what unicon -apk needs to make Android
+                          apps; DIR has the tools that mobile/android/tools.sh
+                          installs (default ~/.unicon/android)
+  --enable-ios[=DIR]      Also build what unicon -ios needs to make iPhone and
+                          iPad apps, on a Mac; DIR has the tools that
+                          mobile/ios/tools.sh installs (default ~/.unicon/ios)
   --disable-iconc         Don't build Unicon Compiler (Iconc/Uniconc)
   --disable-stdc          Disable the default std C compiler option
   --disable-iconcurrency  No thread support in the Unicon compiler (default:
@@ -3521,6 +3539,10 @@ printf "%s\n" "#define PPC64 1" >>confdefs.h
 printf "%s\n" "#define PPC 1" >>confdefs.h
 
         ;;
+    *wasm64*)
+        unicon_cpu="wasm_64"
+        ARCHBITS="64"
+        ;;
     *)
         unicon_cpu="$host_cpu"
         ARCHBITS="64"
@@ -3636,6 +3658,37 @@ printf "%s\n" "#define UNIX 1" >>confdefs.h
 
 
 printf "%s\n" "#define MacOS 1" >>confdefs.h
+
+        ;;
+     *ios*)
+        # iOS and iPadOS (--host=aarch64-apple-ios): the same kernel, C
+        # library and object format as macOS, so the build follows the
+        # macOS cases; unicon_ios marks what differs.  The simulator is
+        # the same host with the compiler's -target naming it.
+        unicon_os="macos"
+        unicon_ios=yes
+        unicon_osdist=iOS
+
+printf "%s\n" "#define UNIX 1" >>confdefs.h
+
+
+printf "%s\n" "#define MacOS 1" >>confdefs.h
+
+        ;;
+     *emscripten*)
+        # A web page (--host=wasm64-unknown-emscripten): WebAssembly made
+        # by emcc, with its musl C library and its files in memory.
+        unicon_os="emscripten"
+        # GDBM is under version 3 of the GPL, which would then apply to
+        # the page that a program is given out in
+
+printf "%s\n" "#define NoDbm 1" >>confdefs.h
+
+        unicon_osdist=Emscripten
+        # it has getrusage(), which reports no time
+        ac_cv_func_getrusage=no
+
+printf "%s\n" "#define UNIX 1" >>confdefs.h
 
         ;;
      *cygwin* | *mingw* | *msys*)
@@ -3790,6 +3843,64 @@ then :
 else $as_nop
   libunicon=no
 fi
+
+
+# Targets: the systems besides this one that unicon makes programs for.
+# UNI_TARGET(name, option, what) adds --enable-name[=DIR], which builds
+# what unicon needs for its option -option. mobile/name has the scripts
+# (see mobile/build.sh); DIR is where mobile/name/tools.sh put the tools.
+
+targets=
+
+# Check whether --enable-web was given.
+if test ${enable_web+y}
+then :
+  enableval=$enable_web; web_tools=$enableval
+else $as_nop
+  web_tools=no
+fi
+
+if test "x$web_tools" = "xyes" || test "x$web_tools" = "xon"; then
+  web_tools=$HOME/.unicon/web
+fi
+if test "x$web_tools" != "xno"; then
+  targets="$targets web"
+fi
+
+
+
+# Check whether --enable-android was given.
+if test ${enable_android+y}
+then :
+  enableval=$enable_android; android_tools=$enableval
+else $as_nop
+  android_tools=no
+fi
+
+if test "x$android_tools" = "xyes" || test "x$android_tools" = "xon"; then
+  android_tools=$HOME/.unicon/android
+fi
+if test "x$android_tools" != "xno"; then
+  targets="$targets android"
+fi
+
+
+
+# Check whether --enable-ios was given.
+if test ${enable_ios+y}
+then :
+  enableval=$enable_ios; ios_tools=$enableval
+else $as_nop
+  ios_tools=no
+fi
+
+if test "x$ios_tools" = "xyes" || test "x$ios_tools" = "xon"; then
+  ios_tools=$HOME/.unicon/ios
+fi
+if test "x$ios_tools" != "xno"; then
+  targets="$targets ios"
+fi
+
 
 
 # Check whether --enable-iconc was given.
@@ -9768,6 +9879,12 @@ case $unicon_host in
        RLIBS="-ldl "
        DASHX="-x"
 	;;
+     *emscripten*)
+       # WebAssembly's own longjmp(): one through JavaScript would be on
+       # the stack that a co-expression switch leaves (see src/asm).
+       CFLAGS="$CFLAGS -sSUPPORT_LONGJMP=wasm"
+       CXXFLAGS="$CXXFLAGS -sSUPPORT_LONGJMP=wasm"
+	;;
      *windows*)
        EXE=".exe"
        NT="NT"
@@ -11727,6 +11844,42 @@ printf "%s\n" "$uni_cv_func_getdomainname" >&6; }
  if test "x$uni_cv_func_getdomainname" = xyes
 then :
   printf "%s\n" "#define HAVE_GETDOMAINNAME 1" >>confdefs.h
+
+fi
+
+# The iOS SDK marks system() unavailable.
+{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for system in <stdlib.h>" >&5
+printf %s "checking for system in <stdlib.h>... " >&6; }
+if test ${uni_cv_func_system+y}
+then :
+  printf %s "(cached) " >&6
+else $as_nop
+  cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+#include <stdlib.h>
+int
+main (void)
+{
+(void) system;
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_c_try_link "$LINENO"
+then :
+  uni_cv_func_system=yes
+else $as_nop
+  uni_cv_func_system=no
+fi
+rm -f core conftest.err conftest.$ac_objext conftest.beam \
+    conftest$ac_exeext conftest.$ac_ext
+fi
+{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: $uni_cv_func_system" >&5
+printf "%s\n" "$uni_cv_func_system" >&6; }
+ if test "x$uni_cv_func_system" = xyes
+then :
+
+printf "%s\n" "#define HAVE_SYSTEM 1" >>confdefs.h
 
 fi
 
@@ -15454,7 +15607,8 @@ fi
 
   if test "x$harfbuzz_HOME" != "x" ; then
     hb_cflags="-I$harfbuzz_HOME/include/harfbuzz"
-    hb_libs="-L$harfbuzz_HOME/lib -lharfbuzz"
+    # -lm for a static one
+    hb_libs="-L$harfbuzz_HOME/lib -lharfbuzz -lm"
   elif test -n "$PKG_CONFIG" && $PKG_CONFIG --exists harfbuzz ; then
     hb_cflags=`$PKG_CONFIG --cflags harfbuzz`
     hb_libs=`$PKG_CONFIG --libs harfbuzz`
@@ -16710,6 +16864,31 @@ fi
 	  cv_opengl=yes
 	  printf "%s\n" "#define HAVE_LIBGL 1" >>confdefs.h
 
+       elif test "x$sdlgraphics" = "xyes" -a "x$unicon_ios" = "xyes" ; then
+          # iOS: 3D through OpenGL ES 3.0, in the OpenGLES framework
+                 for ac_header in OpenGLES/ES3/gl.h
+do :
+  ac_fn_c_check_header_compile "$LINENO" "OpenGLES/ES3/gl.h" "ac_cv_header_OpenGLES_ES3_gl_h" "$ac_includes_default"
+if test "x$ac_cv_header_OpenGLES_ES3_gl_h" = xyes
+then :
+  printf "%s\n" "#define HAVE_OPENGLES_ES3_GL_H 1" >>confdefs.h
+ cv_opengl=yes
+else $as_nop
+  cv_opengl=no; break
+fi
+
+done
+          if test "x$cv_opengl" = "xyes" ; then
+             cv_libGL=yes
+             printf "%s\n" "#define HAVE_LIBGL 1" >>confdefs.h
+
+
+printf "%s\n" "#define GraphicsGLES 1" >>confdefs.h
+
+             LIBS="$LIBS -framework OpenGLES"
+             # Apple deprecated OpenGL ES; it still works
+             CFLAGS="$CFLAGS -DGLES_SILENCE_DEPRECATION"
+          fi
        elif test "x$sdlgraphics" = "xyes" -a "x$unicon_android" = "xyes" ; then
           # Android: 3D through OpenGL ES 3.0, in libGLESv3
                  for ac_header in GLES3/gl3.h
@@ -16775,6 +16954,31 @@ fi
 printf "%s\n" "#define GraphicsGLES 1" >>confdefs.h
 
              LIBS="$LIBS -lGLESv3"
+          fi
+       elif test "x$sdlgraphics" = "xyes" -a "x$unicon_os" = "xemscripten" ; then
+          # A web page: 3D through WebGL 2, which emcc offers as OpenGL
+          # ES 3.0.  -sFULL_ES3 adds glMapBufferRange(), which WebGL
+          # leaves out.
+                 for ac_header in GLES3/gl3.h
+do :
+  ac_fn_c_check_header_compile "$LINENO" "GLES3/gl3.h" "ac_cv_header_GLES3_gl3_h" "$ac_includes_default"
+if test "x$ac_cv_header_GLES3_gl3_h" = xyes
+then :
+  printf "%s\n" "#define HAVE_GLES3_GL3_H 1" >>confdefs.h
+ cv_opengl=yes
+else $as_nop
+  cv_opengl=no; break
+fi
+
+done
+          if test "x$cv_opengl" = "xyes" ; then
+             cv_libGL=yes
+             printf "%s\n" "#define HAVE_LIBGL 1" >>confdefs.h
+
+
+printf "%s\n" "#define GraphicsGLES 1" >>confdefs.h
+
+             LIBS="$LIBS -lGL -sMAX_WEBGL_VERSION=2 -sFULL_ES3"
           fi
        elif test "x$sdlgraphics" = "xyes" -a "x$unicon_os" = "xmacos" ; then
           # SDL graphics on macOS: 3D through the OpenGL framework
@@ -17818,6 +18022,7 @@ fi
 # program, so it needs concurrency.
 LIBUNICON=
 LIBUNICON_CFLAGS=
+LIBUNICON_SO=
 LIBUNICON_LIBS=
 if test "x$libunicon" = "xyes" || test "x$libunicon" = "xon"; then
   if test "x$concurrency" = "xno"; then
@@ -17831,17 +18036,30 @@ if test "x$libunicon" = "xyes" || test "x$libunicon" = "xon"; then
        # Threads are in its C library.
        LIBUNICON=libunicon
        LIBUNICON_CFLAGS="-fPIC"
+       LIBUNICON_SO="libunicon.$SO"
        ;;
      *linux*|*bsd*)
        LIBUNICON=libunicon
        LIBUNICON_CFLAGS="-fPIC -ftls-model=initial-exec"
+       LIBUNICON_SO="libunicon.$SO"
        LIBUNICON_LIBS="-lpthread"
        ;;
      *)
-       as_fn_error $? "--enable-libunicon is not available on $unicon_host" "$LINENO" 5
+       if test "x$unicon_ios" = "xyes"; then
+         # an iOS app links the static library
+         LIBUNICON=libunicon
+       elif test "x$unicon_os" = "xemscripten"; then
+         # and so does a web page, with the engine's stack switching for
+         # co-expressions and for waiting (see src/asm)
+         LIBUNICON=libunicon
+         LIBUNICON_LIBS="-sSUPPORT_LONGJMP=wasm -sJSPI"
+       else
+         as_fn_error $? "--enable-libunicon is not available on $unicon_host" "$LINENO" 5
+       fi
        ;;
   esac
 fi
+
 
 
 
@@ -17882,7 +18100,49 @@ if test "x$native_unicon" != "x" -a "x$native_unicon" != "xno"; then
     as_fn_error $? "--with-native-unicon: give both builds --enable-unicode, or neither" "$LINENO" 5
   fi
   NATIVE_UNICON=`cd "$native_unicon" && pwd`
+  if test "x$unicon_android" = "xyes" -o "x$unicon_ios" = "xyes"; then
+    # GDBM is under version 3 of the GPL, which would then apply to the
+    # app that a program is given out in
+
+printf "%s\n" "#define NoDbm 1" >>confdefs.h
+
+  fi
+elif test "x$unicon_ios" = "xyes"; then
+  as_fn_error $? "iOS is a cross build: pass --enable-libunicon and --with-native-unicon=DIR" "$LINENO" 5
 fi
+
+
+# A program for a target is compiled here and runs there, so the target
+# gets the options that a compiled program depends on, and this Unicon
+# has to have the word size of the targets.
+TARGETS=
+TARGET_OPTIONS=
+if test "x$targets" != "x"; then
+  if test "x$NATIVE_UNICON" != "x"; then
+    as_fn_error $? "a cross build makes no programs for$targets" "$LINENO" 5
+  fi
+  if test "x$ARCHBITS" != "x64"; then
+    as_fn_error $? "programs for$targets are made by a 64-bit Unicon" "$LINENO" 5
+  fi
+  for t in $targets; do
+    eval "dir=\$${t}_tools"
+    $SHELL "$srcdir/mobile/build.sh" check $t "$dir" ||
+      as_fn_error $? "--enable-$t needs tools that $srcdir/mobile/$t/tools.sh installs" "$LINENO" 5
+    TARGETS="$TARGETS${TARGETS:+ }$t"
+  done
+  for o in "unicode=$unicode" "pattern=$pattern" "multiprograms=$multiprograms" \
+           "inline-generators=$inlinegen"; do
+    case $o in
+      *=no|*=off) TARGET_OPTIONS="$TARGET_OPTIONS --disable-${o%=*}" ;;
+      *) TARGET_OPTIONS="$TARGET_OPTIONS --enable-${o%=*}" ;;
+    esac
+  done
+  if test "x$ovld" = "xyes"; then
+    TARGET_OPTIONS="$TARGET_OPTIONS --enable-ovld"
+  fi
+fi
+
+
 
 #AC_CHECK_FUNC(dlopen,
 #	[AC_DEFINE([HAVE_DLOPEN], [1], [dlopen for shared object via c functions])])
@@ -25963,6 +26223,10 @@ if test "x$LIBUNICON" != "x"; then
   echo " + libunicon" >> unicon-config.log
 else
   echo " ! libunicon" >> unicon-config.log
+fi
+
+if test "x$TARGETS" != "x"; then
+  echo " + Programs for: $TARGETS" >> unicon-config.log
 fi
 
 if test "x$iconc"  = "xyes" || test "x$iconc" = "xon" ; then

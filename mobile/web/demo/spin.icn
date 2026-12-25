@@ -1,0 +1,47 @@
+#
+# spin.icn - a spinning 3D shape in a web page
+#
+# A ring around a sphere, lit by one light that casts shadows.
+# Drag to turn it, press space to stop and start it, q to end.
+#
+procedure main()
+   local w, tilt, turn, angle, lean, moving, x, y, e
+
+   w := open("Spin", "gl", "size=640,400", "bg=dark bluish gray",
+      "buffer=on", "slices=40", "rings=40") | stop("no 3D window: ", &errortext)
+   WAttrib(w, "light0=on, diffuse white; position 2,4,3")
+   Eye(w, 0, 1.2, 6, 0, 0, 0)
+   Shadows(w)
+   Fg(w, "diffuse light bluish gray")
+   DrawPolygon(w, -8, -1.7, 4, 8, -1.7, 4, 8, -1.7, -8, -8, -1.7, -8)
+
+   PushMatrix(w)
+   tilt := Rotate(w, 25, 1, 0, 0)
+   turn := Rotate(w, 0, 0, 1, 0)
+   Fg(w, "diffuse orange; specular white; shininess 60")
+   DrawTorus(w, 0, 0, 0, 0.35, 1.25)
+   Fg(w, "diffuse light green; specular white; shininess 60")
+   DrawSphere(w, 0, 0, 0, 0.6)
+   PopMatrix(w)
+
+   angle := 0
+   lean := 25
+   moving := 1
+   repeat {
+      while *Pending(w) > 0 do
+         case e := Event(w) of {
+            "q"     : exit()
+            " "     : moving := 1 - moving
+            &lpress : { x := &x; y := &y }
+            &ldrag  : {
+               angle +:= (&x - \x) / 2.0
+               lean +:= (&y - \y) / 2.0
+               x := &x; y := &y
+               }
+            }
+      angle +:= moving
+      turn.angle := angle
+      tilt.angle := lean
+      Refresh(w)
+      }
+end

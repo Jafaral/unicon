@@ -45,6 +45,10 @@ case $host_cpu in
         ARCHBITS="32"
         AC_DEFINE([PPC], [1], [PowerPC platform])
         ;;
+    *wasm64*)
+        unicon_cpu="wasm_64"
+        ARCHBITS="64"
+        ;;
     *)
         unicon_cpu="$host_cpu"
         ARCHBITS="64"
@@ -136,6 +140,29 @@ case $host_os in
         AC_DEFINE([UNIX], [1], [Unix platform])
         AC_DEFINE([MacOS], [1], [Mac OS])
         ;;
+     *ios*)
+        # iOS and iPadOS (--host=aarch64-apple-ios): the same kernel, C
+        # library and object format as macOS, so the build follows the
+        # macOS cases; unicon_ios marks what differs.  The simulator is
+        # the same host with the compiler's -target naming it.
+        unicon_os="macos"
+        unicon_ios=yes
+        unicon_osdist=iOS
+        AC_DEFINE([UNIX], [1], [Unix platform])
+        AC_DEFINE([MacOS], [1], [Mac OS])
+        ;;
+     *emscripten*)
+        # A web page (--host=wasm64-unknown-emscripten): WebAssembly made
+        # by emcc, with its musl C library and its files in memory.
+        unicon_os="emscripten"
+        # GDBM is under version 3 of the GPL, which would then apply to
+        # the page that a program is given out in
+        AC_DEFINE([NoDbm], [1], [No DBM database files])
+        unicon_osdist=Emscripten
+        # it has getrusage(), which reports no time
+        ac_cv_func_getrusage=no
+        AC_DEFINE([UNIX], [1], [Unix platform])
+        ;;
      *cygwin* | *mingw* | *msys*)
         unicon_os="windows"
         AC_DEFINE([Windows], [1], [Windows platform])
@@ -202,6 +229,27 @@ AC_ARG_ENABLE([plugins],
 AC_ARG_ENABLE([libunicon],
 	[AS_HELP_STRING([--enable-libunicon], [Also build libunicon, the run-time system as a library that C programs and other languages call (iconx is unaffected)])],
 			[libunicon=$enableval], [libunicon=no])
+
+# Targets: the systems besides this one that unicon makes programs for.
+# UNI_TARGET(name, option, what) adds --enable-name[=DIR], which builds
+# what unicon needs for its option -option. mobile/name has the scripts
+# (see mobile/build.sh); DIR is where mobile/name/tools.sh put the tools.
+m4_define([UNI_TARGET], [
+AC_ARG_ENABLE([$1],
+	[AS_HELP_STRING([--enable-$1@<:@=DIR@:>@], [Also build what unicon -$2 needs to make $3; DIR has the tools that mobile/$1/tools.sh installs (default ~/.unicon/$1)])],
+			[$1_tools=$enableval], [$1_tools=no])
+if test "x$$1_tools" = "xyes" || test "x$$1_tools" = "xon"; then
+  $1_tools=$HOME/.unicon/$1
+fi
+if test "x$$1_tools" != "xno"; then
+  targets="$targets $1"
+fi
+AC_SUBST([$1_tools])
+])
+targets=
+UNI_TARGET([web], [web], [web pages])
+UNI_TARGET([android], [apk], [Android apps])
+UNI_TARGET([ios], [ios], [iPhone and iPad apps, on a Mac])
 
 AC_ARG_ENABLE([iconc],
 	[AS_HELP_STRING([--disable-iconc], [Don't build Unicon Compiler (Iconc/Uniconc)])],
@@ -698,6 +746,12 @@ case $unicon_host in
        RLIBS="-ldl "
        DASHX="-x"
 	;;
+     *emscripten*)
+       # WebAssembly's own longjmp(): one through JavaScript would be on
+       # the stack that a co-expression switch leaves (see src/asm).
+       CFLAGS="$CFLAGS -sSUPPORT_LONGJMP=wasm"
+       CXXFLAGS="$CXXFLAGS -sSUPPORT_LONGJMP=wasm"
+	;;
      *windows*)
        EXE=".exe"
        NT="NT"
@@ -1095,6 +1149,8 @@ UNI_CHECK_DECLARED_FUNCS([pwd.h], [getpwent setpwent])
 UNI_CHECK_DECLARED_FUNCS([grp.h], [getgrent setgrent])
 UNI_CHECK_DECLARED_FUNCS([netdb.h], [sethostent])
 UNI_CHECK_DECLARED_FUNCS([unistd.h], [getdomainname])
+# The iOS SDK marks system() unavailable.
+UNI_CHECK_DECLARED_FUNCS([stdlib.h], [system])
 
 if test "x$multiprograms" = "xno"; then
   AC_DEFINE([NoMultiProgram], [1], [No MultiProgram])
@@ -1353,6 +1409,18 @@ if ! test "x$graphics" = "xno"; then
           cv_libGL=yes
 	  cv_opengl=yes
 	  AC_DEFINE([HAVE_LIBGL], [1])
+       elif test "x$sdlgraphics" = "xyes" -a "x$unicon_ios" = "xyes" ; then
+          # iOS: 3D through OpenGL ES 3.0, in the OpenGLES framework
+          AC_CHECK_HEADERS([OpenGLES/ES3/gl.h],
+                           [cv_opengl=yes], [cv_opengl=no; break])
+          if test "x$cv_opengl" = "xyes" ; then
+             cv_libGL=yes
+             AC_DEFINE([HAVE_LIBGL], [1])
+             AC_DEFINE([GraphicsGLES], [1], [3D graphics through OpenGL ES 3.0])
+             LIBS="$LIBS -framework OpenGLES"
+             # Apple deprecated OpenGL ES; it still works
+             CFLAGS="$CFLAGS -DGLES_SILENCE_DEPRECATION"
+          fi
        elif test "x$sdlgraphics" = "xyes" -a "x$unicon_android" = "xyes" ; then
           # Android: 3D through OpenGL ES 3.0, in libGLESv3
           AC_CHECK_HEADERS([GLES3/gl3.h],
@@ -1365,6 +1433,18 @@ if ! test "x$graphics" = "xno"; then
              AC_DEFINE([HAVE_LIBGL], [1])
              AC_DEFINE([GraphicsGLES], [1], [3D graphics through OpenGL ES 3.0])
              LIBS="$LIBS -lGLESv3"
+          fi
+       elif test "x$sdlgraphics" = "xyes" -a "x$unicon_os" = "xemscripten" ; then
+          # A web page: 3D through WebGL 2, which emcc offers as OpenGL
+          # ES 3.0.  -sFULL_ES3 adds glMapBufferRange(), which WebGL
+          # leaves out.
+          AC_CHECK_HEADERS([GLES3/gl3.h],
+                           [cv_opengl=yes], [cv_opengl=no; break])
+          if test "x$cv_opengl" = "xyes" ; then
+             cv_libGL=yes
+             AC_DEFINE([HAVE_LIBGL], [1])
+             AC_DEFINE([GraphicsGLES], [1], [3D graphics through OpenGL ES 3.0])
+             LIBS="$LIBS -lGL -sMAX_WEBGL_VERSION=2 -sFULL_ES3"
           fi
        elif test "x$sdlgraphics" = "xyes" -a "x$unicon_os" = "xmacos" ; then
           # SDL graphics on macOS: 3D through the OpenGL framework
@@ -1490,6 +1570,7 @@ AC_SUBST([PLUGINS])
 # program, so it needs concurrency.
 LIBUNICON=
 LIBUNICON_CFLAGS=
+LIBUNICON_SO=
 LIBUNICON_LIBS=
 if test "x$libunicon" = "xyes" || test "x$libunicon" = "xon"; then
   if test "x$concurrency" = "xno"; then
@@ -1503,19 +1584,32 @@ if test "x$libunicon" = "xyes" || test "x$libunicon" = "xon"; then
        # Threads are in its C library.
        LIBUNICON=libunicon
        LIBUNICON_CFLAGS="-fPIC"
+       LIBUNICON_SO="libunicon.$SO"
        ;;
      *linux*|*bsd*)
        LIBUNICON=libunicon
        LIBUNICON_CFLAGS="-fPIC -ftls-model=initial-exec"
+       LIBUNICON_SO="libunicon.$SO"
        LIBUNICON_LIBS="-lpthread"
        ;;
      *)
-       AC_MSG_ERROR([--enable-libunicon is not available on $unicon_host])
+       if test "x$unicon_ios" = "xyes"; then
+         # an iOS app links the static library
+         LIBUNICON=libunicon
+       elif test "x$unicon_os" = "xemscripten"; then
+         # and so does a web page, with the engine's stack switching for
+         # co-expressions and for waiting (see src/asm)
+         LIBUNICON=libunicon
+         LIBUNICON_LIBS="-sSUPPORT_LONGJMP=wasm -sJSPI"
+       else
+         AC_MSG_ERROR([--enable-libunicon is not available on $unicon_host])
+       fi
        ;;
   esac
 fi
 AC_SUBST([LIBUNICON])
 AC_SUBST([LIBUNICON_CFLAGS])
+AC_SUBST([LIBUNICON_SO])
 AC_SUBST([LIBUNICON_LIBS])
 
 # A cross build makes libunicon alone, with the tools of a native build.
@@ -1554,8 +1648,48 @@ if test "x$native_unicon" != "x" -a "x$native_unicon" != "xno"; then
     AC_MSG_ERROR([--with-native-unicon: give both builds --enable-unicode, or neither])
   fi
   NATIVE_UNICON=`cd "$native_unicon" && pwd`
+  if test "x$unicon_android" = "xyes" -o "x$unicon_ios" = "xyes"; then
+    # GDBM is under version 3 of the GPL, which would then apply to the
+    # app that a program is given out in
+    AC_DEFINE([NoDbm], [1], [No DBM database files])
+  fi
+elif test "x$unicon_ios" = "xyes"; then
+  AC_MSG_ERROR([iOS is a cross build: pass --enable-libunicon and --with-native-unicon=DIR])
 fi
 AC_SUBST([NATIVE_UNICON])
+
+# A program for a target is compiled here and runs there, so the target
+# gets the options that a compiled program depends on, and this Unicon
+# has to have the word size of the targets.
+TARGETS=
+TARGET_OPTIONS=
+if test "x$targets" != "x"; then
+  if test "x$NATIVE_UNICON" != "x"; then
+    AC_MSG_ERROR([a cross build makes no programs for$targets])
+  fi
+  if test "x$ARCHBITS" != "x64"; then
+    AC_MSG_ERROR([programs for$targets are made by a 64-bit Unicon])
+  fi
+  for t in $targets; do
+    eval "dir=\$${t}_tools"
+    $SHELL "$srcdir/mobile/build.sh" check $t "$dir" ||
+      AC_MSG_ERROR([--enable-$t needs tools that $srcdir/mobile/$t/tools.sh installs])
+    TARGETS="$TARGETS${TARGETS:+ }$t"
+  done
+  for o in "unicode=$unicode" "pattern=$pattern" "multiprograms=$multiprograms" \
+           "inline-generators=$inlinegen"; do
+    case $o in
+      *=no|*=off) TARGET_OPTIONS="$TARGET_OPTIONS --disable-${o%=*}" ;;
+      *) TARGET_OPTIONS="$TARGET_OPTIONS --enable-${o%=*}" ;;
+    esac
+  done
+  if test "x$ovld" = "xyes"; then
+    TARGET_OPTIONS="$TARGET_OPTIONS --enable-ovld"
+  fi
+fi
+AC_SUBST([TARGETS])
+AC_SUBST([TARGET_OPTIONS])
+
 #AC_CHECK_FUNC(dlopen,
 #	[AC_DEFINE([HAVE_DLOPEN], [1], [dlopen for shared object via c functions])])
 
@@ -2009,6 +2143,10 @@ if test "x$LIBUNICON" != "x"; then
   echo " + libunicon" >> unicon-config.log
 else
   echo " ! libunicon" >> unicon-config.log
+fi
+
+if test "x$TARGETS" != "x"; then
+  echo " + Programs for: $TARGETS" >> unicon-config.log
 fi
 
 if test "x$iconc"  = "xyes" || test "x$iconc" = "xon" ; then

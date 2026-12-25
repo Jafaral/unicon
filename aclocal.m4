@@ -275,7 +275,8 @@ if test "x$with_harfbuzz" != "xno" -a "x$cv_libfreetype" = "xyes"; then
   brew_home([harfbuzz], [include/harfbuzz/hb.h])
   if test "x$harfbuzz_HOME" != "x" ; then
     hb_cflags="-I$harfbuzz_HOME/include/harfbuzz"
-    hb_libs="-L$harfbuzz_HOME/lib -lharfbuzz"
+    # -lm for a static one
+    hb_libs="-L$harfbuzz_HOME/lib -lharfbuzz -lm"
   elif test -n "$PKG_CONFIG" && $PKG_CONFIG --exists harfbuzz ; then
     hb_cflags=`$PKG_CONFIG --cflags harfbuzz`
     hb_libs=`$PKG_CONFIG --libs harfbuzz`
