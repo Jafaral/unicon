@@ -940,16 +940,17 @@ device vibrates has not been tested yet.
 -----------
 
 ``getsensor(s)`` returns the last values of the sensor ``s``, ``"tilt"``,
-``"acceleration"`` or ``"rotation"``, as UTR 34 describes. The axes are
-those of the screen as the user sees it, and turn with the picture when the
-system turns it.
+``"acceleration"``, ``"rotation"`` or ``"battery"``, as UTR 34 describes.
+The axes are those of the screen as the user sees it, and turn with the
+picture when the system turns it.
 
 Sensors are read with SDL graphics on Android, iOS and Windows, and in web
 pages. Other systems have none. A browser gives a page its sensors only if
 the page comes from a file or over ``https``, and Safari on an iPhone or
 iPad asks the user for permission at the first touch after the first use;
-until then the function fails. Location, camera and microphone are not
-sensors in this sense.
+until then the function fails. A page has no battery to read, and Android
+alone tells the current. Location, camera and microphone are not sensors in
+this sense.
 
 .. _sec-differ:
 

@@ -538,7 +538,7 @@ Three run-time errors concern the new functions: 156, &quot;section is open, or 
 A 3D window needs an OpenGL 3.3 core profile; where there is none, 
 <code>open()</code>
  fails (
-<a href="utr31.html#sec-use">section 4</a>
+<a href="utr36.html#sec-use">section 4</a>
 ). In the 
 <code>graphics3d</code>
  package of 
@@ -691,6 +691,15 @@ An SDL build can draw with OpenGL ES 3.0
 </code></pre>
 <p>
 X11 and native Windows builds draw with OpenGL only.
+</p>
+<p>
+A phone gives a program one window and one OpenGL context. On Android and iOS, in web pages, and in any SDL build when 
+<code>UNICON_ONEWINDOW</code>
+ is set to anything but 
+<code>0</code>
+, the program's first window is that window, and others that it opens, 2D or 3D, are shown in front of it. UTR 36 describes them. 
+<a href="utr30.html#sec-sdl">Section 8.2</a>
+ describes how they are drawn.
 </p>
 <p>
 Mesa's software renderer has a core profile, so a machine with no graphics hardware can still open 3D windows. Indirect rendering to a remote X display, as with 
@@ -898,12 +907,12 @@ live
  on Windows. There is no GLEW or other loader library. If any function is missing, 
 <code>open()</code>
  fails (
-<a href="utr31.html#sec-use">section 4</a>
+<a href="utr36.html#sec-use">section 4</a>
 ).
 </p>
 <p>
 Every function and every format the backend uses is in OpenGL ES 3.0 as well, so the same backend draws there (
-<a href="utr31.html#sec-use">section 4</a>
+<a href="utr36.html#sec-use">section 4</a>
 ). It differs in these places, each decided when the program runs. The shaders begin with 
 <code>#version 300 es</code>
  and make 
@@ -4486,7 +4495,7 @@ A function that is declared otherwise than above, and a source with none of the 
 OpenGL ES.
 </strong>
  With OpenGL ES (
-<a href="utr31.html#sec-use">section 4</a>
+<a href="utr36.html#sec-use">section 4</a>
 ) the same source is compiled as GLSL ES 3.00 
 [<a class="cite" href="#cite-glsles300">14</a>], with 
 <code>highp</code>
@@ -5299,11 +5308,27 @@ SDL builds
  read each frame back.
 </p>
 <p>
+On Android and iOS, and with 
+<code>UNICON_ONEWINDOW=1</code>
+, there is one window and one context, made on the program's first window, which is therefore created before its context. Every 3D window renders into its own framebuffer object in that context, and the same context shows frames and canvases, those of 2D windows too. When another 3D window draws, the backend binds that window's textures and restores its viewport and background color. While other windows are open in front of the first, every change is shown by copying the last frame or canvas of each to the screen, from the back to the front, and the frames of 3D subwindows are read back. A hidden 3D window opened first makes the context on a window that the next 
+<code>open()</code>
+ takes over, and closing the window keeps it for the one opened after it.
+</p>
+<p>
+The system can take the context away while the program is in the background. The backend then makes its programs and buffers again, textures are filled from the pixels kept for them, and meshes, batches, models, glyphs and the program's own shaders are made again as they are drawn. Each 3D window is then redrawn from its display list. 
+<code>UNICON_GLLOSE=n</code>
+ causes this after the 
+<em>
+n
+</em>
+th frame, for testing.
+</p>
+<p>
 The root context is made with the newest core profile there is, from 4.6 down to 3.3, forward compatible on macOS, and every window context with the same version. The context attributes are set again before every context is made, because SDL's own 2D renderers change them. If no core profile root context can be made, no 3D window opens.
 </p>
 <p>
 With OpenGL ES (
-<a href="utr31.html#sec-use">section 4</a>
+<a href="utr36.html#sec-use">section 4</a>
 ) the root context and the others are OpenGL ES 3.0 contexts, made and shared the same way. On X11 and Windows SDL makes them with EGL, and on X11 its 2D renderers are told to use EGL too, since SDL loads OpenGL one way at a time. The pixels of a canvas are 32-bit words of blue, green, red and alpha. OpenGL ES uploads and reads them as they are where the driver has 
 <code>GL_EXT_texture_format_BGRA8888</code>
  (or Apple's extension of that name) and 
@@ -5447,6 +5472,20 @@ Windows
  drops the window frame and covers the monitor the window is on; 
 <code>off</code>
  puts back the frame, place and size.
+</p>
+</li>
+<li>
+<p>
+<strong>
+Android and iOS
+</strong>
+ do this for the first window only. Without 
+<code>fullscreen</code>
+ it is the part of the screen clear of notches and system bars; with it, all of the screen. UTR 34 describes the attributes 
+<code>dpi</code>
+ and 
+<code>safearea</code>
+.
 </p>
 </li>
 </ul>
@@ -5639,7 +5678,7 @@ MP3 files
 OpenGL 3.3.
 </strong>
  A 3D window needs an OpenGL 3.3 core profile (
-<a href="utr31.html#sec-use">section 4</a>
+<a href="utr36.html#sec-use">section 4</a>
 ).
 </p>
 </li>
@@ -5671,7 +5710,13 @@ What programs can observe stays the same: the display list, matrix and light sem
 <code>SKIP</code>
  line. The tests that count pixels run once more with 
 <code>UNICON_SCALE=2</code>
-, as on a display of twice the density. With no display they run only 
+, as on a display of twice the density. Three more passes use 
+<code>UNICON_ONEWINDOW=1</code>
+: alone, with 
+<code>UNICON_GLES=1</code>
+, and with 
+<code>UNICON_GLLOSE=2</code>
+. With no display they run only 
 <code>gl3d</code>
 , on SDL's offscreen driver. SDL builds on macOS run them on the Mac's display, all but 
 <code>fullscreen</code>

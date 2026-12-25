@@ -185,7 +185,7 @@ The packages
 <code>gui3d</code>
  are new. They and 
 <code>graphics3d</code>
- have these new classes and procedures. Touch screens and sensors add a keyword, a letter of an attribute, two read-only attributes and a function to the language.
+ have these new classes and procedures. Touch screens and sensors add a keyword, a letter of an attribute, two read-only attributes and a function to the language, and phones change what an attribute and a function do.
 </p>
 <table>
 <caption>New keyword, attributes and function</caption>
@@ -241,7 +241,7 @@ Every finger on a touch screen is reported, as a left mouse button of its own
 Read-only: the pixels of the window in an inch, an integer
 </td>
 <td>
-<a href="utr34.html#sec-screen">2.3</a>
+<a href="utr36.html#sec-screen">2.3</a>
 </td>
 </tr>
 <tr>
@@ -253,7 +253,7 @@ Read-only: the part of the window that is clear of notches, rounded corners and 
 <code>WxH+X+Y</code>
 </td>
 <td>
-<a href="utr34.html#sec-screen">2.3</a>
+<a href="utr36.html#sec-screen">2.3</a>
 </td>
 </tr>
 <tr>
@@ -277,6 +277,48 @@ The last values of the sensor
 </td>
 <td>
 <a href="utr34.html#sec-sensors">2.4</a>
+</td>
+</tr>
+</tbody>
+</table>
+<table>
+<caption>Changed attribute and function</caption>
+<thead>
+<tr>
+<th>
+Name
+</th>
+<th>
+What is new
+</th>
+<th>
+Section
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>fullscreen</code>
+</td>
+<td>
+On a phone, 
+<code>on</code>
+ makes the window reach under a notch, to every edge of the screen
+</td>
+<td>
+<a href="utr36.html#sec-screen">2.3</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>Alert(w, volume)</code>
+</td>
+<td>
+Vibrates on a phone. On a desktop it is as before
+</td>
+<td>
+<a href="utr36.html#sec-screen">2.3</a>
 </td>
 </tr>
 </tbody>
@@ -549,7 +591,7 @@ The way it looks, for an actor that the player drives
 Relate points of the scene to pixels and back
 </td>
 <td>
-<a href="utr34.html#sec-screen">4.1</a>
+<a href="utr36.html#sec-screen">4.1</a>
 </td>
 </tr>
 <tr>
@@ -1410,6 +1452,24 @@ The part of the window that controls are placed in, its safe area, as
 </tr>
 <tr>
 <td>
+<code>buzz(strength)</code>
+</td>
+<td>
+Lets a phone vibrate, 
+<code>&quot;light&quot;</code>
+, 
+<code>&quot;medium&quot;</code>
+ or 
+<code>&quot;heavy&quot;</code>
+; 
+<code>&quot;medium&quot;</code>
+ if omitted. Nothing happens until a finger has touched the window, so a desktop, where 
+<code>Alert()</code>
+ rings the bell, stays silent.
+</td>
+</tr>
+<tr>
+<td>
 <code>draw(w)</code>
 </td>
 <td>
@@ -1749,7 +1809,7 @@ Two attributes of a window say what a program needs to know of the screen it is 
 </p>
 <p>
 <code>WAttrib(w, &quot;dpi&quot;)</code>
- is the number of the window's pixels in an inch, an integer. It is nominal, the size that the system wants things to look, not a measure of the glass: 96 times the display's scale with SDL graphics, the resource 
+ is the number of the window's pixels in an inch, an integer. It is nominal, the size that the system wants things to look, not a measure of the glass: on Android 160 times the display's scale, on an iPhone 163 and on an iPad 132 for a pixel that is one point, and on a desktop 96 times the display's scale with SDL graphics, the resource 
 <code>Xft.dpi</code>
  or else 96 on X11, and the setting of the display on Windows.
 </p>
@@ -1759,7 +1819,32 @@ Two attributes of a window say what a program needs to know of the screen it is 
 <code>WxH+X+Y</code>
 , the form of 
 <code>geometry</code>
-. On a desktop it is the whole window.
+. On a desktop it is the whole window. When it changes, as when the phone is turned over, the window gets a 
+<code>&amp;resize</code>
+ event, even if its size stays the same.
+</p>
+<p>
+The window of a program on a phone is the safe area of the screen, with black around it, and its 
+<code>safearea</code>
+ is all of it. With 
+<code>fullscreen=on</code>
+, given to 
+<code>open()</code>
+ or set later, the window fills the screen under the notch too, and 
+<code>safearea</code>
+ says where there is room for what must be seen and touched. The scene of a game then reaches the edges of the screen, and its controls do not:
+</p>
+<pre><code class="language-unicon">w := open(&quot;Game&quot;, &quot;gl&quot;, &quot;size=960,540&quot;, &quot;fullscreen=on&quot;, &quot;resize=on&quot;)
+</code></pre>
+<p>
+<code>Alert(w, volume)</code>
+ vibrates on a phone. 
+<code>volume</code>
+, from 0 to 100, is how strong, and on Android how long, from 10 to 120 milliseconds; it is 50 if omitted. On an iPhone it is a light, a medium or a heavy impact. On a device that cannot vibrate nothing happens and 
+<code>Alert()</code>
+ succeeds. 
+<code>Touch.buzz()</code>
+ calls it.
 </p>
 <h3 id="sec-sensors">
 2.4 Sensors
@@ -1810,7 +1895,7 @@ The speed at which the device turns about x, y and z, in degrees per second, pos
 <code>&quot;battery&quot;</code>
 </td>
 <td>
-The charge in percent, then 1.0 if the device is plugged in and 0.0 if it is not
+The charge in percent, then 1.0 if the device is plugged in and 0.0 if it is not. Most Android phones have a third value, the current into the battery in milliamperes, which is negative while the battery is used
 </td>
 </tr>
 </tbody>
@@ -1835,7 +1920,7 @@ Angles for steering forward and back are best taken from the way the user holds 
 , or has no value yet. A sensor starts at its first use, which waits up to a quarter of a second for a value; a program asks again in each round of its loop. A value that is not a string is run-time error 103.
 </p>
 <p>
-Sensors are read with SDL graphics, where SDL finds them: on Windows and on phones. Other systems have none, and there the function fails. The battery is that of a laptop too, and the system is asked for it at most once in a second. Location, camera and microphone are not sensors in this sense.
+Sensors are read with SDL graphics on Android, iOS and Windows, and in web pages. Other systems have none, and there the function fails. The battery is that of a laptop too, but not of a device that shows a web page, and the system is asked for it at most once in a second. Location, camera and microphone are not sensors in this sense.
 </p>
 <h2 id="sec-moving">
 3. Objects that Move
