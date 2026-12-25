@@ -196,9 +196,9 @@ an option of ``configure`` selects the target:
      - A Mac with Xcode, CMake
 
 All need curl and tar. Each also builds the libraries that graphics
-and sound need for its target: SDL3 :cite:`SDL3`, FreeType, libjpeg-turbo,
-libpng, Opus and, for web pages, zlib, at fixed versions whose sources are
-checked against their SHA-256 sums. What the installers of Emscripten and of
+and sound need for its target: SDL3 :cite:`SDL3`, FreeType, HarfBuzz,
+libjpeg-turbo, libpng, Opus and, for web pages, zlib, at fixed versions
+whose sources are checked against their SHA-256 sums. What the installers of Emscripten and of
 the Android SDK fetch is for them to check. Google's installer asks to accept the license of the Android SDK.
 ``configure`` itself downloads nothing. To use another directory, give it
 to the script and to the option:
@@ -620,7 +620,10 @@ size that the program asked for. 3D windows use WebGL 2
 program opens while that one is open are shown in front of it, as
 :ref:`section 7.1 <sec-screen-window>` describes; for one that does not fit
 there, the canvas grows. The fonts in the page serve the families
-``mono``, ``sans``, ``serif`` and ``typewriter``.
+``mono``, ``sans``, ``serif`` and ``typewriter``. They have the letters of
+the Western European languages, and a page has no other fonts to read: a
+program with text in another script packs a font for it, as
+:ref:`section 7.1 <sec-screen-window>` describes.
 
 A browser draws in a process of its own. An OpenGL call that returns a
 value waits until that process has caught up, so the run-time system asks
@@ -855,7 +858,12 @@ context to draw in it:
   of its own.
 - The back button of Android is the Escape key.
 - A font file ``Name.ttf`` packed in the directory ``fonts`` is
-  ``Font(w, "Name,20")`` on every target.
+  ``Font(w, "Name,20")`` on every target. 3D text also takes from it the
+  characters that the text's own font lacks. On Android it finds them in
+  the system's fonts too, which have those of most scripts, Arabic among
+  them; a page and an iOS app have only the fonts that are in them.
+- 3D text in Arabic and in other scripts whose letters join, change or run
+  from right to left is laid out as on a desktop.
 
 A desktop build with SDL and 3D graphics works in the same way when the
 environment variable ``UNICON_ONEWINDOW`` is 1, so that a program can be
@@ -1169,7 +1177,7 @@ with OpenGL ES.
 licenses of their own: Unicon's run-time system under the GNU Library
 General Public License, as ``COPYING`` says for programs written in
 Unicon; SDL and zlib under the zlib license; libpng under its own; Opus
-under the BSD license; and
+under the BSD license; HarfBuzz under the "Old MIT" license; and
 FreeType and libjpeg-turbo under licenses that ask for a sentence of
 credit, which ``mobile/README.md`` quotes. An app has the texts of these
 licenses in the file ``unicon.licenses.txt`` beside the program, and a

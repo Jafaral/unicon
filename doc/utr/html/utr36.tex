@@ -247,7 +247,7 @@ Script & Directory & Contents & It needs \\
 \end{longtable}
 
 
-All need curl and tar. Each also builds the libraries that graphics and sound need for its target: SDL3 [6], FreeType, libjpeg-turbo, libpng, Opus and, for web pages, zlib, at fixed versions whose sources are checked against their SHA-256 sums. What the installers of Emscripten and of the Android SDK fetch is for them to check. Google's installer asks to accept the license of the Android SDK. \texttt{configure} itself downloads nothing. To use another directory, give it to the script and to the option:
+All need curl and tar. Each also builds the libraries that graphics and sound need for its target: SDL3 [6], FreeType, HarfBuzz, libjpeg-turbo, libpng, Opus and, for web pages, zlib, at fixed versions whose sources are checked against their SHA-256 sums. What the installers of Emscripten and of the Android SDK fetch is for them to check. Google's installer asks to accept the license of the Android SDK. \texttt{configure} itself downloads nothing. To use another directory, give it to the script and to the option:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
@@ -616,7 +616,7 @@ A program that computes for long without any of these holds up the page for that
 \addcontentsline{toc}{subsection}{4.5 What the Browser Provides}
 \label{utr36-sec-web-browser}
 
-\textbf{Graphics.} Unicon's SDL graphics draw into a \texttt{canvas} element of the size that the program asked for. 3D windows use WebGL 2 [9], which is OpenGL ES 3.0 for a browser. Windows that the program opens while that one is open are shown in front of it, as \hyperref[utr36-sec-screen-window]{section 7.1} describes; for one that does not fit there, the canvas grows. The fonts in the page serve the families \texttt{mono}, \texttt{sans}, \texttt{serif} and \texttt{typewriter}.
+\textbf{Graphics.} Unicon's SDL graphics draw into a \texttt{canvas} element of the size that the program asked for. 3D windows use WebGL 2 [9], which is OpenGL ES 3.0 for a browser. Windows that the program opens while that one is open are shown in front of it, as \hyperref[utr36-sec-screen-window]{section 7.1} describes; for one that does not fit there, the canvas grows. The fonts in the page serve the families \texttt{mono}, \texttt{sans}, \texttt{serif} and \texttt{typewriter}. They have the letters of the Western European languages, and a page has no other fonts to read: a program with text in another script packs a font for it, as \hyperref[utr36-sec-screen-window]{section 7.1} describes.
 
 
 A browser draws in a process of its own. An OpenGL call that returns a value waits until that process has caught up, so the run-time system asks for errors and for the state of a framebuffer only when its size or format is new. It gives a shader program only the values that have changed since the last draw with it.
@@ -826,7 +826,12 @@ The back button of Android is the Escape key.
 
 \item 
 
-A font file \texttt{Name.\allowbreak{}ttf} packed in the directory \texttt{fonts} is \texttt{Font(\allowbreak{}w,\allowbreak{}\uscribettsp{}"Name,\allowbreak{}20")} on every target.
+A font file \texttt{Name.\allowbreak{}ttf} packed in the directory \texttt{fonts} is \texttt{Font(\allowbreak{}w,\allowbreak{}\uscribettsp{}"Name,\allowbreak{}20")} on every target. 3D text also takes from it the characters that the text's own font lacks. On Android it finds them in the system's fonts too, which have those of most scripts, Arabic among them; a page and an iOS app have only the fonts that are in them.
+
+
+\item 
+
+3D text in Arabic and in other scripts whose letters join, change or run from right to left is laid out as on a desktop.
 
 
 \end{itemize}
@@ -1126,7 +1131,7 @@ iOS & The build on a Mac; programs with text, 2D windows, dialogs and a keyboard
 \addcontentsline{toc}{section}{11. Licenses and Limits}
 \label{utr36-sec-limits}
 
-\textbf{Licenses.} A page or an app is given to others with parts that have licenses of their own: Unicon's run-time system under the GNU Library General Public License, as \texttt{COPYING} says for programs written in Unicon; SDL and zlib under the zlib license; libpng under its own; Opus under the BSD license; and FreeType and libjpeg-turbo under licenses that ask for a sentence of credit, which \texttt{mobile/\allowbreak{}README.\allowbreak{}md} quotes. An app has the texts of these licenses in the file \texttt{unicon.\allowbreak{}licenses.\allowbreak{}txt} beside the program, and a page shows them with \texttt{?licenses} at the end of its address. A page also contains Emscripten's C library and script, under the MIT license. A page and an iOS app have fonts in them: Source Code Pro, under the SIL Open Font License, and the Nimbus fonts, under the terms in \texttt{dat/\allowbreak{}fonts}. GDBM, which \texttt{open(\allowbreak{})} uses for DBM files, is under version 3 of the GNU General Public License. Its terms would apply to the whole app, so it is not part of any target.
+\textbf{Licenses.} A page or an app is given to others with parts that have licenses of their own: Unicon's run-time system under the GNU Library General Public License, as \texttt{COPYING} says for programs written in Unicon; SDL and zlib under the zlib license; libpng under its own; Opus under the BSD license; HarfBuzz under the "Old MIT" license; and FreeType and libjpeg-turbo under licenses that ask for a sentence of credit, which \texttt{mobile/\allowbreak{}README.\allowbreak{}md} quotes. An app has the texts of these licenses in the file \texttt{unicon.\allowbreak{}licenses.\allowbreak{}txt} beside the program, and a page shows them with \texttt{?licenses} at the end of its address. A page also contains Emscripten's C library and script, under the MIT license. A page and an iOS app have fonts in them: Source Code Pro, under the SIL Open Font License, and the Nimbus fonts, under the terms in \texttt{dat/\allowbreak{}fonts}. GDBM, which \texttt{open(\allowbreak{})} uses for DBM files, is under version 3 of the GNU General Public License. Its terms would apply to the whole app, so it is not part of any target.
 
 
 \textbf{Limits.}

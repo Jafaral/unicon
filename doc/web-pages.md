@@ -91,7 +91,9 @@ where the first is missing.
   page up for that time.
 - The page has the four fonts for the families mono, sans, serif and
   typewriter. A font file `Name.ttf` packed in the directory `fonts` is
-  `Font(w, "Name,20")`.
+  `Font(w, "Name,20")`. The four have the letters of the Western European
+  languages; 3D text takes any other character from the packed fonts, and
+  joins the letters of Arabic.
 - What the program writes in the directory that the environment variable
   `UNICON_APPDATA` names stays in the browser, for that page's title and
   web server. It is saved a moment after the program closes the file. Other
@@ -120,6 +122,7 @@ their texts, and shows them with `?licenses` at the end of its address, as in
 | SDL, zlib | the zlib license |
 | libpng | the libpng license |
 | FreeType | the FreeType License: "Portions of this software are copyright The FreeType Project (www.freetype.org). All rights reserved." |
+| HarfBuzz | the "Old MIT" license |
 | libjpeg-turbo | the IJG and BSD licenses: "This software is based in part on the work of the Independent JPEG Group." |
 | Opus | the BSD license: "Copyright 2001-2023 Xiph.Org, Skype Limited, Octasic, Jean-Marc Valin, Timothy B. Terriberry, CSIRO, Gregory Maxwell, Mark Borgerding, Erik de Castro Lopo, Mozilla, Amazon" |
 | Emscripten's C library and script | the MIT license |
