@@ -549,8 +549,9 @@ game that draws the stick itself.
      - Succeeds if a finger went down on it or slid onto it in this
        frame.
    * - ``enable(flag)``
-     - With a null ``flag`` it takes no touch, as during a cool-down,
-       until it is enabled again.
+     - With a null ``flag`` it is not pressed, as during a cool-down,
+       until it is enabled again. A touch on it does nothing, unless an
+       enabled button is there too.
 
 Its fields ``x``, ``y`` and ``r`` are its centre and radius in pixels.
 
