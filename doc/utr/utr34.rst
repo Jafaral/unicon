@@ -390,8 +390,9 @@ keyword ``&finger`` tells the fingers apart. A finger has the lowest
 number from 1 that is free when it goes down and keeps it until it
 lifts; a mouse is finger 0. A touch that the system takes away, as
 when a notification is pulled down or the window loses the input focus,
-is released at ``&x`` and ``&y`` of -1. Without the ``t`` the first
-finger is the mouse and the others are ignored.
+is released at ``&x`` and ``&y`` of -1, and no other event of a finger
+is there. Without the ``t`` the first finger is the mouse and the
+others are ignored.
 
 ``Touch(w, keys)`` is to the fingers what ``Keys`` is to the keyboard.
 It sets the ``t``, takes every event, and gives the game controls on
@@ -477,9 +478,9 @@ out on a desktop.
        area, as ``[x, y, width, height]``.
    * - ``draw(w)``
      - Draws the controls as outlines, dim when idle and bright while
-       touched, in ``w`` or in the window. In the overlay of a 3D window
-       the outlines stay and each call moves them; a 2D window is drawn
-       on anew.
+       touched, in ``w`` or in the window. Those of a 3D window are in
+       its overlay, where they stay and each call moves them; a 2D window
+       is drawn on anew.
    * - ``event(e)``, ``frame(dt)``
      - For a program with a loop of its own: it passes every event to
        ``event(e)``, and calls ``frame(dt)`` at the end of each frame,
@@ -585,7 +586,8 @@ the display on Windows.
 
 ``WAttrib(w, "safearea")`` is the part of the window that is clear of
 notches, rounded corners and system bars, as ``WxH+X+Y``, the form of
-``geometry``. On a desktop it is the whole window.
+``geometry``. Where nothing covers a window, as on most desktops, it is
+the whole window.
 
 .. _sec-sensors:
 
