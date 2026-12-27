@@ -90,7 +90,9 @@ class DocScopes(
    decls,      # the declarations of the document, as scope_decls
    types,      # a scope_sym, or "proc name" for a name nothing declares,
                # -> what it is assigned, as scope_types in the document's order
-   placed      # token -> its column, for a token that merged() moved
+   placed,     # token -> its column, for a token that merged() moved
+   qualified,  # what p::x names: lists of p, or "" for ::x, and the token x
+   supers      # what a class inherits from: lists of the class and the token
    )
 
    #
@@ -127,6 +129,8 @@ class DocScopes(
       assigned := table()
       types := table()
       placed := table()
+      qualified := []
+      supers := []
       globals := table()
       members := table()
       parents := table()
@@ -455,7 +459,7 @@ class DocScopes(
    ##################################################################
 
    method resolve(n)
-      local t, c, m
+      local t, c, m, f, x
       type(n) == "treenode" | fail
       case n.label of {
          "global": every t := ident_leaves(n) do
@@ -470,7 +474,16 @@ class DocScopes(
             c := n.children[1].s
             note(n.children[1], globals[c], , 1)
             every t := ident_leaves(n.children[2]) do
-               note(t, globals[t.s])
+               put(supers, [c, t])
+            # in p::x neither name is one of this document
+            f := set()
+            every x := tree_nodes(n.children[2], "packageref") do {
+               every insert(f, ident_leaves(x))
+               if t := is_ident(x.children[2]) then
+                  put(qualified, [(\x.children[1]).s | "", t])
+            }
+            every t := ident_leaves(n.children[2]) do
+               if not member(f, t) then note(t, lookup(t.s, table()))
             every t := arg_names(n.children[3]) | declared_vars(n.children[5]) do
                note(t, members[c][t.s], , 1)
             # The translator drops the initial values of class fields, but
@@ -563,6 +576,8 @@ class DocScopes(
          else if n.label == ("swap(:=:)" | "revswap(<->)") then
             note_swap(n.children[1], n.children[2], scope, c, p)
          if n.label == "packageref" then {
+            if f := is_ident(n.children[2]) then
+               put(qualified, [(\n.children[1]).s | "", f])
             # ::x is the global x, whatever the procedure declares, if
             # the document is not in a package; in p::x neither p nor x
             # is a name of this document
