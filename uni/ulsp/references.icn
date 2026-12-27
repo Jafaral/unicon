@@ -3,16 +3,18 @@
 # rename and, for names declared in the document, definition
 #
 # These use the document's scopes (scopes.icn), so they know which
-# occurrences of a name are the same variable. They only see the one
-# document: references to a global declared here may also be in other
-# files, and so only parameters, locals and statics can be renamed.
+# occurrences of a name are the same variable. A name that is not
+# local to a procedure can also be used in the other files of the
+# folder: workspace.icn finds it there.
 #
 
 package ulsp
 
 import logger
 
-class ScopeHandler()
+class ScopeHandler(
+   ws          # the Workspace
+   )
 
    #
    # The name at the request's position, or fail.
@@ -39,15 +41,43 @@ class ScopeHandler()
    end
 
    #
-   # textDocument/references: Locations of the name at the position in
-   # this document, with its declaration if the client asks for it.
+   # Succeeds if the name at scope_occ o can be used in other files.
    #
-   method references(filehandler, params, uri)
-      local d, o, x, L, with_decl
+   method is_shared(o)
+      return not (o.sym.kind == ("param" | "local" | "static"))
+   end
+
+   #
+   # What the Workspace knows of the name at scope_occ o of the document,
+   # a ws_name; fails if it does not know the name.
+   #
+   method shared_name(filehandler, o, docs)
+      local path
+      is_shared(o) | fail
+      path := norm_path(filehandler.uri)
+      ws.begin(path, docs)
+      if o.sym.kind == ("field" | "member" | "method") then
+         return ws.field_uses(path, o)
+      return ws.global_uses(path, o)
+   end
+
+   #
+   # textDocument/references: Locations of the name at the position in
+   # this document and, for a name that is not local, in the files of its
+   # program, with its declaration if the client asks for it.
+   #
+   method references(filehandler, params, uri, docs)
+      local d, o, x, L, with_decl, R
       L := []
       o := occ_at(filehandler, params) | return L
       d := filehandler.getScopes()
-      with_decl := (\params["context"])["includeDeclaration"] === "__true__"
+      with_decl := (\params["context"])["includeDeclaration"] === "__true__" | &null
+      if R := shared_name(filehandler, o, docs) then {
+         every x := !R.uses do
+            if \with_decl | /x.occ.decl then
+               put(L, table("uri", ws.uri_of(x.path), "range", x.d.range(x.occ)))
+         return L
+      }
       every x := d.all_like(o) do
          if \with_decl | /x.decl then
             put(L, table("uri", uri, "range", d.range(x)))
@@ -56,25 +86,60 @@ class ScopeHandler()
 
    #
    # The Location where the name at the position is declared, if it is
-   # declared in this document, or where a built-in function is defined
+   # declared in this document or is a global of its program that another
+   # file of the folder declares, or where a built-in function is defined
    # in src/runtime, if the Unicon sources are there; fails otherwise.
    #
-   method definition(filehandler, params, uri)
-      local d, o, x
+   method definition(filehandler, params, uri, docs)
+      local d, o, x, R, best
       o := occ_at(filehandler, params) | fail
       d := filehandler.getScopes()
       every x := d.all_like(o) do
          if \x.decl then
             return table("uri", uri, "range", d.range(x))
-      if o.sym.kind == ("builtin" | "other") then
+      if o.sym.kind == ("builtin" | "other") then {
+         if R := shared_name(filehandler, o, docs) then {
+            every x := !R.uses do
+               if \x.occ.decl then {
+                  # a procedure or class rather than a global declaration
+                  /best := x
+                  if x.occ.sym.kind ~== "global" then {
+                     best := x
+                     break
+                  }
+               }
+            if \best then return use_location(best)
+         }
          return builtin_location(filehandler, o.sym.name)
+      }
+   end
+
+   method use_location(x)
+      return table("uri", ws.uri_of(x.path), "range", x.d.range(x.occ))
+   end
+
+   #
+   # The Locations where the field or method at the position is declared
+   # in the program: one, or a list of several, as which of them is meant
+   # is not known.
+   #
+   method field_definitions(filehandler, params, docs)
+      local o, R, L, x
+      o := occ_at(filehandler, params) | fail
+      o.sym.kind == ("field" | "member" | "method") | fail
+      R := shared_name(filehandler, o, docs) | fail
+      L := []
+      every x := !R.uses do
+         if \x.occ.decl then put(L, use_location(x))
+      if *L = 1 then return L[1]
+      if *L > 1 then return L
    end
 
    #
    # Why the name at o in the scopes d cannot be renamed, or fail if it
-   # can be.
+   # can be. R is what the Workspace knows of it, if it does.
    #
-   method cannot_rename(d, o)
+   method cannot_rename(d, o, R)
       local n
       if o.sym.kind == ("param" | "local" | "static") then {
          if \d.unsafe[o.sym] then
@@ -83,12 +148,12 @@ class ScopeHandler()
             return o.sym.name || " is also on line " || n || ", which an $ifdef leaves out"
          fail
       }
-      return case o.sym.kind of {
-         "builtin": o.sym.name || " is a built-in function"
-         "other": o.sym.name || " is not declared in this file"
-         default: "only parameters, locals and statics can be renamed, as " ||
-            o.sym.name || " may be used in other files"
-      }
+      if /R then
+         return if o.sym.kind == "builtin" then o.sym.name || " is a built-in function"
+                else o.sym.name || " is not declared in this folder"
+      if R.kind == "procedure" & o.sym.name == "main" then
+         return "main is where the program starts"
+      return \R.why
    end
 
    #
@@ -96,11 +161,12 @@ class ScopeHandler()
    # itself, or a string that says why it cannot be renamed, or fail if
    # there is no name at the position.
    #
-   method prepare_rename(filehandler, params)
-      local d, o
+   method prepare_rename(filehandler, params, docs)
+      local d, o, R
       o := occ_at(filehandler, params) | fail
       d := filehandler.getScopes()
-      return cannot_rename(d, o) |
+      R := shared_name(filehandler, o, docs) | &null
+      return cannot_rename(d, o, R) |
          table("range", d.range(o), "placeholder", o.sym.name)
    end
 
@@ -108,11 +174,12 @@ class ScopeHandler()
    # textDocument/rename: a WorkspaceEdit, or a string that says why the
    # name cannot be renamed.
    #
-   method rename(filehandler, params, uri)
-      local d, o, x, edits, new, why, n
+   method rename(filehandler, params, uri, docs)
+      local d, o, x, edits, new, why, n, R, k
       o := occ_at(filehandler, params) | return "there is no name here to rename"
       d := filehandler.getScopes()
-      if why := cannot_rename(d, o) then return why
+      R := shared_name(filehandler, o, docs) | &null
+      if why := cannot_rename(d, o, R) then return why
       new := string(\params["newName"]) | return "no new name was given"
       new == o.sym.name & return table("changes", table(uri, []))
       if not is_name(new) then
@@ -123,6 +190,17 @@ class ScopeHandler()
                            " is a symbol that the preprocessor defines"
                         else " is a $define macro")
       # the new name must not already mean something in the procedure
+      if \R then {
+         if why := ws.cannot_name(R, new) then return why
+         if proc(new, 0) then return new || " is a built-in function"
+         edits := table()
+         every x := !R.uses do {
+            k := ws.uri_of(x.path)
+            /edits[k] := []
+            put(edits[k], table("range", x.d.range(x.occ), "newText", new))
+         }
+         return table("changes", edits)
+      }
       if member(\d.names[o.sym.owner], new) then
          return new || " is already used in this procedure"
       # or in its text that an $ifdef leaves out, which is not parsed
