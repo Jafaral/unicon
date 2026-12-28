@@ -21,7 +21,7 @@ WINSKIP=process try
 
 # iconc links the parts from their sources
 ifneq ($(UNICONC),)
-UFLAGS += -L ". $(abspath $(IDESRC))"
+UC_ENV := LPATH="$(abspath $(IDESRC))"
 endif
 
 # Do the tests

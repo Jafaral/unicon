@@ -19,8 +19,6 @@ package framing
 
 import json
 
-$include "posix.icn"
-
 $define KILL_WAIT 2000        # ms that a killed program has to go away
 
 class FramedClient(
@@ -119,10 +117,16 @@ class FramedClient(
    #
    method reap()
       local p, L
+      static no_child       # &errno for a process that is no child
       L := []
 $ifdef _UNIX
+      # its number is not the same on all systems
+      if /no_child then {
+         wait(getpid(), "n")
+         no_child := &errno
+         }
       every p := !zombies do
-         if not (exit_status := wait(p, "n")) & &errno ~= ECHILD then
+         if not (exit_status := wait(p, "n")) & &errno ~= no_child then
             put(L, p)
 $endif
       zombies := L

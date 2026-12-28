@@ -34,8 +34,6 @@
 package json
 link ximage
 
-$include "posix.icn"
-
 $define CONTENT_LENGTH "Content-Length: "
 
 # JRPC_Message is a class that represents a JSON-RPC message
@@ -276,9 +274,10 @@ class JSON_HTTPSocket(sock, osock)
       local chunk
       if osock === sock then {
          \sock | fail
-         # a signal that the program traps ends select(): wait again
+         # a signal that the program traps ends select(): wait again,
+         # unless the socket is what it fails for
          while not (chunk := select(sock, timeout)) do
-            if &errno ~= EINTR then fail
+            select(sock, 0) | select(sock, 0) | fail
          *chunk > 0 | fail
          chunk := ready(sock, n)
       }

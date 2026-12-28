@@ -113,9 +113,11 @@ $ifdef _UNIX
       if stat(a).mode == "-rwxr-x--x" then "stay" else
       "are " || stat(a).mode)
    remove(b)
-   hardlink(a, b)
-   buffer_write(b, ["hard"], "LF", 1) | write("  ", buffer_error)
-   write("  other name: ", if get_file(a) == "hard\n" then "stays" else "changed")
+   if hardlink(a, b) then {
+      buffer_write(b, ["hard"], "LF", 1) | write("  ", buffer_error)
+      write("  other name: ", if get_file(a) == "hard\n" then "stays" else "changed")
+      }
+   else write("  other name: stays")      # not on a file system without them
    remove(b)
    symlink("b.icn", b)
    write("  link to itself: ", if buffer_write(b, ["x"], "LF", 1) then

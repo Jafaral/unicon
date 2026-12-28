@@ -61,16 +61,17 @@ procedure run(what, argv, how, act, dir)
    while p.is_running() & p.now() - start < 20000 do {
       select(p.inputs(), 10) | delay(10)
       p.process()
-      if \act ~== "none" & (act == "type" |
-                            *l.text > (if what == "flood" then 1000 else 0)) then {
+      # What is typed ends once it was read: Haiku gives a program that
+      # reads a line all that is before the end.
+      if \act ~== "none" &
+         (act == "type" | (act == "end" & find("<second>", l.text)) |
+          (act == "stop" & *l.text > (if what == "flood" then 1000 else 0))) then {
          case act of {
             "stop": p.stop()
-            "type": {
-               p.send("first\nsecond\n")
-               p.end_input()
-               }
+            "type": p.send("first\nsecond\n")
+            "end": p.end_input()
             }
-         act := &null
+         act := if act == "type" then "end"
          }
       }
    s := ""

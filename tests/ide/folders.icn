@@ -45,7 +45,7 @@ procedure main()
       write()
       }
    L := table()
-   L[root || "/src/Big parts/editabletextlist.icn"] := 1
+   L[in_root(root, "src/Big parts/editabletextlist.icn")] := 1
    write("  among those as good, the one used last: ",
          file(folder_find(w.files, "src/ list", 9, L)[1]))
    every s := ["a|b|c", "a|b"] | ["a|bc", "a|b"] | ["a|b", "a|b"] do
@@ -58,10 +58,10 @@ procedure main()
    look(root, "[a-z]+ :=|l$", 1, 1)
    write("  in an open file, whose text is another one")
    open_files := table()
-   open_files[root || "/src/main.icn"] := ["", "my total"]
+   open_files[in_root(root, "src/main.icn")] := ["", "my total"]
    look(root, "total", , , open_files)
    write("  in some files only")
-   s := FolderSearch(ide_plain("total"), "total", , [root || "/src/main.icn"])
+   s := FolderSearch(ide_plain("total"), "total", , [in_root(root, "src/main.icn")])
    while s.step(0)
    every hit(root, !s.take())
    s := FolderSearch(ide_plain("total", 1), "total", FolderWalk(root))
@@ -100,6 +100,13 @@ procedure links(root)
       write("  walk with links: ", *w.files)
    every remove(dir || ("/main.icn" | "/up" | "/gone"))
    rmdir(dir)
+end
+
+#
+# The path of file name in folder root, as the system writes it.
+#
+procedure in_root(root, name)
+   return buffer_path(root || "/" || name)
 end
 
 procedure file(p)
