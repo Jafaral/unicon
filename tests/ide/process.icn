@@ -80,7 +80,9 @@ procedure run(what, argv, how, act, dir)
    # what sh says is its own affair
    if \act == "none" then s := ""
    write(if *s > 300 then s[1:20] || "..." else s)
-   write("   result ", image(p.result() | "unknown"),
+   # for a program that is not there, the sh of macOS says 126
+   write("   result ", image(if what == "no program" & p.result() === 126 then 127
+                             else p.result() | "unknown"),
          if \p.stopped then ", stopped" else "",
          if /l.ended then ", not ended" else "")
    # it is collected
