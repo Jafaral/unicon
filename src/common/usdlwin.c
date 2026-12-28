@@ -869,22 +869,11 @@ static int set_clipboard_l(char *s, int len, int utf8)
    char *u;
    const char *driver;
    long n = 0;
-   int i, ok = 0;
+   int ok = 0;
    if (!usdl_init()) return 0;
    if (defer(D_CLIPBOARD, NULL, 0, utf8, s, len)) return 1;
-   u = utf8 ? to_utf8(s, len, &n) : malloc(2 * (size_t)len + 1);
+   u = utf8 ? to_utf8(s, len, &n) : latin1_utf8(s, len, &n);
    if (u == NULL) return 0;
-   if (!utf8) {
-      for (i = 0; i < len; i++) {
-         unsigned char c = s[i];
-         if (c < 0x80) u[n++] = c;
-         else {
-            u[n++] = 0xC0 | (c >> 6);
-            u[n++] = 0x80 | (c & 0x3F);
-            }
-         }
-      u[n] = '\0';
-      }
    driver = SDL_GetCurrentVideoDriver();
    if (n <= X11_CLIPBOARD_MAX || driver == NULL || strcmp(driver, "x11"))
       ok = SDL_SetClipboardText(u);

@@ -472,7 +472,7 @@ void drawstrng(wbp w, int x, int y, char *str, int slen)
        wc->drawop != DRAWOP_COPY || ISXORREVERSE(w)) {
       if (wc->drawop == DRAWOP_NOOP && wc->font->xft != NULL)
          return;
-      if (wc->font->xft == NULL && UTF8TEXT(w, str, slen)) {
+      if (UTF8TEXT(w, str, slen)) {
          utf8core(w, x, y, str, slen);
          return;
          }

@@ -630,6 +630,7 @@ int checkOpenConsole( FILE *w, char *s );
    int  setrgbmode      (wbp w, char *s);
    int  setselection    (wbp w, dptr val, int clip);
    int  setsize         (wbp w, char *s);
+   char *latin1_utf8    (const char *s, long len, long *n);
    char *to_latin1      (const char *s, long len, long *n);
    char *to_utf8        (const char *s, long len, long *n);
    int  udraw_ascii     (const char *s, int n);

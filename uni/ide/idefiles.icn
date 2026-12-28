@@ -266,6 +266,9 @@ $endif
          return
          }
       c.stamp := s
+      # whether the last line has a line end cannot be edited here
+      if c.is_text(t.lines, t.eol) | c.has_text(t.lines, t.eol) then
+         c.final_newline := t.final_newline
       if c.is_text(t.lines, t.eol) then {
          # the text of the buffer is in the file
          if \c.modified then c.set_modified()
@@ -356,7 +359,10 @@ $endif
       # another file has the place of one that was removed, or was made
       # where there was none
       t := buffer_read(c.path) | return
-      if c.has_text(t.lines, t.eol) | c.is_text(t.lines, t.eol) then return
+      if c.has_text(t.lines, t.eol) | c.is_text(t.lines, t.eol) then {
+         c.final_newline := t.final_newline
+         return
+         }
       a := ask(c, "was changed on disk by another program", "after it was opened here.",
                t, "Cancel", "Reload", "Write over It") | fail
       if a == "Write over It" then return

@@ -433,10 +433,17 @@ class IdeDebug : Ticker(
       finish()
    end
 
+   #
+   # End the session and start one with the same program, whichever tab is
+   # on display.
+   #
    method restart()
+      local c, back
       if /active then return
       end_session()
-      start()
+      back := ide.CurrentTabItem()
+      c := ide.find_tab(program) | ide.handle_openfile( , program) | fail
+      return build(c, self, "start_built", c, back)
    end
 
    #

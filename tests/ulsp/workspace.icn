@@ -50,6 +50,17 @@ procedure main()
    lsp_change("prog/shapes.icn", "procedure other()\n   report(limit\nend\n", 2)
    ask("rename report with an error in a file", "textDocument/prepareRename", "prog/main.icn", "report(area)")
 
+   # and one that has no file yet, while it is open
+   lsp_open("prog/extra.icn", "link util\nprocedure extra()\n   limit := 7\nend\n")
+   ask("uses of limit with an unsaved file", "textDocument/references", "prog/util.icn", "limit")
+   lsp_close("prog/extra.icn")
+   ask("uses of limit when it is closed", "textDocument/references", "prog/util.icn", "limit")
+
+   # a Makefile that changes says which files belong together
+   ask("uses of start", "textDocument/references", "prog/made/two.icn", "start")
+   lsp_pause("echo 'one: one.u two.u stray.u' > src/prog/made/Makefile")
+   ask("uses of start in another Makefile", "textDocument/references", "prog/made/two.icn", "start")
+
    r := lsp_run("workspace")
    every i := 1 to *ids do show(labels[i], lsp_reply(r, ids[i]))
 end

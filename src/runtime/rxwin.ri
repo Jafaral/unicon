@@ -66,6 +66,8 @@ static int        readable3d       (wbp w, int x, int y,
 #endif                                  /* Graphics3D */
 
 
+static void       set_net_name     (wsp ws, int utf8);
+
 /*
  * write some text to both the window and the pixmap
  */
@@ -100,6 +102,21 @@ void xdis(register wbp w, char *s, int n)
       if (fill != FillSolid)
          XSetFillStyle(stddpy, stdgc, fill);
       drawstrng(w, x, y, s, n);
+      }
+   else if (UTF8TEXT(w, s, n)) {
+      /* as XDrawImageString draws it, without the drawing operation */
+      XGCValues v;
+      XGetGCValues(stddpy, stdgc, GCForeground | GCBackground |
+                   GCFillStyle, &v);
+      XSetFunction(stddpy, stdgc, GXcopy);
+      XSetFillStyle(stddpy, stdgc, FillSolid);
+      XSetForeground(stddpy, stdgc, v.background);
+      RENDER4(XFillRectangle, x, y - wc->font->ascent, delta_x,
+              wc->font->height);
+      XSetForeground(stddpy, stdgc, v.foreground);
+      utf8core(w, x, y, s, n);
+      XSetFillStyle(stddpy, stdgc, v.fill_style);
+      XSetFunction(stddpy, stdgc, wc->drawop);
       }
    else
       RENDER4(XDrawImageString,x,y,s,n);
@@ -1506,6 +1523,7 @@ int wmap(wbp w)
          }
       XSetStandardProperties(stddpy, stdwin, ws->windowlabel, ws->iconlabel,
                              0,0,0, &size_hints);
+      set_net_name(ws, wc->utf8);
       winrsc_unlock();
       XSelectInput(stddpy, stdwin, XMasks(ws->inputmask));
       }
@@ -1835,6 +1853,25 @@ int seticonlabel(wbp w, char *val)
    }
 
 /*
+ * set_net_name - the label of window ws as UTF-8 text for the window
+ * manager, if it is that.  Window managers take this one before the name
+ * that XStoreName() and XSetStandardProperties() give, which is Latin-1.
+ */
+static void set_net_name(wsp ws, int utf8)
+{
+   Display *dpy = ws->display->display;
+   Atom name = XInternAtom(dpy, "_NET_WM_NAME", False);
+
+   if (utf8 && ws->windowlabel != NULL)
+      XChangeProperty(dpy, ws->win, name,
+                      XInternAtom(dpy, "UTF8_STRING", False), 8,
+                      PropModeReplace, (unsigned char *)ws->windowlabel,
+                      strlen(ws->windowlabel));
+   else
+      XDeleteProperty(dpy, ws->win, name);
+}
+
+/*
  * setwindowlabel
  */
 int setwindowlabel(wbp w, char *s)
@@ -1849,15 +1886,8 @@ int setwindowlabel(wbp w, char *s)
    ws->windowlabel = t;
    if (ws->display && ws->display->display && ws->win) {
       Display *dpy = ws->display->display;
-      Atom name = XInternAtom(dpy, "_NET_WM_NAME", False);
       XStoreName(dpy, ws->win, *t ? t : " ");  /* empty string fails */
-      /* that is Latin-1; window managers take this one first */
-      if (w->context->utf8)
-         XChangeProperty(dpy, ws->win, name,
-                         XInternAtom(dpy, "UTF8_STRING", False), 8,
-                         PropModeReplace, (unsigned char *)t, strlen(t));
-      else
-         XDeleteProperty(dpy, ws->win, name);
+      set_net_name(ws, w->context->utf8);
       }
    winrsc_unlock();
    if (old != NULL) free(old);
@@ -2056,7 +2086,8 @@ static void sel_answer(wsp ws, XSelectionRequestEvent *rq)
    owned = owned && ws->sel[i].s != NULL;
    if (owned) {
       if (rq->target == utf8 || rq->target == text)
-         s = to_utf8(ws->sel[i].s, ws->sel[i].n, &n);
+         s = ws->sel[i].utf8 ? to_utf8(ws->sel[i].s, ws->sel[i].n, &n) :
+                               latin1_utf8(ws->sel[i].s, ws->sel[i].n, &n);
       else if (rq->target == XA_STRING)
          s = ws->sel[i].utf8 ? to_latin1(ws->sel[i].s, ws->sel[i].n, &n) :
                                sel_copy(ws->sel[i].s, ws->sel[i].n, &n);
@@ -2252,7 +2283,7 @@ char *getselection(wbp w, int clip, long *n)
          if (utf8 == ws->sel[clip].utf8)
             s = sel_copy(ws->sel[clip].s, ws->sel[clip].n, n);
          else if (utf8)
-            s = to_utf8(ws->sel[clip].s, ws->sel[clip].n, n);
+            s = latin1_utf8(ws->sel[clip].s, ws->sel[clip].n, n);
          else
             s = to_latin1(ws->sel[clip].s, ws->sel[clip].n, n);
          break;
@@ -2274,7 +2305,8 @@ char *getselection(wbp w, int clip, long *n)
    end_events();
    if (s != NULL && (utf8 || !latin1)) {
       p = s;
-      s = utf8 ? to_utf8(p, *n, n) : to_latin1(p, *n, n);
+      s = !utf8 ? to_latin1(p, *n, n) :
+          latin1 ? latin1_utf8(p, *n, n) : to_utf8(p, *n, n);
       free(p);
       }
    return s;
@@ -4973,6 +5005,7 @@ int remap(wbp w, int x, int y)
    }
    XSetStandardProperties(stddpy, ws->win, ws->windowlabel,
                           ws->iconlabel, 0, 0, 0, &size_hints);
+   set_net_name(ws, wc->utf8);
    XSelectInput(stddpy, ws->win, XMasks(ws->inputmask));
 
    ws->iconwin = XCreateSimpleWindow(stddpy, DefaultRootWindow(stddpy),
@@ -5841,6 +5874,7 @@ char my_wmap(wbp w)
 */
       XSetStandardProperties(wd->display, ws->win, ws->windowlabel, ws->iconlabel,
                              0,0,0, &size_hints);
+      set_net_name(ws, wc->utf8);
       XSelectInput(wd->display, ws->win, XMasks(ws->inputmask));
       }
 

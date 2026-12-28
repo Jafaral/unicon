@@ -34,6 +34,7 @@ struct uchcache {
 
 typedef void (*uchmeasure)(void *env, unsigned int c, struct uchmetric *m);
 
+char *latin1_utf8(const char *s, long len, long *n);
 char *to_latin1(const char *s, long len, long *n);
 char *to_utf8(const char *s, long len, long *n);
 int udraw_ascii(const char *s, int n);

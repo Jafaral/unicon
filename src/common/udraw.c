@@ -88,6 +88,28 @@ char *to_utf8(const char *s, long len, long *n)
    return p;
 }
 
+/* the Latin-1 text at s as UTF-8: every byte is a character */
+char *latin1_utf8(const char *s, long len, long *n)
+{
+   long i, k = 0;
+   char *p = malloc(2 * len + 1);
+
+   if (p == NULL)
+      return NULL;
+   for (i = 0; i < len; i++) {
+      unsigned char c = s[i];
+      if (c < 0x80)
+         p[k++] = c;
+      else {
+         p[k++] = 0xC0 | (c >> 6);
+         p[k++] = 0x80 | (c & 0x3F);
+         }
+      }
+   p[k] = '\0';
+   *n = k;
+   return p;
+}
+
 char *to_latin1(const char *s, long len, long *n)
 {
    unsigned int c;
@@ -463,14 +485,30 @@ static int layout_x(wbp w, char *s, int n, struct uchplace *out, int *nout)
                        f->descent, out, nout);
 }
 
+/*
+ * s may point into the string region, where a collection can move it while
+ * this thread waits for winrsc_lock().
+ */
+static char *keep(char *s, int n)
+{
+   char *p = malloc(n);
+
+   if (p != NULL)
+      memcpy(p, s, n);
+   return p;
+}
+
 /* how wide s is, of which not every byte is an ASCII character */
 int utf8width(wbp w, char *s, int n)
 {
    int width;
 
+   if ((s = keep(s, n)) == NULL)
+      return 0;
    winrsc_lock();
    width = layout_x(w, s, n, NULL, NULL);
    winrsc_unlock();
+   free(s);
    return width;
 }
 
@@ -504,10 +542,57 @@ void utf8xft(wbp w, XftColor *c, int x, int y, char *s, int n)
       }
    free(p);
 }
+
+/*
+ * Draw s with the graphics context of w, which Xft does not honor: through
+ * a mask of its glyphs, n characters placed as p tells.
+ */
+static void utf8mask(wbp w, int x, int y, struct uchplace *p, int n, int width)
+{
+   wsp ws = w->window;
+   wfp f = w->context->font;
+   Display *dpy = ws->display->display;
+   int pad = f->height, wide = width + 2 * pad, high = 3 * pad, i;
+   Pixmap bm = XCreatePixmap(dpy, ws->pix, wide, high, 1);
+   GC gc = XCreateGC(dpy, bm, 0, NULL);
+   XftDraw *d = XftDrawCreateBitmap(dpy, bm);
+   XftColor c;
+   XftCharSpec cs;
+
+   XSetForeground(dpy, gc, 0);
+   XFillRectangle(dpy, bm, gc, 0, 0, wide, high);
+   XFreeGC(dpy, gc);
+   if (d != NULL) {
+      memset(&c, 0, sizeof(c));
+      c.pixel = 1;
+      c.color.red = c.color.green = c.color.blue = c.color.alpha = 0xffff;
+      for (i = 0; i < n; i++) {
+         cs.ucs4 = p[i].c;
+         cs.x = pad + p[i].x;
+         cs.y = pad + f->ascent - p[i].y - f->lift;
+         XftDrawCharSpec(d, &c, p[i].font ? f->uchfonts->xft[p[i].font - 1] :
+                         f->xft, &cs, 1);
+         }
+      XftDrawDestroy(d);
+      gc = XCreateGC(dpy, ws->pix, 0, NULL);
+      XCopyGC(dpy, w->context->gc, GCFunction | GCForeground | GCClipMask |
+              GCClipXOrigin | GCClipYOrigin, gc);
+      x -= pad;
+      y -= pad + f->ascent;
+      XSetStipple(dpy, gc, bm);
+      XSetFillStyle(dpy, gc, FillStippled);
+      XSetTSOrigin(dpy, gc, x, y);
+      if (ws->win)
+         XFillRectangle(dpy, ws->win, gc, x, y, wide, high);
+      XFillRectangle(dpy, ws->pix, gc, x, y, wide, high);
+      XFreeGC(dpy, gc);
+      }
+   XFreePixmap(dpy, bm);
+}
 #endif                                  /* HAVE_LIBXFT */
 
 /*
- * Draw s with core X fonts and the graphics context of w.
+ * Draw s with the graphics context of w.
  */
 void utf8core(wbp w, int x, int y, char *s, int n)
 {
@@ -516,12 +601,27 @@ void utf8core(wbp w, int x, int y, char *s, int n)
    GC gc = w->context->gc;
    Display *dpy = ws->display->display;
    struct uchplace *p;
-   int i, k, font = 0;
+   int i, k, width, font = 0;
 
-   if ((p = malloc(n * sizeof(struct uchplace))) == NULL)
+   if ((s = keep(s, n)) == NULL)
       return;
+   if ((p = malloc(n * sizeof(struct uchplace))) == NULL) {
+      free(s);
+      return;
+      }
    winrsc_lock();
-   layout_x(w, s, n, p, &k);
+   width = layout_x(w, s, n, p, &k);
+#ifdef HAVE_LIBXFT
+   if (f->xft != NULL) {
+      utf8mask(w, x, y, p, k, width);
+      winrsc_unlock();
+      free(p);
+      free(s);
+      return;
+      }
+#else                                   /* HAVE_LIBXFT */
+   (void) width;
+#endif                                  /* HAVE_LIBXFT */
    for (i = 0; i < k; i++) {
       unsigned int c = p[i].font < 0 ? '?' : p[i].c;
       int nf = p[i].font < 0 ? 0 : p[i].font;
@@ -542,6 +642,7 @@ void utf8core(wbp w, int x, int y, char *s, int n)
       XSetFont(dpy, gc, f->fsp->fid);
    winrsc_unlock();
    free(p);
+   free(s);
 }
 
 #endif                                  /* XWindows */

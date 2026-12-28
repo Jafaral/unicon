@@ -53,6 +53,15 @@ procedure checks()
    x := WAttrib(u, "x")
    writes(u, s || t)
    check("written", WAttrib(u, "x") - x = TextWidth(u, s || t) | &null)
+   # other drawing operations: the same text at the same width, and to
+   # draw it once more takes it away
+   every x := "xor" | "reverse" do {
+      WAttrib(u, "drawop=" || x, "fg=" || (if x == "xor" then "white" else "black"))
+      check(x, (ink(s) > 0 & no_ink(10 + TextWidth(u, s) + 3)) | &null)
+      DrawString(u, 10, 30, s)
+      check(x || " twice", no_ink(0) | &null)
+      WAttrib(u, "drawop=copy", "fg=black")
+      }
 end
 
 # gives 1 if s as UTF-8 and t without it are the same pixels
@@ -78,4 +87,16 @@ procedure ink(s)
    DrawString(u, 10, 30, s)
    every Pixel(w, 0, 0, 120, 50) ~== bg do n +:= 1
    return n
+end
+
+# the number of pixels from column x on that are not white
+procedure ink_from(x)
+   local n
+   n := 0
+   every Pixel(w, x, 0, 150 - x, 50) ~== "65535,65535,65535" do n +:= 1
+   return n
+end
+
+procedure no_ink(x)
+   return ink_from(x) = 0
 end

@@ -217,7 +217,22 @@ end
 # there were so far.
 #
 procedure decode(L)
-   local kind, s, n, x, d, k, t, c
+   local todo, x
+   todo := []
+   x := decode_new(L, todo)
+   while decode_rest(L, pop(todo))
+   return x
+end
+
+#
+# Make the value that is next in &subject.  Of a structure only the head
+# is taken, and a list of it and what follows in &subject is put before
+# those in list todo.  A table is made after its default value, which can
+# hold the table: that one is made when both have their numbers in L, and
+# what is in it follows before the elements of the table.
+#
+procedure decode_new(L, todo)
+   local kind, s, n, x, t
    kind := move(1) | fail
    s := tab(find("\n")) | fail
    move(1)
@@ -238,25 +253,19 @@ procedure decode(L)
               }
       "L": {
          put(L, x := [])
-         every 1 to s do put(x, decode(L))
-         return x
+         push(todo, [kind, x, s])
          }
       "E": {
          put(L, x := set())
-         every 1 to s do insert(x, decode(L))
-         return x
+         push(todo, [kind, x, s])
          }
       "T": {
-         # the default value can hold the table
-         put(L, x := table())
+         put(L, &null)
          n := *L
-         d := decode(L)
-         if \d then L[n] := x := table(d)
-         every 1 to s do {
-            k := decode(L)
-            x[k] := decode(L)
-            }
-         return x
+         t := []
+         L[n] := x := table(decode_new(L, t))
+         push(todo, [kind, x, s])
+         while push(todo, pull(t))
          }
       "R": {
          s ? {
@@ -264,10 +273,30 @@ procedure decode(L)
             move(1)
             n := integer(tab(0))
             }
-         c := if t[-7:0] == "__state" then t[1:-7]
          x := proc(t)() | &null
          put(L, x)
-         every 1 to n do {
+         push(todo, [kind, x, n, t])
+         }
+      }
+   return x
+end
+
+#
+# Take what is in a structure, of which the list job tells: its kind, the
+# structure, the number of elements and the type of a record.
+#
+procedure decode_rest(L, job)
+   local x, k, d
+   x := job[2]
+   case job[1] of {
+      "L": every 1 to job[3] do put(x, decode(L))
+      "E": every 1 to job[3] do insert(x, decode(L))
+      "T": every 1 to job[3] do {
+         k := decode(L)
+         x[k] := decode(L)
+         }
+      "R": {
+         every 1 to job[3] do {
             k := tab(find("\n"))
             move(1)
             d := decode(L)
@@ -275,13 +304,13 @@ procedure decode(L)
             if k == ("__s" | "__m") then next
             if k == fieldnames(\x) then x[k] := d
             }
-         if \x & \c then {
+         if \x & job[4][-7:0] == "__state" then {
             x["__s"] := x
-            x["__m"] := variable(c || "__oprec")
+            x["__m"] := variable(job[4][1:-7] || "__oprec")
             }
-         return x
          }
       }
+   return
 end
 
 #

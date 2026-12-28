@@ -58,6 +58,8 @@ class Workspace(
    heads,      # path -> ws_head
    parsed,     # path -> list of the stamp and the DocScopes, or &null
    makefiles,  # directory -> list of the stamp and the groups of files
+   files_in,   # the files that the graph has been made from, a set
+   made_by,    # their directories -> made_stamp() of each
    links_to,   # path or name of a group -> set of what it leads to
    linked_by,  # and the other way round
    graph_ok,   # non-null while those are up to date
@@ -242,15 +244,21 @@ class Workspace(
    # the name of their group, and that leads to each of them.
    #
    method make_graph()
-      local p, h, by_name, by_dir, d, g, x, y, best, known
-      every head(!paths | key(opened))
-      if \graph_ok then return
+      local p, h, by_name, by_dir, d, g, x, y, best, known, now_in
+      now_in := set(paths)
+      every insert(now_in, key(opened))
+      every head(!now_in)
+      if \graph_ok & *now_in = *files_in & *(now_in -- files_in) = 0 &
+         not (made_stamp(d := key(made_by)) ~== made_by[d]) then return
+      files_in := now_in
+      # an open document that had no file is closed
+      every p := key(copy(heads)) do if not member(now_in, p) then delete(heads, p)
       links_to := table()
       linked_by := table()
       known := []
       by_name := table()
       by_dir := table()
-      every p := !paths | (key(opened) & not member(links_to, p) & p) do {
+      every p := !sort(now_in) do {
          h := \heads[p] | next
          put(known, p)
          links_to[p] := set()
@@ -278,8 +286,10 @@ class Workspace(
             if member(links_to, "package " || y) then lead(p, "package " || y)
       }
       # what no link says: a Makefile, or a directory with one program
+      made_by := table()
       every d := key(by_dir) do {
-         every g := !make_groups(d) do
+         made_by[d] := made_stamp(d)
+         every g := known_ones(!make_groups(d)) do
             if mains(g) <= 1 then every group("made " || d || " " || g[1], !g)
          if not make_file(d) & mains(by_dir[d]) = 1 then
             every group("directory " || d, !by_dir[d])
@@ -321,9 +331,25 @@ class Workspace(
          if stat(f) then return f
    end
 
+   # what is another string when directory d has another Makefile
+   method made_stamp(d)
+      local mf
+      mf := make_file(d) | return ""
+      return mf || " " || stamp_of(mf) | mf
+   end
+
+   # the paths of list L that are files of the folder; fails for less than 2
+   method known_ones(L)
+      local K
+      K := []
+      every put(K, member(links_to, !L))
+      return 1 < *K & K
+   end
+
    #
    # The groups of files that lines of the Makefile of directory d name
-   # together, as x.icn, x.u or x.o: a list of lists of paths.
+   # together, as x.icn, x.u or x.o: a list of lists of paths, of which
+   # not every one has to be there.
    #
    method make_groups(d)
       local mf, s, f, line, more, G, L, seen, p, w
@@ -350,7 +376,7 @@ class Workspace(
                   pos(0) | next
                }
                p := d || "/" || w || ".icn"
-               if member(links_to, p) & not member(seen, p) then {
+               if not member(seen, p) then {
                   insert(seen, p)
                   put(L, p)
                }
