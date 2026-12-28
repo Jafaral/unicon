@@ -176,7 +176,8 @@ class TryEvaluator(
    links,       # the number of declarations when it was last seen that
                 # what they link is there
    messages,    # what the compiler has written
-   rest,        # what the program has written after a "\x02"
+   rest,        # what the program has written after a "\x02", or what
+                # can be the start of the message of the run-time system
    crash,       # the message of the run-time system, or &null
    waiting      # an input for when the process has ended, or &null
    )
@@ -593,8 +594,15 @@ $endif
             crash := tab(0)
             return
             }
-         tell("out", tab(upto('\x02') | 0))
-         if pos(0) then return
+         if i := upto('\x02') then tell("out", tab(i))
+         else {
+            # the message about an error can come in pieces
+            s := tab(0)
+            every i := *TRY_CRASH - 1 to 1 by -1 do
+               if rest := (TRY_CRASH[1+:i] == s[-i:0]) then break
+            tell("out", if *rest = 0 then s else trim(s[1:-*rest], '\r'))
+            return
+            }
          if not find("\x03") then return rest := tab(0)
          move(1)
          told(move(1), tab(find("\x03")))

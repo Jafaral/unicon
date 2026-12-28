@@ -54,6 +54,28 @@ procedure try(ev, s, act)
       }
 end
 
+class Quiet : Listener()
+   method on_text(kind, s)
+   end
+end
+
+#
+# The message about a run-time error is found wherever it is cut.
+#
+procedure pieces(ev)
+   local s, i
+   s := "abc\r\nRun-time error 1\r\n"
+   ev.object := Quiet()
+   every i := 1 to *s + 1 do {
+      ev.rest := ""
+      ev.crash := &null
+      ev.on_output(s[1:i])
+      ev.on_output(s[i:0])
+      if not match("\nRun-time error 1", \ev.crash) then
+         write("*** missed when cut at ", i)
+      }
+end
+
 procedure main()
    local ev, dir
    dir := (&features ? (="Binaries at " & tab(0))) | ""
@@ -63,6 +85,7 @@ procedure main()
    ev := TryEvaluator([dir || "unicon"], Listener(), "on_text", "on_end")
 
    parts()
+   pieces(TryEvaluator([dir || "unicon"], Listener(), "on_text", "on_end"))
 
    write("\nresults")
    every try(ev, "1 + 2" |

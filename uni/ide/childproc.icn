@@ -30,7 +30,7 @@ class ChildProcess : FramedClient(
    on_pty,      # non-null if the program has a pseudo-terminal
    head,        # what came before the process id was known, or &null
    out_ended,   # non-null when there is no more output to come
-   last_out,    # when output came last
+   last_out,    # when output came last, or the program ended
    status,      # what wait() said when the program ended, or &null
    stop_at,     # when it is to be killed, or &null
    stopped,     # non-null if it was told to end
@@ -152,7 +152,8 @@ $endif
       if /status & \pid then {
          zombies := [pid]
          reap()
-         status := \exit_status
+         # what it wrote last may not have been taken yet
+         if status := \exit_status then last_out := now()
          }
       if \stop_at & now() > stop_at then {
          signal("SIGKILL")

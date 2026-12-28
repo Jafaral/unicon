@@ -88,7 +88,7 @@ procedure run(what, argv, how, act, dir)
 end
 
 procedure main()
-   local how, p, n
+   local how
    every how := "quiet" | "pipes" do {
       write("-- ", how)
       run("words", ["printf", "[%s]", "a b", "it's", "$HOME", "", "\"q\" *"], how)
@@ -107,14 +107,16 @@ procedure main()
       run("no program", ["/no/such/program"], how, "none")
       }
 
-   # a program that a stopped one has started ends as well
+   # A program that a stopped one has started ends as well: it does not
+   # come to write its file.  To ask for its process id does not tell, as it
+   # stays known where nobody collects it, as in some containers.
    if &features == "pseudo terminals" then {
-      p := run("group", ["sh", "-c", "sh -c 'echo on; sleep 60; :'; :"], "quiet",
-               "stop")
-      # others collect them, when they come to it
-      every n := 1 to 300 do
-         if kill(-p.pid, "SIGCONT") then delay(10) else break
-      if n = 300 then write("   *** some are left")
+      remove("local/left")
+      run("group", ["sh", "-c",
+                    "sh -c 'echo on; sleep 3; echo left >local/left; :'; :"],
+          "quiet", "stop")
+      delay(4000)
+      if stat("local/left") then write("   *** one is left")
       }
    sweep()
 end

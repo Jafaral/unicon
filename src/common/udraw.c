@@ -10,12 +10,11 @@
  * udraw_layout() places the characters, for every backend.  The rest is
  * the X11 backend's; the SDL backend's is in ucanvas.c.  Plain C, as rtt
  * cannot parse Xft and fontconfig types.  to_utf8() and to_latin1() are
- * for the text of the clipboard.
+ * for the text of the clipboard, and are here whatever the graphics: on
+ * MS Windows the common library does not know them.
  */
 
 #include "../h/rt.h"
-
-#ifdef Graphics
 
 #include <stdlib.h>
 #include <string.h>
@@ -106,6 +105,7 @@ char *to_latin1(const char *s, long len, long *n)
    return p;
 }
 
+#ifdef Graphics
 #if defined(XWindows) || defined(SDLGraphics)
 
 struct uchrange { unsigned int from, to; };
@@ -148,7 +148,7 @@ static int in_ranges(const struct uchrange *r, int n, unsigned int c)
    return 0;
 }
 
-#define IN(table, c) in_ranges(table, sizeof(table) / sizeof(table[0]), c)
+#define IN_TABLE(table, c) in_ranges(table, sizeof(table) / sizeof(table[0]), c)
 
 /*
  * Place the characters of s, of n bytes, and return how wide they are.
@@ -170,14 +170,14 @@ int udraw_layout(const char *s, int n, uchmeasure measure, void *env,
 
    for (i = 0; i < n; ) {
       i += udraw_next(s + i, n - i, &c);
-      if (c >= 0xAD && IN(hidden, c))
+      if (c >= 0xAD && IN_TABLE(hidden, c))
          continue;
       m = &cache->m[c % UCHCACHE];
       if (cache->c[c % UCHCACHE] != c || c == 0) {
          measure(env, c, m);
          cache->c[c % UCHCACHE] = c;
          }
-      if (c >= 0x300 && based && IN(marks, c)) {
+      if (c >= 0x300 && based && IN_TABLE(marks, c)) {
          px = bx + (bw - (m->right - m->left)) / 2 - m->left;
          py = 0;
          if (m->bottom > 0) {           /* above */
@@ -547,9 +547,4 @@ void utf8core(wbp w, int x, int y, char *s, int n)
 #endif                                  /* XWindows */
 #endif                                  /* XWindows || SDLGraphics */
 
-#else                                   /* Graphics */
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wunused-variable"
-  static char x;
-#pragma GCC diagnostic pop
 #endif                                  /* Graphics */
