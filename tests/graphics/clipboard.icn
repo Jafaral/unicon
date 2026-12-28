@@ -1,0 +1,31 @@
+#
+# The attributes clipboard and selection, set and read by one program.
+#
+global w
+
+procedure main()
+   local text, big
+   w := open("clipboard", "g", "size=100,50") | stop("no window")
+   # Arabic, and two lines
+   text := "x \xd8\xb3\xd9\x84\xd8\xa7\xd9\x85 h\xc3\xa9\nline 2\n"
+   check("set", WAttrib(w, "clipboard=" || text) == text | &null)
+   check("get", WAttrib(w, "clipboard") == text | &null)
+   # a longer text than the buffers of the run-time system
+   big := repl("0123456789 \xc3\xa9\n", 200000)
+   check("long", WAttrib(w, "clipboard=" || big) == big | &null)
+   # the selection is Latin-1 text and goes to the clipboard, too
+   check("selection", WAttrib(w, "selection=caf\xe9") == "caf\xe9" | &null)
+   check("from the selection", WAttrib(w, "clipboard") == "caf\xc3\xa9" | &null)
+   WAttrib(w, "clipboard=caf\xc3\xa9 2")
+   if &features == "X Windows" then
+      # the primary selection, which stays as it was
+      check("to the selection", WAttrib(w, "selection") == "caf\xe9" | &null)
+   else
+      check("to the selection", WAttrib(w, "selection") == "caf\xe9 2" | &null)
+   close(w)
+end
+
+procedure check(what, ok)
+   write(what, ": ", if \ok then "ok" else "wrong")
+   return
+end
