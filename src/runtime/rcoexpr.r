@@ -1803,7 +1803,9 @@ static struct region *reuse_region(word nbytes, int region)
  * nctramp() you are a new thread in the current program.  Called from
  * initprogram() in init.r, you are a newly loaded program (newp).
  *
- *
+ * A thread can take a region that is on the public list, with the live
+ * data that is in it.  A loaded program cannot: its regions are its own
+ * and start empty.
  */
 #if COMPILER
 void init_threadheap(struct threadstate *ts, word blksiz, word strsiz)
@@ -1813,8 +1815,11 @@ void init_threadheap(struct threadstate *ts, word blksiz, word strsiz,
 #endif
 {
    struct region *rp;
+#if COMPILER
+   int own = 0;
+#else
+   int own = newp != NULL;
 
-#if !COMPILER
    if (newp == NULL) newp = curpstate;
 #endif
    /*
@@ -1826,7 +1831,7 @@ void init_threadheap(struct threadstate *ts, word blksiz, word strsiz,
    if (blksiz <  MinAbrSize)
       blksiz = MinAbrSize;
 
-   if((rp = reuse_region(strsiz, Strings)) != 0){
+   if (!own && (rp = reuse_region(strsiz, Strings)) != 0) {
       ts->Curstring = rp;
       }
    else if ((rp = newregion(strsiz, strsiz)) != 0) {
@@ -1862,7 +1867,7 @@ void init_threadheap(struct threadstate *ts, word blksiz, word strsiz,
     else
       syserr(" init_threadheap: insufficient memory for string region");
 
-   if((rp = reuse_region(blksiz, Blocks)) != 0) {
+   if (!own && (rp = reuse_region(blksiz, Blocks)) != 0) {
       ts->Curblock = rp;
       }
    else if ((rp = newregion(blksiz, blksiz)) != 0) {

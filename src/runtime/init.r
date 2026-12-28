@@ -2847,7 +2847,8 @@ struct b_coexpr
     {fprintf(stderr,"can't malloc new icode region\n");c_exit(EXIT_FAILURE);});
 
    pstate = coexp->program;
-   pstate->tstate->K_current.dword = D_Coexpr;
+   /* a collection before the program runs looks at it */
+   pstate->tstate->K_current = pstate->K_main;
 
    MakeStr(prog_name, strlen(prog_name), &pstate->Kywd_prog);
    MakeInt(hdr.trace, &(pstate->Kywd_trc));

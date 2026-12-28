@@ -2127,13 +2127,17 @@ function{1} load(s,arglist,infile,outfile,errfile,
       *tipc.op++ = Op_Agoto;
       *tipc.opnd = (word)lterm;
 
-      prog_name = loadstring;                   /* set up for &progname */
-
       /*
-       * arglist must be a list
+       * arglist must be a list.  By default it is an empty one, made here:
+       * that can collect garbage, which must find sp in the stack of this
+       * program and moves the blocks and the string used below.
        */
-      if (!is:null(arglist) && !is:list(arglist))
+      if (is:null(arglist))
+         Ollist(0, &arglist);
+      else if (!is:list(arglist))
          runerr(108,arglist);
+
+      prog_name = loadstring;                   /* set up for &progname */
 
       /*
        * input, output, and error must be files
@@ -2224,23 +2228,11 @@ function{1} load(s,arglist,infile,outfile,errfile,
       PushDesc(pstate->Globals[0]);
 
       /*
-       * Create a list from arguments using Ollist and push a descriptor
-       * onto new stack.  Then create procedure frame on new stack.  Push
-       * two new null descriptors, and set sblkp->es_sp when all finished.
+       * Push the list of arguments onto the new stack, and set
+       * sblkp->es_sp when finished.
        */
-      if (!is:null(arglist)) {
-         PushDesc(arglist);
-         pstate->tstate->Glbl_argp = (dptr)(sp - 1);
-         }
-      else {
-         PushNull;
-         pstate->tstate->Glbl_argp = (dptr)(sp - 1);
-         {
-         dptr tmpargp = (dptr) (sp - 1);
-         Ollist(0, tmpargp);
-         sp = (word *)tmpargp + 1;
-         }
-         }
+      PushDesc(arglist);
+      pstate->tstate->Glbl_argp = (dptr)(sp - 1);
       sblkp->es_sp = (word *)sp;
       sblkp->es_ipc.opnd = pstart;
 
