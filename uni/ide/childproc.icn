@@ -76,8 +76,18 @@ $ifdef _UNIX
             (if how === "quiet" then "-echo " else "") || "2>/dev/null; _
             printf '\\001%s\\n' $$; "
       if "" ~== \dir then s ||:= "cd " || shell_word(dir) || " || exit 127; "
-      s ||:= "exec"
+      s ||:= "set --"
       every s ||:= " " || shell_word(!argv)
+      # What FreeBSD's terminal holds is lost when the first process of
+      # its session ends.  There the shell stays that process for a
+      # moment longer, and then ends as the program did.
+      s ||:= "; case $(uname) in FreeBSD) _
+         trap : HUP INT QUIT TERM; exec 3>&2 2>/dev/null; _
+         (exec 2>&3 3>&-; exec \"$@\"); UNICON_CHILD=$?; sleep .1; _
+         if [ $UNICON_CHILD -gt 128 ]; then _
+            trap - HUP INT QUIT TERM; ulimit -c 0; _
+            kill -$((UNICON_CHILD - 128)) $$; fi; _
+         exit $UNICON_CHILD;; esac; exec \"$@\""
       setenv("UNICON_CHILD", s) | fail
       f := open("/bin/sh -c eval$IFS\"$UNICON_CHILD\"", "prw")
       setenv("UNICON_CHILD", "")

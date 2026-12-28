@@ -1415,6 +1415,25 @@ jobs:
          sleep 5
        done
 
+   # not for the pull request: programs that end at once, many times
+   - name: Repeat the process test of ui
+     if: ${{ !cancelled() && steps.build1.outcome == 'success' }}
+     shell: freebsd {0}
+     run: |
+       set -e
+       cd $GITHUB_WORKSPACE/tests/ide
+       mkdir -p local
+       ../../bin/unicon -s -L ../../uni/ide -o local/again process.icn
+       n=0; bad=0
+       while [ $n -lt 25 ]; do
+         n=$((n + 1))
+         ./local/again 2>&1 | tr -d '\r' >local/again.out
+         diff stand/process.std local/again.out || bad=$((bad + 1))
+       done
+       rm -f local/again local/again.out
+       echo "$bad of $n runs differ"
+       [ $bad = 0 ]
+
    - name: Test X11
      if: ${{ !cancelled() && steps.build1.outcome == 'success' }}
      shell: freebsd {0}
