@@ -4422,6 +4422,8 @@ static word cs_merge(int op, struct b_csrange *a, word na,
    return n;
    }
 
+#define CsFewRanges 64
+
 /*
  * cs_setop - make d the cset x op y, op being '+' (++), '*' (**) or
  *  '-' (--), for csets that have ranges or a tag. The result is tagged
@@ -4431,9 +4433,16 @@ static word cs_merge(int op, struct b_csrange *a, word na,
 int cs_setop(dptr x, dptr y, int op, dptr d)
    {
    struct b_cset *bx = BlkD(*x,Cset), *by = BlkD(*y,Cset), *b;
+   struct b_csrange few[CsFewRanges];
    word nr, i;
+   int isfew = CsRanges(bx) + CsRanges(by) <= CsFewRanges;
 
-   nr = cs_merge(op, bx->range, CsRanges(bx), by->range, CsRanges(by), NULL);
+   /*
+    * The block needs the number of ranges, at most the sum of the two.
+    *  Few ranges are merged into few while counting, and copied.
+    */
+   nr = cs_merge(op, bx->range, CsRanges(bx), by->range, CsRanges(by),
+                 isfew ? few : NULL);
    if ((b = alccset_n(nr)) == NULL)
       return 0;
    bx = BlkD(*x,Cset);          /* may have moved */
@@ -4444,7 +4453,10 @@ int cs_setop(dptr x, dptr y, int op, dptr d)
          case '*': b->bits[i] = bx->bits[i] & by->bits[i]; break;
          default:  b->bits[i] = bx->bits[i] & ~by->bits[i]; break;
          }
-   cs_merge(op, bx->range, CsRanges(bx), by->range, CsRanges(by), b->range);
+   if (isfew)
+      memcpy(b->range, few, nr * sizeof(struct b_csrange));
+   else
+      cs_merge(op, bx->range, CsRanges(bx), by->range, CsRanges(by), b->range);
    b->tag = (bx->tag | by->tag) & Cs_Uni;
    d->dword = D_Cset;
    BlkLoc(*d) = (union block *)b;
