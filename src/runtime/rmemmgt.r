@@ -583,6 +583,35 @@ void openregion(struct region *rp, word nbytes)
    }
 
 /*
+ * regionbytes - the bytes allocated in all regions of the kind of region rp.
+ */
+static word regionbytes(struct region *rp)
+   {
+   struct region *r;
+   word n = 0;
+
+   for (r = rp; r; r = r->Gnext)
+      n += DiffPtrs(r->free, r->base);
+   for (r = rp->Gprev; r; r = r->Gprev)
+      n += DiffPtrs(r->free, r->base);
+   return n;
+   }
+
+/*
+ * openregions - open all regions of the kind of region rp, so that the room
+ *  in each of them is found before another one is added.
+ */
+static void openregions(struct region *rp)
+   {
+   struct region *r;
+
+   for (r = rp; r; r = r->Gnext)
+      openregion(r, 0);
+   for (r = rp->Gprev; r; r = r->Gprev)
+      openregion(r, 0);
+   }
+
+/*
  * collect - do a garbage collection of currently active regions.
  */
 
@@ -912,20 +941,9 @@ void openregion(struct region *rp, word nbytes)
     * What is live now decides how much may be allocated before the next
     *  collection.  A region that was not collected counts whole.
     */
-   { struct region *rp;
-   word live = DiffPtrs(blkfree, blkbase) + DiffPtrs(strfree, strbase);
-   for (rp = curblock->Gnext; rp; rp = rp->Gnext)
-      live += DiffPtrs(rp->free, rp->base);
-   for (rp = curblock->Gprev; rp; rp = rp->Gprev)
-      live += DiffPtrs(rp->free, rp->base);
-   for (rp = curstring->Gnext; rp; rp = rp->Gnext)
-      live += DiffPtrs(rp->free, rp->base);
-   for (rp = curstring->Gprev; rp; rp = rp->Gprev)
-      live += DiffPtrs(rp->free, rp->base);
-   ATOMIC_STORE(livebytes, live);
-   openregion(curblock, 0);
-   openregion(curstring, 0);
-   }
+   ATOMIC_STORE(livebytes, regionbytes(curblock) + regionbytes(curstring));
+   openregions(curblock);
+   openregions(curstring);
 
 #ifndef Concurrent
 #if E_Lrgint || E_Real || E_Cset || E_File || E_Record || E_Tvsubs || E_External || E_List || E_Lelem || E_Table || E_Telem || E_Tvtbl || E_Set || E_Selem || E_Slots || E_Coexpr || E_Refresh || E_String

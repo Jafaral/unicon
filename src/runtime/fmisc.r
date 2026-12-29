@@ -2142,6 +2142,13 @@ function{1} load(s,arglist,infile,outfile,errfile,
          runerr(105,errfile);
 
       /*
+       * As with the regions of a thread, a size that is too small is
+       *  raised to the least one.
+       */
+      if (_stk_ < (word)(MinMStackSize * WordSize))
+         _stk_ = MinMStackSize * WordSize;
+
+      /*
        * The icode is read through buffers that all threads share.
        */
       MUTEX_LOCKID_CONTROLLED(MTX_LOAD);
