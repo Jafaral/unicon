@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - ci
+      - unicode-text-speed-ci
     paths-ignore:
       # Documentation, site generator, and editor configs — no compile/test needed
       - 'doc/**'
@@ -54,12 +55,18 @@ jobs:
   # has the SDL3 packages. Audio is SDL3 alone; the runner has no OpenAL.
   Windows:
     runs-on: windows-latest
-    name: Windows 64-bit, with and without SDL
+    name: Windows 64-bit, with and without SDL${{ matrix.cfg.name }}
     timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        cfg:
+        -  { name: '', opt: '' }
+        -  { name: ', Unicode', opt: '--enable-unicode' }
     env:
       CI_CONFIGS: |
-        64-bit|tree|--enable-werror --enable-audio --disable-sdl-graphics --enable-ffi
-        64-bit SDL|oot|--enable-werror --enable-audio --enable-sdl-graphics --enable-ffi
+        64-bit|tree|--enable-werror --enable-audio --disable-sdl-graphics --enable-ffi ${{ matrix.cfg.opt }}
+        64-bit SDL|oot|--enable-werror --enable-audio --enable-sdl-graphics --enable-ffi ${{ matrix.cfg.opt }}
       CI_REPORTS: ci-reports
     defaults:
       run:
@@ -145,7 +152,7 @@ jobs:
       if: always()
       uses: actions/upload-artifact@v6
       with:
-        name: test-report-Windows
+        name: test-report-Windows${{ matrix.cfg.opt }}
         path: ci-reports/
         if-no-files-found: warn
 
@@ -175,6 +182,10 @@ jobs:
         -  { os: macos-15-intel, name: 'macOS intel', opt: '--enable-werror CC=clang CXX=clang++',
              brew: '--ignore-dependencies libffi opus', ssl: 'openssl@3', sdl: '3.4.22' }
         -  { os: macos-latest, name: 'macOS arm', opt: '--enable-werror CC=clang CXX=clang++',
+             brew: 'openssl libssh sdl3 freetype jpeg-turbo libpng coreutils libffi opus', ssl: 'openssl' }
+        -  { os: macos-15-intel, name: 'macOS intel, Unicode', opt: '--enable-unicode --enable-werror CC=clang CXX=clang++',
+             brew: '--ignore-dependencies libffi opus', ssl: 'openssl@3', sdl: '3.4.22' }
+        -  { os: macos-latest, name: 'macOS arm, Unicode', opt: '--enable-unicode --enable-werror CC=clang CXX=clang++',
              brew: 'openssl libssh sdl3 freetype jpeg-turbo libpng coreutils libffi opus', ssl: 'openssl' }
     steps:
     - name: Checkout
