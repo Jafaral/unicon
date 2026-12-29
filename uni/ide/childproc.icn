@@ -95,6 +95,9 @@ $ifdef _UNIX
                stty rows 24 cols 80 " ||
                (if how === "quiet" then "-echo " else "") || "2>/dev/null; _
                printf '\\001%s\\n' $$; "
+      # zsh looks for its functions where FPATH says
+      s ||:= "unset FPATH; "
+      s ||:= "FPATH=" || shell_word(given_fpath()) || "; export FPATH; "
       if "" ~== \dir then s ||:= "cd " || shell_word(dir) || " || exit 127; "
       s ||:= "set --"
       every s ||:= " " || shell_word(!argv)
@@ -379,6 +382,27 @@ $endif
 
    initially
       self.FramedClient.initially()
+end
+
+#
+# The value of FPATH that this program was given.  Its run-time system has
+# added the directories where loadfunc() finds the functions of Unicon, and
+# has begun with "." where there was no value; then this fails.
+#
+procedure given_fpath()
+   local s, d, t
+   s := getenv("FPATH") | fail
+   repeat {
+      t := s
+      every d := " " || (&features ?
+                     2(="Libraries at " | ="Binaries at ", tab(0))) do {
+         # it is added without a slash at the end
+         if *d > 2 & d[-1] == "/" then d := d[1:-1]
+         if *s > *d & s[-*d:0] == d then s := s[1:-*d]
+         }
+      if s == t then break
+      }
+   return "." ~== s
 end
 
 #

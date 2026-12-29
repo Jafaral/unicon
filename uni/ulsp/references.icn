@@ -88,12 +88,15 @@ class ScopeHandler(
    #
    # The Location where the name at the position is declared, if it is
    # declared in this document or is a global of its program that another
-   # file of the folder declares, or where a built-in function is defined
-   # in src/runtime, if the Unicon sources are there; fails otherwise.
+   # file of the folder or a library declares, or where a built-in function
+   # is defined in src/runtime, if the Unicon sources are there.  For a
+   # variable that nothing declares it is its first assignment.  Fails
+   # otherwise.
    #
    method definition(filehandler, params, uri, docs)
       local d, o, x, R, best
-      o := occ_at(filehandler, params) | fail
+      if not (o := occ_at(filehandler, params)) then
+         return qualified_definition(filehandler, params)
       d := filehandler.getScopes()
       every x := d.all_like(o) do
          if \x.decl then
@@ -113,8 +116,52 @@ class ScopeHandler(
                }
             if \best then return use_location(best)
          }
-         return builtin_location(filehandler, o.sym.name)
+         return library_definition(filehandler, o.sym.name) |
+                builtin_location(filehandler, o.sym.name) |
+                first_use(filehandler, o)
       }
+   end
+
+   #
+   # The Location where a library declares the class, procedure or record
+   # name: a file that the document links, or one of a package that it
+   # imports, or one of the package pkg if that is given.
+   #
+   method library_definition(filehandler, name, pkg)
+      local L, t
+      if L := filehandler.library_declaration(name, pkg) &
+         t := declaration_in(L[2], L[1], name) then {
+         t["uri"] := path_to_uri(t["uri"])
+         return t
+      }
+   end
+
+   #
+   # The Location of the declaration of x, if p::x is at the position.
+   #
+   method qualified_definition(filehandler, params)
+      local d, L, t, col, x
+      d := \filehandler.getScopes() | fail
+      x := \params["position"] | fail
+      every L := !\d.qualified do {
+         t := L[2]
+         if t.line = x["line"] + 1 & col := \(d.exact(t)) &
+            0 <= utf16_index(d.lines[t.line], x["character"]) - col <= *t.s then
+            return library_definition(filehandler, t.s, if L[1] == "" then "(main)" else L[1])
+      }
+   end
+
+   #
+   # The Location where the procedure around o first assigns the variable at
+   # o, which nothing declares: it is a local there.
+   #
+   method first_use(filehandler, o)
+      local d, t, x
+      d := filehandler.getScopes()
+      t := \(\d.assigned[\o.proc])[o.sym.name] | fail
+      every x := !d.occs do
+         if x.sym === o.sym & x.proc === o.proc & x.line = t.line then
+            return table("uri", path_to_uri(filehandler.uri), "range", d.range(x))
    end
 
    method use_location(x)
@@ -127,15 +174,41 @@ class ScopeHandler(
    # is not known.
    #
    method field_definitions(filehandler, params, docs)
-      local o, R, L, x
+      local o, R, L, x, path
       o := occ_at(filehandler, params) | fail
-      R := shared_name(filehandler, o, docs) | fail
-      \R.owners | fail
+      is_shared(o) | fail
+      path := norm_path(filehandler.uri)
+      ws.begin(path, docs)
+      ws.is_member(path, filehandler.getScopes(), o) | fail
       L := []
-      every x := !R.uses do
-         if \x.occ.decl then put(L, use_location(x))
+      every x := !ws.starting_owners(path, filehandler.getScopes(), o) do
+         every put(L, member_location(x, o.sym.name))
       if *L = 1 then return L[1]
       if *L > 1 then return L
+   end
+
+   #
+   # The Location where the class or record x, a ws_type, declares the field
+   # or method name.
+   #
+   method member_location(x, name)
+      local d, u, L, t, owner
+      if ws.in_folder(x) then {
+         d := ws.scopes(x.path) | fail
+         every u := !d.occs do
+            if u.sym.name == name & \u.decl & u.sym.kind == ("field" | "member" | "method") &
+               ws.key_of(ws.declared_at(x.path, d, u)) == ws.key_of(x) then
+               return table("uri", ws.uri_of(x.path), "range", d.range(u))
+         fail
+      }
+      if x.path ~== "library" then fail
+      L := ws.library_entry(if x.kind == "class" then "classes" else "records", x.name) | fail
+      owner := if find("::", x.name) then x.name[find("::", x.name) + 2:0] else x.name
+      if t := declaration_in(L["source"], if member(\L["methods"], name) then "method" else "field",
+                             name, owner) then {
+         t["uri"] := path_to_uri(t["uri"])
+         return t
+      }
    end
 
    #
@@ -252,7 +325,7 @@ end
 #
 procedure builtin_location(filehandler, name)
    local f, path, src, line, n, col
-   f := filehandler.getBuiltInFunctions()[name] | fail
+   f := \filehandler.getBuiltInFunctions()[name] | fail
    path := (\filehandler.lsp_database.source_dir) || "src/runtime/" || \f["file"] | fail
    src := open(path) | fail
    n := 0

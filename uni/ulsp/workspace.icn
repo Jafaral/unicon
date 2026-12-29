@@ -731,7 +731,7 @@ class Workspace(
       every y := !ancestry(x) do {
          if declares(y, name) then return "yes"
          # not found, or a file that has the name and an error
-         if /y.path | (y.path ~== ("library" | "built-in") & word_in(text_of(y.path), name) &
+         if /y.path | (in_folder(y) & word_in(text_of(y.path), name) &
                        not scopes(y.path)) then r := "unknown"
       }
       return r
@@ -1033,7 +1033,7 @@ class Workspace(
    end
 
    method in_folder(x)
-      return \x.path ~== ("library" | "built-in")
+      return \x.path & not (x.path == ("library" | "built-in"))
    end
 
    # Generate the ws_types in the file at path that declare the name.
