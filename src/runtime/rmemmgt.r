@@ -87,6 +87,7 @@ word coll_str = 0;              /* collections in string region */
 word coll_blk = 0;              /* collections in block region */
 word coll_tot = 0;              /* total collections */
 #endif                          /* MultiProgram */
+static AtomicWord livebytes = 0; /* in all regions after the last collection */
 word alcnum = 0;                /* co-expressions allocated since g.c. */
 word alcmax = AlcMax;           /* co-expressions allowed before a g.c. */
 #ifdef Concurrent
@@ -482,12 +483,15 @@ void initalloc(word codesize)
    ps->free = ps->base = (char *)AllocReg(ps->size);
    if (ps->free == NULL)
       error(NULL, "insufficient memory for string region");
-   ps->end = ps->base + ps->size;
+   ps->end = ps->base;
    ps->catfree = ps->catend = NULL;
+   ps->live = NULL;
+   openregion(ps, 0);
 
    pb = p->blockregion;
    if (!allocblkregion(pb))
       error(NULL, "insufficient memory for block region");
+   openregion(pb, 0);
 
    if (p == &rootpstate) {
       if ((quallist = (dptr *)malloc(qualsize)) == NULL)
@@ -524,10 +528,13 @@ void initalloc(word codesize)
    curblock->Gnext = curblock->Gprev = NULL;
    if ((strfree = strbase = (char *)AllocReg(ssize)) == NULL)
       error(NULL, "insufficient memory for string region");
-   strend = strbase + ssize;
+   strend = strbase;
    strcatfree = strcatend = NULL;
+   curstring->live = NULL;
+   openregion(curstring, 0);
    if (!allocblkregion(curblock))
       error(NULL, "insufficient memory for block region");
+   openregion(curblock, 0);
    if ((quallist = (dptr *)malloc(qualsize)) == NULL)
       error(NULL, "insufficient memory for qualifier list");
    equallist = (dptr *)((char *)quallist + qualsize);
@@ -539,7 +546,7 @@ void initalloc(word codesize)
  * allocblkregion - get the memory of block region br, which is br->size bytes.
  *  The map that a collection marks its live blocks in follows the region
  *  in the same piece of memory, so a collection never has to ask for any.
- *  Returns 0 if there is no memory.
+ *  None of it is in use until openregion().  Returns 0 if there is no memory.
  */
 int allocblkregion(struct region *br)
    {
@@ -549,9 +556,59 @@ int allocblkregion(struct region *br)
    br->free = br->base;
    if (br->base == NULL)
       return 0;
-   br->end = br->base + br->size;
+   br->end = br->base;
    br->live = (uword *)(br->base + size);
    return 1;
+   }
+
+/*
+ * openregion - move up the end of region rp, which has nbytes free, so that
+ *  it can hold nbytes and then what may be allocated before the next
+ *  collection.  A collection takes time for the live data in all regions,
+ *  so the more of that there is, the more is allocated between two.  The
+ *  pages past the end are untouched, so they take up no memory yet.
+ */
+void openregion(struct region *rp, word nbytes)
+   {
+   word room = rp->live ? blkroom : strroom;
+   word left = RegionFree(rp) - nbytes;
+   double live = ATOMIC_LOAD(livebytes) * (memlive / 100.0);
+
+   if (room > left || live > left)
+      room = left;
+   else if (room < live)
+      room = (word)live;
+   if (DiffPtrs(rp->end, rp->free) < nbytes + room)
+      rp->end = rp->free + nbytes + room;
+   }
+
+/*
+ * regionbytes - the bytes allocated in all regions of the kind of region rp.
+ */
+static word regionbytes(struct region *rp)
+   {
+   struct region *r;
+   word n = 0;
+
+   for (r = rp; r; r = r->Gnext)
+      n += DiffPtrs(r->free, r->base);
+   for (r = rp->Gprev; r; r = r->Gprev)
+      n += DiffPtrs(r->free, r->base);
+   return n;
+   }
+
+/*
+ * openregions - open all regions of the kind of region rp, so that the room
+ *  in each of them is found before another one is added.
+ */
+static void openregions(struct region *rp)
+   {
+   struct region *r;
+
+   for (r = rp; r; r = r->Gnext)
+      openregion(r, 0);
+   for (r = rp->Gprev; r; r = r->Gprev)
+      openregion(r, 0);
    }
 
 /*
@@ -879,6 +936,14 @@ int allocblkregion(struct region *br)
     */
    offheap_sweep();
 #endif                                  /* Arrays */
+
+   /*
+    * What is live now decides how much may be allocated before the next
+    *  collection.  A region that was not collected counts whole.
+    */
+   ATOMIC_STORE(livebytes, regionbytes(curblock) + regionbytes(curstring));
+   openregions(curblock);
+   openregions(curstring);
 
 #ifndef Concurrent
 #if E_Lrgint || E_Real || E_Cset || E_File || E_Record || E_Tvsubs || E_External || E_List || E_Lelem || E_Table || E_Telem || E_Tvtbl || E_Set || E_Selem || E_Slots || E_Coexpr || E_Refresh || E_String
@@ -2812,7 +2877,7 @@ static void vrfyRegion(int expected)
       {
         struct region *br = curblock;
 
-        if ((br->base + br->size) != br->end
+        if ((br->base + br->size) < br->end
             ||(br->free < br->base)
             ||(br->free > br->end)) {
           vrfyCrash("Current region is corrupted");

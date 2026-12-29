@@ -1395,6 +1395,19 @@ deallocate_macro(deallocate_1,E_BlkDeAlc)
 deallocate_macro(deallocate,0)
 #endif                                  /* MultiProgram */
 
+/*
+ * hasroom - see if region rp, just collected, has want bytes free, and if
+ *  so, that nbytes of them are in the part in use.
+ */
+static int hasroom(struct region *rp, word want, word nbytes)
+{
+   if (RegionFree(rp) < want)
+      return 0;
+   if (DiffPtrs(rp->end, rp->free) < nbytes)
+      openregion(rp, nbytes);
+   return 1;
+}
+
 #begdef reserve_macro(f,e_tenurestring,e_tenureblock)
 /*
  * reserve -- ensure space in either string or block region.
@@ -1402,7 +1415,7 @@ deallocate_macro(deallocate,0)
  *   1. check for space in current region.
  *   2. check for space in older regions.
  *   3. check for space in newer regions.
- *   4. set goal of 10% of size of newest region.
+ *   4. set goal of 50% of size of newest region.
  *   5. collect regions, newest to oldest, until goal met.
  *   6. allocate new region at 200% the size of newest existing.
  *   7. reset goal back to original request.
@@ -1472,7 +1485,7 @@ char *f(int region, word nbytes)
 
    /*
     * Need to collect garbage.  To reduce thrashing, set a minimum requirement
-    *  of 10% of the size of the newest region, and collect regions until that
+    *  of 50% of the size of the newest region, and collect regions until that
     *  amount of free space appears in one of them.
     */
    want = (curr_private->size / 100) * memcushion;
@@ -1483,7 +1496,7 @@ char *f(int region, word nbytes)
       if (rp->size >= want) {   /* if large enough to possibly succeed */
          *pcurr = rp;
          collect(region);
-         if (DiffPtrs(rp->end,rp->free) >= want)
+         if (hasroom(rp, want, nbytes))
             return rp->free;
          }
 #else                                   /* Concurrent */
@@ -1494,7 +1507,7 @@ char *f(int region, word nbytes)
 
    SUSPEND_THREADS();
    collect(region); /* try to collect the private region first */
-   if (DiffPtrs(curr_private->end,curr_private->free) >= want) {
+   if (hasroom(curr_private, want, nbytes)) {
       RESUME_THREADS();
       return curr_private->free;
       }
@@ -1516,7 +1529,7 @@ char *f(int region, word nbytes)
          curr_private = swap2publicheap(curr_private, rp, p_publicheap);
          *pcurr = curr_private;
          collect(region);
-         if (DiffPtrs( curr_private->end, curr_private->free) >= want){
+         if (hasroom(curr_private, want, nbytes)) {
             RESUME_THREADS();
             return curr_private->free;
             }
@@ -1613,7 +1626,7 @@ char *f(int region, word nbytes)
          curr_private = swap2publicheap(curr_private, rp, p_publicheap);
          *pcurr = curr_private;
          collect(region);
-         if (DiffPtrs(curr_private->end,curr_private->free) >= want){
+         if (hasroom(curr_private, want, nbytes)) {
             RESUME_THREADS();
             return curr_private->free;
             }
@@ -1626,7 +1639,7 @@ char *f(int region, word nbytes)
       if (rp->size >= want) {           /* if not collected earlier */
          *pcurr = rp;
          collect(region);
-         if (DiffPtrs(rp->end,rp->free) >= want)
+         if (hasroom(rp, want, nbytes))
             return rp->free;
          }
 
@@ -1791,8 +1804,9 @@ struct region *newregion(word nbytes, word stdsize, int region)
             rp->live = NULL;
             }
          if (rp->base != NULL) {
-            rp->end = rp->base + rp->size;
+            rp->end = rp->base;
             rp->catfree = rp->catend = NULL;
+            openregion(rp, nbytes);
             rp->next = rp->prev = NULL;
 #ifdef Concurrent
             rp->Tnext=NULL;

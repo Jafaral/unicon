@@ -641,7 +641,8 @@ struct dpair {
 struct region {
    word  size;                          /* allocated region size in bytes */
    char *base;                          /* start of region */
-   char *end;                           /* end of region */
+   char *end;                           /* end of the part in use, which */
+                                        /*   openregion() moves up */
    char *free;                          /* free pointer */
    char *catfree, *catend;              /* room kept after the last long || result */
    uword *live;                         /* of a block region: a bit for each */
