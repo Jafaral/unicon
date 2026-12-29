@@ -46,6 +46,8 @@ record IdeScheme(
 
 global ide_scheme_now   # the scheme in use
 global ide_colours      # the scheme a user chose: "light" or "dark"
+global ide_own_colours  # the colours a user chose: "light.com", the name of a
+                        # scheme and of its field -> the colour
 
 #
 # A colour from six hexadecimal digits.
@@ -56,20 +58,51 @@ procedure ide_hex(s)
    return c[1:-1]
 end
 
+#
+# The digits of a colour, as ide_hex() takes them.
+#
+procedure ide_to_hex(c)
+   local s, n
+   static hex
+   initial hex := "0123456789ABCDEF"
+   s := ""
+   c ? while n := integer(tab(many(&digits))) / 257 do {
+      s ||:= hex[n / 16 + 1] || hex[n % 16 + 1]
+      move(1)
+      }
+   return s
+end
+
+#
+# The colour that s names: six hexadecimal digits, with or without a
+# "#", or a colour name of Unicon.  Fails if there is none.
+#
+procedure ide_colour_named(s)
+   s := trim(s, , 0)
+   s ? {
+      ="#"
+      if *tab(many(&digits ++ 'abcdefABCDEF')) = 6 & pos(0) then return ide_hex(s[-6:0])
+      }
+   return ColorValue("" ~== s) ? {
+      # the value may have an alpha at its end
+      (tab(many(&digits)) || =",") || (tab(many(&digits)) || =",") || tab(many(&digits))
+      }
+end
+
 procedure ide_light_scheme()
    return IdeScheme("light",
       ide_hex("FFFFFF"), ide_hex("1F2328"),
       ide_hex("F6F8FA"), ide_hex("8C959F"),
       ide_hex("F1F5FA"),
       ide_hex("BBD6FB"),
-      ide_hex("0550AE"),
-      ide_hex("0F766E"),
-      ide_hex("7C3AED"),
-      ide_hex("A3470A"),
-      ide_hex("0E7490"),
-      ide_hex("9A3412"),
-      ide_hex("BE185D"),
-      ide_hex("6B7280"),
+      ide_hex("0033CC"),
+      ide_hex("007878"),
+      ide_hex("8A00E6"),
+      ide_hex("C42B00"),
+      ide_hex("0068B8"),
+      ide_hex("A34400"),
+      ide_hex("D1005D"),
+      ide_hex("007A1F"),
       ide_hex("DC2626"), ide_hex("C27803"), ide_hex("2563EB"),
       ide_hex("E3ECFF"), ide_hex("FDE7C7"),
       ide_hex("94A3B8"),
@@ -90,14 +123,14 @@ procedure ide_dark_scheme()
       ide_hex("1E2227"), ide_hex("6B7480"),
       ide_hex("272C34"),
       ide_hex("264F78"),
-      ide_hex("6CB6FF"),
-      ide_hex("5EEAD4"),
-      ide_hex("C4A7FF"),
-      ide_hex("F0B46A"),
-      ide_hex("7DD3FC"),
-      ide_hex("FDBA74"),
-      ide_hex("F9A8D4"),
-      ide_hex("8B95A1"),
+      ide_hex("4DA6FF"),
+      ide_hex("2EE6C5"),
+      ide_hex("C080FF"),
+      ide_hex("FFA940"),
+      ide_hex("4FC8FF"),
+      ide_hex("FF9A5C"),
+      ide_hex("FF79B8"),
+      ide_hex("6FCF7C"),
       ide_hex("F87171"), ide_hex("FBBF24"), ide_hex("60A5FA"),
       ide_hex("2C3B55"), ide_hex("4A3B22"),
       ide_hex("7B8794"),
@@ -116,15 +149,32 @@ end
 # The scheme in use; the light one until another is chosen.
 #
 procedure ide_scheme()
-   return \ide_scheme_now | (ide_scheme_now := ide_light_scheme())
+   return \ide_scheme_now | ide_set_scheme()
+end
+
+#
+# The scheme of the given name with the colours of table own in it.
+#
+procedure ide_make_scheme(name, own)
+   local sch, k
+   sch := if \name == "dark" then ide_dark_scheme() else ide_light_scheme()
+   every k := key(\own) do k ? {
+      if =sch.name & ="." then sch[tab(0)] := own[k]
+      }
+   # what goes with another background, unless the user chose that too
+   if \(\own)[sch.name || ".bg"] then {
+      sch.gutter_bg := sch.bg
+      if /own[sch.name || ".curline"] then sch.curline := ide_mix(sch.bg, sch.fg, 0.07)
+      if /own[sch.name || ".sel"] then sch.sel := ide_mix(sch.bg, sch.accent, 0.35)
+      }
+   return sch
 end
 
 #
 # Choose the scheme by name: "dark", or the light one.
 #
 procedure ide_set_scheme(name)
-   return ide_scheme_now :=
-      if \name == "dark" then ide_dark_scheme() else ide_light_scheme()
+   return ide_scheme_now := ide_make_scheme(name, ide_own_colours)
 end
 
 #
