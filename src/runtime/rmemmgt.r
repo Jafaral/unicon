@@ -767,6 +767,8 @@ int allocblkregion(struct region *br)
 #ifdef UniconUnicode
         if (Qual(uqpos_str))                 /* the last uq_seek_pos() string */
            postqual(&uqpos_str);
+        if (Qual(uqlen_str))                 /* the last uq_size() string */
+           postqual(&uqlen_str);
 #endif                                  /* UniconUnicode */
 #ifdef Concurrent
        }                /* These two braces match the curtstate loop */

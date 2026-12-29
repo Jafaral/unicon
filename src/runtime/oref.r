@@ -644,10 +644,7 @@ operator{0,1} ? random(underef x -> dx)
             word ncps, bpos, w;
             unsigned char *bytes;
 
-            if (CpCount(dx) != CpCountSentinel)
-               ncps = CpCount(dx);
-            else
-               uq_scan((unsigned char *)StrLoc(dx), StrLen(dx), &ncps);
+            ncps = uq_size(&dx);
             if (ncps <= 0)
                fail;
             if ((rc = rng_index(ncps, &ri)) != 0)
@@ -685,10 +682,7 @@ operator{0,1} ? random(underef x -> dx)
                word ncps, bpos, w;
                unsigned char *bytes;
 
-               if (CpCount(dx) != CpCountSentinel)
-                  ncps = CpCount(dx);
-               else
-                  uq_scan((unsigned char *)StrLoc(dx), StrLen(dx), &ncps);
+               ncps = uq_size(&dx);
                if (ncps <= 0)
                   fail;
                if ((rc = rng_index(ncps, &ri)) != 0)

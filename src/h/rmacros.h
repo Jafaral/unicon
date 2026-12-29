@@ -509,6 +509,12 @@ static inline word uq_span(const unsigned char *bytes, word blen,
     uq_walk_count((unsigned char *)StrLoc(d), StrLen(d)))
 
 /*
+ * The same for &subject, whose count uq_count() remembers.
+ */
+#define UqSubjLen(d) \
+   (IsUniQual(d) ? uq_count(&(d)) : (word)StrLen(d))
+
+/*
  * Membership of the character at p (w bytes wide, from uq_char_width)
  * in the cset descriptor c. A one-byte character, a stray byte
  * included, tests its byte value in the bitmap; a multi-byte one
@@ -581,6 +587,7 @@ static inline word uq_char_key(const unsigned char *p, int w)
 #define FsNoUni(status)  (status)
 #define FsUniOf(status)  0
 #define UqPosLen(d)     ((word)StrLen(d))
+#define UqSubjLen(d)    ((word)StrLen(d))
 #endif                                  /* UniconUnicode */
 
 /*
@@ -1338,6 +1345,8 @@ static inline word uq_char_key(const unsigned char *p, int w)
 
    /* used in fstr.r, uq_seek_pos() */
    #define uqpos_str            (curtstate->Uqpos_str)
+   #define uqlen_str            (curtstate->Uqlen_str)
+   #define uqlen_n              (curtstate->Uqlen_n)
    #define uqpos_n              (curtstate->Uqpos_n)
    #define uqpos_cp             (curtstate->Uqpos_cp)
    #define uqpos_b              (curtstate->Uqpos_b)

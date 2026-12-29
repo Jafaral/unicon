@@ -745,6 +745,29 @@ word uq_count(dptr s)
    }
 
 /*
+ * uq_size - the number of codepoints in the tagged string s, as
+ *  uq_count(), for *s and ?s. A count made here is remembered apart
+ *  (uqlen_str, uqlen_n), so that taking the size of one string does not
+ *  lose the position in another. The same rule holds for s.
+ */
+word uq_size(dptr s)
+   {
+   word n;
+   CURTSTATE();
+
+   if (CpCount(*s) != CpCountSentinel)
+      return CpCount(*s);
+   if (UqPosSame(s) && uqpos_n >= 0)
+      return uqpos_n;
+   if (StrLoc(uqlen_str) == StrLoc(*s) && uqlen_str.dword == s->dword)
+      return uqlen_n;
+   uq_scan((unsigned char *)StrLoc(*s), StrLen(*s), &n);
+   uqlen_str = *s;
+   uqlen_n = n;
+   return n;
+   }
+
+/*
  * uq_seek_pos - byte offset where 0-based codepoint index cp begins in
  *  the tagged string s; stops at the end of the string. It walks from
  *  the nearest of the start, the remembered position and, when the
