@@ -861,11 +861,18 @@ On 64-bit words (
 <code>WordBits == 64</code>
 ), by default:
 </p>
-<pre><code class="language-text">bit 63       F_Nqual        (existing -- qualifier vs. typed value)
-bit 62       F_UniQual      (this string is UTF-8-tagged)
-bits 32-61   cp_count       (30 bits, cached codepoint count)
+<pre><code class="language-text">bits 60-63   0              (the flags of other values, F_Nqual first)
+bit 59       F_UniQual      (this string is UTF-8-tagged)
+bits 32-58   cp_count       (27 bits, cached codepoint count)
 bits 0-31    byte length    (32 bits, ~4.3 GB maximum)
 </code></pre>
+<p>
+Bits 60 to 63 are the flags that mark a descriptor as something other than a string (
+<code>F_Nqual</code>
+), a variable (
+<code>F_Var</code>
+), a typed value or a pointer. They are 0 in every string, tagged or not, and bit 59 is 0 in every other value. The test for a variable and the test for a tagged string therefore look at one bit each, whatever the descriptor holds.
+</p>
 <p>
 The count field holds the string's 
 <em>
@@ -878,7 +885,7 @@ codepoint count
 ).
 </p>
 <p>
-Byte length keeps a full 32 bits. Unlike the codepoint count, it has no fallback: Unicon strings are not null-terminated, so if the true length does not fit, there is nothing to recover it from. The codepoint count can always be recomputed by walking the string, so it takes the bits that remain. A count too big for its field is not stored, and the string is walked when its count is needed; with the default layout that takes a string of more than 2^30-1 codepoints.
+Byte length keeps a full 32 bits. Unlike the codepoint count, it has no fallback: Unicon strings are not null-terminated, so if the true length does not fit, there is nothing to recover it from. The codepoint count can always be recomputed by walking the string, so it takes the bits that remain. A count too big for its field is not stored, and the string is walked when its count is needed; with the default layout that takes a string of more than 2^27-1 codepoints.
 </p>
 <p>
 The byte length field sets the maximum string length (
@@ -902,21 +909,21 @@ The byte length field sets the maximum string length (
 <p>
 The split between the two fields is one compile-time number, 
 <code>UqLenBits</code>
-, the bits kept for the byte length. It is 32 by default and can be set from 32 to 62 in the C flags given to 
+, the bits kept for the byte length. It is 32 by default and can be set from 32 to 59 in the C flags given to 
 <code>configure</code>
  (
 <code>./configure --enable-unicode CFLAGS=&quot;-O2 -DUqLenBits=36&quot;</code>
 ). The masks follow from it:
 </p>
-<pre><code class="language-text">bit 63                   F_Nqual
-bit 62                   F_UniQual
-bits UqLenBits to 61     cp_count      (62 - UqLenBits bits)
+<pre><code class="language-text">bits 60 to 63            0
+bit 59                   F_UniQual
+bits UqLenBits to 58     cp_count      (59 - UqLenBits bits)
 bits 0 to UqLenBits-1    byte length   (2^UqLenBits - 1 maximum)
 </code></pre>
 <p>
 A larger 
 <code>UqLenBits</code>
- allows longer strings and leaves fewer bits for the count: 36 gives strings up to 64 GB and counts up to 2^26-1. At 62 there is no count field at all. A string whose count does not fit, or has no field to go in, is walked when its count is needed; the position cache remembers the count of the last such string, so a loop over one long string still counts it once.
+ allows longer strings and leaves fewer bits for the count: 36 gives strings up to 64 GB and counts up to 2^23-1. At 59 there is no count field at all. A string whose count does not fit, or has no field to go in, is walked when its count is needed; the position cache remembers the count of the last such string, so a loop over one long string still counts it once.
 </p>
 <p>
 On 32-bit words the qualifier has one flag bit, 
@@ -934,13 +941,13 @@ bits 0-29    byte length
  does not apply.
 </p>
 <p>
-In both word sizes 
+Here 
 <code>F_UniQual</code>
  is the bit 
 <code>F_Var</code>
  uses in a non-qualifier. 
 <code>F_Nqual</code>
- tells the two apart, so the test for a variable checks both bits.
+ tells the two apart, so on 32-bit words the test for a variable checks both bits.
 </p>
 <h3 id="sec-macros">
 2.2 Core macros
@@ -1170,7 +1177,7 @@ The compiled program carries the tag but not the codepoint count. The interprete
 <code>repl()</code>
  of it. Untagged literals are not scanned, so ASCII-only programs pay nothing. Where there is no count field (32-bit words, or 
 <code>UqLenBits</code>
- of 62), or the count does not fit, this step is skipped and the count is walked when it is needed.
+ of 59), or the count does not fit, this step is skipped and the count is walked when it is needed.
 </p>
 <p>
 <code>iconc</code>
@@ -1747,7 +1754,7 @@ The content question has a derived form that works in either view:
 7.3 Character sets
 </h3>
 <p>
-A cset in the Unicode build holds codepoints, not only bytes. The block keeps the 256-bit bitmap for 0-255 in its usual place and adds a tag word, a range count, and a sorted list of codepoint ranges for members above 255. The ranges are disjoint and never adjacent, so a set of members has exactly one form. The block has no pointers, so the collector only needs its size, which it reads from the block the way it does for a large integer.
+A cset in the Unicode build holds codepoints, not only bytes. The block keeps the 256-bit bitmap for 0-255 and adds its own size, a tag, and a sorted list of codepoint ranges for members above 255. The ranges are disjoint and never adjacent, so a set of members has exactly one form. Only a tagged cset has ranges, and their number follows from the size of the block, so a byte cset is the bitmap and one word more than in a build without the feature: 56 bytes instead of 48 on 64-bit words. The block has no pointers, so the collector only needs its size, which it reads from the block the way it does for a large integer.
 </p>
 <p>
 The tag (
@@ -3579,16 +3586,16 @@ Random access.
 <a href="utr25.html#sec-design">Section 2</a>
  requires that ASCII content cost what it costs without the feature. 
 <a href="utr25.html#sec-bench-suite">Section 10.1</a>
- compares Unicon before this feature with Unicon built with 
+ compares whole programs, and 
+<a href="utr25.html#sec-ascii-bench">section 10.2</a>
+ single ASCII string and cset operations, between two interpreters built from the same source without 
 <code>--enable-unicode</code>
-. 
-<a href="utr25.html#sec-ascii-bench">Section 10.2</a>
- isolates ASCII string and cset operations with the feature compiled out versus compiled in. 
+ and with it. 
 <a href="utr25.html#sec-utf8-bench">Section 10.3</a>
  measures what tagged text costs against the same bytes left untagged.
 </p>
 <p>
-All three ran on one 64-bit Linux host (Intel Xeon, 4 cores, 2.7 GHz, gcc 13.3.0). Instruction counts are from 
+Where the linker and the compiler place the interpreter's code changes the time of a program by up to 15%, more than any difference shown here. Each interpreter is therefore built eight times, with a different order of its object files and different code alignment, and every figure is the mean over the eight builds of the shortest CPU time of two to four runs. All programs ran on one 64-bit Linux host (Intel Xeon, 4 cores, 2.8 GHz, gcc 13.3.0), pinned to one core. Instruction counts are from 
 <code>valgrind --tool=callgrind</code>
 .
 </p>
@@ -3598,10 +3605,9 @@ All three ran on one 64-bit Linux host (Intel Xeon, 4 cores, 2.7 GHz, gcc 13.3.0
  suite
 </h3>
 <p>
-<code>./run-benchmark</code>
- averages three executions of each program; each side below is the mean of two such runs. The suite is a mix of allocation, arithmetic, and some string work; it is not an isolated string microbenchmark (
-<a href="utr25.html#sec-ascii-bench">section 10.2</a>
-). Sequential elapsed times, seconds:
+The suite is a mix of allocation, arithmetic, and some string work, with the arguments 
+<code>run-benchmark</code>
+ gives its programs. Sequential CPU times, seconds:
 </p>
 <table>
 <thead>
@@ -3610,7 +3616,7 @@ All three ran on one 64-bit Linux host (Intel Xeon, 4 cores, 2.7 GHz, gcc 13.3.0
 program
 </th>
 <th>
-before
+Unicode compiled out
 </th>
 <th>
 Unicode compiled in
@@ -3626,13 +3632,13 @@ difference
 concord
 </td>
 <td>
-0.807
+0.976
 </td>
 <td>
-0.813
+1.004
 </td>
 <td>
-+0.7%
++2.9%
 </td>
 </tr>
 <tr>
@@ -3640,13 +3646,13 @@ concord
 deal
 </td>
 <td>
-0.829
+1.018
 </td>
 <td>
-0.898
+1.032
 </td>
 <td>
-+8.3%
++1.4%
 </td>
 </tr>
 <tr>
@@ -3654,13 +3660,13 @@ deal
 ipxref
 </td>
 <td>
-0.524
+0.580
 </td>
 <td>
-0.491
+0.568
 </td>
 <td>
--6.3%
+-2.1%
 </td>
 </tr>
 <tr>
@@ -3668,13 +3674,13 @@ ipxref
 queens
 </td>
 <td>
-0.716
+0.830
 </td>
 <td>
-0.736
+0.837
 </td>
 <td>
-+2.8%
++0.8%
 </td>
 </tr>
 <tr>
@@ -3682,13 +3688,13 @@ queens
 rsg
 </td>
 <td>
-0.749
+0.968
 </td>
 <td>
-0.770
+0.981
 </td>
 <td>
-+2.8%
++1.3%
 </td>
 </tr>
 <tr>
@@ -3696,13 +3702,13 @@ rsg
 binary-trees
 </td>
 <td>
-1.203
+1.716
 </td>
 <td>
-1.274
+1.733
 </td>
 <td>
-+5.9%
++1.0%
 </td>
 </tr>
 <tr>
@@ -3710,13 +3716,13 @@ binary-trees
 fannkuch
 </td>
 <td>
-0.493
+0.595
 </td>
 <td>
-0.494
+0.595
 </td>
 <td>
-+0.2%
+0.0%
 </td>
 </tr>
 <tr>
@@ -3724,10 +3730,10 @@ fannkuch
 fasta
 </td>
 <td>
-0.447
+0.577
 </td>
 <td>
-0.448
+0.578
 </td>
 <td>
 +0.2%
@@ -3738,13 +3744,13 @@ fasta
 k-nucleotide
 </td>
 <td>
-1.634
+2.022
 </td>
 <td>
-1.642
+2.063
 </td>
 <td>
-+0.5%
++2.0%
 </td>
 </tr>
 <tr>
@@ -3752,13 +3758,13 @@ k-nucleotide
 mandelbrot
 </td>
 <td>
-1.367
+1.671
 </td>
 <td>
-1.376
+1.700
 </td>
 <td>
-+0.7%
++1.7%
 </td>
 </tr>
 <tr>
@@ -3766,13 +3772,13 @@ mandelbrot
 meteor-contest
 </td>
 <td>
-0.877
+1.048
 </td>
 <td>
-0.849
+1.046
 </td>
 <td>
--3.2%
+-0.2%
 </td>
 </tr>
 <tr>
@@ -3780,13 +3786,13 @@ meteor-contest
 n-body
 </td>
 <td>
-0.681
+0.822
 </td>
 <td>
-0.651
+0.827
 </td>
 <td>
--4.4%
++0.6%
 </td>
 </tr>
 <tr>
@@ -3794,13 +3800,13 @@ n-body
 pidigits
 </td>
 <td>
-1.128
+1.460
 </td>
 <td>
-1.119
+1.474
 </td>
 <td>
--0.8%
++1.0%
 </td>
 </tr>
 <tr>
@@ -3808,13 +3814,13 @@ pidigits
 regex-dna
 </td>
 <td>
-1.369
+1.695
 </td>
 <td>
-1.418
+1.712
 </td>
 <td>
-+3.6%
++1.0%
 </td>
 </tr>
 <tr>
@@ -3822,13 +3828,13 @@ regex-dna
 reverse-complement
 </td>
 <td>
-1.328
+1.691
 </td>
 <td>
-1.365
+1.603
 </td>
 <td>
-+2.8%
+-5.2%
 </td>
 </tr>
 <tr>
@@ -3836,67 +3842,38 @@ reverse-complement
 spectral-norm
 </td>
 <td>
-0.483
+0.589
 </td>
 <td>
-0.482
+0.599
 </td>
 <td>
--0.2%
++1.7%
 </td>
 </tr>
 </tbody>
 </table>
 <p>
-Most programs differ by a few percent in either direction. Two are slower in both runs:
-</p>
-<ul>
-<li>
-<p>
+The mean difference is 0.5%. Every program is within 3%, except 
+<code>reverse-complement</code>
+, which is faster; the eight builds of one interpreter differ from each other by more than that. 
 <code>deal</code>
- shuffles with 
+, which shuffles with 
 <code>!x :=: ?x</code>
  and calls 
 <code>map()</code>
  and 
 <code>--</code>
- on short strings. It executes 2.8% more instructions with Unicode compiled in, spread over the interpreter loop, 
-<code>invoke</code>
-, 
-<code>map()</code>
-, substring assignment and cset conversion rather than one hot spot; on this host that shows as about 8% in time. On an AMD Ryzen 9 9950X, the same comparison put 
-<code>deal</code>
- at -1.1%.
-</p>
-</li>
-<li>
-<p>
-<code>binary-trees</code>
- runs worker threads that wait with 
-<code>delay()</code>
-. Its instruction count differs by a factor of two between two runs of the same build, so its time measures scheduling, not string work.
-</p>
-</li>
-</ul>
-<p>
-The concurrent programs (
-<code>chameneos-redux</code>
-, 
-<code>thread-ring</code>
-) were within 1% and vary more between runs than that.
+ on short strings, executes 2% more instructions.
 </p>
 <h3 id="sec-ascii-bench">
 10.2 ASCII string and cset operations
 </h3>
 <p>
 <code>tests/bench/strascii/</code>
- times one untagged ASCII operation per program. The two interpreters are built from the same source without 
-<code>--enable-unicode</code>
- and with it; the strings and csets stay untagged either way. 
-<code>cpu</code>
- is milliseconds from 
-<code>&amp;time</code>
-, the mean of three runs on each side; wall time matched it to within 1%.
+ times one untagged ASCII operation per program. The strings and csets stay untagged either way. CPU milliseconds, for the argument 
+<code>n</code>
+:
 </p>
 <table>
 <thead>
@@ -3924,16 +3901,16 @@ difference
 <code>*s</code>
 </td>
 <td>
-100,000,000
+3,000,000
 </td>
 <td>
-3548
+104
 </td>
 <td>
-3487
+105
 </td>
 <td>
--2%
++1%
 </td>
 </tr>
 <tr>
@@ -3941,16 +3918,16 @@ difference
 <code>s[i]</code>
 </td>
 <td>
-4,000
+60
 </td>
 <td>
-7174
+105
 </td>
 <td>
-8067
+104
 </td>
 <td>
-+12%
+-1%
 </td>
 </tr>
 <tr>
@@ -3958,13 +3935,13 @@ difference
 <code>a || b</code>
 </td>
 <td>
-40,000,000
+1,800,000
 </td>
 <td>
-1694
+116
 </td>
 <td>
-1727
+118
 </td>
 <td>
 +2%
@@ -3975,16 +3952,16 @@ difference
 <code>s ||:= piece</code>
 </td>
 <td>
-80,000,000
+500
 </td>
 <td>
-2976
+196
 </td>
 <td>
-3008
+196
 </td>
 <td>
-+1%
+0%
 </td>
 </tr>
 <tr>
@@ -3992,115 +3969,13 @@ difference
 <code>s[i:j]</code>
 </td>
 <td>
-20,000,000
+1,100,000
 </td>
 <td>
-1831
+103
 </td>
 <td>
-1960
-</td>
-<td>
-+7%
-</td>
-</tr>
-<tr>
-<td>
-<code>!s</code>
-</td>
-<td>
-7,000
-</td>
-<td>
-5828
-</td>
-<td>
-6706
-</td>
-<td>
-+15%
-</td>
-</tr>
-<tr>
-<td>
-<code>move(1)</code>
-</td>
-<td>
-16,000
-</td>
-<td>
-3177
-</td>
-<td>
-3149
-</td>
-<td>
--1%
-</td>
-</tr>
-<tr>
-<td>
-<code>tab(&amp;pos+1)</code>
-</td>
-<td>
-13,000
-</td>
-<td>
-3561
-</td>
-<td>
-3419
-</td>
-<td>
--4%
-</td>
-</tr>
-<tr>
-<td>
-<code>find()</code>
-</td>
-<td>
-400,000
-</td>
-<td>
-5326
-</td>
-<td>
-5008
-</td>
-<td>
--6%
-</td>
-</tr>
-<tr>
-<td>
-<code>match()</code>
-</td>
-<td>
-70,000,000
-</td>
-<td>
-3653
-</td>
-<td>
-3482
-</td>
-<td>
--5%
-</td>
-</tr>
-<tr>
-<td>
-<code>reverse()</code>
-</td>
-<td>
-14,000,000
-</td>
-<td>
-5214
-</td>
-<td>
-5279
+104
 </td>
 <td>
 +1%
@@ -4108,19 +3983,121 @@ difference
 </tr>
 <tr>
 <td>
+<code>!s</code>
+</td>
+<td>
+130
+</td>
+<td>
+98
+</td>
+<td>
+97
+</td>
+<td>
+-1%
+</td>
+</tr>
+<tr>
+<td>
+<code>move(1)</code>
+</td>
+<td>
+500
+</td>
+<td>
+109
+</td>
+<td>
+112
+</td>
+<td>
++3%
+</td>
+</tr>
+<tr>
+<td>
+<code>tab(&amp;pos+1)</code>
+</td>
+<td>
+300
+</td>
+<td>
+97
+</td>
+<td>
+98
+</td>
+<td>
++1%
+</td>
+</tr>
+<tr>
+<td>
+<code>find()</code>
+</td>
+<td>
+6,000
+</td>
+<td>
+205
+</td>
+<td>
+201
+</td>
+<td>
+-2%
+</td>
+</tr>
+<tr>
+<td>
+<code>match()</code>
+</td>
+<td>
+1,700,000
+</td>
+<td>
+102
+</td>
+<td>
+100
+</td>
+<td>
+-2%
+</td>
+</tr>
+<tr>
+<td>
+<code>reverse()</code>
+</td>
+<td>
+250,000
+</td>
+<td>
+145
+</td>
+<td>
+144
+</td>
+<td>
+-1%
+</td>
+</tr>
+<tr>
+<td>
 <code>upto()</code>
 </td>
 <td>
-1,500
+1,300
 </td>
 <td>
-86
+105
 </td>
 <td>
-90
+105
 </td>
 <td>
-+5%
+0%
 </td>
 </tr>
 <tr>
@@ -4128,13 +4105,13 @@ difference
 <code>tab(many(c))</code>
 </td>
 <td>
-4,000
+480
 </td>
 <td>
-712
+100
 </td>
 <td>
-727
+102
 </td>
 <td>
 +2%
@@ -4146,43 +4123,22 @@ cset
 <code>++ ** --</code>
 </td>
 <td>
-6,000,000
+1,600,000
 </td>
 <td>
-1163
+335
 </td>
 <td>
-1102
+359
 </td>
 <td>
--5%
++7%
 </td>
 </tr>
 </tbody>
 </table>
 <p>
-The shell 
-<code>time</code>
- of 
-<code>make run</code>
- was 46.2 s with Unicode compiled out and 47.5 s with it compiled in (mean of three on each side). Most programs are within a few percent either way. 
-<code>s[i]</code>
-, 
-<code>!s</code>
- and 
-<code>s[i:j]</code>
- are slower; callgrind counts 3.5% more instructions for 
-<code>s[i]</code>
- and 2.5% more for 
-<code>!s</code>
-, so on this host the time difference is several times the instruction difference. On macOS arm64 (clang 21), every program in this suite was within 3%, with 
-<code>s[i]</code>
- at +1% and 
-<code>!s</code>
- at 0%.
-</p>
-<p>
-None of the extra instructions walk UTF-8: untagged ASCII never takes a tagged branch. They come from work that a build without the feature does not contain:
+Procedure calls, arithmetic, sorting, tables and records execute the same number of instructions in both builds, to within 0.5%. The string operations execute up to 2% more, which leaves their times within 3%:
 </p>
 <ul>
 <li>
@@ -4190,49 +4146,35 @@ None of the extra instructions walk UTF-8: untagged ASCII never takes a tagged b
 <code>StrLen</code>
  is 
 <code>(q).dword &amp; ByteLenMask</code>
- rather than the whole word, so every length read pays an extra AND, and 
+ rather than the whole word, so a length read pays an extra AND, and 
 <code>SetStrLen</code>
- writes a masked length.
+ checks that the length fits.
 </p>
 </li>
 <li>
 <p>
-<code>IsUniQual</code>
- tests stay in the code. Their tagged bodies do not run, but the branches are there.
-</p>
-</li>
-<li>
-<p>
-<code>Var()</code>
- tests two bits instead of one. 
-<code>F_UniQual</code>
- is (
+An operation on a string tests the tag of its operands once or twice. The test looks at one bit, as the test for a variable does (
 <a href="utr25.html#sec-bits">section 2.1</a>
-) the same bit as 
-<code>F_Var</code>
-, so a variable is recognized by 
-<code>F_Nqual</code>
- and 
-<code>F_Var</code>
- together.
-</p>
-</li>
-<li>
-<p>
-Every 
-<code>||</code>
- calls 
-<code>uq_concat_propagate</code>
-, which returns at once when neither operand is tagged.
+).
 </p>
 </li>
 </ul>
 <p>
-A tagged argument to 
-<code>map()</code>
- is handled out of line, so a 
-<code>map()</code>
- of untagged strings sets up no extra descriptors.
+What an operation does for tagged text is in functions of its own. This matters most in the interpreter loop, where code for tagged text inside the loop would take registers from every instruction.
+</p>
+<p>
+The cset operations differ by the tag test of each operand and by the size of the block they allocate: 56 bytes instead of 48 (
+<a href="utr25.html#sec-csets">section 7.3</a>
+).
+</p>
+<p>
+In programs compiled by 
+<code>iconc</code>
+, too, calls and arithmetic cost the same, and most string operations are within 4%. A loop over 
+<code>move()</code>
+ takes 7% longer there and one over 
+<code>tab(many(c))</code>
+ 11%, because each call of these functions saves more registers.
 </p>
 <h3 id="sec-utf8-bench">
 10.3 UTF-8 text: tagged versus bytes
@@ -4243,7 +4185,9 @@ A tagged argument to
 <code>--enable-unicode</code>
 . In the tagged run the literals are tagged, one character per codepoint; in the bytes run the programs are translated with 
 <code>unicon -b</code>
-, so the same bytes stay untagged, one character per byte, and the cset literals are byte csets. A tagged pass steps over 24 characters where a byte pass steps over 44, so the last column compares time per pass (or per operation), not per character. CPU milliseconds, mean of three runs.
+, so the same bytes stay untagged, one character per byte, and the cset literals are byte csets. A tagged pass steps over 24 characters where a byte pass steps over 44, so the last column compares time per pass (or per operation), not per character. CPU milliseconds, for the argument 
+<code>n</code>
+.
 </p>
 <table>
 <thead>
@@ -4271,13 +4215,13 @@ tagged / bytes
 <code>*s</code>
 </td>
 <td>
-100,000,000
+3,000,000
 </td>
 <td>
-2952
+91
 </td>
 <td>
-2935
+91
 </td>
 <td>
 1.0
@@ -4288,16 +4232,16 @@ tagged / bytes
 <code>s[i]</code>
 </td>
 <td>
-40,000
+1,500
 </td>
 <td>
-1909
+69
 </td>
 <td>
-3089
+102
 </td>
 <td>
-0.6
+0.7
 </td>
 </tr>
 <tr>
@@ -4305,16 +4249,16 @@ tagged / bytes
 <code>s[i:j]</code>
 </td>
 <td>
-10,000,000
+600,000
 </td>
 <td>
-1586
+117
 </td>
 <td>
-844
+46
 </td>
 <td>
-1.9
+2.5
 </td>
 </tr>
 <tr>
@@ -4322,16 +4266,16 @@ tagged / bytes
 <code>a || b</code>
 </td>
 <td>
-20,000,000
+1,800,000
 </td>
 <td>
-1003
+144
 </td>
 <td>
-963
+137
 </td>
 <td>
-1.0
+1.1
 </td>
 </tr>
 <tr>
@@ -4339,13 +4283,13 @@ tagged / bytes
 <code>!s</code>
 </td>
 <td>
-4,000
+150
 </td>
 <td>
-3136
+78
 </td>
 <td>
-5474
+128
 </td>
 <td>
 0.6
@@ -4356,13 +4300,13 @@ tagged / bytes
 <code>find()</code>
 </td>
 <td>
-100,000
+2,500
 </td>
 <td>
-4208
+111
 </td>
 <td>
-3184
+87
 </td>
 <td>
 1.3
@@ -4373,13 +4317,13 @@ tagged / bytes
 <code>upto()</code>
 </td>
 <td>
-1,000
+600
 </td>
 <td>
-164
+118
 </td>
 <td>
-290
+200
 </td>
 <td>
 0.6
@@ -4391,16 +4335,16 @@ cset
 <code>++ ** --</code>
 </td>
 <td>
-3,000,000
+220,000
 </td>
 <td>
-1195
+112
 </td>
 <td>
-599
+54
 </td>
 <td>
-2.0
+2.1
 </td>
 </tr>
 <tr>
@@ -4408,16 +4352,16 @@ cset
 <code>reverse()</code>
 </td>
 <td>
-1,000,000
+100,000
 </td>
 <td>
-745
+135
 </td>
 <td>
-343
+65
 </td>
 <td>
-2.2
+2.1
 </td>
 </tr>
 <tr>
@@ -4425,16 +4369,16 @@ cset
 <code>move(1)</code>
 </td>
 <td>
-4,000
+200
 </td>
 <td>
-1829
+123
 </td>
 <td>
-2801
+155
 </td>
 <td>
-0.7
+0.8
 </td>
 </tr>
 <tr>
@@ -4442,13 +4386,13 @@ cset
 <code>tab(&amp;pos+1)</code>
 </td>
 <td>
-4,000
+150
 </td>
 <td>
-2411
+123
 </td>
 <td>
-3608
+169
 </td>
 <td>
 0.7
@@ -4459,16 +4403,16 @@ cset
 <code>tab(many(c))</code>
 </td>
 <td>
-6,000
+350
 </td>
 <td>
-1487
+127
 </td>
 <td>
-863
+66
 </td>
 <td>
-1.7
+1.9
 </td>
 </tr>
 </tbody>
@@ -4496,9 +4440,9 @@ Where the tagged string's codepoint count is cached and nothing needs a byte off
 <code>find()</code>
  steps one character at a time to compare at each character boundary, so they cost more than bytes. 
 <code>many()</code>
- tests each character by codepoint (1.7), the cset operations work on codepoint ranges as well as the bitmap (2.0), and 
+ tests each character by codepoint (1.9), the cset operations work on codepoint ranges as well as the bitmap (2.1), and 
 <code>reverse()</code>
- finds the width of each character and copies it as a unit where the byte version copies single bytes (2.2).
+ finds the width of each character and copies it as a unit where the byte version copies single bytes (2.1).
 </p>
 <p>
 These numbers depend on the cached count. A tagged literal gets its count the first time it runs (
