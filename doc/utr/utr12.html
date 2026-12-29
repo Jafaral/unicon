@@ -33,6 +33,7 @@ facilities, including Linux, macOS and Windows.
 <li> <a href="#editing">Editing</a>
 <li> <a href="#findreplace">Finding and Replacing</a>
 <li> <a href="#building">Building and Running</a>
+<li> <a href="#terminal">The Terminal</a>
 <li> <a href="#debugging">Debugging</a>
 <li> <a href="#projects">Projects</a>
 <li> <a href="#context">Help on the Language</a>
@@ -67,7 +68,7 @@ session, each at the place where the cursor was.
 Figure 1: the window of Ui
 <p>
 Each open file has a tab. The pane at the left shows an outline of the open
-files, or the files of the open folder. The pane at the bottom has six tabs:
+files, or the files of the open folder. The pane at the bottom has these tabs:
 <ul>
 <li> <b>Problems</b>: the errors and warnings in the open files
 <li> <b>Output</b>: what the compiler and <em>make</em> write
@@ -75,13 +76,15 @@ files, or the files of the open folder. The pane at the bottom has six tabs:
 <li> <b>Try</b>: Unicon expressions and their values
 <li> <b>Results</b>: what a search in files or for the uses of a name has found
 <li> <b>Debug</b>: the call stack, the variables and the watched expressions
+<li> <b>Terminal</b>: a shell, except on MS Windows
 </ul>
 A line that names a place in a file is a link to it in all of these tabs. The
 edges between the panes can be dragged. The View menu, and the two buttons at
 the right end of the tool bar, show and hide the panes.
 <p>
-The outline lists the globals, records, classes with their fields and
-methods, and procedures of each file. A click goes to the definition. The View
+The outline is a tree of the package, the linked files, the globals, records,
+classes with their fields and methods, and procedures of each file. A click
+goes to the definition. The View
 menu has an item that limits the outline to the current file.
 
 <h3><a name="editing">3. Editing</a></h3>
@@ -98,15 +101,19 @@ language server also provides these items of the Edit and Search menus:
 <li> <b>Complete</b> lists the names that complete the word at the cursor. The
 list also opens while a name is typed.
 <li> <b>Show Signature</b> shows the parameters of the call at the cursor.
-<li> <b>Rename...</b> changes a name in all the places where it is used.
+<li> <b>Rename...</b> changes a name in all the places where it is used. A
+field or method is also changed in the classes that share it by inheritance.
+A use of it that can be that of another class with the same name is not
+changed: the Results tab lists these uses, to be checked.
 <li> <b>Format Document</b> indents the file.
 <li> <b>Go to Definition</b> and <b>Find References</b> find the definition
 and the uses of a name.
 <li> <b>Describe Name</b> shows the declaration and the comment of a name, as
 does resting the mouse on it.
 </ul>
-The submenu <b>Insert</b> of the Edit menu, and the three buttons marked P, C
-and m in the tool bar, insert a new procedure, class or method at the cursor.
+The submenu <b>Insert</b> of the Edit menu, and three buttons of the tool bar
+with the icons that the outline has, insert a new procedure, class or method at
+the cursor.
 <p>
 In a folder that is under Git, marks beside the line numbers show the lines
 that differ from the last commit. <b>Next Change</b> and <b>Previous
@@ -134,7 +141,8 @@ name.
 
 <b>Build</b> saves the current file, compiles it and links the program.
 <b>Run</b> builds the program if that is needed and runs it in the Console
-tab. <b>Run in a Terminal</b> starts it in a terminal window of its own.
+tab. <b>Run in a Terminal</b> runs it in a terminal, in a tab of its own; on
+MS Windows, in a window of its own.
 <b>Run Arguments...</b> and <b>Compile Options...</b> set the arguments of the
 program and the options of the compiler.
 <p>
@@ -151,14 +159,46 @@ The Try tab evaluates expressions without a program: <b>Try Selection</b> in
 the Run menu evaluates the selected text, or the line of the cursor.
 Variables, procedures and classes stay defined until <b>Clear Try</b>.
 
-<h3><a name="debugging">6. Debugging</a></h3>
+<h3><a name="terminal">6. The Terminal</a></h3>
+
+The Terminal tab runs the shell of the user, with its settings, in the open
+folder or the directory of the current file. It understands the control
+sequences of <em>xterm</em> with 256 or more colors, so programs that use the
+whole screen, such as <em>vi</em>, <em>emacs</em> and <em>less</em>, work in
+it.
+<p>
+<img src="utr12/terminal.png"><br>
+Figure 5: vi in the Terminal tab
+<p>
+<b>Terminal</b> in the View menu shows the tab, and hides it again. <b>New
+Terminal</b> opens another one beside it. The size of the terminal follows
+that of the pane.
+<p>
+While the terminal has the keyboard, the keys go to the program in it. These
+stay with Ui: the key of Terminal itself, Ctrl with Shift and a letter, and the
+keys that go from tab to tab. The function keys go to a program that uses
+the whole screen, and are those of Ui otherwise. On macOS, all keys with
+Command stay with Ui.
+<p>
+<table cellpadding="3">
+<tr><td>Ctrl+Shift+C, Ctrl+Shift+V</td><td>Copy, Paste (Cmd+C, Cmd+V on macOS)</td></tr>
+<tr><td>Shift+PgUp, Shift+PgDn</td><td>Show earlier and later lines; the mouse wheel does as well</td></tr>
+<tr><td>Double click, triple click</td><td>Select a word, a line</td></tr>
+<tr><td>Ctrl+click</td><td>Go to the place that the line names, such as that of a compile error (Cmd+click on macOS)</td></tr>
+</table>
+<p>
+The right mouse button opens a menu with these commands, <b>Clear</b> and
+<b>Kill Terminal</b>. In a program that uses the mouse itself, Shift with the
+mouse selects text. When the shell has ended, Return starts it again.
+
+<h3><a name="debugging">7. Debugging</a></h3>
 
 <b>Start Debugging</b> runs the program of the current file under <em>udb</em>,
 the Unicon debugger. A click in the column left of the line numbers sets a
 breakpoint; a right click there gives it a condition.
 <p>
 <img src="utr12/debug.png"><br>
-Figure 5: a program stopped at a breakpoint
+Figure 6: a program stopped at a breakpoint
 <p>
 While the program is stopped, the Debug tab shows its call stack and
 variables. The value of a variable can be changed. The program goes on with
@@ -167,13 +207,13 @@ run-time error stops the program at its line, with the variables as they were.
 On UNIX, <b>udb Console</b> runs the debugger with its own commands in the
 Console tab.
 
-<h3><a name="projects">7. Projects</a></h3>
+<h3><a name="projects">8. Projects</a></h3>
 
 A program that consists of several source files is a project. The Project menu
 builds and runs it whichever file is the current one.
 <p>
 <img src="utr12/project.png"><br>
-Figure 6: the files and options of a project
+Figure 7: the files and options of a project
 <p>
 <b>New Project...</b> asks for a directory and a name, and then for the source
 files, all of which are in that directory. <b>Files and Options...</b> shows
@@ -189,7 +229,7 @@ them. <b>Clean Project</b> removes the compiled files and the program. A
 source file of a project is not named in a <code>link</code> declaration of
 another one, except when that file is also built without the project.
 
-<h3><a name="context">8. Help on the Language</a></h3>
+<h3><a name="context">9. Help on the Language</a></h3>
 
 The Help menu opens this report, the language reference[4] and other
 documents in a web browser. <b>Reference for Name</b>, also in the menu of the
@@ -199,7 +239,7 @@ at the entry of the built-in function or reserved word at the cursor.
 The browser is the one that the environment variable <code>BROWSER</code>
 names, or else that of the system.
 
-<h3><a name="options">9. Options</a></h3>
+<h3><a name="options">10. Options</a></h3>
 
 <b>Preferences...</b> in the Edit menu chooses standard or Emacs keys, light or
 dark colors, the width of the indentation, what a session opens and the sizes
@@ -208,7 +248,7 @@ of the fonts. <b>Font...</b> chooses the font of the editor.
 light and the dark colors.
 <p>
 <img src="utr12/colors.png"><br>
-Figure 7: the colors of the text
+Figure 8: the colors of the text
 <p>
 <b>Save Options</b> keeps the settings and the place of the window in the file
 <code>.uirc</code> of the user's home directory (<code>_uirc</code> on
@@ -224,7 +264,7 @@ Windows). The file has a line for each setting, such as these:
    indent=3
 </pre>
 
-<h3><a name="keys">10. Keys</a></h3>
+<h3><a name="keys">11. Keys</a></h3>
 
 The menus show the key of each command that has one. These are the most used
 ones; on macOS, the Command key takes the place of Ctrl.
@@ -238,10 +278,11 @@ ones; on macOS, the Command key takes the place of Ctrl.
 <tr><td>Ctrl+]</td><td>Go to Matching Bracket</td><td></td><td>Ctrl+E</td><td>Try Selection</td></tr>
 <tr><td>F12, Alt+Left</td><td>Go to Definition, Back</td><td></td><td>F8</td><td>Next Problem</td></tr>
 <tr><td>F1, Shift+F1</td><td>Describe Name, Language Reference</td><td></td><td>Ctrl+1, Ctrl+2</td><td>Side Pane, Bottom Pane</td></tr>
+<tr><td>F2</td><td>Rename</td><td></td><td>Ctrl+`</td><td>Terminal</td></tr>
 </table>
 <p>
 
-<h3><a name="history">11. History and Related Work</a></h3>
+<h3><a name="history">12. History and Related Work</a></h3>
 
 <blockquote>
 Many Bothan spies died to bring us this information. -- Mon Mothma
@@ -298,7 +339,7 @@ search in folders and the Try tab, and rebuilt the editor and the window.
 It is the work of several people, and continues to evolve.
 
 
-<h3><a name="implementation">12. Implementation Notes</a></h3>
+<h3><a name="implementation">13. Implementation Notes</a></h3>
 
 The source is in <code>uni/ide</code>. The window is built from Unicon's GUI
 classes[5]. These are the files to start from:
@@ -312,6 +353,8 @@ classes[5]. These are the files to start from:
 which uses the Language Server Protocol
 <li> <code>idedebug.icn</code>: the client of the debugger <em>udb</em>, which
 uses the Debug Adapter Protocol
+<li> <code>termpane.icn</code> and <code>termscreen.icn</code>: the terminal,
+and the screen that it keeps
 <li> <code>project.icn</code> and <code>uproject.icn</code>: projects
 </ul>
 A command is added with a method of the class Mainbar, a line in the table of

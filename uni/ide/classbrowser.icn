@@ -31,6 +31,7 @@ import gui
 $include "guih.icn"
 
 $define MANY_FIELDS 8         # more fields than this are grouped
+$define MANY_LINKS 4          # and so are more linked files than this
 
 #
 # What the outline shows: the open files, or only that of the current
@@ -41,9 +42,10 @@ global ide_outlines
 #
 # class  ClassBrowser : the outline of the open files: the globals,
 #               records and classes with their fields and methods, and
-#               procedures, each with a badge for its kind.  Each file
+#               procedures, each with the image of its kind.  Each file
 #               has a node of its own unless only that of the current tab
 #               is shown.
+#               The package and the files that are linked come first.
 #               A click on a node goes to its line.  The outline comes
 #               from the language server, or, for a file it does not
 #               know, from utags().  The nodes are tied to the lines by
@@ -67,24 +69,24 @@ class  ClassBrowser : Tree(
    end
 
    #
-   # The size of a badge.
+   # The size of the image of a node.
    #
-   method badge_size()
-      return line_height - 6
+   method icon_size()
+      return if line_height < 36 then 16 else 32
    end
 
    #
-   # The x offset of the badge of node N.
+   # The x offset of the image of node N.
    #
    method node_x(N)
-      return 22 + (N.depth - 1) * (badge_size() + 1)
+      return 22 + (N.depth - 1) * (icon_size() + 1)
    end
 
    method get_subject_width()
       local mw, N
       mw := 0
       every N := !contents do
-         mw <:= node_x(N) + badge_size() + 7 + TextWidth(cwin, N.label)
+         mw <:= node_x(N) + icon_size() + 7 + TextWidth(cwin, N.label)
       return mw + 8
    end
 
@@ -93,33 +95,14 @@ class  ClassBrowser : Tree(
       ide_slim_bars(self)
    end
 
-   #
-   # The letter and the colour of the badge of a node of the given type.
-   #
-   method badge(type)
-      local sch
-      sch := ide_scheme()
-      return case type of {
-         "class":      ["C", sch.kw]
-         "method" | "initially": ["m", sch.decl]
-         "procedure":  ["P", sch.stor]
-         "record":     ["R", sch.amp]
-         "global":     ["g", sch.num]
-         "field" | "fields": ["f", sch.muted]
-         "link":       ["L", sch.muted]
-         "$include":   ["I", sch.muted]
-         "package":    ["p", sch.muted]
-         default:      [type[1], sch.muted]
-         }
-   end
 
    method draw(subject_x, subject_y, vx, vy, vw, vh)
-      local i, yp, xp, N, sch, cw, bw, b, bs, nx, top, last
+      local i, yp, xp, N, sch, cw, bw, bs, nx, top, last
       sch := ide_scheme()
       cw := Clone(cbwin, "fillstyle=solid", "drawop=copy", "linewidth=1",
                   "linestyle=solid")
       bw := Clone(cw, "font=" || bold_font()) | Clone(cw)
-      bs := badge_size()
+      bs := icon_size()
       xp := vx - subject_x
       yp := vy + line_height / 2
       last := get_last_line()
@@ -140,11 +123,7 @@ class  ClassBrowser : Tree(
             left_string(bw, nx, yp, N.label)
             }
          else {
-            b := badge(N.type)
-            Fg(cw, b[2])
-            FillRectangle(cw, nx, top + 3, bs, bs)
-            Fg(bw, sch.bg)
-            center_string(bw, nx + bs / 2, top + 3 + bs / 2, b[1])
+            draw_editorimg(cw, N.type, nx, yp - bs / 2, bs)
             Fg(cw, if member(gone, N) then sch.muted else sch.text)
             left_string(cw, nx + bs + 7, yp, N.label)
             }
@@ -155,7 +134,7 @@ class  ClassBrowser : Tree(
    end
 
    #
-   # The font of the letters in the badges: the bold of the tree's font.
+   # The font of the name of a file: the bold of the font of the tree.
    #
    method bold_font()
       local f
@@ -205,10 +184,10 @@ class  ClassBrowser : Tree(
 
    #
    # Whether node N is open until the user says otherwise: a class is,
-   # a record or a group of fields is not.
+   # a record or a group of fields or links is not.
    #
    method starts_open(N)
-      return if N.type == ("record" | "fields") then &null else 1
+      return if N.type == ("record" | "fields" | "links") then &null else 1
    end
 
    #
@@ -244,10 +223,28 @@ class  ClassBrowser : Tree(
 
       l := utags(contents, key)  #l is a list of tags
       temp := Tag("file", tab_label, 1, key)
+      add_linked(temp, l)
       every N := !l do
-         # what a file links or includes is not part of its outline
          if not (N.type == ("link" | "$include" | "package")) then temp.add(N)
       put_outline(key, temp)
+   end
+
+   #
+   # Add to node temp of a file the nodes of list l that name its package
+   # and the files that it links and includes; many of these are grouped.
+   #
+   method add_linked(temp, l)
+      local N, L, g
+      L := []
+      every N := !l do
+         if N.type == "package" then temp.add(N)
+         else if N.type == ("link" | "$include") then put(L, N)
+      if *L > MANY_LINKS then {
+         g := Tag("links", "links", L[1].lineno, L[1].parentfile)
+         every g.add(!L)
+         L := [g]
+         }
+      every temp.add(!L)
    end
 
    #
@@ -258,6 +255,9 @@ class  ClassBrowser : Tree(
       local key, temp
       key := ide.browser_key(c)
       temp := Tag("file", c.buffer_name(), 1, key)
+      # the server has no symbols for what the file links
+      add_linked(temp, utags(c.children[1].contents, ".icn"))
+      every temp.generate_all_preorder().parentfile := key
       add_symbols(temp, L, key)
       put_outline(key, temp)
    end
@@ -341,7 +341,7 @@ class  ClassBrowser : Tree(
       L := c.children[1].contents
       gone := set()
       every N := (\files[key]).generate_all_preorder() do
-         if N.type == "fields" | find_word(N.label, L[N.line()]) then some := 1
+         if N.type == ("fields" | "links") | find_word(N.label, L[N.line()]) then some := 1
          else insert(gone, N)
       if \some then invalidate() else nodereplace(key)
    end
@@ -404,7 +404,8 @@ class  ClassBrowser : Tree(
       l := 0
       every i := 1 to *contents do
          if contents[i].parentfile === shown_key & l < contents[i].line() <= n &
-            not (contents[i].type == ("field" | "fields" | "file")) then {
+            not (contents[i].type == ("field" | "fields" | "file" | "link" | "links" |
+                                      "$include" | "package")) then {
             best := i
             l := contents[i].line()
             }

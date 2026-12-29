@@ -13,7 +13,8 @@ package ulsp
 import logger
 
 class ScopeHandler(
-   ws          # the Workspace
+   ws,         # the Workspace
+   unsure      # what the last rename left out, if the client cannot ask about it
    )
 
    #
@@ -56,15 +57,15 @@ class ScopeHandler(
       is_shared(o) | fail
       path := norm_path(filehandler.uri)
       ws.begin(path, docs)
-      if o.sym.kind == ("field" | "member" | "method") then
-         return ws.field_uses(path, o)
-      return ws.global_uses(path, o)
+      return if ws.is_member(path, filehandler.getScopes(), o) then ws.member_uses(path, o)
+             else ws.global_uses(path, o)
    end
 
    #
    # textDocument/references: Locations of the name at the position in
    # this document and, for a name that is not local, in the files of its
-   # program, with its declaration if the client asks for it.
+   # program, with its declaration if the client asks for it. The uses of a
+   # field or method that are not certain are listed too.
    #
    method references(filehandler, params, uri, docs)
       local d, o, x, L, with_decl, R
@@ -73,7 +74,7 @@ class ScopeHandler(
       d := filehandler.getScopes()
       with_decl := (\params["context"])["includeDeclaration"] === "__true__" | &null
       if R := shared_name(filehandler, o, docs) then {
-         every x := !R.uses do
+         every x := !(R.uses | \R.maybe) do
             if \with_decl | /x.occ.decl then
                put(L, table("uri", ws.uri_of(x.path), "range", x.d.range(x.occ)))
          return L
@@ -99,6 +100,8 @@ class ScopeHandler(
             return table("uri", uri, "range", d.range(x))
       if o.sym.kind == ("builtin" | "other") then {
          if R := shared_name(filehandler, o, docs) then {
+            # a member that the class inherits: see field_definitions()
+            if \R.owners then fail
             every x := !R.uses do
                if \x.occ.decl then {
                   # a procedure or class rather than a global declaration
@@ -126,8 +129,8 @@ class ScopeHandler(
    method field_definitions(filehandler, params, docs)
       local o, R, L, x
       o := occ_at(filehandler, params) | fail
-      o.sym.kind == ("field" | "member" | "method") | fail
       R := shared_name(filehandler, o, docs) | fail
+      \R.owners | fail
       L := []
       every x := !R.uses do
          if \x.occ.decl then put(L, use_location(x))
@@ -172,10 +175,13 @@ class ScopeHandler(
 
    #
    # textDocument/rename: a WorkspaceEdit, or a string that says why the
-   # name cannot be renamed.
+   # name cannot be renamed. Uses of a field or method that are not certain
+   # are edits that the user has to confirm, if the client says with
+   # can_confirm that it can ask, and are left out if not.
    #
-   method rename(filehandler, params, uri, docs)
-      local d, o, x, edits, new, why, n, R, k
+   method rename(filehandler, params, uri, docs, can_confirm)
+      local d, o, x, edits, new, why, n, R, k, L
+      unsure := &null
       o := occ_at(filehandler, params) | return "there is no name here to rename"
       d := filehandler.getScopes()
       R := shared_name(filehandler, o, docs) | &null
@@ -191,15 +197,37 @@ class ScopeHandler(
                         else " is a $define macro")
       # the new name must not already mean something in the procedure
       if \R then {
-         if why := ws.cannot_name(R, new) then return why
-         if proc(new, 0) then return new || " is a built-in function"
+         if \R.owners then {
+            if why := ws.cannot_name_member(R, new) then return why
+         }
+         else {
+            if why := ws.cannot_name(R, new) then return why
+            if proc(new, 0) then return new || " is a built-in function"
+         }
          edits := table()
          every x := !R.uses do {
             k := ws.uri_of(x.path)
             /edits[k] := []
             put(edits[k], table("range", x.d.range(x.occ), "newText", new))
          }
-         return table("changes", edits)
+         n := *\R.maybe | 0
+         if n > 0 & /can_confirm then {
+            x := R.maybe[1]
+            unsure := "Not renamed, as it is not certain: " || o.sym.name || ws.place(x.path, x.d, x.occ.line) ||
+                      (if n > 1 then " and at " || n - 1 || " more" else "")
+         }
+         if n = 0 | /can_confirm then return table("changes", edits)
+         every x := !R.maybe do {
+            k := ws.uri_of(x.path)
+            /edits[k] := []
+            put(edits[k], table("range", x.d.range(x.occ), "newText", new, "annotationId", "check"))
+         }
+         L := []
+         every k := key(edits) do
+            put(L, table("textDocument", table("uri", k, "version", &null), "edits", edits[k]))
+         return table("documentChanges", L,
+                      "changeAnnotations", table("check", table("label", "Check these uses of " || o.sym.name,
+                         "needsConfirmation", "__true__", "description", ws.why_maybe(R))))
       }
       if member(\d.names[o.sym.owner], new) then
          return new || " is already used in this procedure"

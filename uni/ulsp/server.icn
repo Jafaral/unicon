@@ -41,7 +41,8 @@ class Server(
    pending,                      # uri -> the version whose diagnostics are not sent yet
    pending_order,                # the uris in pending, in the order they changed
    versions,                     # uri -> the version the client last sent
-   can_wait                      # non-null if run() can wait for input to arrive
+   can_wait,                     # non-null if run() can wait for input to arrive
+   can_confirm                   # non-null if the client asks the user about edits marked so
    )
 
    method handle_request(msg)
@@ -240,13 +241,17 @@ class Server(
 # Follow the LSP specifications on how to add a particular capability to your initialize string.
 
    method initialize(msg)
-      local capabilitiesTable, rename
+      local capabilitiesTable, rename, edit
       # names are looked for in the files of the folder that is open
       scopeHandler.ws.set_root(\(\msg.get_params())["rootUri"] | &null)
 
       # rename options may only be given to a client that can prepare a rename
       rename := if (\(\(\(\msg.get_params())["capabilities"])["textDocument"])["rename"])["prepareSupport"] === "__true__"
                 then table("prepareProvider", "__true__") else "__true__"
+
+      # and edits for the user to confirm only to a client that asks for that
+      edit := \(\(\(\msg.get_params())["capabilities"])["workspace"])["workspaceEdit"] | &null
+      can_confirm := if (\edit)["documentChanges"] === "__true__" & \edit["changeAnnotationSupport"] then 1 else &null
 
       capabilitiesTable := [
          "capabilities": [
@@ -517,7 +522,10 @@ class Server(
    method renameHelp(msg)
       local result
       result := scopeHandler.rename(doc(msg.get_param_uri()), msg.get_params(), msg.get_param_uri(),
-                                    documents())
+                                    documents(), can_confirm)
+      if \scopeHandler.unsure then
+         jrpc_handler.send_msg(JRPC_Message().make_notification("window/showMessage",
+            table("type", 2, "message", scopeHandler.unsure)))
       if type(result) == "string" then
          msg.make_error_response(-32803, result)
       else
