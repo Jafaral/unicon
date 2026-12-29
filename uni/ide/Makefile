@@ -10,9 +10,9 @@ UFLAGS2=-s -c -N
 SRC=ui.icn ide.icn hfiledialog.icn idelsp.icn codetext.icn popup.icn places.icn \
 	buffertextlist.icn buffertabset.icn \
 	buffertabitem.icn mainbar.icn modified.icn preferences.icn \
-	templates.icn definitions.icn uproject.icn \
+	templates.icn definitions.icn uproject.icn project.icn \
 	classbrowser.icn utags.icn bufferio.icn \
-	findbar.icn pattern.icn about.icn ptyDispatcher.icn \
+	findbar.icn pattern.icn about.icn colours.icn ptyDispatcher.icn \
 	editmenu.icn commands.icn scheme.icn hilite.icn autoindent.icn \
 	toolbtn.icn statusbar.icn output.icn chrome.icn idedebug.icn debugpane.icn runconsole.icn \
 	childproc.icn idebuild.icn tryeval.icn trypane.icn \
@@ -26,12 +26,12 @@ SRC=ui.icn ide.icn hfiledialog.icn idelsp.icn codetext.icn popup.icn places.icn 
 OBJ=chartext.u bidi.u drawtext.u \
 	ui.u ide.u hfiledialog.u idelsp.u codetext.u popup.u places.u buffertextlist.u buffertabset.u buffertabitem.u \
 	mainbar.u modified.u preferences.u templates.u definitions.u \
-	uproject.u classbrowser.u utags.u findbar.u pattern.u \
+	uproject.u project.u classbrowser.u utags.u findbar.u pattern.u \
 	session.u linediff.u question.u idefiles.u \
 	recovery.u iderecovery.u \
 	folder.u filetree.u idefolder.u idesearch.u \
 	gitstatus.u idegit.u \
-	about.u ptyDispatcher.u editmenu.u bufferio.u commands.u \
+	about.u colours.u ptyDispatcher.u editmenu.u bufferio.u commands.u \
 	scheme.u hilite.u autoindent.u toolbtn.u statusbar.u output.u chrome.u idedebug.u debugpane.u runconsole.u childproc.u idebuild.u tryeval.u trypane.u
 
 .PHONY: ivib
@@ -67,7 +67,13 @@ popup.u: popup.icn
 places.u: places.icn
 	$(UC) $(UFLAGS) $<
 
+project.u: project.icn
+	$(UC) $(UFLAGS) $<
+
 about.u: about.icn
+	$(UC) $(UFLAGS) $<
+
+colours.u: colours.icn
 	$(UC) $(UFLAGS) $<
 
 buffertextlist.u: buffertextlist.icn ideh.icn ../gui/editabletextlist.icn

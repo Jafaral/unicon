@@ -33,9 +33,17 @@ $include "guih.icn"
 $define MANY_FIELDS 8         # more fields than this are grouped
 
 #
-# class  ClassBrowser : the outline of the file of the current tab: its
-#               globals, records and classes with their fields and
-#               methods, and procedures, each with a badge for its kind.
+# What the outline shows: the open files, or only that of the current
+# tab ("current").
+#
+global ide_outlines
+
+#
+# class  ClassBrowser : the outline of the open files: the globals,
+#               records and classes with their fields and methods, and
+#               procedures, each with a badge for its kind.  Each file
+#               has a node of its own unless only that of the current tab
+#               is shown.
 #               A click on a node goes to its line.  The outline comes
 #               from the language server, or, for a file it does not
 #               know, from utags().  The nodes are tied to the lines by
@@ -43,13 +51,11 @@ $define MANY_FIELDS 8         # more fields than this are grouped
 #               edited.
 #
 class  ClassBrowser : Tree(
-   last_selected,
-   fileimgs,
-   files_root,
    files,       # what names a file -> the node of the file
    shown_key,   # what names the file whose outline is shown
    collapsed,   # what names a file -> set of the labels of nodes the user
                 # has closed, or opened if they start closed
+   closed,      # set of what names the files whose nodes the user has closed
    gone,        # the nodes whose names are not on their lines any more
    followed,    # the line whose node is marked
    dirty,       # the tab whose outline is to be made again, or &null
@@ -129,13 +135,19 @@ class  ClassBrowser : Tree(
          if *N.subnodes > 0 then
             ide_glyph(cw, if N.is_expanded() then "down" else "right",
                       nx - 18, yp - 8, 16, sch.muted)
-         b := badge(N.type)
-         Fg(cw, b[2])
-         FillRectangle(cw, nx, top + 3, bs, bs)
-         Fg(bw, sch.bg)
-         center_string(bw, nx + bs / 2, top + 3 + bs / 2, b[1])
-         Fg(cw, if member(gone, N) then sch.muted else sch.text)
-         left_string(cw, nx + bs + 7, yp, N.label)
+         if N.type == "file" then {
+            Fg(bw, sch.text)
+            left_string(bw, nx, yp, N.label)
+            }
+         else {
+            b := badge(N.type)
+            Fg(cw, b[2])
+            FillRectangle(cw, nx, top + 3, bs, bs)
+            Fg(bw, sch.bg)
+            center_string(bw, nx + bs / 2, top + 3 + bs / 2, b[1])
+            Fg(cw, if member(gone, N) then sch.muted else sch.text)
+            left_string(cw, nx + bs + 7, yp, N.label)
+            }
          yp +:= line_height
          }
       Uncouple(bw)
@@ -173,7 +185,7 @@ class  ClassBrowser : Tree(
          }
       set_selections([l])
       set_cursor(l)
-      goto(N.line(), N.label)
+      goto(N)
       fire(SELECTION_CHANGED_EVENT, e)
    end
 
@@ -182,10 +194,13 @@ class  ClassBrowser : Tree(
    # made again.
    #
    method note_collapsed(N)
-      /collapsed[\shown_key] := set()
-      if N.is_expanded_flag === starts_open(N) then
-         delete(collapsed[\shown_key], N.label)
-      else insert(collapsed[\shown_key], N.label)
+      local key
+      key := N.parentfile
+      if N.type == "file" then
+         return if N.is_expanded() then delete(closed, key) else insert(closed, key)
+      /collapsed[key] := set()
+      if N.is_expanded_flag === starts_open(N) then delete(collapsed[key], N.label)
+      else insert(collapsed[key], N.label)
    end
 
    #
@@ -210,15 +225,6 @@ class  ClassBrowser : Tree(
       every g.add(!F)
       N.subnodes := []
       every N.add(g | !M)
-   end
-
-   #
-   # Fill Tree Method: Used to initialize a tree (class browser).
-   # Contents is a list of Tags (nodes).
-   #
-   method filltree(contents)
-      every files_root.add(!\contents)
-      show_node(files_root)
    end
 
    #
@@ -321,7 +327,7 @@ class  ClassBrowser : Tree(
                }
             c.children[1].set_decorations("outline", L)
             }
-      if /same & key === shown_key then show_node(temp)
+      if /same then show_files()
    end
 
    #
@@ -345,7 +351,7 @@ class  ClassBrowser : Tree(
    #                      from the tree (class browser).
    method nodereplace(key)
       delete(files, key)
-      if key === shown_key then show_node()
+      show_files()
    end
 
    #
@@ -355,34 +361,50 @@ class  ClassBrowser : Tree(
    method show_file(key)
       if key === shown_key then return
       shown_key := key
+      delete(closed, \key)
       (\vsb).set_value(0)
       followed := &null
-      show_node(if \key then files[key] else &null)
+      show_files()
       return
    end
 
    #
-   # Show the nodes under N, or nothing.
+   # Show the nodes of the files, in the order of their tabs, or those of
+   # the current file alone.
    #
-   method show_node(N)
-      local v
+   method show_files()
+      local v, c, k, N, root
       v := (\vsb).get_value()
-      if /N | *N.subnodes = 0 then set_root_node()
-      else set_root_node(N)
+      root := Tag("editor", "Editor", 0, &null)
+      if ide_outlines ~=== "current" then
+         every c := !uidlog.FileTabSet.children do {
+            k := ide.browser_key(c)
+            N := \files[k] | next
+            if *N.subnodes > 0 then {
+               N.is_expanded_flag := if member(closed, k) then &null else 1
+               root.add(N)
+               }
+            }
+      # the file is not named where there is no other
+      if *root.subnodes = 0 | (*root.subnodes = 1 & root.subnodes[1].parentfile === shown_key) then
+         root := files[\shown_key] | &null
+      if /root | *root.subnodes = 0 then set_root_node()
+      else set_root_node(root)
       (\vsb).set_value(\v)
       follow(\followed)
       return
    end
 
    #
-   # Mark the node whose lines include line n of the file shown.
+   # Mark the node whose lines include line n of the current file.
    #
    method follow(n)
       local i, best, l
       followed := n
       l := 0
       every i := 1 to *contents do
-         if l < contents[i].line() <= n & not (contents[i].type == ("field" | "fields")) then {
+         if contents[i].parentfile === shown_key & l < contents[i].line() <= n &
+            not (contents[i].type == ("field" | "fields" | "file")) then {
             best := i
             l := contents[i].line()
             }
@@ -416,16 +438,22 @@ class  ClassBrowser : Tree(
    end
 
    #
-   # Go To Method: A Node was clicked. Go to its line in the file of
-   # the current tab and select its name there.
+   # Go To Method: Node N was clicked. Go to its line in its file and
+   # select its name there; the node of a file shows the file.
    #
-   method goto(line, name)
-      local c, eb, i, n
-      c := ide.CurrentTabItem()
+   method goto(N)
+      local c, eb, i, n, line
+      every c := !uidlog.FileTabSet.children do
+         if ide.browser_key(c) === N.parentfile then break
+      if N.type == "file" then {
+         uidlog.FileTabSet.set_which_one(c)
+         return ide.handle_update()
+         }
       eb := c.children[1]
-      if /line | not (1 <= line <= *eb.contents) then line := 1
-      n := *\name | 0
-      if not (i := find_word(\name, eb.contents[line])) then i := 1 + (n := 0)
+      line := N.line()
+      if not (1 <= line <= *eb.contents) then line := 1
+      n := *N.label
+      if not (i := find_word(N.label, eb.contents[line])) then i := 1 + (n := 0)
       ide.places.go(ide_place_row(c, c.path, , line, i, line, i + n))
    end
 
@@ -442,11 +470,10 @@ class  ClassBrowser : Tree(
 
 initially()
    self$Tree.initially()
-   fileimgs := table()
    files := table()
    collapsed := table()
+   closed := set()
    gone := set()
-   files_root := Tag("editor", "Editor",0, &null)
    show_root := show_root_handles := &null
    set_select_one()
    # the keyboard stays with the editor
