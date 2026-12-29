@@ -257,7 +257,7 @@ function{*} find(s1,s2,i,j)
 #ifdef UniconUnicode
       if (IsUniQual(s2)) {
          word uq_bpos, uq_bend;
-         unsigned char *uq_bytes;
+         unsigned char *uq_bytes, uq_first;
          UqBounds(s2, i, j)
 
          uq_bytes = (unsigned char *)StrLoc(s2);
@@ -267,12 +267,15 @@ function{*} find(s1,s2,i,j)
          /*
           * Test each character boundary up to and including j, so an
           * empty s1 is found at j too. A match must also end on a
-          * boundary, not inside a multi-byte character.
+          * boundary, not inside a multi-byte character. Most positions
+          * are ruled out by the first byte of s1 alone.
           */
+         uq_first = s1_len > 0 ? *(unsigned char *)StrLoc(s1) : 0;
          for (;;) {
             /* refetch: a collection during suspend can move s2 */
             uq_bytes = (unsigned char *)StrLoc(s2);
             if (uq_bpos + s1_len <= uq_bend &&
+                (s1_len == 0 || uq_bytes[uq_bpos] == uq_first) &&
                 memcmp(StrLoc(s1), uq_bytes + uq_bpos, s1_len) == 0 &&
                 uq_span(uq_bytes, StrLen(s2), uq_bpos,
                         uq_bpos + s1_len) >= 0)
