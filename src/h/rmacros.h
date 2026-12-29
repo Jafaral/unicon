@@ -1341,6 +1341,9 @@ static inline word uq_char_key(const unsigned char *p, int w)
    #define uqpos_n              (curtstate->Uqpos_n)
    #define uqpos_cp             (curtstate->Uqpos_cp)
    #define uqpos_b              (curtstate->Uqpos_b)
+   #define uqsec_b              (curtstate->Uqsec_b)
+   #define uqsec_len            (curtstate->Uqsec_len)
+   #define uqsec_n              (curtstate->Uqsec_n)
 
    /* used in rposix.r */
 

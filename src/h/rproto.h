@@ -1232,6 +1232,9 @@ word    uq_count        (dptr s);
 word    uq_seek_pos     (dptr s, word cp);
 void    uq_section      (dptr s, word cp, word n, dptr d);
 void    uq_seek_note    (dptr s, word cp, word b);
+word    uq_seek_next    (dptr s, word cp, word n, word start);
+void    uq_sec_note     (dptr s, word b, word len, word n);
+word    uq_sec_count    (dptr s, word b, word len);
 void    uq_tvlen        (dptr tv, word n);
 #endif                                  /* UniconUnicode */
 int     order           (dptr dp, int sortType);
