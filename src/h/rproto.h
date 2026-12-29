@@ -1233,6 +1233,12 @@ word    uq_size         (dptr s);
 word    uq_seek_pos     (dptr s, word cp);
 void    uq_section      (dptr s, word cp, word n, dptr d);
 void    uq_seek_note    (dptr s, word cp, word b);
+#if COMPILER
+word    uq_move         (C_integer i, dptr d);
+word    uq_tab          (C_integer i, dptr d);
+word    uq_any          (dptr c, dptr s, dptr i, dptr j, word cnv_i);
+word    uq_many         (dptr c, dptr s, dptr i, dptr j, word cnv_i);
+#endif                                  /* COMPILER */
 word    uq_seek_next    (dptr s, word cp, word n, word start);
 void    uq_sec_note     (dptr s, word b, word len, word n);
 word    uq_sec_count    (dptr s, word b, word len);
