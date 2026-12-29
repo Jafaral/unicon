@@ -735,6 +735,9 @@ struct threadstate {
    word Uqpos_n;
    word Uqpos_cp;
    word Uqpos_b;
+   word Uqsec_b;
+   word Uqsec_len;
+   word Uqsec_n;
 #endif                                  /* UniconUnicode */
 
    /* used in rposix.r */
