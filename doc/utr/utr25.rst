@@ -323,9 +323,9 @@ masks follow from it:
 A larger ``UqLenBits`` allows longer strings and leaves fewer bits for
 the count: 36 gives strings up to 64 GB and counts up to 2^23-1. At 59
 there is no count field at all. A string whose count does not fit, or
-has no field to go in, is walked when its count is needed; the
-position cache remembers the count of the last such string, so a loop
-over one long string still counts it once.
+has no field to go in, is walked when its count is needed, and the
+last such count is remembered (:ref:`section 9.5 <sec-poscache>`), so a
+loop over one long string still counts it once.
 
 On 32-bit words the qualifier has one flag bit, ``F_Nqual``, and a
 31-bit length. The tag takes the next bit and there is no count field:
@@ -337,8 +337,8 @@ On 32-bit words the qualifier has one flag bit, ``F_Nqual``, and a
    bits 0-29    byte length
 
 ``MaxStrLen`` on 32-bit words is 2^27-1 with or without the feature,
-so the tag bit costs no string length. Every count is walked, with the
-position cache as above. ``UqLenBits`` does not apply.
+so the tag bit costs no string length. Every count is walked and the
+last one remembered, as above. ``UqLenBits`` does not apply.
 
 Here ``F_UniQual`` is the bit ``F_Var`` uses in a non-qualifier.
 ``F_Nqual`` tells the two apart, so on 32-bit words the test for a
@@ -1971,13 +1971,22 @@ pass costs time proportional to the length of the string
 count, such as one built by joining long untagged pieces onto tagged
 text, is counted once.
 
+A count made for ``*s`` or ``?s`` is remembered separately from the
+position, also for one string per thread: taking the size of one
+string does not lose the place in another that is being scanned.
+
+``s[i:j]`` on a variable gives a substring variable, which holds a
+byte range. The number of characters in the range is known at that
+point and is remembered with the position, so taking the value of the
+section does not count them again.
+
 The cache holds one string per thread: alternating between two long
 strings, or jumping at random within one, still walks the distance
 between positions. ``!s`` carries its own byte offset from one
 character to the next and does not use the cache. Only strings whose
 bytes cannot change are remembered; a cset converted to a string for
 ``c[i]`` is walked from the start instead. The collector keeps the
-remembered string in step with the string region.
+remembered strings in step with the string region.
 
 .. _sec-limits:
 
@@ -2238,9 +2247,11 @@ size of the block they allocate: 56 bytes instead of 48
 (:ref:`section 7.3 <sec-csets>`).
 
 In programs compiled by ``iconc``, too, calls and arithmetic cost the
-same, and most string operations are within 4%. A loop over ``move()``
-takes 7% longer there and one over ``tab(many(c))`` 11%, because each
-call of these functions saves more registers.
+same, and most string operations are within 4%. ``iconc`` copies the
+body of a built-in function to each call of it, so the scanning
+functions keep only the tag test and one call for tagged text in the
+body. A loop over ``move()`` executes 4% more instructions there and
+one over ``tab(many(c))`` 8%.
 
 .. _sec-utf8-bench:
 
@@ -2267,85 +2278,85 @@ operation), not per character. CPU milliseconds, for the argument ``n``.
      - tagged / bytes
    * - ``*s``
      - 3,000,000
-     - 91
-     - 91
+     - 86
+     - 87
      - 1.0
    * - ``s[i]``
      - 1,500
-     - 69
-     - 102
+     - 66
+     - 97
      - 0.7
    * - ``s[i:j]``
      - 600,000
-     - 117
-     - 46
-     - 2.5
+     - 94
+     - 43
+     - 2.2
    * - ``a || b``
      - 1,800,000
-     - 144
      - 137
-     - 1.1
+     - 131
+     - 1.0
    * - ``!s``
      - 150
-     - 78
-     - 128
-     - 0.6
+     - 72
+     - 104
+     - 0.7
    * - ``find()``
      - 2,500
-     - 111
-     - 87
-     - 1.3
+     - 89
+     - 90
+     - 1.0
    * - ``upto()``
      - 600
-     - 118
-     - 200
+     - 113
+     - 197
      - 0.6
    * - cset ``++ ** --``
      - 220,000
-     - 112
-     - 54
-     - 2.1
+     - 85
+     - 50
+     - 1.7
    * - ``reverse()``
      - 100,000
-     - 135
-     - 65
-     - 2.1
+     - 109
+     - 61
+     - 1.8
    * - ``move(1)``
      - 200
-     - 123
-     - 155
+     - 112
+     - 149
      - 0.8
    * - ``tab(&pos+1)``
      - 150
-     - 123
-     - 169
+     - 115
+     - 164
      - 0.7
    * - ``tab(many(c))``
      - 350
-     - 127
-     - 66
-     - 1.9
+     - 112
+     - 64
+     - 1.7
 
 Where the tagged string's codepoint count is cached and nothing needs
 a byte offset, tagged text costs what bytes cost: ``*s`` and ``||``.
 ``s[i]``, ``!s``, ``upto()``, ``move()`` and ``tab()`` are faster on
 tagged text because they take one step per character, not per byte,
 and the position cache (:ref:`section 9.5 <sec-poscache>`) carries the
-byte offset from one access to the next. ``s[i:j]`` walks to both
-ends of the section and then scans the section to decide its tag, and
-``find()`` steps one character at a time to compare at each character
-boundary, so they cost more than bytes. ``many()`` tests each
-character by codepoint (1.9), the cset operations work on codepoint
-ranges as well as the bitmap (2.1), and ``reverse()`` finds the width
-of each character and copies it as a unit where the byte version
-copies single bytes (2.1).
+byte offset from one access to the next. ``find()`` steps one
+character at a time and compares the rest of the string only where the
+first byte matches, which costs the same as bytes. ``s[i:j]`` walks to
+both ends of the section (2.2). ``many()`` tests each character by
+codepoint (1.7), the cset operations work on codepoint ranges as well
+as the bitmap (1.7), and ``reverse()`` finds the width of each
+character and copies it as a unit where the byte version copies single
+bytes (1.8).
 
 These numbers depend on the cached count. A tagged literal gets its
 count the first time it runs (:ref:`section 3.1 <sec-compile>`), and
 strings built from it, such as ``repl()`` of it, carry the count on.
-A tagged string with no count makes ``*s`` walk the whole string on
-every call: on the 17,600-byte string here, about 1,000 times slower
-than the cached count.
+A tagged string with no count is walked at the first ``*s``; the
+count is then remembered until ``*s`` is asked of another such string
+(:ref:`section 9.5 <sec-poscache>`).
 
 .. _sec-coverage:
 
@@ -2358,7 +2369,7 @@ Automated tests specific to this feature live under
 ``bang``, ``many``, ``match``, ``find``, ``reverse``, ``strfuncs``,
 ``scanfns``, ``file_i``, ``pipe_i``, ``socket_i``, ``attrib_i``,
 ``malformed``, ``edges``, ``bytes``, ``bytelits``, ``libbytes``,
-``poscache``, ``patterns``, ``regex``, ``upackage``, the ``cset_*``
+``poscache``, ``counts``, ``patterns``, ``regex``, ``upackage``, the ``cset_*``
 programs, plus ``ascii_*``, ``languages`` and ``scripts``). A build
 without the feature runs only ``nounicode``, which checks the message
 of the ``unicode`` package. Compiled with ``iconc``, it
