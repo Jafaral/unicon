@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - ci
+      - heap-soft-limit-ci
     paths-ignore:
       # Documentation, site generator, and editor configs — no compile/test needed
       - 'doc/**'
@@ -133,6 +134,35 @@ jobs:
       if: ${{ !cancelled() && steps.build2.outcome == 'success' }}
       run: sh config/scripts/ci-build.sh test "64-bit SDL"
 
+    - name: Peak memory
+      if: ${{ !cancelled() && steps.build1.outcome == 'success' }}
+      continue-on-error: true
+      timeout-minutes: 5
+      run: |
+        cat > memcheck.icn <<'EOF'
+        # peak memory after allocating args[1] megabytes that die at once
+        procedure main(args)
+           local L, u
+           every 1 to args[1] * 7000 do L := [1, 2]
+           writes(args[1], " MB of garbage, ", &collections, " collections, ")
+           if &features == "MS Windows NT" then {
+              write("peak working set and peak commit, in bytes:")
+              flush(&output)
+              system("powershell -NoProfile -ExecutionPolicy Bypass -File memcheck.ps1")
+              }
+           else {
+              u := getrusage("self")
+              write("peak resident set (bytes on macOS): ", u.maxrss)
+              }
+        end
+        EOF
+        echo 'Get-Process | Where-Object { $_.Name -match "memcheck|iconx" } | ForEach-Object { "{0} {1} {2}" -f $_.Name, $_.PeakWorkingSet64, $_.PeakPagedMemorySize64 }' > memcheck.ps1
+        bin/unicon -s -o memcheck memcheck.icn
+        for mb in 0 20 200; do
+          echo "--- start at 4 MB"; ./memcheck $mb
+          echo "--- whole 64 MB";   BLKSIZE=64000000 STRSIZE=64000000 ./memcheck $mb
+        done
+
     - name: Test report 64-bit
       if: ${{ !cancelled() }}
       run: sh config/scripts/ci-build.sh report "64-bit"
@@ -227,6 +257,35 @@ jobs:
 
     - name: Test
       run: make Test
+
+    - name: Peak memory
+      if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+      continue-on-error: true
+      timeout-minutes: 5
+      run: |
+        cat > memcheck.icn <<'EOF'
+        # peak memory after allocating args[1] megabytes that die at once
+        procedure main(args)
+           local L, u
+           every 1 to args[1] * 7000 do L := [1, 2]
+           writes(args[1], " MB of garbage, ", &collections, " collections, ")
+           if &features == "MS Windows NT" then {
+              write("peak working set and peak commit, in bytes:")
+              flush(&output)
+              system("powershell -NoProfile -ExecutionPolicy Bypass -File memcheck.ps1")
+              }
+           else {
+              u := getrusage("self")
+              write("peak resident set (bytes on macOS): ", u.maxrss)
+              }
+        end
+        EOF
+        echo 'Get-Process | Where-Object { $_.Name -match "memcheck|iconx" } | ForEach-Object { "{0} {1} {2}" -f $_.Name, $_.PeakWorkingSet64, $_.PeakPagedMemorySize64 }' > memcheck.ps1
+        bin/unicon -s -o memcheck memcheck.icn
+        for mb in 0 20 200; do
+          echo "--- start at 4 MB"; ./memcheck $mb
+          echo "--- whole 64 MB";   BLKSIZE=64000000 STRSIZE=64000000 ./memcheck $mb
+        done
 
     - name: TestReport
       if: ${{ !cancelled() && steps.build.outcome == 'success' }}
