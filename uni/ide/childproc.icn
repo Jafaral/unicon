@@ -319,13 +319,14 @@ $endif
 
    #
    # Have stty set the size that is wanted, once it has set the one before.
+   # By then the program may have ended, and its terminal is gone.
    #
    method set_size()
 $ifdef _UNIX
       if wait(\sizer, "n") then sizer := &null
       if \wanted & \tty & /sizer then {
-         sizer := system(["/bin/sh", "-c", "stty rows " || wanted[1] ||
-                          " cols " || wanted[2] || " <\"$0\" 2>/dev/null", tty],
+         sizer := system(["/bin/sh", "-c", "exec 2>/dev/null; stty rows " ||
+                          wanted[1] || " cols " || wanted[2] || " <\"$0\"", tty],
                          , , , "nowait") | &null
          wanted := &null
          }
