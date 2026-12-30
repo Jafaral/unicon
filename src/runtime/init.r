@@ -157,6 +157,10 @@ word qualsize = QualLstSize;            /* size of quallist for fixed regions */
 
 word memcushion = RegionCushion;        /* memory region cushion factor */
 word memgrowth = RegionGrowth;          /* memory region growth factor */
+word strroom = RegionStart;             /* least room in a string region */
+word blkroom = RegionStart;             /* least room in a block region */
+word memlive = RegionLive;              /* room as a percentage of live data */
+word memmore = RegionMore;              /* most room beyond half the live data */
 
 uword stattotal = 0;                    /* cumulative total static allocatn. */
 #if !(defined(MultiProgram) || ConcurrentCOMPILER)
@@ -172,8 +176,11 @@ struct descrip maps2;                   /* second cached argument of map */
 struct descrip maps3;                   /* third cached argument of map */
 #ifdef UniconUnicode
 struct descrip uqpos_str;               /* string of the last uq_seek_pos() */
+struct descrip uqlen_str;               /* string of the last uq_size() */
+word uqlen_n;                           /* its codepoint count */
 word uqpos_n = -1;                      /* its codepoint count, or -1 */
 word uqpos_cp, uqpos_b;                 /* codepoint and byte offset found */
+word uqsec_b, uqsec_len = -1, uqsec_n;  /* a section of it: see uq_sec_note() */
 #endif                                  /* UniconUnicode */
 #endif /* Concurrent */
 
@@ -726,8 +733,12 @@ void init_threadstate( struct threadstate *ts)
    ts->Maps3 = nulldesc;
 #ifdef UniconUnicode
    ts->Uqpos_str = nulldesc;
+   ts->Uqlen_str = nulldesc;
+   ts->Uqlen_n = 0;
    ts->Uqpos_n = -1;
    ts->Uqpos_cp = ts->Uqpos_b = 0;
+   ts->Uqsec_b = ts->Uqsec_n = 0;
+   ts->Uqsec_len = -1;
 #endif                                  /* UniconUnicode */
 
 #ifdef PosixFns
@@ -1429,22 +1440,43 @@ Deliberate Syntax Error
 void envset()
    {
    char sbuf[MaxCvtLen+1];
+   uword set;
    CURTSTATE();
 
    if (getenv_r("NOERRBUF", sbuf, MaxCvtLen) == 0)
       noerrbuf++;
    env_int(TRACE, &k_trace, 0, (uword)0);
    env_int(COEXPSIZE, &stksize, 1, (uword)MaxUnsigned);
-   env_int(STRSIZE, &ssize, 1, (uword)MaxBlock);
-   env_int(HEAPSIZE, &abrsize, 1, (uword)MaxBlock);
+   env_int("IXSTART", &strroom, 1, (uword)MaxBlock);
+   if (strroom < MinAbrSize)
+      strroom = MinAbrSize;
+   blkroom = strroom;
+
+   /*
+    * A region whose size is set here is used whole from the start.
+    */
+   set = MaxUnsigned;
+   env_int(STRSIZE, (word *)&set, 1, (uword)MaxBlock);
+   if (set != MaxUnsigned)
+      ssize = set;
+   if (set != MaxUnsigned && (uword)strroom < set)
+      strroom = set;
+   set = MaxUnsigned;
+   env_int(HEAPSIZE, (word *)&set, 1, (uword)MaxBlock);
 #ifndef BSD_4_4_LITE
-   env_int(BLOCKSIZE, &abrsize, 1, (uword)MaxBlock);    /* synonym */
+   env_int(BLOCKSIZE, (word *)&set, 1, (uword)MaxBlock);        /* synonym */
 #endif                                  /* BSD_4_4_LITE */
-   env_int(BLKSIZE, &abrsize, 1, (uword)MaxBlock);      /* synonym */
+   env_int(BLKSIZE, (word *)&set, 1, (uword)MaxBlock);  /* synonym */
+   if (set != MaxUnsigned)
+      abrsize = set;
+   if (set != MaxUnsigned && (uword)blkroom < set)
+      blkroom = set;
    env_int(MSTKSIZE, &mstksize, 1, (uword)MaxUnsigned);
    env_int(QLSIZE, &qualsize, 1, (uword)MaxBlock);
    env_int("IXCUSHION", &memcushion, 1, (uword)100);    /* max 100 % */
    env_int("IXGROWTH", &memgrowth, 1, (uword)10000);    /* max 100x growth */
+   env_int("IXLIVE", &memlive, 1, (uword)10000);        /* max 100x live data */
+   env_int("IXMORE", &memmore, 1, (uword)MaxBlock);
 
 #ifdef VerifyHeap
    env_int("VRFY", &vrfy, 0, (uword)0); /* Bit significant verify flags */
