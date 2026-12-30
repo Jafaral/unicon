@@ -320,36 +320,39 @@ On 64-bit words (\texttt{WordBits\uscribettsp{}=\allowbreak{}=\allowbreak{}\uscr
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-bit 63       F_Nqual        (existing -- qualifier vs. typed value)
-bit 62       F_UniQual      (this string is UTF-8-tagged)
-bits 32-61   cp_count       (30 bits, cached codepoint count)
+bits 60-63   0              (the flags of other values, F_Nqual first)
+bit 59       F_UniQual      (this string is UTF-8-tagged)
+bits 32-58   cp_count       (27 bits, cached codepoint count)
 bits 0-31    byte length    (32 bits, ~4.3 GB maximum)
 \end{Verbatim}
 \end{uscribeshaded}
 
 
+Bits 60 to 63 are the flags that mark a descriptor as something other than a string (\texttt{F\_\allowbreak{}Nqual}), a variable (\texttt{F\_\allowbreak{}Var}), a typed value or a pointer. They are 0 in every string, tagged or not, and bit 59 is 0 in every other value. The test for a variable and the test for a tagged string therefore look at one bit each, whatever the descriptor holds.
+
+
 The count field holds the string's \emph{codepoint count}, so \texttt{*s} is constant-time; zero means that no count is cached. A count answers every size query, and there is no cheaper way to know how many codepoints a string has, so the spare bits go to it. The other thing worth remembering about a string, the byte offset of the codepoint last looked up, is kept outside the descriptor, one per thread (\hyperref[utr25-sec-poscache]{section 9.5}).
 
 
-Byte length keeps a full 32 bits. Unlike the codepoint count, it has no fallback: Unicon strings are not null-terminated, so if the true length does not fit, there is nothing to recover it from. The codepoint count can always be recomputed by walking the string, so it takes the bits that remain. A count too big for its field is not stored, and the string is walked when its count is needed; with the default layout that takes a string of more than 2\textasciicircum{}30-1 codepoints.
+Byte length keeps a full 32 bits. Unlike the codepoint count, it has no fallback: Unicon strings are not null-terminated, so if the true length does not fit, there is nothing to recover it from. The codepoint count can always be recomputed by walking the string, so it takes the bits that remain. A count too big for its field is not stored, and the string is walked when its count is needed; with the default layout that takes a string of more than 2\textasciicircum{}27-1 codepoints.
 
 
 The byte length field sets the maximum string length (\texttt{MaxStrLen}) of the build: \texttt{|\allowbreak{}|\allowbreak{}} and the functions that check the maximum (\texttt{repl}, \texttt{left}, \texttt{right}, \texttt{center}, \texttt{string(\allowbreak{}a,\allowbreak{}\uscribettsp{}b,\allowbreak{}\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{})}) raise run-time error 306 past it, which error conversion (\texttt{\&error}) can turn into failure. Any other operation whose result would be longer terminates the program with error 306; no length is truncated.
 
 
-The split between the two fields is one compile-time number, \texttt{UqLenBits}, the bits kept for the byte length. It is 32 by default and can be set from 32 to 62 in the C flags given to \texttt{configure} (\texttt{.\allowbreak{}/\allowbreak{}configure\uscribettsp{}-\allowbreak{}-\allowbreak{}enable-\allowbreak{}unicode\uscribettsp{}CFLAGS=\allowbreak{}"-\allowbreak{}O2\uscribettsp{}-\allowbreak{}DUqLenBits=\allowbreak{}36"}). The masks follow from it:
+The split between the two fields is one compile-time number, \texttt{UqLenBits}, the bits kept for the byte length. It is 32 by default and can be set from 32 to 59 in the C flags given to \texttt{configure} (\texttt{.\allowbreak{}/\allowbreak{}configure\uscribettsp{}-\allowbreak{}-\allowbreak{}enable-\allowbreak{}unicode\uscribettsp{}CFLAGS=\allowbreak{}"-\allowbreak{}O2\uscribettsp{}-\allowbreak{}DUqLenBits=\allowbreak{}36"}). The masks follow from it:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-bit 63                   F_Nqual
-bit 62                   F_UniQual
-bits UqLenBits to 61     cp_count      (62 - UqLenBits bits)
+bits 60 to 63            0
+bit 59                   F_UniQual
+bits UqLenBits to 58     cp_count      (59 - UqLenBits bits)
 bits 0 to UqLenBits-1    byte length   (2^UqLenBits - 1 maximum)
 \end{Verbatim}
 \end{uscribeshaded}
 
 
-A larger \texttt{UqLenBits} allows longer strings and leaves fewer bits for the count: 36 gives strings up to 64 GB and counts up to 2\textasciicircum{}26-1. At 62 there is no count field at all. A string whose count does not fit, or has no field to go in, is walked when its count is needed; the position cache remembers the count of the last such string, so a loop over one long string still counts it once.
+A larger \texttt{UqLenBits} allows longer strings and leaves fewer bits for the count: 36 gives strings up to 64 GB and counts up to 2\textasciicircum{}23-1. At 59 there is no count field at all. A string whose count does not fit, or has no field to go in, is walked when its count is needed, and the last such count is remembered (\hyperref[utr25-sec-poscache]{section 9.5}), so a loop over one long string still counts it once.
 
 
 On 32-bit words the qualifier has one flag bit, \texttt{F\_\allowbreak{}Nqual}, and a 31-bit length. The tag takes the next bit and there is no count field:
@@ -363,10 +366,10 @@ bits 0-29    byte length
 \end{uscribeshaded}
 
 
-\texttt{MaxStrLen} on 32-bit words is 2\textasciicircum{}27-1 with or without the feature, so the tag bit costs no string length. Every count is walked, with the position cache as above. \texttt{UqLenBits} does not apply.
+\texttt{MaxStrLen} on 32-bit words is 2\textasciicircum{}27-1 with or without the feature, so the tag bit costs no string length. Every count is walked and the last one remembered, as above. \texttt{UqLenBits} does not apply.
 
 
-In both word sizes \texttt{F\_\allowbreak{}UniQual} is the bit \texttt{F\_\allowbreak{}Var} uses in a non-qualifier. \texttt{F\_\allowbreak{}Nqual} tells the two apart, so the test for a variable checks both bits.
+Here \texttt{F\_\allowbreak{}UniQual} is the bit \texttt{F\_\allowbreak{}Var} uses in a non-qualifier. \texttt{F\_\allowbreak{}Nqual} tells the two apart, so on 32-bit words the test for a variable checks both bits.
 
 \subsection*{2.2 Core macros}
 \phantomsection
@@ -390,6 +393,8 @@ SetCpCount(q,n)   /* sets the cached codepoint count; a count too big
                      for the field is not stored */
 UqPosLen(d)       /* length in position units: codepoints if tagged,
                      bytes otherwise */
+UqSubjLen(d)      /* the same for &subject; a count made by walking
+                     is remembered (section 9.5) */
 \end{Verbatim}
 \end{uscribeshaded}
 
@@ -401,8 +406,6 @@ Shared helpers implement the UTF-8 walk used throughout the runtime:
 
 \begin{uscribeshaded}
 \begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
-uq_lead_width(b)              /* width in bytes that lead byte b
-                                 announces */
 uq_char_width(p, avail)       /* width of the character at p, with
                                  avail bytes left in the string */
 uq_scan(bytes, len, &ncps)    /* scans a byte range once; returns
@@ -441,7 +444,7 @@ This discipline does not depend on Unicode. In a build without the feature \text
 The runtime source separates the two builds in two ways, and which one a piece of code uses follows one rule.
 
 
-Macros that generic string code needs are defined in both builds: \texttt{StrLen}, \texttt{SetStrLen}, \texttt{MakeStr}, \texttt{AsgnCStr}, \texttt{IsUniQual}, \texttt{UqPosLen} and \texttt{UqMaybeTagRead}. Without the feature \texttt{IsUniQual} is the constant 0, \texttt{UqPosLen} is \texttt{StrLen} and \texttt{UqMaybeTagRead} is empty. Code that only reads or writes a length, asks for a length in position units, or returns a string it has just read uses these macros with no \texttt{\#ifdef}, and is the same source in both builds.
+Macros that generic string code needs are defined in both builds: \texttt{StrLen}, \texttt{SetStrLen}, \texttt{MakeStr}, \texttt{AsgnCStr}, \texttt{IsUniQual}, \texttt{UqPosLen}, \texttt{UqSubjLen} and \texttt{UqMaybeTagRead}. Without the feature \texttt{IsUniQual} is the constant 0, \texttt{UqPosLen} and \texttt{UqSubjLen} are \texttt{StrLen} and \texttt{UqMaybeTagRead} is empty. Code that only reads or writes a length, asks for a length in position units, or returns a string it has just read uses these macros with no \texttt{\#ifdef}, and is the same source in both builds.
 
 
 Everything that knows about UTF-8 exists only inside \texttt{\#ifdef\uscribettsp{}UniconUnicode}: \texttt{SetUniQual}, the count macros, the \texttt{uq\_\allowbreak{}} helpers, the codepoint ranges of a cset, the position cache, \texttt{unicode(\allowbreak{})}, \texttt{uchar(\allowbreak{})}, \texttt{uord(\allowbreak{})}, the body of \texttt{bytes(\allowbreak{})}, and the tagged branch of each operation (typically \texttt{if\uscribettsp{}(\allowbreak{}IsUniQual(\allowbreak{}s))\uscribettsp{}\{\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{}\uscribettsp{}\}} ahead of the byte code), so the build without the feature contains none of that code. \hyperref[utr25-sec-ascii-bench]{Section 10.2} measures what remains in the path of an untagged string when the feature is compiled in.
@@ -470,7 +473,7 @@ The translator marks a literal that holds a non-ASCII byte with a literal flag, 
 The length operand is a full word, so the linker function that emits it takes a word-sized length. The literal's length in the symbol table and in the \texttt{.\allowbreak{}u} files stays an \texttt{int}; the tag is added only as the operand is written.
 
 
-The compiled program carries the tag but not the codepoint count. The interpreter fills the count in: the first time a tagged literal is pushed, it counts the literal's codepoints and writes the count into the instruction's length word, in the same step that rewrites the instruction to its resolved form (\texttt{Op\_\allowbreak{}Str} to \texttt{Op\_\allowbreak{}Astr}). Every later push of that literal carries the count, and so do strings built from it, such as \texttt{repl(\allowbreak{})} of it. Untagged literals are not scanned, so ASCII-only programs pay nothing. Where there is no count field (32-bit words, or \texttt{UqLenBits} of 62), or the count does not fit, this step is skipped and the count is walked when it is needed.
+The compiled program carries the tag but not the codepoint count. The interpreter fills the count in: the first time a tagged literal is pushed, it counts the literal's codepoints and writes the count into the instruction's length word, in the same step that rewrites the instruction to its resolved form (\texttt{Op\_\allowbreak{}Str} to \texttt{Op\_\allowbreak{}Astr}). Every later push of that literal carries the count, and so do strings built from it, such as \texttt{repl(\allowbreak{})} of it. Untagged literals are not scanned, so ASCII-only programs pay nothing. Where there is no count field (32-bit words, or \texttt{UqLenBits} of 59), or the count does not fit, this step is skipped and the count is walked when it is needed.
 
 
 \texttt{iconc} applies the same rules to string and cset literals and writes the result into the C code it generates. A tagged string literal is initialized with \texttt{F\_\allowbreak{}UniQual} and its codepoint count in its length word, and a tagged cset literal is a static block in the tagged layout of \hyperref[utr25-sec-csets]{section 7.3}, so a compiled program does no work at run time to tag a literal.
@@ -705,7 +708,7 @@ The content question has a derived form that works in either view: \texttt{*unic
 \addcontentsline{toc}{subsection}{7.3 Character sets}
 \label{utr25-sec-csets}
 
-A cset in the Unicode build holds codepoints, not only bytes. The block keeps the 256-bit bitmap for 0-255 in its usual place and adds a tag word, a range count, and a sorted list of codepoint ranges for members above 255. The ranges are disjoint and never adjacent, so a set of members has exactly one form. The block has no pointers, so the collector only needs its size, which it reads from the block the way it does for a large integer.
+A cset in the Unicode build holds codepoints, not only bytes. The block keeps the 256-bit bitmap for 0-255 and adds its own size, a tag, and a sorted list of codepoint ranges for members above 255. The ranges are disjoint and never adjacent, so a set of members has exactly one form. Only a tagged cset has ranges, and their number follows from the size of the block, so a byte cset is the bitmap and one word more than in a build without the feature: 56 bytes instead of 48 on 64-bit words. The block has no pointers, so the collector only needs its size, which it reads from the block the way it does for a large integer.
 
 
 The tag (\texttt{Cs\_\allowbreak{}Uni}) decides how a cset is presented, not what it contains. An untagged cset presents its bitmap as bytes, as a cset does in a build without the feature. A tagged cset presents all its members in ascending codepoint order as UTF-8: \texttt{*c} counts them, and \texttt{!c}, \texttt{?c}, \texttt{c[\allowbreak{}i]\allowbreak{}}, \texttt{string(\allowbreak{}c)}, and \texttt{image(\allowbreak{}c)} go by character. Converting a tagged cset gives a string that is tagged if any member is above 127. A tagged cset that holds more than half of all codepoints images as the complement of its non-members, \texttt{\textasciitilde{}unicode(\allowbreak{}'.\allowbreak{}.\allowbreak{}.\allowbreak{}')}, which evaluates back to the same cset.
@@ -1794,7 +1797,13 @@ A codepoint position has to be turned into a byte offset, and UTF-8 gives no way
 Scanning moves \texttt{\&pos} a little at a time, and a loop over \texttt{s[\allowbreak{}i]\allowbreak{}} or \texttt{s[\allowbreak{}i:j]\allowbreak{}} steps by one, so each walks every character once and a pass costs time proportional to the length of the string (\hyperref[utr25-sec-utf8-bench]{section 10.3}). A string with no cached count, such as one built by joining long untagged pieces onto tagged text, is counted once.
 
 
-The cache holds one string per thread: alternating between two long strings, or jumping at random within one, still walks the distance between positions. \texttt{!s} carries its own byte offset from one character to the next and does not use the cache. Only strings whose bytes cannot change are remembered; a cset converted to a string for \texttt{c[\allowbreak{}i]\allowbreak{}} is walked from the start instead. The collector keeps the remembered string in step with the string region.
+A count made for \texttt{*s} or \texttt{?s} is remembered separately from the position, also for one string per thread: taking the size of one string does not lose the place in another that is being scanned.
+
+
+\texttt{s[\allowbreak{}i:j]\allowbreak{}} on a variable gives a substring variable, which holds a byte range. The number of characters in the range is known at that point and is remembered with the position, so taking the value of the section does not count them again.
+
+
+The cache holds one string per thread: alternating between two long strings, or jumping at random within one, still walks the distance between positions. \texttt{!s} carries its own byte offset from one character to the next and does not use the cache. Only strings whose bytes cannot change are remembered; a cset converted to a string for \texttt{c[\allowbreak{}i]\allowbreak{}} is walked from the start instead. The collector keeps the remembered strings in step with the string region. A remembered string keeps its memory until another takes its place.
 
 \subsection*{9.6 Limits}
 \phantomsection
@@ -1817,73 +1826,58 @@ The cache holds one string per thread: alternating between two long strings, or 
 \addcontentsline{toc}{section}{10. Performance}
 \label{utr25-sec-perf}
 
-\hyperref[utr25-sec-design]{Section 2} requires that ASCII content cost what it costs without the feature. \hyperref[utr25-sec-bench-suite]{Section 10.1} compares Unicon before this feature with Unicon built with \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}unicode}. \hyperref[utr25-sec-ascii-bench]{Section 10.2} isolates ASCII string and cset operations with the feature compiled out versus compiled in. \hyperref[utr25-sec-utf8-bench]{Section 10.3} measures what tagged text costs against the same bytes left untagged.
+\hyperref[utr25-sec-design]{Section 2} requires that ASCII content cost what it costs without the feature. \hyperref[utr25-sec-bench-suite]{Section 10.1} compares whole programs, and \hyperref[utr25-sec-ascii-bench]{section 10.2} single ASCII string and cset operations, between two interpreters built from the same source without \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}unicode} and with it. \hyperref[utr25-sec-utf8-bench]{Section 10.3} measures what tagged text costs against the same bytes left untagged.
 
 
-All three ran on one 64-bit Linux host (Intel Xeon, 4 cores, 2.7 GHz, gcc 13.3.0). Instruction counts are from \texttt{valgrind\uscribettsp{}-\allowbreak{}-\allowbreak{}tool=\allowbreak{}callgrind}.
+Where the linker and the compiler place the interpreter's code changes the time of a program by up to 15\%, more than any difference shown here. Each interpreter is therefore built eight times, with a different order of its object files and different code alignment, and every figure is the mean over the eight builds of the shortest CPU time of two to four runs. All programs ran on one 64-bit Linux host (Intel Xeon, 4 cores, 2.8 GHz, gcc 13.3.0), pinned to one core. Instruction counts are from \texttt{valgrind\uscribettsp{}-\allowbreak{}-\allowbreak{}tool=\allowbreak{}callgrind}.
 
 \subsection*{10.1 \texttt{tests/\allowbreak{}bench} suite}
 \phantomsection
 \addcontentsline{toc}{subsection}{10.1 \texttt{tests/\allowbreak{}bench} suite}
 \label{utr25-sec-bench-suite}
 
-\texttt{.\allowbreak{}/\allowbreak{}run-\allowbreak{}benchmark} averages three executions of each program; each side below is the mean of two such runs. The suite is a mix of allocation, arithmetic, and some string work; it is not an isolated string microbenchmark (\hyperref[utr25-sec-ascii-bench]{section 10.2}). Sequential elapsed times, seconds:
+The suite is a mix of allocation, arithmetic, and some string work, with the arguments \texttt{run-\allowbreak{}benchmark} gives its programs. Sequential CPU times, seconds:
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*4)*1/4+2\tabcolsep*(1-1)\relax}}
 \hline
-program & before & Unicode compiled in & difference \\
+program & Unicode compiled out & Unicode compiled in & difference \\
 \hline
 \endfirsthead
 \hline
-program & before & Unicode compiled in & difference \\
+program & Unicode compiled out & Unicode compiled in & difference \\
 \hline
 \endhead
 \hline
 \endfoot
 \hline
 \endlastfoot
-concord & 0.807 & 0.813 & +0.7\% \\
-deal & 0.829 & 0.898 & +8.3\% \\
-ipxref & 0.524 & 0.491 & -6.3\% \\
-queens & 0.716 & 0.736 & +2.8\% \\
-rsg & 0.749 & 0.770 & +2.8\% \\
-binary-trees & 1.203 & 1.274 & +5.9\% \\
-fannkuch & 0.493 & 0.494 & +0.2\% \\
-fasta & 0.447 & 0.448 & +0.2\% \\
-k-nucleotide & 1.634 & 1.642 & +0.5\% \\
-mandelbrot & 1.367 & 1.376 & +0.7\% \\
-meteor-contest & 0.877 & 0.849 & -3.2\% \\
-n-body & 0.681 & 0.651 & -4.4\% \\
-pidigits & 1.128 & 1.119 & -0.8\% \\
-regex-dna & 1.369 & 1.418 & +3.6\% \\
-reverse-complement & 1.328 & 1.365 & +2.8\% \\
-spectral-norm & 0.483 & 0.482 & -0.2\% \\
+concord & 0.976 & 1.004 & +2.9\% \\
+deal & 1.018 & 1.032 & +1.4\% \\
+ipxref & 0.580 & 0.568 & -2.1\% \\
+queens & 0.830 & 0.837 & +0.8\% \\
+rsg & 0.968 & 0.981 & +1.3\% \\
+binary-trees & 1.716 & 1.733 & +1.0\% \\
+fannkuch & 0.595 & 0.595 & 0.0\% \\
+fasta & 0.577 & 0.578 & +0.2\% \\
+k-nucleotide & 2.022 & 2.063 & +2.0\% \\
+mandelbrot & 1.671 & 1.700 & +1.7\% \\
+meteor-contest & 1.048 & 1.046 & -0.2\% \\
+n-body & 0.822 & 0.827 & +0.6\% \\
+pidigits & 1.460 & 1.474 & +1.0\% \\
+regex-dna & 1.695 & 1.712 & +1.0\% \\
+reverse-complement & 1.691 & 1.603 & -5.2\% \\
+spectral-norm & 0.589 & 0.599 & +1.7\% \\
 \end{longtable}
 
 
-Most programs differ by a few percent in either direction. Two are slower in both runs:
-
-\begin{itemize}
-\item 
-
-\texttt{deal} shuffles with \texttt{!x\uscribettsp{}:=\allowbreak{}:\uscribettsp{}?x} and calls \texttt{map(\allowbreak{})} and \texttt{-\allowbreak{}-\allowbreak{}} on short strings. It executes 2.8\% more instructions with Unicode compiled in, spread over the interpreter loop, \texttt{invoke}, \texttt{map(\allowbreak{})}, substring assignment and cset conversion rather than one hot spot; on this host that shows as about 8\% in time. On an AMD Ryzen 9 9950X, the same comparison put \texttt{deal} at -1.1\%.
-
-
-\item 
-
-\texttt{binary-\allowbreak{}trees} runs worker threads that wait with \texttt{delay(\allowbreak{})}. Its instruction count differs by a factor of two between two runs of the same build, so its time measures scheduling, not string work.
-
-
-\end{itemize}
-
-The concurrent programs (\texttt{chameneos-\allowbreak{}redux}, \texttt{thread-\allowbreak{}ring}) were within 1\% and vary more between runs than that.
+The mean difference is 0.5\%. Every program is within 3\%, except \texttt{reverse-\allowbreak{}complement}, which is faster; the eight builds of one interpreter differ from each other by more than that. \texttt{deal}, which shuffles with \texttt{!x\uscribettsp{}:=\allowbreak{}:\uscribettsp{}?x} and calls \texttt{map(\allowbreak{})} and \texttt{-\allowbreak{}-\allowbreak{}} on short strings, executes 2\% more instructions.
 
 \subsection*{10.2 ASCII string and cset operations}
 \phantomsection
 \addcontentsline{toc}{subsection}{10.2 ASCII string and cset operations}
 \label{utr25-sec-ascii-bench}
 
-\texttt{tests/\allowbreak{}bench/\allowbreak{}strascii/\allowbreak{}} times one untagged ASCII operation per program. The two interpreters are built from the same source without \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}unicode} and with it; the strings and csets stay untagged either way. \texttt{cpu} is milliseconds from \texttt{\&time}, the mean of three runs on each side; wall time matched it to within 1\%.
+\texttt{tests/\allowbreak{}bench/\allowbreak{}strascii/\allowbreak{}} times one untagged ASCII operation per program. The strings and csets stay untagged either way. CPU milliseconds, for the argument \texttt{n}:
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*5)*1/5+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*5)*1/5+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*5)*1/5+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*5)*1/5+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*5)*1/5+2\tabcolsep*(1-1)\relax}}
 \hline
@@ -1898,59 +1892,52 @@ program & n & CPU off & CPU on & difference \\
 \endfoot
 \hline
 \endlastfoot
-\texttt{*s} & 100,000,000 & 3548 & 3487 & -2\% \\
-\texttt{s[\allowbreak{}i]\allowbreak{}} & 4,000 & 7174 & 8067 & +12\% \\
-\texttt{a\uscribettsp{}|\allowbreak{}|\allowbreak{}\uscribettsp{}b} & 40,000,000 & 1694 & 1727 & +2\% \\
-\texttt{s\uscribettsp{}|\allowbreak{}|\allowbreak{}:=\allowbreak{}\uscribettsp{}piece} & 80,000,000 & 2976 & 3008 & +1\% \\
-\texttt{s[\allowbreak{}i:j]\allowbreak{}} & 20,000,000 & 1831 & 1960 & +7\% \\
-\texttt{!s} & 7,000 & 5828 & 6706 & +15\% \\
-\texttt{move(\allowbreak{}1)} & 16,000 & 3177 & 3149 & -1\% \\
-\texttt{tab(\allowbreak{}\&pos+1)} & 13,000 & 3561 & 3419 & -4\% \\
-\texttt{find(\allowbreak{})} & 400,000 & 5326 & 5008 & -6\% \\
-\texttt{match(\allowbreak{})} & 70,000,000 & 3653 & 3482 & -5\% \\
-\texttt{reverse(\allowbreak{})} & 14,000,000 & 5214 & 5279 & +1\% \\
-\texttt{upto(\allowbreak{})} & 1,500 & 86 & 90 & +5\% \\
-\texttt{tab(\allowbreak{}many(\allowbreak{}c))} & 4,000 & 712 & 727 & +2\% \\
-cset \texttt{++\uscribettsp{}**\uscribettsp{}-\allowbreak{}-\allowbreak{}} & 6,000,000 & 1163 & 1102 & -5\% \\
+\texttt{*s} & 3,000,000 & 104 & 105 & +1\% \\
+\texttt{s[\allowbreak{}i]\allowbreak{}} & 60 & 105 & 104 & -1\% \\
+\texttt{a\uscribettsp{}|\allowbreak{}|\allowbreak{}\uscribettsp{}b} & 1,800,000 & 116 & 118 & +2\% \\
+\texttt{s\uscribettsp{}|\allowbreak{}|\allowbreak{}:=\allowbreak{}\uscribettsp{}piece} & 500 & 196 & 196 & 0\% \\
+\texttt{s[\allowbreak{}i:j]\allowbreak{}} & 1,100,000 & 103 & 104 & +1\% \\
+\texttt{!s} & 130 & 98 & 97 & -1\% \\
+\texttt{move(\allowbreak{}1)} & 500 & 109 & 112 & +3\% \\
+\texttt{tab(\allowbreak{}\&pos+1)} & 300 & 97 & 98 & +1\% \\
+\texttt{find(\allowbreak{})} & 6,000 & 205 & 201 & -2\% \\
+\texttt{match(\allowbreak{})} & 1,700,000 & 102 & 100 & -2\% \\
+\texttt{reverse(\allowbreak{})} & 250,000 & 145 & 144 & -1\% \\
+\texttt{upto(\allowbreak{})} & 1,300 & 105 & 105 & 0\% \\
+\texttt{tab(\allowbreak{}many(\allowbreak{}c))} & 480 & 100 & 102 & +2\% \\
+cset \texttt{++\uscribettsp{}**\uscribettsp{}-\allowbreak{}-\allowbreak{}} & 1,600,000 & 335 & 359 & +7\% \\
 \end{longtable}
 
 
-The shell \texttt{time} of \texttt{make\uscribettsp{}run} was 46.2 s with Unicode compiled out and 47.5 s with it compiled in (mean of three on each side). Most programs are within a few percent either way. \texttt{s[\allowbreak{}i]\allowbreak{}}, \texttt{!s} and \texttt{s[\allowbreak{}i:j]\allowbreak{}} are slower; callgrind counts 3.5\% more instructions for \texttt{s[\allowbreak{}i]\allowbreak{}} and 2.5\% more for \texttt{!s}, so on this host the time difference is several times the instruction difference. On macOS arm64 (clang 21), every program in this suite was within 3\%, with \texttt{s[\allowbreak{}i]\allowbreak{}} at +1\% and \texttt{!s} at 0\%.
-
-
-None of the extra instructions walk UTF-8: untagged ASCII never takes a tagged branch. They come from work that a build without the feature does not contain:
+Procedure calls, arithmetic, sorting, tables and records execute the same number of instructions in both builds, to within 0.5\%. The string operations execute up to 2\% more, which leaves their times within 3\%:
 
 \begin{itemize}
 \item 
 
-\texttt{StrLen} is \texttt{(\allowbreak{}q).\allowbreak{}dword\uscribettsp{}\&\uscribettsp{}ByteLenMask} rather than the whole word, so every length read pays an extra AND, and \texttt{SetStrLen} writes a masked length.
+\texttt{StrLen} is \texttt{(\allowbreak{}q).\allowbreak{}dword\uscribettsp{}\&\uscribettsp{}ByteLenMask} rather than the whole word, so a length read pays an extra AND, and \texttt{SetStrLen} checks that the length fits.
 
 
 \item 
 
-\texttt{IsUniQual} tests stay in the code. Their tagged bodies do not run, but the branches are there.
-
-
-\item 
-
-\texttt{Var(\allowbreak{})} tests two bits instead of one. \texttt{F\_\allowbreak{}UniQual} is (\hyperref[utr25-sec-bits]{section 2.1}) the same bit as \texttt{F\_\allowbreak{}Var}, so a variable is recognized by \texttt{F\_\allowbreak{}Nqual} and \texttt{F\_\allowbreak{}Var} together.
-
-
-\item 
-
-Every \texttt{|\allowbreak{}|\allowbreak{}} calls \texttt{uq\_\allowbreak{}concat\_\allowbreak{}propagate}, which returns at once when neither operand is tagged.
+An operation on a string tests the tag of its operands once or twice. The test looks at one bit, as the test for a variable does (\hyperref[utr25-sec-bits]{section 2.1}).
 
 
 \end{itemize}
 
-A tagged argument to \texttt{map(\allowbreak{})} is handled out of line, so a \texttt{map(\allowbreak{})} of untagged strings sets up no extra descriptors.
+What an operation does for tagged text is in functions of its own. This matters most in the interpreter loop, where code for tagged text inside the loop would take registers from every instruction.
+
+
+The cset operations differ by the tag test of each operand and by the size of the block they allocate: 56 bytes instead of 48 (\hyperref[utr25-sec-csets]{section 7.3}).
+
+
+In programs compiled by \texttt{iconc}, too, calls and arithmetic cost the same, and most string operations are within 4\%. \texttt{iconc} copies the body of a built-in function to each call of it, so the scanning functions keep only the tag test and one call for tagged text in the body. A loop over \texttt{move(\allowbreak{})} executes 4\% more instructions there and one over \texttt{tab(\allowbreak{}many(\allowbreak{}c))} 8\%.
 
 \subsection*{10.3 UTF-8 text: tagged versus bytes}
 \phantomsection
 \addcontentsline{toc}{subsection}{10.3 UTF-8 text: tagged versus bytes}
 \label{utr25-sec-utf8-bench}
 
-\texttt{tests/\allowbreak{}bench/\allowbreak{}strutf8/\allowbreak{}} runs each operation on Arabic text: a 24-character sentence (44 bytes) repeated. Both runs use the same interpreter built with \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}unicode}. In the tagged run the literals are tagged, one character per codepoint; in the bytes run the programs are translated with \texttt{unicon\uscribettsp{}-\allowbreak{}b}, so the same bytes stay untagged, one character per byte, and the cset literals are byte csets. A tagged pass steps over 24 characters where a byte pass steps over 44, so the last column compares time per pass (or per operation), not per character. CPU milliseconds, mean of three runs.
+\texttt{tests/\allowbreak{}bench/\allowbreak{}strutf8/\allowbreak{}} runs each operation on Arabic text: a 24-character sentence (44 bytes) repeated. Both runs use the same interpreter built with \texttt{-\allowbreak{}-\allowbreak{}enable-\allowbreak{}unicode}. In the tagged run the literals are tagged, one character per codepoint; in the bytes run the programs are translated with \texttt{unicon\uscribettsp{}-\allowbreak{}b}, so the same bytes stay untagged, one character per byte, and the cset literals are byte csets. A tagged pass steps over 24 characters where a byte pass steps over 44, so the last column compares time per pass (or per operation), not per character. CPU milliseconds, for the argument \texttt{n}.
 
 \begin{longtable}{>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*5)*1/5+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*5)*1/5+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*5)*1/5+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*5)*1/5+2\tabcolsep*(1-1)\relax}>{\raggedright\sloppy\arraybackslash}p{\dimexpr(\textwidth-2\tabcolsep*5)*1/5+2\tabcolsep*(1-1)\relax}}
 \hline
@@ -1965,32 +1952,32 @@ program & n & tagged & bytes & tagged / bytes \\
 \endfoot
 \hline
 \endlastfoot
-\texttt{*s} & 100,000,000 & 2952 & 2935 & 1.0 \\
-\texttt{s[\allowbreak{}i]\allowbreak{}} & 40,000 & 1909 & 3089 & 0.6 \\
-\texttt{s[\allowbreak{}i:j]\allowbreak{}} & 10,000,000 & 1586 & 844 & 1.9 \\
-\texttt{a\uscribettsp{}|\allowbreak{}|\allowbreak{}\uscribettsp{}b} & 20,000,000 & 1003 & 963 & 1.0 \\
-\texttt{!s} & 4,000 & 3136 & 5474 & 0.6 \\
-\texttt{find(\allowbreak{})} & 100,000 & 4208 & 3184 & 1.3 \\
-\texttt{upto(\allowbreak{})} & 1,000 & 164 & 290 & 0.6 \\
-cset \texttt{++\uscribettsp{}**\uscribettsp{}-\allowbreak{}-\allowbreak{}} & 3,000,000 & 1195 & 599 & 2.0 \\
-\texttt{reverse(\allowbreak{})} & 1,000,000 & 745 & 343 & 2.2 \\
-\texttt{move(\allowbreak{}1)} & 4,000 & 1829 & 2801 & 0.7 \\
-\texttt{tab(\allowbreak{}\&pos+1)} & 4,000 & 2411 & 3608 & 0.7 \\
-\texttt{tab(\allowbreak{}many(\allowbreak{}c))} & 6,000 & 1487 & 863 & 1.7 \\
+\texttt{*s} & 3,000,000 & 86 & 87 & 1.0 \\
+\texttt{s[\allowbreak{}i]\allowbreak{}} & 1,500 & 66 & 97 & 0.7 \\
+\texttt{s[\allowbreak{}i:j]\allowbreak{}} & 600,000 & 94 & 43 & 2.2 \\
+\texttt{a\uscribettsp{}|\allowbreak{}|\allowbreak{}\uscribettsp{}b} & 1,800,000 & 137 & 131 & 1.0 \\
+\texttt{!s} & 150 & 72 & 104 & 0.7 \\
+\texttt{find(\allowbreak{})} & 2,500 & 89 & 90 & 1.0 \\
+\texttt{upto(\allowbreak{})} & 600 & 113 & 197 & 0.6 \\
+cset \texttt{++\uscribettsp{}**\uscribettsp{}-\allowbreak{}-\allowbreak{}} & 220,000 & 85 & 50 & 1.7 \\
+\texttt{reverse(\allowbreak{})} & 100,000 & 109 & 61 & 1.8 \\
+\texttt{move(\allowbreak{}1)} & 200 & 112 & 149 & 0.8 \\
+\texttt{tab(\allowbreak{}\&pos+1)} & 150 & 115 & 164 & 0.7 \\
+\texttt{tab(\allowbreak{}many(\allowbreak{}c))} & 350 & 112 & 64 & 1.7 \\
 \end{longtable}
 
 
-Where the tagged string's codepoint count is cached and nothing needs a byte offset, tagged text costs what bytes cost: \texttt{*s} and \texttt{|\allowbreak{}|\allowbreak{}}. \texttt{s[\allowbreak{}i]\allowbreak{}}, \texttt{!s}, \texttt{upto(\allowbreak{})}, \texttt{move(\allowbreak{})} and \texttt{tab(\allowbreak{})} are faster on tagged text because they take one step per character, not per byte, and the position cache (\hyperref[utr25-sec-poscache]{section 9.5}) carries the byte offset from one access to the next. \texttt{s[\allowbreak{}i:j]\allowbreak{}} walks to both ends of the section and then scans the section to decide its tag, and \texttt{find(\allowbreak{})} steps one character at a time to compare at each character boundary, so they cost more than bytes. \texttt{many(\allowbreak{})} tests each character by codepoint (1.7), the cset operations work on codepoint ranges as well as the bitmap (2.0), and \texttt{reverse(\allowbreak{})} finds the width of each character and copies it as a unit where the byte version copies single bytes (2.2).
+Where the tagged string's codepoint count is cached and nothing needs a byte offset, tagged text costs what bytes cost: \texttt{*s} and \texttt{|\allowbreak{}|\allowbreak{}}. \texttt{s[\allowbreak{}i]\allowbreak{}}, \texttt{!s}, \texttt{upto(\allowbreak{})}, \texttt{move(\allowbreak{})} and \texttt{tab(\allowbreak{})} are faster on tagged text because they take one step per character, not per byte, and the position cache (\hyperref[utr25-sec-poscache]{section 9.5}) carries the byte offset from one access to the next. \texttt{find(\allowbreak{})} steps one character at a time and compares the rest of the string only where the first byte matches, which costs the same as bytes. \texttt{s[\allowbreak{}i:j]\allowbreak{}} walks to both ends of the section (2.2). \texttt{many(\allowbreak{})} tests each character by codepoint (1.7), the cset operations work on codepoint ranges as well as the bitmap (1.7), and \texttt{reverse(\allowbreak{})} finds the width of each character and copies it as a unit where the byte version copies single bytes (1.8).
 
 
-These numbers depend on the cached count. A tagged literal gets its count the first time it runs (\hyperref[utr25-sec-compile]{section 3.1}), and strings built from it, such as \texttt{repl(\allowbreak{})} of it, carry the count on. A tagged string with no count makes \texttt{*s} walk the whole string on every call: on the 17,600-byte string here, about 1,000 times slower than the cached count.
+These numbers depend on the cached count. A tagged literal gets its count the first time it runs (\hyperref[utr25-sec-compile]{section 3.1}), and strings built from it, such as \texttt{repl(\allowbreak{})} of it, carry the count on. A tagged string with no count is walked at the first \texttt{*s}; the count is then remembered until \texttt{*s} is asked of another such string (\hyperref[utr25-sec-poscache]{section 9.5}).
 
 \section*{Appendix: test coverage}
 \phantomsection
 \addcontentsline{toc}{section}{Appendix: test coverage}
 \label{utr25-sec-coverage}
 
-Automated tests specific to this feature live under \texttt{tests/\allowbreak{}unicode/\allowbreak{}}, one program per concern (\texttt{size}, \texttt{subsc}, \texttt{subsc\_\allowbreak{}loop}, \texttt{concat}, \texttt{convert}, \texttt{scan}, \texttt{section}, \texttt{bang}, \texttt{many}, \texttt{match}, \texttt{find}, \texttt{reverse}, \texttt{strfuncs}, \texttt{scanfns}, \texttt{file\_\allowbreak{}i}, \texttt{pipe\_\allowbreak{}i}, \texttt{socket\_\allowbreak{}i}, \texttt{attrib\_\allowbreak{}i}, \texttt{malformed}, \texttt{edges}, \texttt{bytes}, \texttt{bytelits}, \texttt{libbytes}, \texttt{poscache}, \texttt{patterns}, \texttt{regex}, \texttt{upackage}, the \texttt{cset\_\allowbreak{}*} programs, plus \texttt{ascii\_\allowbreak{}*}, \texttt{languages} and \texttt{scripts}). A build without the feature runs only \texttt{nounicode}, which checks the message of the \texttt{unicode} package. Compiled with \texttt{iconc}, it runs every program except \texttt{cset\_\allowbreak{}compl}, which calls \texttt{display(\allowbreak{})}; a compiled program has \texttt{display(\allowbreak{})} only when it is compiled with \texttt{-\allowbreak{}fd}. \texttt{tests/\allowbreak{}lib/\allowbreak{}jsonutf8} and \texttt{tests/\allowbreak{}ulsp} run the JSON writer on tagged text. \texttt{tests/\allowbreak{}general/\allowbreak{}Makefile} excludes the \texttt{utf8} and \texttt{utf8\_\allowbreak{}ovld} tests of the \texttt{UTF8} library (\hyperref[utr33-sec-limits]{section 9.6}) when the feature is enabled.
+Automated tests specific to this feature live under \texttt{tests/\allowbreak{}unicode/\allowbreak{}}, one program per concern (\texttt{size}, \texttt{subsc}, \texttt{subsc\_\allowbreak{}loop}, \texttt{concat}, \texttt{convert}, \texttt{scan}, \texttt{section}, \texttt{bang}, \texttt{many}, \texttt{match}, \texttt{find}, \texttt{reverse}, \texttt{strfuncs}, \texttt{scanfns}, \texttt{file\_\allowbreak{}i}, \texttt{pipe\_\allowbreak{}i}, \texttt{socket\_\allowbreak{}i}, \texttt{attrib\_\allowbreak{}i}, \texttt{malformed}, \texttt{edges}, \texttt{bytes}, \texttt{bytelits}, \texttt{libbytes}, \texttt{poscache}, \texttt{counts}, \texttt{patterns}, \texttt{regex}, \texttt{upackage}, the \texttt{cset\_\allowbreak{}*} programs, plus \texttt{ascii\_\allowbreak{}*}, \texttt{languages} and \texttt{scripts}). A build without the feature runs only \texttt{nounicode}, which checks the message of the \texttt{unicode} package. Compiled with \texttt{iconc}, it runs every program except \texttt{cset\_\allowbreak{}compl}, which calls \texttt{display(\allowbreak{})}; a compiled program has \texttt{display(\allowbreak{})} only when it is compiled with \texttt{-\allowbreak{}fd}. \texttt{tests/\allowbreak{}lib/\allowbreak{}jsonutf8} and \texttt{tests/\allowbreak{}ulsp} run the JSON writer on tagged text. \texttt{tests/\allowbreak{}general/\allowbreak{}Makefile} excludes the \texttt{utf8} and \texttt{utf8\_\allowbreak{}ovld} tests of the \texttt{UTF8} library (\hyperref[utr33-sec-limits]{section 9.6}) when the feature is enabled.
 
 \section*{References}
 \phantomsection
