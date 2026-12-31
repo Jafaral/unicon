@@ -20,9 +20,8 @@ mkdir -p "$3" && out=$(cd "$3" && pwd) || exit 1
 rounds=${4:-5}
 
 case $(uname -s) in
-MINGW*|MSYS*) exe=.exe; libs=-lpsapi; null=NUL;;
-Haiku) exe=; libs=; null=/dev/null;;
-*) exe=; libs=; null=/dev/null;;
+MINGW*|MSYS*) exe=.exe; x=.exe; libs=-lpsapi; null=NUL;;
+*) exe=; x=.x; libs=; null=/dev/null;;
 esac
 
 cpu=
@@ -56,11 +55,18 @@ ${CC:-cc} -O2 -o "$work/tm$exe" "$here/tm.c" $libs || exit 1
    echo "new $("$new/bin/unicon" -version 2>&1 | head -1)"
 } | tr -d '\r' > "$out/raw.txt"
 
-# one VERSION ROUND PROGRAM INPUT ARGS: run it once
+# one VERSION ROUND PROGRAM INPUT ARGS: run it once.  A translated program
+# on Windows is an .exe with its own iconx in it.
 one() {
-   if [ "$1" = old ]; then tree=$old; else tree=$new; fi
+   if [ $x = .exe ]; then
+      set -- "$@" "$work/$1/$3.exe"
+   elif [ "$1" = old ]; then
+      set -- "$@" "$old/bin/iconx" "./$3.x"
+   else
+      set -- "$@" "$new/bin/iconx" "./$3.x"
+   fi
    (cd "$work/$1" &&
-      "$work/tm$exe" "${4:-$null}" "$3.out" "$tree/bin/iconx$exe" "./$3.x" $5) |
+      "$work/tm$exe" "${4:-$null}" "$3.out" "$6" ${7:+"$7"} $5) |
       tr -d '\r' | sed "s/^/run $3 $1 $2 /" >> "$out/raw.txt"
 }
 
@@ -69,7 +75,7 @@ while IFS='|' read -r p input args <&3; do
    for v in old new; do
       if [ $v = old ]; then tree=$old; else tree=$new; fi
       (cd "$work/$v" &&
-         "$tree/bin/unicon" -s -DMAIN -o "$p.x" "$p.icn" </dev/null 2>&1) ||
+         "$tree/bin/unicon" -s -DMAIN -o "$p$x" "$p.icn" </dev/null 2>&1) ||
          echo "untranslated $p $v" >> "$out/raw.txt"
    done
    r=1
@@ -85,4 +91,5 @@ while IFS='|' read -r p input args <&3; do
    fi
 done 3< "$work/list"
 
+cat "$out/raw.txt"
 awk -f "$here/summary.awk" "$out/raw.txt" | tee "$out/summary.txt"

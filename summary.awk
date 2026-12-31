@@ -18,7 +18,7 @@ $1 == "run" {
    if (!($2 in seen)) { seen[$2] = 1; name[++np] = $2 }
    time[$3, $2, ++count[$3, $2]] = $5
    if ($6 > peak[$3, $2]) peak[$3, $2] = $6
-   if ($7 != 0) bad[$2] = "exit status " $7 " (" $3 ")"
+   if ($7 != 0) failed[$2, $3] = "exit status " $7 " (" $3 ")"
    next
    }
 $1 == "different" { bad[$2] = "different output"; next }
@@ -30,6 +30,10 @@ END {
       "speed", "old MB", "new MB", "memory"
    for (i = 1; i <= np; i++) {
       p = name[i]
+      if ((p, "old") in failed || (p, "new") in failed) {
+         printf "%-14s %s %s\n", p, failed[p, "old"], failed[p, "new"]
+         continue
+         }
       if (p in bad) { printf "%-14s %s\n", p, bad[p]; continue }
       o = median("old", p); n = median("new", p)
       if (o <= 0 || n <= 0) { printf "%-14s no time\n", p; continue }

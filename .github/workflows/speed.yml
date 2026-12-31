@@ -11,15 +11,13 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: speed-${{ github.ref }}
-  cancel-in-progress: true
-
 env:
   OLD: f04ff11dbb1d1c6a5845436226abd99e2a1c50a4
   NEW: 43265261038397db5402f3cea76d16e321802686
   RTT_JOBS: "8"
 
+# Android and Haiku are not here, because Unicon of November 1 does not build
+# there.
 jobs:
   Unix:
     name: ${{ matrix.cfg.name }}
@@ -129,56 +127,6 @@ jobs:
         name: speed Alpine ${{ matrix.arch }}
         path: results/*.txt
 
-  # Termux on Android's C library, without an Android device.
-  Android:
-    name: Android ${{ matrix.cfg.arch }}
-    runs-on: ${{ matrix.cfg.os }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        cfg:
-        -  { arch: x86_64,  os: ubuntu-24.04,     docker_opt: '' }
-        # ARM containers may need personality(), which Docker's default
-        # seccomp profile refuses.
-        -  { arch: aarch64, os: ubuntu-24.04-arm, docker_opt: '--privileged' }
-    steps:
-    - uses: actions/checkout@v6
-    - uses: actions/checkout@v6
-      with: { repository: uniconproject/unicon, ref: '${{ env.OLD }}', path: old }
-    - uses: actions/checkout@v6
-      with: { repository: uniconproject/unicon, ref: '${{ env.NEW }}', path: new }
-    - name: Start Termux
-      run: |
-        chmod -R a+rwX "$GITHUB_WORKSPACE"
-        docker run -d --name termux ${{ matrix.cfg.docker_opt }} \
-          -v "$GITHUB_WORKSPACE:/work" \
-          termux/termux-docker:${{ matrix.cfg.arch }} sleep infinity
-        echo 'termux() { docker exec -u system termux login -c "umask 022; cd /work && $*"; }' > "$RUNNER_TEMP/termux.sh"
-        . "$RUNNER_TEMP/termux.sh"
-        termux 'export DEBIAN_FRONTEND=noninteractive;
-          apt-get update &&
-          apt-get -y -o Dpkg::Options::=--force-confnew full-upgrade &&
-          apt-get -y install clang make diffutils git zlib openssl libandroid-glob &&
-          git config --global --add safe.directory "*"'
-    - name: Build November 1
-      run: |
-        . "$RUNNER_TEMP/termux.sh"
-        termux "CC=clang sh build.sh old"
-    - name: Build master
-      run: |
-        . "$RUNNER_TEMP/termux.sh"
-        termux "CC=clang sh build.sh new"
-    - name: Time them
-      run: |
-        . "$RUNNER_TEMP/termux.sh"
-        termux "CC=clang sh run.sh old new results"
-    - uses: actions/upload-artifact@v6
-      if: always()
-      with:
-        name: speed Android ${{ matrix.cfg.arch }}
-        path: results/*.txt
-
   FreeBSD:
     name: FreeBSD x86-64
     runs-on: ubuntu-latest
@@ -215,50 +163,3 @@ jobs:
         cd $GITHUB_WORKSPACE
         git config --global --add safe.directory "*"
         CC=clang MAKE=gmake sh run.sh old new results
-
-  Haiku:
-    name: Haiku x86-64
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-    - uses: actions/checkout@v6
-    - uses: actions/checkout@v6
-      with: { repository: uniconproject/unicon, ref: '${{ env.OLD }}', path: old }
-    - uses: actions/checkout@v6
-      with: { repository: uniconproject/unicon, ref: '${{ env.NEW }}', path: new }
-    - uses: vmactions/haiku-vm@v1.1.6
-      with:
-        release: r1beta6
-        prepare: |
-          pkgman refresh
-          pkgman install -y cmd:gcc cmd:make cmd:autoconf cmd:git cmd:diff cmd:awk devel:libz devel:libssl devel:libcrypto
-    - name: Build November 1
-      shell: haiku {0}
-      run: |
-        set -e
-        # GITHUB_WORKSPACE is not set in the Haiku shell.
-        root=$HOME/work
-        [ -d "$root" ] || root=/boot/home/runner/work
-        cd "$(dirname "$(ls "$root"/*/*/build.sh)")"
-        git config --global --add safe.directory "*"
-        CC=gcc sh build.sh old
-    - name: Build master
-      shell: haiku {0}
-      run: |
-        set -e
-        # GITHUB_WORKSPACE is not set in the Haiku shell.
-        root=$HOME/work
-        [ -d "$root" ] || root=/boot/home/runner/work
-        cd "$(dirname "$(ls "$root"/*/*/build.sh)")"
-        git config --global --add safe.directory "*"
-        CC=gcc sh build.sh new
-    - name: Time them
-      shell: haiku {0}
-      run: |
-        set -e
-        # GITHUB_WORKSPACE is not set in the Haiku shell.
-        root=$HOME/work
-        [ -d "$root" ] || root=/boot/home/runner/work
-        cd "$(dirname "$(ls "$root"/*/*/build.sh)")"
-        git config --global --add safe.directory "*"
-        CC=gcc sh run.sh old new results
