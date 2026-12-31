@@ -3045,7 +3045,9 @@ end
 <p>
 For each light that casts shadows, the backend makes a shadow map, a 2048 by 2048 depth texture. A directional light's shadows are those of the sun, so its map is made from an orthographic view along the light; a spot's map is made in perspective from where the spot is, along its direction, a little wider than its cone. Before the frame is drawn, the display list is walked once more for each map, as seen from its light, drawing only depths into the map; the frame then looks up, at every pixel and for each of those lights, how much of a square of 3 by 3 texels around it the light reaches, so that the edges are soft. The lights' views take in a box around everything the last redraw drew, kept in scene coordinates so that moving the eye does not change it, with a little room for what moves, or around the point the eye looks at if 
 <code>size</code>
- is given; a spot's takes in the part of that box in front of it. Each light that casts shadows adds a walk of the display list to every redraw. A large scene, such as a wide ground, spreads the map thin, so a 
+ is given; a spot's takes in the part of that box in front of it. The edges of shadows lie still on what they fall on while 
+<code>Eye()</code>
+ moves and turns in a scene that stays in place, but slide a little, by up to a texel, where the eye stays and the scene is moved past it. Each light that casts shadows adds a walk of the display list to every redraw. A large scene, such as a wide ground, spreads the map thin, so a 
 <code>size</code>
  near the action gives sharper shadows. A redraw is drawn twice when it is the first to find a 
 <code>Shadows()</code>
