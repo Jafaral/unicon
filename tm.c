@@ -2,7 +2,9 @@
  * tm - tm STDIN STDOUT CMD [ARG...]: run CMD with its standard input and
  * output in files, and write one line: the wall time in seconds, the peak
  * memory in KB (0 where the system does not say) and the exit status.
+ * A program that runs for LIMIT seconds is stopped, with status 999.
  */
+#define LIMIT 120
 #ifdef _WIN32
 #define _WIN32_WINNT 0x0601
 #include <stdio.h>
@@ -42,7 +44,10 @@ int main(int argc, char **argv)
       fprintf(stderr, "tm: cannot run %s (%lu)\n", cmd, GetLastError());
       return 1;
       }
-   WaitForSingleObject(pi.hProcess, INFINITE);
+   if (WaitForSingleObject(pi.hProcess, LIMIT * 1000) == WAIT_TIMEOUT) {
+      TerminateProcess(pi.hProcess, 999);
+      WaitForSingleObject(pi.hProcess, INFINITE);
+      }
    QueryPerformanceCounter(&b);
    GetExitCodeProcess(pi.hProcess, &st);
    memset(&pmc, 0, sizeof pmc);
@@ -55,12 +60,23 @@ int main(int argc, char **argv)
 #define _DEFAULT_SOURCE
 #define _DARWIN_C_SOURCE
 #include <fcntl.h>
+#include <signal.h>
 #include <stdio.h>
 #include <sys/resource.h>
 #include <sys/time.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+static volatile pid_t child;
+static volatile sig_atomic_t late;
+
+static void stop(int sig)
+{
+   (void)sig;
+   late = 1;
+   kill(child, SIGKILL);
+}
 
 int main(int argc, char **argv)
 {
@@ -80,8 +96,14 @@ int main(int argc, char **argv)
       execv(argv[3], argv + 3);
       _exit(127);
       }
-   if (p < 0 || waitpid(p, &st, 0) < 0)
+   if (p < 0)
       return 1;
+   child = p;
+   signal(SIGALRM, stop);
+   alarm(LIMIT);
+   while (waitpid(p, &st, 0) < 0)
+      if (!late)
+         return 1;
    gettimeofday(&b, NULL);
 #ifndef __HAIKU__
    {
@@ -95,7 +117,7 @@ int main(int argc, char **argv)
 #endif
    printf("%.4f %ld %d\n",
           (double)(b.tv_sec - a.tv_sec) + (b.tv_usec - a.tv_usec) / 1e6, kb,
-          WIFEXITED(st) ? WEXITSTATUS(st) : 1000 + WTERMSIG(st));
+          late ? 999 : WIFEXITED(st) ? WEXITSTATUS(st) : 1000 + WTERMSIG(st));
    return 0;
 }
 #endif

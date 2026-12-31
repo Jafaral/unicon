@@ -8,7 +8,8 @@
 #
 # Each program is translated by each Unicon.  The two then take turns,
 # ROUNDS times (default 5), and the one that goes first changes each round.
-# A program counts only if both give the same output and exit with 0.
+# A program counts only if both give the same output and exit with 0.  One
+# that tm has to stop is not run again.
 #
 # POSIX sh and awk.
 
@@ -53,7 +54,7 @@ ${CC:-cc} -O2 -o "$work/tm$exe" "$here/tm.c" $libs || exit 1
    echo "compiler $(${CC:-cc} --version 2>/dev/null | head -1)"
    echo "old $("$old/bin/unicon" -version 2>&1 | head -1)"
    echo "new $("$new/bin/unicon" -version 2>&1 | head -1)"
-} | tr -d '\r' > "$out/raw.txt"
+} | tr -d '\r' | tee "$out/raw.txt"
 
 # one VERSION ROUND PROGRAM INPUT ARGS: run it once.  A translated program
 # on Windows is an .exe with its own iconx in it.
@@ -67,7 +68,7 @@ one() {
    fi
    (cd "$work/$1" &&
       "$work/tm$exe" "${4:-$null}" "$3.out" "$6" ${7:+"$7"} $5) |
-      tr -d '\r' | sed "s/^/run $3 $1 $2 /" >> "$out/raw.txt"
+      tr -d '\r' | sed "s/^/run $3 $1 $2 /" | tee -a "$out/raw.txt"
 }
 
 sed -e '/^#/d' -e '/^ *$/d' "$here/programs" > "$work/list"
@@ -79,7 +80,7 @@ while IFS='|' read -r p input args <&3; do
          echo "untranslated $p $v" >> "$out/raw.txt"
    done
    r=1
-   while [ $r -le "$rounds" ]; do
+   while [ $r -le "$rounds" ] && ! grep -q "^run $p .* 999\$" "$out/raw.txt"; do
       if [ $((r % 2)) = 1 ]; then order="old new"; else order="new old"; fi
       for v in $order; do
          one $v $r "$p" "${input:-}" "${args:-}"
@@ -91,5 +92,4 @@ while IFS='|' read -r p input args <&3; do
    fi
 done 3< "$work/list"
 
-cat "$out/raw.txt"
 awk -f "$here/summary.awk" "$out/raw.txt" | tee "$out/summary.txt"
