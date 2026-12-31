@@ -1,0 +1,5032 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="basic"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A Foreign Function Interface for Unicon</title>
+<script>
+(function(){try{var t=localStorage.getItem('uscribe-theme');
+if(t==='basic'||t==='classic'||t==='dark')
+document.documentElement.setAttribute('data-theme',t);
+else t='basic';
+document.write('<link id="theme-css" rel="stylesheet" href="_static/theme-'+t+'.css">');
+}catch(e){document.write('<link id="theme-css" rel="stylesheet" href="_static/theme-basic.css">');}})();
+</script>
+<noscript><link id="theme-css" rel="stylesheet" href="_static/theme-basic.css"></noscript>
+<link rel="stylesheet" href="_static/highlight.css">
+<script defer src="_static/search.js"></script>
+<script defer src="_static/highlight-unicon.js"></script>
+<script defer src="_static/theme-switcher.js"></script>
+</head><body>
+<div class="layout">
+<nav class="sidebar" aria-label="Report contents">
+<div class="book-title"><a href="index.html">Unicon Technical Reports</a></div>
+<label class="search-hint" for="theme-select">Theme</label>
+<select class="search-box" id="theme-select" aria-label="Color theme">
+<option value="basic">basic</option>
+<option value="classic">classic</option>
+<option value="dark">dark</option>
+</select>
+<p class="search-hint">Filter sections; Enter for full search</p>
+<input class="search-box" id="nav-search" type="search" 
+placeholder="Search..." aria-label="Filter section list">
+<ol id="nav-toc">
+<li class="toc-l1"><a href="#sec-intro">1. Introduction
+</a></li>
+<li class="toc-l2"><a href="#sec-summary">1.1 Summary of language changes
+</a></li>
+<li class="toc-l1"><a href="#sec-motivation">2. Motivation and background
+</a></li>
+<li class="toc-l2"><a href="#sec-oldnew">2.1 Comparison with earlier mechanisms
+</a></li>
+<li class="toc-l1"><a href="#sec-principles">3. Design principles
+</a></li>
+<li class="toc-l1"><a href="#sec-use">4. Calling C functions with loadfunc()
+</a></li>
+<li class="toc-l2"><a href="#4-1-a-first-example">4.1 A first example
+</a></li>
+<li class="toc-l2"><a href="#sec-protos">4.2 Prototypes
+</a></li>
+<li class="toc-l2"><a href="#sec-types">4.3 Conversions
+</a></li>
+<li class="toc-l2"><a href="#sec-pointers">4.4 Pointers
+</a></li>
+<li class="toc-l2"><a href="#sec-errors">4.5 Errors
+</a></li>
+<li class="toc-l2"><a href="#sec-libs">4.6 Library search
+</a></li>
+<li class="toc-l2"><a href="#sec-ffibuild">4.7 Builds with and without libffi
+</a></li>
+<li class="toc-l2"><a href="#sec-errno">4.8 &amp;errno
+</a></li>
+<li class="toc-l2"><a href="#sec-free">4.9 Memory allocated by C
+</a></li>
+<li class="toc-l2"><a href="#sec-varargs">4.10 Variable arguments
+</a></li>
+<li class="toc-l2"><a href="#sec-structs">4.11 Structures
+</a></li>
+<li class="toc-l2"><a href="#sec-callbacks">4.12 Pointers to functions
+</a></li>
+<li class="toc-l1"><a href="#sec-arrays">5. Arrays
+</a></li>
+<li class="toc-l2"><a href="#5-1-arrays-created-by-array">5.1 Arrays created by array()
+</a></li>
+<li class="toc-l2"><a href="#sec-typed">5.2 Arrays with a C element type
+</a></li>
+<li class="toc-l2"><a href="#sec-arrayargs">5.3 Arrays as arguments
+</a></li>
+<li class="toc-l2"><a href="#sec-offheap">5.4 Arrays outside the block region and the collector
+</a></li>
+<li class="toc-l1"><a href="#sec-threads">6. Other threads during a call
+</a></li>
+<li class="toc-l1"><a href="#sec-cblocks">7. $C blocks and inline C
+</a></li>
+<li class="toc-l2"><a href="#sec-declare">7.1 Declaring library functions
+</a></li>
+<li class="toc-l2"><a href="#sec-csource">7.2 C functions in the source
+</a></li>
+<li class="toc-l2"><a href="#sec-convention">7.3 The loadfunc convention
+</a></li>
+<li class="toc-l2"><a href="#sec-cfiles">7.4 C files in $include
+</a></li>
+<li class="toc-l2"><a href="#sec-structlines">7.5 Struct lines
+</a></li>
+<li class="toc-l2"><a href="#sec-howbuilt">7.6 Building the C code
+</a></li>
+<li class="toc-l2"><a href="#sec-cplusplus">7.7 C++
+</a></li>
+<li class="toc-l2"><a href="#sec-otherlangs">7.8 Other languages
+</a></li>
+<li class="toc-l2"><a href="#7-9-translator-diagnostics">7.9 Translator diagnostics
+</a></li>
+<li class="toc-l1"><a href="#sec-examples">8. Worked examples
+</a></li>
+<li class="toc-l2"><a href="#8-1-sysinfo-c-library-calls-nothing-compiled">8.1 sysinfo: C library calls, nothing compiled
+</a></li>
+<li class="toc-l2"><a href="#8-2-zcrc-zlib-through-declarations">8.2 zcrc: zlib through declarations
+</a></li>
+<li class="toc-l2"><a href="#8-3-sqlmini-sqlite-without-a-line-of-c">8.3 sqlmini: SQLite without a line of C
+</a></li>
+<li class="toc-l2"><a href="#8-4-zpack-inline-c-linked-against-a-library">8.4 zpack: inline C linked against a library
+</a></li>
+<li class="toc-l2"><a href="#8-5-ringstat-c-keeps-a-pointer">8.5 ringstat: C keeps a pointer
+</a></li>
+<li class="toc-l2"><a href="#8-6-mandel-a-c-function-on-several-threads">8.6 mandel: a C function on several threads
+</a></li>
+<li class="toc-l2"><a href="#8-7-gpioblink-gpio-with-libgpiod-v2">8.7 gpioblink: GPIO with libgpiod v2
+</a></li>
+<li class="toc-l2"><a href="#8-8-mtengine-and-rabbitengine-random-engines-in-c">8.8 mtengine and rabbitengine: random engines in C
+</a></li>
+<li class="toc-l1"><a href="#sec-impl">9. Implementation notes
+</a></li>
+<li class="toc-l1"><a href="#sec-portability">10. Portability
+</a></li>
+<li class="toc-l1"><a href="#sec-limits">11. Limits
+</a></li>
+<li class="toc-l1"><a href="#sec-testing">12. Testing and status
+</a></li>
+<li class="toc-l2"><a href="#12-1-the-test-suite">12.1 The test suite
+</a></li>
+<li class="toc-l2"><a href="#12-2-platforms">12.2 Platforms
+</a></li>
+<li class="toc-l1"><a href="#sec-future">13. Future work
+</a></li>
+<li class="toc-l1"><a href="#acknowledgments">Acknowledgments
+</a></li>
+<li class="toc-l1"><a href="#license">License
+</a></li>
+<li class="toc-l1"><a href="#references">References
+</a></li>
+</ol>
+<p class="search-hint"><a href="search.html">Search page</a></p>
+</nav>
+<div class="main">
+<header class="report-masthead">
+<h1 class="report-title">A Foreign Function Interface for Unicon</h1>
+<p class="report-authors">Jafar Al-Gharaibeh, Don Ward</p>
+<p class="report-tr">Unicon Technical Report: 31</p>
+<p class="report-date">October 2026</p>
+<p class="report-pdf"><a href="_sources/utr31.rst.txt">txt</a></p>
+<div class="report-abstract">
+<p class="report-abstract-label">Abstract</p>
+<p>Calling C from Unicon has required a hand-written wrapper for every function, in a calling convention specific to Unicon. This report describes a foreign function interface in two layers. In the first, loadfunc() accepts a third argument, the C prototype of a function in any shared library, and returns a procedure that calls the function through libffi, with no wrapper and no C compiler. In the second, C functions written in a $C block of a Unicon source file, or in a C file named by $include, are compiled by the translator and bound through the first layer. Integers of every width, reals, strings, numeric arrays and typed pointers are converted and range-checked. C structs map to records, and a procedure may be passed where C expects a pointer to a function. An optional argument of array() assigns a C element type to an array. Arrays created by array() are allocated outside the block region and never move, so C can operate on them in place and retain pointers into them; arrays created by list() remain in the block region. Other threads continue to run and to collect garbage while one thread executes C code. The interpreter and the compiler behave identically.</p>
+<p class="report-keywords"><span class="report-keywords-label">Keywords:</span> Unicon, foreign function interface, FFI, C, libffi, loadfunc, inline C, arrays, garbage collection, threads, technical report.</p>
+</div>
+</header>
+<h2 id="sec-intro">
+1. Introduction
+</h2>
+<p>
+This report specifies the foreign function interface of Unicon: its purpose, its use, its implementation and its current limitations. It follows the format of the Unicon Technical Reports 
+[<a class="cite" href="#cite-jeffery-utr15">1</a>].
+</p>
+<p>
+The interface has two layers. The first is an optional third argument of 
+<code>loadfunc()</code>
+: the C prototype of a function in a shared library. The second is C source embedded in a Unicon program, either in a 
+<code>$C</code>
+ block or in a 
+<code>.c</code>
+ or 
+<code>.h</code>
+ file named by 
+<code>$include</code>
+; the translator compiles it and binds each function through the first layer. Two extensions to arrays support both layers: 
+<code>array(n, x, ctype)</code>
+ creates an array whose elements have a C type, and arrays created by 
+<code>array()</code>
+ have a fixed address for their whole lifetime.
+</p>
+<p>
+The language reference in 
+<em>
+Programming with Unicon
+</em>
+ 
+[<a class="cite" href="#cite-jeffery-pwu">2</a>] documents 
+<code>loadfunc()</code>
+, 
+<code>array()</code>
+, 
+<code>$C</code>
+, 
+<code>$include</code>
+ and run-time error 220. This report adds the rationale, the full semantics and worked examples. 
+<a href="utr34.html#sec-summary">Section 1.1</a>
+ lists the changes to the language. 
+<a href="utr31.html#sec-oldnew">Section 2.1</a>
+ compares the interface with the earlier mechanisms and states when a C compiler is required. The test suite is in 
+<code>tests/ffi</code>
+ and the example programs are in 
+<code>uni/cint</code>
+.
+</p>
+<p>
+All examples were run on Ubuntu 24.04 (x86_64, gcc 13.3). Their output is reproduced verbatim unless the text notes that it is abridged.
+</p>
+<h3 id="sec-summary">
+1.1 Summary of language changes
+</h3>
+<p>
+The interface adds the following to the Unicon language. Each entry refers to the section that specifies it.
+</p>
+<table>
+<caption>New and changed functions</caption>
+<thead>
+<tr>
+<th>
+Function
+</th>
+<th>
+Description
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>loadfunc(lib, name, prototype)</code>
+</td>
+<td>
+New optional third argument: the C prototype of function 
+<code>name</code>
+ in shared library 
+<code>lib</code>
+. Returns a procedure that calls the function through libffi and converts its arguments and result (
+<a href="utr31.html#sec-use">section 4</a>
+). 
+<code>lib</code>
+ may be a path or a bare library name such as 
+<code>&quot;m&quot;</code>
+ or 
+<code>&quot;c&quot;</code>
+ (
+<a href="utr31.html#sec-libs">section 4.6</a>
+). The two-argument form is unchanged.
+</td>
+</tr>
+<tr>
+<td>
+<code>array(n, x, ctype)</code>
+</td>
+<td>
+New optional third argument: a C numeric type, such as 
+<code>&quot;uint8_t&quot;</code>
+ or 
+<code>&quot;float&quot;</code>
+, for every element (
+<a href="utr31.html#sec-typed">section 5.2</a>
+). Every array created by 
+<code>array()</code>
+, with or without a type, is allocated outside the block region and keeps its address for its whole lifetime (
+<a href="utr31.html#sec-arrays">section 5.1</a>
+).
+</td>
+</tr>
+</tbody>
+</table>
+<table>
+<caption>New and changed keywords, symbols and features</caption>
+<thead>
+<tr>
+<th>
+Name
+</th>
+<th>
+Description
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>&amp;errno</code>
+</td>
+<td>
+Also set after every call through a prototype, to the value of C's 
+<code>errno</code>
+; a nonzero value also sets 
+<code>&amp;errortext</code>
+ (
+<a href="utr31.html#sec-errno">section 4.8</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+<code>&amp;features</code>
+</td>
+<td>
+Generates 
+<code>&quot;foreign function interface&quot;</code>
+ in a build that includes libffi.
+</td>
+</tr>
+<tr>
+<td>
+<code>_FFI</code>
+</td>
+<td>
+Predefined preprocessor symbol in a build that includes libffi (
+<a href="utr31.html#sec-ffibuild">section 4.7</a>
+).
+</td>
+</tr>
+</tbody>
+</table>
+<table>
+<caption>New and changed syntax</caption>
+<thead>
+<tr>
+<th>
+Form
+</th>
+<th>
+Description
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>$C</code>
+ ... 
+<code>$Cend</code>
+</td>
+<td>
+A block at the level of declarations, accepted by the standard translator for the interpreter and 
+<code>iconc</code>
+ (
+<a href="utr31.html#sec-cblocks">section 7</a>
+). It may contain the three forms that follow. Each procedure that a block binds is invocable, so 
+<code>proc()</code>
+ finds it by name (
+<a href="utr31.html#sec-declare">section 7.1</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+<code>library { prototype, prototype as name }</code>
+</td>
+<td>
+Declares functions in a shared library; each becomes a procedure named after the function or after 
+<code>as</code>
+ (
+<a href="utr31.html#sec-declare">section 7.1</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+C function definitions
+</td>
+<td>
+Compiled by the translator into 
+<code>prog-c.so</code>
+ and bound through their prototypes, or through the loadfunc convention when written as 
+<code>int f(int argc, descriptor argv[])</code>
+ (
+<a href="utr31.html#sec-csource">sections 7.2 and 7.3</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+<code>struct tag (field, ...) as name</code>
+</td>
+<td>
+Declares a record for a C struct, with the layout taken from the C headers (
+<a href="utr31.html#sec-structlines">section 7.5</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+<code>$include &quot;file.c&quot;</code>
+, 
+<code>$include &quot;file.h&quot;</code>
+</td>
+<td>
+Binds the functions of a C file or the prototypes of a header; a header's 
+<code>#define</code>
+ and 
+<code>enum</code>
+ constants become 
+<code>$define</code>
+ symbols (
+<a href="utr31.html#sec-cfiles">section 7.4</a>
+).
+</td>
+</tr>
+</tbody>
+</table>
+<table>
+<caption>Prototype notation</caption>
+<thead>
+<tr>
+<th>
+Form
+</th>
+<th>
+Description
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+C parameter and result types
+</td>
+<td>
+Integers of every width, 
+<code>_Bool</code>
+, 
+<code>float</code>
+, 
+<code>double</code>
+, strings, typed pointers and numeric arrays, each converted and range-checked (
+<a href="utr31.html#sec-protos">sections 4.2 to 4.4</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+<code>...</code>
+</td>
+<td>
+Variable arguments, each typed by its value (
+<a href="utr31.html#sec-varargs">section 4.10</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+<code>[ctype, value]</code>
+</td>
+<td>
+After 
+<code>...</code>
+, passes 
+<code>value</code>
+ as the named C type (
+<a href="utr31.html#sec-varargs">section 4.10</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+<code>struct name</code>
+ parameters and results
+</td>
+<td>
+Passed as records (
+<a href="utr31.html#sec-structs">section 4.11</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+pointer-to-function parameters
+</td>
+<td>
+Accept a Unicon procedure, which C may call during the call (
+<a href="utr31.html#sec-callbacks">section 4.12</a>
+).
+</td>
+</tr>
+</tbody>
+</table>
+<table>
+<caption>New run-time errors and C macros</caption>
+<thead>
+<tr>
+<th>
+Name
+</th>
+<th>
+Description
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+error 220
+</td>
+<td>
+An array in use by a C call, or an array with a C element type, cannot become a list (
+<a href="utr31.html#sec-typed">section 5.2</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+error 205
+</td>
+<td>
+Raised for a prototype that cannot be used, with 
+<code>&amp;errortext</code>
+ naming the problem (
+<a href="utr33.html#sec-errors">section 4.5</a>
+).
+</td>
+</tr>
+<tr>
+<td>
+<code>LeaveRuntime()</code>
+, 
+<code>EnterRuntime()</code>
+</td>
+<td>
+Macros in 
+<code>icall.h</code>
+ with which a loadfunc-convention function lets other threads collect during a long wait (
+<a href="utr33.html#sec-threads">section 6</a>
+).
+</td>
+</tr>
+</tbody>
+</table>
+<h2 id="sec-motivation">
+2. Motivation and background
+</h2>
+<p>
+<strong>
+The two-argument loadfunc().
+</strong>
+ 
+<code>loadfunc(lib, name)</code>
+, which Unicon inherits from Icon, loads a C function written to a Unicon-specific convention:
+</p>
+<pre><code class="language-c">int func(int argc, descriptor argv[]);
+</code></pre>
+<p>
+The function receives Unicon descriptors, converts them with the macros of 
+<code>icall.h</code>
+ (
+<code>ArgInteger</code>
+, 
+<code>RetReal</code>
+ and others), stores its result in 
+<code>argv[0]</code>
+, and returns 0 on success, -1 on failure, or a run-time error number. This convention suits C code that operates on Unicon values, and the libraries in 
+<code>plugins</code>
+ use it. It is ill suited to calling an existing C function: each function requires a C wrapper that must be written, compiled into a shared library, and installed where the program can locate it.
+</p>
+<p>
+<strong>
+The original $C.
+</strong>
+ The 
+<code>$C</code>
+ ... 
+<code>$Cend</code>
+ block was designed to generate those wrappers. It originated in a technical report by U. Batchu 
+[<a class="cite" href="#cite-batchu-cinterface">3</a>] and was reimplemented by Kostas Oikonomou as a literate program, 
+<code>cip.nw</code>
+ 
+[<a class="cite" href="#cite-oikonomou-cip">4</a>], added to the distribution in 2012. A block listed C object files and the prototypes of their functions; the parser generated a wrapper for each function, invoked the C compiler, and emitted a call to 
+<code>loadfunc()</code>
+.
+</p>
+<p>
+Much of the present design derives from that work. The 
+<code>$C</code>
+ notation is retained: a library followed by the prototypes of its functions in braces. The parser distinguished a 
+<code>const</code>
+ array parameter from a writable one and copied a modified C array back into the Unicon list after the call, which remains the behavior for lists passed as arrays (
+<a href="utr31.html#sec-arrayargs">section 5.3</a>
+). For each function, it generated a Unicon procedure that loads the C function on its first call, which is how a 
+<code>$C</code>
+ declaration is bound (
+<a href="utr31.html#sec-cblocks">section 7</a>
+). Oikonomou is also a co-author of 
+<code>icall.h</code>
+, the macro set used by functions in the loadfunc convention, including inline C that operates on Unicon values.
+</p>
+<p>
+That implementation was not available from the standard translator. The preprocessor recognized 
+<code>$C</code>
+ and invoked the parser, but the parser was built only into a separate translator with its own makefile; the standard translator rejected any 
+<code>$C</code>
+ block with run-time error 106. The parser supported a small set of types (
+<code>int</code>
+, 
+<code>double</code>
+, 
+<code>char</code>
+, and arrays followed by their size), compiled C as a side effect of preprocessing, so that no tool could preprocess a program without building it, and located the resulting library only relative to the directory in which it was built.
+</p>
+<p>
+<strong>
+uniffi.
+</strong>
+ Brian Tiffin applied libffi to Unicon in 2016 and 2017, in the &quot;Multilanguage&quot; chapter of his book 
+<em>
+Unicon Programming
+</em>
+ 
+[<a class="cite" href="#cite-tiffin-up">5</a>]. His 
+<code>uniffi</code>
+ library provides a loadfunc-convention function, 
+<code>native(name, type, args...)</code>
+, that calls a C function by name. A constant specifies the result type, and each argument's C type is inferred from its Unicon value: an integer is passed as a 
+<code>long</code>
+, a real as a 
+<code>double</code>
+ and a string as a 
+<code>char *</code>
+. A list 
+<code>[value, TYPE]</code>
+ overrides the inferred type of one argument, for example to pass a real as a 
+<code>float</code>
+ or the address of a copy of an integer. A second function, 
+<code>addLibrary()</code>
+, extends the set of libraries searched. 
+<code>uniffi</code>
+ superseded an earlier version that marshalled arguments in per-platform assembly; it was not included in the Unicon distribution. It demonstrated that libffi can replace a wrapper for any function, and its rule that C never modifies a string in place is kept here: strings are passed to C as copies, and C writes only into arrays and records.
+</p>
+<p>
+<strong>
+Why libffi.
+</strong>
+ A C function can be called without a wrapper when another component marshals the arguments according to the platform's calling convention. libffi 
+[<a class="cite" href="#cite-libffi">6</a>] provides this for every ABI on which Unicon builds, from type descriptions constructed at run time. Building on it has three consequences:
+</p>
+<ul>
+<li>
+<p>
+no wrapper is generated, so the first layer requires no C compiler, no build step and no installed artifacts;
+</p>
+</li>
+<li>
+<p>
+the prototype is the declaration from the library's header, a notation that C programmers already know;
+</p>
+</li>
+<li>
+<p>
+all conversions are performed by the run-time system, so type checking is uniform across functions.
+</p>
+</li>
+</ul>
+<p>
+libffi is a small library under the MIT license, packaged for every platform in Unicon's CI.
+</p>
+<h3 id="sec-oldnew">
+2.1 Comparison with earlier mechanisms
+</h3>
+<table>
+<caption>Earlier mechanisms and this interface</caption>
+<thead>
+<tr>
+<th>
+</th>
+<th>
+Earlier mechanisms
+</th>
+<th>
+This interface
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+Calling a function in an existing library
+</td>
+<td>
+a C wrapper per function, written with 
+<code>icall.h</code>
+, compiled into a shared library and loaded with the two-argument 
+<code>loadfunc()</code>
+</td>
+<td>
+<code>loadfunc(lib, name, prototype)</code>
+ or a 
+<code>$C</code>
+ declaration; nothing is compiled (
+<a href="utr31.html#sec-use">section 4</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+<code>$C</code>
+ blocks
+</td>
+<td>
+supported only by a separately built translator; the standard translator reported error 106
+</td>
+<td>
+supported by the standard translator, for the interpreter and 
+<code>iconc</code>
+ (
+<a href="utr31.html#sec-cblocks">section 7</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+Types
+</td>
+<td>
+<code>int</code>
+, 
+<code>double</code>
+, 
+<code>char</code>
+, and arrays followed by their size
+</td>
+<td>
+integers of every width the C compiler provides, 
+<code>_Bool</code>
+, 
+<code>float</code>
+, 
+<code>double</code>
+, strings, typed pointers, numeric arrays, structs as records, pointers to functions, and 
+<code>...</code>
+ (
+<a href="utr31.html#sec-protos">section 4.2</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+Arrays
+</td>
+<td>
+lists copied into a C array and back
+</td>
+<td>
+arrays created by 
+<code>array()</code>
+ passed in place, optionally with a C element type; lists copied (
+<a href="utr31.html#sec-arrays">section 5</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+<code>errno</code>
+</td>
+<td>
+available only if a wrapper returned it
+</td>
+<td>
+<code>&amp;errno</code>
+ after each call (
+<a href="utr31.html#sec-errno">section 4.8</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+Other threads
+</td>
+<td>
+continue to run, but cannot collect garbage while a thread is in C
+</td>
+<td>
+continue to run and collect garbage while a thread is in C (
+<a href="utr33.html#sec-threads">section 6</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+C files and headers
+</td>
+<td>
+object files listed in a 
+<code>$C</code>
+ block
+</td>
+<td>
+also 
+<code>$include</code>
+ of a 
+<code>.c</code>
+ or 
+<code>.h</code>
+ file, with header constants available as 
+<code>$define</code>
+ symbols (
+<a href="utr31.html#sec-cfiles">section 7.4</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+Location of a program's own C library
+</td>
+<td>
+the directory in which it was built
+</td>
+<td>
+the program's directory; system libraries by bare names such as 
+<code>&quot;m&quot;</code>
+ (
+<a href="utr31.html#sec-libs">section 4.6</a>
+)
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+<strong>
+When a C compiler is required.
+</strong>
+ The earlier mechanisms always required one: every wrapper had to be compiled, and the original 
+<code>$C</code>
+ invoked the compiler during preprocessing. Under this interface most programs require none:
+</p>
+<ul>
+<li>
+<p>
+<strong>
+Never:
+</strong>
+ a prototype passed to 
+<code>loadfunc()</code>
+, a 
+<code>$C</code>
+ block that only declares library functions, a 
+<code>[type, value]</code>
+ list after 
+<code>...</code>
+, and 
+<code>$include</code>
+ of a header with no corresponding 
+<code>.c</code>
+ file, which yields only constants.
+</p>
+</li>
+<li>
+<p>
+<strong>
+At translation time:
+</strong>
+ C code in a 
+<code>$C</code>
+ block, struct lines (
+<a href="utr31.html#sec-structlines">section 7.5</a>
+), 
+<code>$include</code>
+ of a 
+<code>.c</code>
+ file or of a header with a corresponding 
+<code>.c</code>
+ file, and object files listed in a block. The translator invokes the compiler named by 
+<code>CC</code>
+, or the compiler that built Unicon, and links the C into 
+<code>prog-c.so</code>
+ in the program's directory (
+<a href="utr31.html#sec-howbuilt">section 7.6</a>
+).
+</p>
+</li>
+<li>
+<p>
+<strong>
+At run time:
+</strong>
+ never. The program requires 
+<code>prog-c.so</code>
+ if it contains C code, and libffi, which is part of Unicon's build (
+<a href="utr31.html#sec-ffibuild">section 4.7</a>
+).
+</p>
+</li>
+</ul>
+<p>
+Any C compiler that builds shared libraries is suitable. The code generated for struct lines uses 
+<code>_Alignof</code>
+ and therefore requires C11, which current gcc and clang accept by default.
+</p>
+<p>
+<code>iconc</code>
+ requires a C compiler for every program, as always; it uses the same 
+<code>prog-c.so</code>
+ for C in a 
+<code>$C</code>
+ block. A program with C in a 
+<code>$C</code>
+ block requires the compiler on every translation, even when 
+<code>prog-c.so</code>
+ exists (
+<a href="utr31.html#sec-portability">section 10</a>
+).
+</p>
+<p>
+<strong>
+Compatibility.
+</strong>
+ The two-argument 
+<code>loadfunc()</code>
+, the 
+<code>icall.h</code>
+ macros and the libraries in 
+<code>plugins</code>
+ are unchanged. A 
+<code>$C</code>
+ block in the original form, object files followed by their prototypes in braces, is still accepted; the original example programs in 
+<code>uni/cint</code>
+ still build.
+</p>
+<h2 id="sec-principles">
+3. Design principles
+</h2>
+<p>
+<strong>
+Two layers, the second built on the first.
+</strong>
+ Layer 1 calls a function in an existing library, given its prototype. Layer 2 compiles C code embedded in the program and binds each function through layer 1 using its own declaration. No code is generated between the C function and the call, so the C compiler and the interface agree on every type.
+</p>
+<p>
+<strong>
+Minimal new surface.
+</strong>
+ The interface adds no built-in function and no syntax:
+</p>
+<ul>
+<li>
+<p>
+<code>loadfunc()</code>
+ accepts an optional third argument;
+</p>
+</li>
+<li>
+<p>
+<code>array()</code>
+ accepts an optional third argument;
+</p>
+</li>
+<li>
+<p>
+<code>$C</code>
+ ... 
+<code>$Cend</code>
+ retains its syntax and also accepts C source;
+</p>
+</li>
+<li>
+<p>
+<code>$include</code>
+ of a 
+<code>.c</code>
+ or 
+<code>.h</code>
+ file reads the file as C, and a header's constants become 
+<code>$define</code>
+ symbols.
+</p>
+</li>
+</ul>
+<p>
+<code>loadfunc()</code>
+ is the existing entry point from Unicon into C: it locates the library, keeps it open, and returns a procedure whose calls pass through a glue routine. A call through a prototype differs from a call in the loadfunc convention only in how arguments and results are converted, so the prototype is a third argument of 
+<code>loadfunc()</code>
+ rather than a new function.
+</p>
+<p>
+<strong>
+Pointers are values, not integers.
+</strong>
+ A C pointer is returned as an external value that carries its C type. A program cannot construct one by arithmetic, and cannot pass a 
+<code>FILE *</code>
+ where a 
+<code>sqlite3 *</code>
+ is declared.
+</p>
+<p>
+<strong>
+Nothing moves under C.
+</strong>
+ Data passed to a C function does not move while the function runs. Strings are copied out of the string region. An array is passed in place only when the collector cannot move it during the call; otherwise C receives a copy.
+</p>
+<p>
+<strong>
+The interpreter and the compiler behave identically.
+</strong>
+ A single routine, 
+<code>ffi_dispatch()</code>
+, serves the glue of both 
+<code>iconx</code>
+ and programs compiled by 
+<code>iconc</code>
+. 
+<code>$C</code>
+ directives are processed by the preprocessor, before the two paths diverge.
+</p>
+<p>
+<strong>
+Thread safety.
+</strong>
+ A bound procedure holds no state between calls, so several threads may call it concurrently. The table of open libraries and the registry of arrays outside the block region are protected by their own mutexes. A thread executing C does not delay a collection in other threads (
+<a href="utr33.html#sec-threads">section 6</a>
+).
+</p>
+<h2 id="sec-use">
+4. Calling C functions with loadfunc()
+</h2>
+<h3 id="4-1-a-first-example">
+4.1 A first example
+</h3>
+<p>
+<code>loadfunc(lib, name, proto)</code>
+ loads the function 
+<code>name</code>
+ from the library 
+<code>lib</code>
+ and returns a procedure. 
+<code>proto</code>
+ is the function's C prototype.
+</p>
+<pre><code class="language-unicon">procedure main()
+   local hypot, strlen, getenv, toupper
+   hypot := loadfunc(&quot;m&quot;, &quot;hypot&quot;, &quot;double hypot(double, double)&quot;)
+   strlen := loadfunc(&quot;c&quot;, &quot;strlen&quot;, &quot;size_t strlen(const char *s)&quot;)
+   getenv := loadfunc(&quot;c&quot;, &quot;getenv&quot;, &quot;char *getenv(const char *name)&quot;)
+   toupper := loadfunc(&quot;c&quot;, &quot;toupper&quot;, &quot;int (int)&quot;)
+
+   write(hypot(3, 4))
+   write(strlen(&quot;Unicon&quot;), &quot; &quot;, strlen(&quot;يونيكون&quot;))
+   setenv(&quot;GREETING&quot;, &quot;hello&quot;)
+   write(getenv(&quot;GREETING&quot;) | &quot;GREETING is not set&quot;)
+   write(getenv(&quot;NO_SUCH_VARIABLE&quot;) | &quot;NO_SUCH_VARIABLE is not set&quot;)
+   write(char(toupper(ord(&quot;u&quot;))))
+   write(image(hypot), &quot; &quot;, type(hypot))
+end
+</code></pre>
+<pre><code class="language-text">5.0
+6 14
+hello
+NO_SUCH_VARIABLE is not set
+U
+function hypot procedure
+</code></pre>
+<p>
+<code>&quot;m&quot;</code>
+ and 
+<code>&quot;c&quot;</code>
+ denote the math library and the C library, regardless of their file names on the host (
+<a href="utr31.html#sec-libs">section 4.6</a>
+). The integers 3 and 4 are converted to 
+<code>double</code>
+. A Unicon string is a sequence of bytes, and the UTF-8 text of the source file is stored as written, so 
+<code>strlen()</code>
+ counts 14 bytes for the seven Arabic letters. 
+<code>getenv()</code>
+ returns NULL for an unset variable, and the call fails. The value returned by 
+<code>loadfunc()</code>
+ is a procedure whose image is that of a built-in function. The local variable 
+<code>getenv</code>
+ hides Unicon's built-in 
+<code>getenv()</code>
+ within 
+<code>main</code>
+.
+</p>
+<h3 id="sec-protos">
+4.2 Prototypes
+</h3>
+<p>
+A prototype is the C declaration of a single function: a result type, an optional name, and a parenthesized parameter list. Parameter names are optional, as is the function name: the second argument of 
+<code>loadfunc()</code>
+ names the symbol, and a name in the prototype is ignored. 
+<code>&quot;int (int)&quot;</code>
+ in the example above is a complete prototype. An empty parameter list and 
+<code>(void)</code>
+ both declare a function without parameters.
+</p>
+<p>
+The supported types are:
+</p>
+<ul>
+<li>
+<p>
+the integer types 
+<code>char</code>
+, 
+<code>short</code>
+, 
+<code>int</code>
+, 
+<code>long</code>
+ and 
+<code>long long</code>
+, signed and unsigned, 
+<code>_Bool</code>
+ (or 
+<code>bool</code>
+), and the names 
+<code>int8_t</code>
+ to 
+<code>uint64_t</code>
+, 
+<code>size_t</code>
+, 
+<code>ssize_t</code>
+, 
+<code>ptrdiff_t</code>
+, 
+<code>intptr_t</code>
+, 
+<code>uintptr_t</code>
+, 
+<code>intmax_t</code>
+, 
+<code>uintmax_t</code>
+ and 
+<code>time_t</code>
+;
+</p>
+</li>
+<li>
+<p>
+<code>enum</code>
+ 
+<em>
+name
+</em>
+, treated as 
+<code>int</code>
+;
+</p>
+</li>
+<li>
+<p>
+<code>float</code>
+ and 
+<code>double</code>
+;
+</p>
+</li>
+<li>
+<p>
+<code>char *</code>
+, a string;
+</p>
+</li>
+<li>
+<p>
+<code>T *</code>
+ or 
+<code>T[]</code>
+ for any numeric type 
+<code>T</code>
+, an array;
+</p>
+</li>
+<li>
+<p>
+<code>struct</code>
+ 
+<em>
+name
+</em>
+ and 
+<code>struct</code>
+ 
+<em>
+name
+</em>
+ 
+<code>*</code>
+ when the prototype specifies the struct's layout, a record (
+<a href="utr31.html#sec-structs">section 4.11</a>
+);
+</p>
+</li>
+<li>
+<p>
+a pointer to a function, as a parameter, which accepts a Unicon procedure (
+<a href="utr31.html#sec-callbacks">section 4.12</a>
+);
+</p>
+</li>
+<li>
+<p>
+any other pointer, such as 
+<code>FILE *</code>
+, 
+<code>struct tm *</code>
+, 
+<code>void *</code>
+ or 
+<code>char **</code>
+;
+</p>
+</li>
+<li>
+<p>
+<code>void</code>
+, as a result type.
+</p>
+</li>
+</ul>
+<p>
+<code>const</code>
+, 
+<code>volatile</code>
+ and 
+<code>restrict</code>
+ are accepted. 
+<code>const</code>
+ has one effect: a 
+<code>const</code>
+ array parameter is not copied back (
+<a href="utr31.html#sec-arrayargs">section 5.3</a>
+). An array size between brackets is ignored.
+</p>
+<p>
+Only the type names listed above are recognized. Any other name is error 205 (
+<code>unknown type</code>
+), except before 
+<code>*</code>
+, where it names an opaque pointer type. Types and type sizes are those of the C compiler that built Unicon: 
+<code>long</code>
+ occupies 8 bytes on 64-bit Linux and macOS and 4 on Windows, and the signedness of plain 
+<code>char</code>
+ follows the platform.
+</p>
+<p>
+A prototype may declare at most 32 parameters. It may end with 
+<code>...</code>
+ after at least one parameter, for a function such as 
+<code>printf()</code>
+ (
+<a href="utr31.html#sec-varargs">section 4.10</a>
+).
+</p>
+<h3 id="sec-types">
+4.3 Conversions
+</h3>
+<table>
+<caption>Arguments and results</caption>
+<thead>
+<tr>
+<th>
+C type
+</th>
+<th>
+Unicon argument
+</th>
+<th>
+Unicon result
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+integer types, 
+<code>enum</code>
+</td>
+<td>
+an integer, or a value convertible to one; error 101 if it is not, or if it is out of range for the type
+</td>
+<td>
+an integer, or a large integer where required
+</td>
+</tr>
+<tr>
+<td>
+<code>_Bool</code>
+</td>
+<td>
+0 or 1; any other value is error 101
+</td>
+<td>
+0 or 1
+</td>
+</tr>
+<tr>
+<td>
+<code>float</code>
+, 
+<code>double</code>
+</td>
+<td>
+a real, or a value convertible to one; error 102 if it is not, or, for 
+<code>float</code>
+, if it is finite and exceeds the range of 
+<code>float</code>
+. Infinities and NaNs pass unchanged
+</td>
+<td>
+a real
+</td>
+</tr>
+<tr>
+<td>
+<code>char *</code>
+</td>
+<td>
+a string, or a value convertible to one (error 103); C receives a NUL-terminated copy. 
+<code>&amp;null</code>
+ passes NULL
+</td>
+<td>
+a string, copied up to the first NUL byte. A NULL result fails
+</td>
+</tr>
+<tr>
+<td>
+<code>T *</code>
+, 
+<code>T[]</code>
+ for a numeric type 
+<code>T</code>
+</td>
+<td>
+a list or an array, passed in place or copied (
+<a href="utr31.html#sec-arrayargs">section 5.3</a>
+); any other value is error 108. 
+<code>&amp;null</code>
+ passes NULL
+</td>
+<td>
+not allowed: the prototype is error 205 (
+<a href="utr33.html#sec-limits">section 11</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+<code>struct</code>
+ 
+<em>
+name
+</em>
+, 
+<code>struct</code>
+ 
+<em>
+name
+</em>
+ 
+<code>*</code>
+ with a layout
+</td>
+<td>
+a record (
+<a href="utr31.html#sec-structs">section 4.11</a>
+); any other value is error 107. 
+<code>&amp;null</code>
+ passes zeros, or NULL for a pointer
+</td>
+<td>
+a new record. A NULL result fails
+</td>
+</tr>
+<tr>
+<td>
+a pointer to a function
+</td>
+<td>
+a procedure, which C may call for the duration of the call (
+<a href="utr31.html#sec-callbacks">section 4.12</a>
+), or an external value; any other value is error 106. 
+<code>&amp;null</code>
+ passes NULL
+</td>
+<td>
+not allowed: the prototype is error 205
+</td>
+</tr>
+<tr>
+<td>
+other pointers
+</td>
+<td>
+an external value of the same pointer type; any other value is error 123. 
+<code>&amp;null</code>
+ passes NULL
+</td>
+<td>
+an external value. A NULL result fails
+</td>
+</tr>
+<tr>
+<td>
+<code>void</code>
+</td>
+<td>
+not supported
+</td>
+<td>
+<code>&amp;null</code>
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+Range checks are exact. An 
+<code>unsigned char</code>
+ accepts 0 to 255, an 
+<code>int32_t</code>
+ accepts -2147483648 to 2147483647, and a 
+<code>uint64_t</code>
+ accepts 0 to 18446744073709551615, returned as a large integer where necessary. A 
+<code>char</code>
+ parameter is an integer, not a one-character string.
+</p>
+<p>
+Integer and real arguments follow the conversion rules of built-in functions: the string 
+<code>&quot;40&quot;</code>
+ converts to 40, and a real passed for an 
+<code>int</code>
+ loses its fraction, as with 
+<code>integer()</code>
+: 1.5 converts to 1 and -1.5 to -1.
+</p>
+<p>
+A procedure returned by 
+<code>loadfunc()</code>
+ accepts any number of arguments. A missing argument is 
+<code>&amp;null</code>
+, which passes NULL for a string, an array or a pointer and is an error for a number. Surplus arguments are ignored.
+</p>
+<p>
+The procedure produces at most one result. Failure, as for a NULL string, allows the program to continue with an alternative, as the 
+<code>getenv()</code>
+ call in the first example does.
+</p>
+<h3 id="sec-pointers">
+4.4 Pointers
+</h3>
+<p>
+A pointer other than a string or a numeric array is represented as an external value. It holds the address and the name of the pointed-to type, taken from the prototype: 
+<code>FILE</code>
+ for 
+<code>FILE *</code>
+, 
+<code>struct tm</code>
+ for 
+<code>struct tm *</code>
+, 
+<code>char *</code>
+ for 
+<code>char **</code>
+. Qualifiers are not part of the name. A pointer to a struct whose layout is specified in the prototype is a record instead (
+<a href="utr31.html#sec-structs">section 4.11</a>
+).
+</p>
+<p>
+A pointer argument must be an external value whose type name matches the parameter. 
+<code>void *</code>
+ is exempt in both directions: a 
+<code>void *</code>
+ parameter accepts any pointer, and a pointer returned as 
+<code>void *</code>
+ is accepted by any pointer parameter.
+</p>
+<pre><code class="language-unicon">procedure main()
+   local fopen, fputs, fclose, opendir, closedir, f, d
+   fopen := loadfunc(&quot;c&quot;, &quot;fopen&quot;, &quot;FILE *fopen(const char *, const char *)&quot;)
+   fputs := loadfunc(&quot;c&quot;, &quot;fputs&quot;, &quot;int fputs(const char *, FILE *)&quot;)
+   fclose := loadfunc(&quot;c&quot;, &quot;fclose&quot;, &quot;int fclose(FILE *)&quot;)
+   opendir := loadfunc(&quot;c&quot;, &quot;opendir&quot;, &quot;DIR *opendir(const char *)&quot;)
+   closedir := loadfunc(&quot;c&quot;, &quot;closedir&quot;, &quot;int closedir(DIR *)&quot;)
+
+   f := fopen(&quot;utr31.tmp&quot;, &quot;w&quot;) | stop(&quot;cannot open the file&quot;)
+   write(type(f), &quot; &quot;, image(f))
+   fputs(&quot;written from C\n&quot;, f)
+   fclose(f)
+   write(read(open(&quot;utr31.tmp&quot;)))
+   remove(&quot;utr31.tmp&quot;)
+
+   if not fopen(&quot;/no/such/directory/file&quot;, &quot;r&quot;) then
+      write(&quot;a NULL result fails&quot;)
+
+   d := opendir(&quot;.&quot;)
+   &amp;error := 1
+   if not fclose(d) then
+      write(&quot;error &quot;, &amp;errornumber, &quot;: &quot;, &amp;errortext)
+   closedir(d)
+end
+</code></pre>
+<pre><code class="language-text">external external(40)
+written from C
+a NULL result fails
+error 123: invalid type
+</code></pre>
+<p>
+The final call passes a 
+<code>DIR *</code>
+ to 
+<code>fclose()</code>
+, which is declared to take a 
+<code>FILE *</code>
+; the call is rejected before C is entered.
+</p>
+<p>
+Type names are compared textually. Unicon does not resolve typedef equivalences; a program that must pass one type as another declares the parameter 
+<code>void *</code>
+.
+</p>
+<p>
+Two external values holding the same address remain distinct values: 
+<code>===</code>
+ does not compare addresses.
+</p>
+<p>
+The pointed-to memory is managed by C. Unicon does not release it when the external value is collected; the program calls the library's own release function, as the example does with 
+<code>fclose()</code>
+.
+</p>
+<h3 id="sec-errors">
+4.5 Errors
+</h3>
+<p>
+An unusable prototype raises run-time error 205. 
+<code>&amp;errortext</code>
+ and the offending value both describe the defect. An argument of the wrong type, or out of range, raises the same error that a built-in function raises.
+</p>
+<pre><code class="language-unicon">procedure main()
+   local abs
+   every bad(&quot;int printf(...)&quot; |
+             &quot;struct tm localtime(const time_t *t)&quot; |
+             &quot;long double sqrtl(long double)&quot; |
+             &quot;int abs(int&quot;)
+   abs := loadfunc(&quot;c&quot;, &quot;abs&quot;, &quot;int abs(int)&quot;)
+   &amp;error := 1
+   abs(2 ^ 40) | write(&quot;error &quot;, &amp;errornumber, &quot;: &quot;, &amp;errortext, &quot;: &quot;,
+                       image(&amp;errorvalue))
+end
+
+# Try a prototype and show why loadfunc() does not take it.
+procedure bad(proto)
+   &amp;error := 1
+   loadfunc(&quot;c&quot;, &quot;abs&quot;, proto) |
+      write(&quot;error &quot;, &amp;errornumber, &quot;: &quot;, &amp;errorvalue)
+end
+</code></pre>
+<pre><code class="language-text">error 205: a parameter must come before ... (in int printf(...))
+error 205: a struct passed by value needs its layout: struct tm (in struct tm localtime(const time_t *t))
+error 205: long double is not supported (in long double sqrtl(long double))
+error 205: ) expected (in int abs(int)
+error 101: integer expected or out of range: 1099511627776
+</code></pre>
+<p>
+The prototype is checked before the library is opened, so an invalid prototype is reported whether or not the library exists.
+</p>
+<p>
+An uncaught error reports the cause in the termination message:
+</p>
+<pre><code class="language-text">Run-time error 205
+File e1.icn; Line 3
+a parameter must come before ... (in int printf(...))
+offending value: &quot;a parameter must...&quot;
+</code></pre>
+<p>
+A library that cannot be opened, or a function not found in it, raises error 216, as in the two-argument form, and a diagnostic naming both is written to standard error.
+</p>
+<h3 id="sec-libs">
+4.6 Library search
+</h3>
+<p>
+The first argument of 
+<code>loadfunc()</code>
+ is resolved in the following order, for both forms:
+</p>
+<ol start="1">
+<li>
+<p>
+as given, so that the system's loader applies its own search path;
+</p>
+</li>
+<li>
+<p>
+if it has no directory component, in the directory of the running program, where the C of a 
+<code>$C</code>
+ block is placed;
+</p>
+</li>
+<li>
+<p>
+as a bare name;
+</p>
+</li>
+<li>
+<p>
+in Unicon's 
+<code>plugins/lib</code>
+ directories.
+</p>
+</li>
+</ol>
+<p>
+A 
+<strong>
+bare name
+</strong>
+ has no directory and no suffix: 
+<code>&quot;m&quot;</code>
+, 
+<code>&quot;z&quot;</code>
+, 
+<code>&quot;sqlite3&quot;</code>
+. It denotes a system library, so the same program loads it on every platform. A bare name may contain dots, as in 
+<code>&quot;glib-2.0&quot;</code>
+.
+</p>
+<table>
+<caption>Resolution of a bare name such as &quot;z&quot;</caption>
+<thead>
+<tr>
+<th>
+Platform
+</th>
+<th>
+Candidates, in order
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+Linux, BSD
+</td>
+<td>
+<code>libz.so</code>
+; then the newest 
+<code>libz.so.N</code>
+ in the directories of 
+<code>LD_LIBRARY_PATH</code>
+, in the directory of the C library, and in 
+<code>/usr/local/lib</code>
+, 
+<code>/usr/lib64</code>
+, 
+<code>/lib64</code>
+, 
+<code>/usr/lib</code>
+ and 
+<code>/lib</code>
+</td>
+</tr>
+<tr>
+<td>
+Haiku
+</td>
+<td>
+as on Linux, with 
+<code>LIBRARY_PATH</code>
+ and 
+<code>/boot/system/non-packaged/lib</code>
+ and 
+<code>/boot/system/lib</code>
+</td>
+</tr>
+<tr>
+<td>
+macOS
+</td>
+<td>
+<code>libz.dylib</code>
+; then that name or the newest 
+<code>libz.N.dylib</code>
+ in the directories of 
+<code>DYLD_LIBRARY_PATH</code>
+, in 
+<code>$HOMEBREW_PREFIX/lib</code>
+, and in 
+<code>/opt/homebrew/lib</code>
+, 
+<code>/usr/local/lib</code>
+, 
+<code>/opt/local/lib</code>
+ and 
+<code>/usr/lib</code>
+</td>
+</tr>
+<tr>
+<td>
+Windows
+</td>
+<td>
+<code>z.dll</code>
+; 
+<code>libz.dll</code>
+; then the newest 
+<code>libz-N.dll</code>
+, and then the newest 
+<code>zN.dll</code>
+, in the directories of 
+<code>PATH</code>
+; 
+<code>&quot;z&quot;</code>
+ also matches 
+<code>zlib1.dll</code>
+, and 
+<code>&quot;c&quot;</code>
+ and 
+<code>&quot;m&quot;</code>
+ denote the C runtime used by Unicon, 
+<code>ucrtbase.dll</code>
+ or 
+<code>msvcrt.dll</code>
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+Versioned names are significant on Linux. 
+<code>libz.so</code>
+ belongs to the development package and is often absent, and 
+<code>libc.so</code>
+ and 
+<code>libm.so</code>
+ are linker scripts that cannot be loaded, so 
+<code>&quot;c&quot;</code>
+ resolves to 
+<code>libc.so.6</code>
+. Versions are compared numerically, component by component: 10 is newer than 9.
+</p>
+<p>
+Haiku provides the C library, the math library and POSIX threads in a single library, so 
+<code>&quot;c&quot;</code>
+, 
+<code>&quot;m&quot;</code>
+ and 
+<code>&quot;pthread&quot;</code>
+ all resolve to 
+<code>libroot.so</code>
+.
+</p>
+<p>
+Every opened library is cached under the requested name and reused without a further search. Libraries are never closed.
+</p>
+<p>
+The three-argument form does not call the library's 
+<code>init()</code>
+ function, which the two-argument form calls to pass the run-time system's entry points to the library.
+</p>
+<h3 id="sec-ffibuild">
+4.7 Builds with and without libffi
+</h3>
+<p>
+<code>configure</code>
+ locates libffi through pkg-config or in Homebrew's directories, and includes the interface when the library is found. Three options override this:
+</p>
+<pre><code class="language-sh">./configure --disable-ffi          # leave the interface out
+./configure --enable-ffi           # stop if libffi is missing
+./configure --with-libffi=DIR      # libffi installed under DIR
+</code></pre>
+<p>
+A thin build (
+<code>--enable-thin</code>
+) omits the interface unless 
+<code>--enable-ffi</code>
+ is given. The 
+<code>configure</code>
+ summary reports whether the interface is included.
+</p>
+<p>
+A program can test for the interface at run time or at translation time:
+</p>
+<pre><code class="language-unicon">if &amp;features == &quot;foreign function interface&quot; then ...
+
+$ifdef _FFI
+...
+$endif
+</code></pre>
+<p>
+In a build without libffi, 
+<code>loadfunc()</code>
+ with a prototype raises run-time error 121. All other features described here remain available: the two-argument 
+<code>loadfunc()</code>
+, arrays with C element types, arrays outside the block region, and 
+<code>$C</code>
+ blocks whose functions all use the loadfunc convention.
+</p>
+<p>
+Programs compiled by 
+<code>iconc</code>
+ link libffi, so the compiler packages depend on libffi's development files.
+</p>
+<h3 id="sec-errno">
+4.8 &amp;errno
+</h3>
+<p>
+After each call through a prototype, 
+<code>&amp;errno</code>
+ holds the value the function left in C's 
+<code>errno</code>
+, or 0 if it set none; 
+<code>errno</code>
+ is cleared immediately before the call. A call that fails, for example because of a NULL result, also sets it. In the interpreter the keyword is per thread; in a program compiled by 
+<code>iconc</code>
+ it is shared by all threads, as it is for the built-in functions that set it. As after a failed system call, a nonzero value also sets 
+<code>&amp;errortext</code>
+ to the system's message, and 
+<code>&amp;errornumber</code>
+ and 
+<code>&amp;errorvalue</code>
+ then fail.
+</p>
+<pre><code class="language-unicon">strtol := loadfunc(&quot;c&quot;, &quot;strtol&quot;,
+                   &quot;long strtol(const char *, void *, int)&quot;)
+n := strtol(&quot;99999999999999999999&quot;, &amp;null, 10)
+e := &amp;errno            # ERANGE: the number is too big for a long
+write(&amp;errortext)      # Numerical result out of range
+</code></pre>
+<p>
+Every call through a prototype overwrites 
+<code>&amp;errno</code>
+, so a program saves it before calling another C function, including one that only retrieves the value of 
+<code>ERANGE</code>
+ for comparison.
+</p>
+<h3 id="sec-free">
+4.9 Memory allocated by C
+</h3>
+<p>
+A 
+<code>char *</code>
+ result is copied into a string and the pointer is discarded. This is correct for a pointer into storage owned by the library, such as the result of 
+<code>getenv()</code>
+, and leaks memory that the caller must free, such as the result of 
+<code>strdup()</code>
+. Such a function is declared to return 
+<code>void *</code>
+, which retains the pointer as an external value. A one-line C function in a 
+<code>$C</code>
+ block reads the text, and the library's release function frees the memory:
+</p>
+<pre><code class="language-unicon">procedure main()
+   local p
+   p := strdup(&quot;hello&quot;)      # an external value
+   write(cstr(p))            # hello
+   free(p)
+end
+
+$C
+&quot;c&quot; { void *strdup(const char *), void free(void *) }
+char *cstr(void *p) { return p; }
+$Cend
+</code></pre>
+<p>
+<code>cstr()</code>
+ accepts any pointer, since its parameter is 
+<code>void *</code>
+, and its 
+<code>char *</code>
+ result is copied up to the first NUL. After 
+<code>free()</code>
+, the external value still holds the address; using it again is undefined, as in C.
+</p>
+<p>
+In practice the pointer is best confined to one procedure that returns a Unicon string, as 
+<code>getenv()</code>
+ does. 
+<code>realpath()</code>
+ is such a function: with NULL as its second argument, it returns the absolute path in memory that the caller must free, or NULL if the file does not exist. It is defined by POSIX; on Windows, 
+<code>_fullpath(NULL, name, 0)</code>
+ is equivalent.
+</p>
+<pre><code class="language-unicon">procedure main()
+   write(full_path(&quot;.&quot;))                   # /home/me/src
+   write(full_path(&quot;nowhere&quot;) | &quot;no such file&quot;)
+end
+
+# the pointer stays in here: copy the text, free the memory
+procedure full_path(name)
+   local p, s
+   p := realpath(name, &amp;null) | fail     # a NULL result fails
+   s := cstr(p)
+   free(p)
+   return s
+end
+
+$C
+#include &lt;stdlib.h&gt;
+&quot;c&quot; { void *realpath(const char *name, char *resolved),
+      void free(void *p) }
+char *cstr(void *p) { return p; }
+$Cend
+</code></pre>
+<p>
+Alternatively, the same operation can be written in C as a function in the loadfunc convention (
+<a href="utr31.html#sec-convention">section 7.3</a>
+). It copies the text into a Unicon string with 
+<code>alcstr()</code>
+, frees the memory and returns the string, so the pointer is never visible to the program:
+</p>
+<pre><code class="language-unicon">$C
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+int full_path(int argc, descriptor argv[])
+{
+   char *p, *s;
+   word n;
+   ArgString(1);
+   if ((p = realpath(StringVal(argv[1]), NULL)) == NULL)
+      Fail;
+   n = strlen(p);
+   s = alcstr(p, n);            /* a Unicon string */
+   free(p);
+   if (s == NULL)
+      Error(306);
+   RetAlcString(s, n);
+}
+$Cend
+</code></pre>
+<p>
+The first form expresses all C access through prototypes; the second performs the operation in a single call.
+</p>
+<h3 id="sec-varargs">
+4.10 Variable arguments
+</h3>
+<p>
+A prototype ending with 
+<code>...</code>
+ accepts any number of arguments after its declared parameters. Since C provides no type information for them, each argument's C type is determined by its value at the call:
+</p>
+<table>
+<caption>Arguments after the declared parameters</caption>
+<thead>
+<tr>
+<th>
+Unicon value
+</th>
+<th>
+C type
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+an integer within the range of 
+<code>int</code>
+</td>
+<td>
+<code>int</code>
+</td>
+</tr>
+<tr>
+<td>
+any other integer
+</td>
+<td>
+<code>long long</code>
+; error 101 if out of range
+</td>
+</tr>
+<tr>
+<td>
+a real
+</td>
+<td>
+<code>double</code>
+</td>
+</tr>
+<tr>
+<td>
+a string
+</td>
+<td>
+<code>char *</code>
+, a NUL-terminated copy
+</td>
+</tr>
+<tr>
+<td>
+<code>&amp;null</code>
+ or an external value
+</td>
+<td>
+a pointer (
+<code>&amp;null</code>
+ is NULL)
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+Any other value raises error 123. These are the types produced by C's default argument promotions, so the callee reads them with 
+<code>va_arg(ap, int)</code>
+, 
+<code>va_arg(ap, long long)</code>
+, 
+<code>va_arg(ap, double)</code>
+ and 
+<code>va_arg(ap, char *)</code>
+.
+</p>
+<pre><code class="language-unicon">printf := loadfunc(&quot;c&quot;, &quot;printf&quot;, &quot;int printf(const char *, ...)&quot;)
+printf(&quot;%d %lld %.2f %s\n&quot;, 3, 2^40, 2.5, &quot;text&quot;)
+</code></pre>
+<p>
+The type is determined by the value, not by the format string: 
+<code>printf(&quot;%f\n&quot;, 1)</code>
+ passes an 
+<code>int</code>
+ where 
+<code>printf()</code>
+ expects a 
+<code>double</code>
+, which is undefined behavior, as in C; 
+<code>1.0</code>
+ or 
+<code>[&quot;double&quot;, 1]</code>
+, described below, is correct. The string 
+<code>&quot;12&quot;</code>
+ is passed as a 
+<code>char *</code>
+, never as a number. Output written by C to 
+<code>stdout</code>
+ shares its buffer with 
+<code>write()</code>
+, so ordering is preserved. A call may pass at most 32 arguments in total; error 205 identifies the first argument beyond that limit.
+</p>
+<p>
+When an argument's natural type differs from the type C expects, a list 
+<code>[type, value]</code>
+ specifies it. The type is written as in a prototype, and the value is converted as for a parameter of that type, with C's default argument promotions applied: a 
+<code>float</code>
+ is passed as a 
+<code>double</code>
+, and an integer narrower than 
+<code>int</code>
+ as an 
+<code>int</code>
+. A pointer to a numeric type accepts an array or a list, which C may modify, so 
+<code>sscanf()</code>
+ is supported:
+</p>
+<pre><code class="language-unicon">sscanf := loadfunc(&quot;c&quot;, &quot;sscanf&quot;, &quot;int sscanf(const char *, const char *, ...)&quot;)
+n := array(1, 0, &quot;int&quot;)
+x := array(1, 0.0, &quot;double&quot;)
+sscanf(&quot;12 3.5&quot;, &quot;%d %lf&quot;, [&quot;int *&quot;, n], [&quot;double *&quot;, x])
+write(n[1], &quot; &quot;, x[1])
+</code></pre>
+<p>
+writes 
+<code>12 3.5</code>
+. 
+<code>[&quot;double&quot;, 1]</code>
+ passes 
+<code>1.0</code>
+, 
+<code>[&quot;long&quot;, 5]</code>
+ passes a 
+<code>long</code>
+ for 
+<code>%ld</code>
+ on every platform, 
+<code>[&quot;unsigned&quot;, 4294967295]</code>
+ passes an 
+<code>unsigned int</code>
+ for 
+<code>%u</code>
+, and 
+<code>[&quot;struct tm *&quot;, p]</code>
+ verifies that the external value 
+<code>p</code>
+ is a 
+<code>struct tm *</code>
+. A type other than a numeric, string or pointer type, such as a struct, raises error 205, as does a type that cannot be parsed; a value out of range raises error 101 or 102. The notation follows Brian Tiffin's 
+<code>uniffi</code>
+ (
+<a href="utr31.html#sec-motivation">section 2</a>
+), which wrote it 
+<code>[value, TYPE]</code>
+; here the type comes first, as in a C cast.
+</p>
+<h3 id="sec-structs">
+4.11 Structures
+</h3>
+<p>
+A C struct maps to a Unicon record. The struct's layout follows the prototype, separated by 
+<code>;</code>
+:
+</p>
+<pre><code class="language-unicon">record point(x, y)
+
+procedure main()
+   norm := loadfunc(&quot;./geo.so&quot;, &quot;norm&quot;,
+                    &quot;double norm(struct point p); &quot; ||
+                    &quot;struct point = 16 8 {double x 0 8, double y 8 8}&quot;)
+   write(norm(point(3, 4)))
+end
+</code></pre>
+<p>
+writes 
+<code>5.0</code>
+. The layout gives the struct's size and alignment, followed by each field's C type, name, offset and size, as reported by 
+<code>sizeof</code>
+, 
+<code>_Alignof</code>
+ and 
+<code>offsetof</code>
+. A hand-written layout is valid for a single ABI only; a 
+<code>$C</code>
+ block derives it from the C header (
+<a href="utr31.html#sec-structlines">section 7.5</a>
+), which is the recommended method. A prototype may specify several layouts, each after its own 
+<code>;</code>
+.
+</p>
+<p>
+The record type is the one named after the struct, or after the name following 
+<code>as</code>
+ in 
+<code>struct point as pt = ...</code>
+. Record fields are matched to struct fields by name:
+</p>
+<ul>
+<li>
+<p>
+A 
+<code>&amp;null</code>
+ field is passed as 0, or NULL for a pointer, as is any struct field the layout omits. Changes made by C to such a field are not visible.
+</p>
+</li>
+<li>
+<p>
+A numeric field accepts the values accepted by a numeric parameter of its type (error 101 or 102). A 
+<code>char *</code>
+ field is a string, copied for C and read back up to its first NUL, or 
+<code>&amp;null</code>
+ for NULL. A 
+<code>char</code>
+ 
+<em>
+name
+</em>
+ 
+<code>[]</code>
+ field holds a string that must fit with its terminating NUL (error 205 otherwise). Any other pointer field is an external value; a pointer field that C does not modify retains its external value.
+</p>
+</li>
+<li>
+<p>
+A layout cannot describe a nested struct, an array other than a 
+<code>char</code>
+ array, a union or a bit-field.
+</p>
+</li>
+</ul>
+<p>
+A parameter declared as a pointer to the struct accepts the record, which is copied into a C struct for the call and copied back afterwards unless the parameter is 
+<code>const</code>
+. It also accepts an external value of the struct's type, passed unchanged, and 
+<code>&amp;null</code>
+, passed as NULL.
+</p>
+<p>
+A parameter of the struct type itself accepts the record, or 
+<code>&amp;null</code>
+ for a zero-initialized struct, and is not copied back. libffi must reproduce the C compiler's layout, so the layout of a struct passed by value must list every field; an incomplete layout raises error 205, 
+<code>a struct passed by value must list all its fields</code>
+.
+</p>
+<p>
+A struct result, or a pointer-to-struct result, is a new record; a NULL result fails. Its type is the program's record of that name if the record declares every field of the layout, and otherwise a record type of that name created at run time, which 
+<code>type()</code>
+ and field references treat identically. A result such as that of 
+<code>localtime()</code>
+ is copied into the record immediately. A pointer that the program must retain, for example to release it later, is declared without a layout and is then an external value.
+</p>
+<h3 id="sec-callbacks">
+4.12 Pointers to functions
+</h3>
+<p>
+A parameter of pointer-to-function type accepts a Unicon procedure, which C then calls through the pointer. The following program sorts with 
+<code>qsort()</code>
+ from the C library and a Unicon comparison procedure:
+</p>
+<pre><code class="language-unicon">$C
+&quot;c&quot; {
+   void qsort(int base[], size_t n, size_t size,
+              int (*cmp)(const int *a, const int *b))
+}
+$Cend
+
+procedure main()
+   L := [31, 4, 15, 9, 26, 5]
+   qsort(L, *L, 4, by_last_digit)     # 4 is sizeof(int)
+   every writes(!L, &quot; &quot;)
+   write()
+end
+
+# by last digit, then by value
+procedure by_last_digit(a, b)
+   return 0 ~= (a % 10 - b % 10) | a - b
+end
+</code></pre>
+<p>
+writes 
+<code>31 4 5 15 26 9</code>
+. The parameter is declared as in C, 
+<code>T (*name)(params)</code>
+ or the equivalent 
+<code>T name(params)</code>
+; names are optional. Its result and parameters may use the types of 
+<a href="utr31.html#sec-protos">section 4.2</a>
+, except that it cannot declare 
+<code>...</code>
+ or another pointer to a function, and cannot return an array. These raise error 205, as does a function returning a pointer to a function.
+</p>
+<p>
+The argument is a procedure, 
+<code>&amp;null</code>
+ for NULL, or an external value, passed unchanged. Any other value raises error 106.
+</p>
+<p>
+On each call from C, C's arguments are converted to Unicon values as results are (
+<a href="utr31.html#sec-types">section 4.3</a>
+), with two differences: a pointer to a number is passed as the number it points to, as for 
+<code>qsort()</code>
+ above, and a NULL pointer is passed as 
+<code>&amp;null</code>
+. A struct passed by pointer is a record; when the procedure returns, the record's fields are written back to C's struct unless the parameter is 
+<code>const</code>
+. A field left 
+<code>&amp;null</code>
+ retains C's value.
+</p>
+<p>
+The procedure's result is converted for C as an argument of the function's result type would be. A string or struct pointer created for C remains valid until the call that passed the procedure returns. A procedure for a 
+<code>void</code>
+ function may fail; failure of any other procedure ends the call with error 205, 
+<code>a procedure that C called failed:</code>
+ followed by the procedure's name. A result of the wrong type raises error 101, 102, 103, 107 or 123, as for an argument. A run-time error in the procedure terminates the program or, under 
+<code>&amp;error</code>
+, is converted to failure at the point of the error, as elsewhere. After an error, further calls from C through the pointer return zero immediately, and the error is raised when C returns.
+</p>
+<p>
+The pointer is valid only until the call returns, and only on the calling thread; C must not retain it. A call through the pointer from another thread returns zero, and the outer call ends with error 205, 
+<code>C called a procedure from another thread:</code>
+ followed by the procedure's name. A build without concurrent threads does not make this check, and there C must not call through the pointer from another thread. A procedure called from C may itself call C with a procedure, to any depth, and 
+<code>errno</code>
+ is preserved across the callback.
+</p>
+<p>
+The thread, which is outside the run-time system for the duration of the call (
+<a href="utr33.html#sec-threads">section 6</a>
+), re-enters it while the procedure runs and leaves it again when the procedure returns to C.
+</p>
+<h2 id="sec-arrays">
+5. Arrays
+</h2>
+<p>
+C libraries operate on buffers of numbers. 
+<code>array(n, x)</code>
+ creates a list whose elements are stored contiguously as machine words (for an integer 
+<code>x</code>
+) or doubles (for a real 
+<code>x</code>
+). It behaves as a list, and is converted to an ordinary list when a value of another type is stored in it or when its size changes. This section describes how such arrays are shared with C without copying.
+</p>
+<h3 id="5-1-arrays-created-by-array">
+5.1 Arrays created by array()
+</h3>
+<p>
+An array created by 
+<code>array()</code>
+ is allocated outside the block region, regardless of its size. Its storage is obtained from 
+<code>malloc()</code>
+ and has a fixed address for its whole lifetime. The collector marks it in place and frees it when it becomes unreachable (
+<a href="utr31.html#sec-offheap">section 5.4</a>
+).
+</p>
+<p>
+Arrays created by other means reside in the block region and move like other blocks: 
+<code>list(n, 0)</code>
+, 
+<code>list(n, 0.0)</code>
+, 
+<code>list(L)</code>
+ of numbers, and the sections, copies and results of operations on arrays. A program that requires an array to which C can retain a pointer must create it with 
+<code>array()</code>
+.
+</p>
+<p>
+The placement is not observable from Unicon, except that collections do not copy such arrays. An array created by 
+<code>array()</code>
+ is still converted to a list when required, unless it has a C element type, in which case such an operation raises error 220 (
+<a href="utr31.html#sec-typed">section 5.2</a>
+).
+</p>
+<h3 id="sec-typed">
+5.2 Arrays with a C element type
+</h3>
+<p>
+<code>array(n, x, ctype)</code>
+ creates an array of 
+<code>n</code>
+ elements with initial value 
+<code>x</code>
+, each stored as the C numeric type named by the string 
+<code>ctype</code>
+: 
+<code>&quot;uint8_t&quot;</code>
+, 
+<code>&quot;int16_t&quot;</code>
+, 
+<code>&quot;unsigned short&quot;</code>
+, 
+<code>&quot;float&quot;</code>
+, 
+<code>&quot;double&quot;</code>
+, or any other integer or floating type accepted in a prototype. A non-numeric type raises error 205.
+</p>
+<pre><code class="language-unicon">procedure main()
+   local a, b
+   a := array(4, 250, &quot;uint8_t&quot;)
+   a[2] := 7
+   every writes(&quot; &quot;, !a)
+   write(&quot;   &quot;, type(a), &quot; of &quot;, *a)
+
+   &amp;error := 3
+   (a[1] := 256) | write(&quot;a[1] := 256: error &quot;, &amp;errornumber, &quot;, &quot;, &amp;errortext)
+   (a[1] := &quot;x&quot;) | write(&quot;a[1] := \&quot;x\&quot;: error &quot;, &amp;errornumber)
+   put(a, 1)     | write(&quot;put(a, 1): error &quot;, &amp;errornumber, &quot;, &quot;, &amp;errortext)
+   &amp;error := 0
+
+   b := a[2:4]                    # a section keeps the element type
+   &amp;error := 1
+   (b[1] := -1) | write(&quot;b[1] := -1: error &quot;, &amp;errornumber)
+
+   b := a ||| a                   # a concatenation is an ordinary list
+   put(b, &quot;anything&quot;)
+   write(*b, &quot; elements in the list&quot;)
+
+   a := array(2, 18446744073709551615, &quot;uint64_t&quot;)
+   write(a[1])
+   a := array(3, 0.1, &quot;float&quot;)
+   write(a[1])
+end
+</code></pre>
+<pre><code class="language-text"> 250 7 250 250   list of 4
+a[1] := 256: error 101, integer expected or out of range
+a[1] := &quot;x&quot;: error 101
+put(a, 1): error 220, array in use by C or typed array cannot become a list
+b[1] := -1: error 101
+9 elements in the list
+18446744073709551615
+0.1000000014901161
+</code></pre>
+<p>
+The semantics are:
+</p>
+<ul>
+<li>
+<p>
+Each element occupies the size of its C type; an array of one million 
+<code>uint8_t</code>
+ elements occupies one megabyte.
+</p>
+</li>
+<li>
+<p>
+An element reads as an integer or a real. A 
+<code>float</code>
+ element reads as a real with the exact value of the 
+<code>float</code>
+, as the last line shows.
+</p>
+</li>
+<li>
+<p>
+Every store is checked. A value that is not a number of the element type, or is out of range, raises error 101, or 102 for 
+<code>float</code>
+ and 
+<code>double</code>
+. 
+<code>_Bool</code>
+ accepts 0 and 1.
+</p>
+</li>
+<li>
+<p>
+The array is never converted to a list. 
+<code>put()</code>
+, 
+<code>push()</code>
+, 
+<code>get()</code>
+, 
+<code>pop()</code>
+, 
+<code>pull()</code>
+ and any other operation that would change its size or representation raise error 220.
+</p>
+</li>
+<li>
+<p>
+Sections and 
+<code>copy()</code>
+ preserve the element type. Operations that construct a new list from the elements, such as 
+<code>|||</code>
+, 
+<code>repl()</code>
+ and 
+<code>sort()</code>
+, produce ordinary lists.
+</p>
+</li>
+<li>
+<p>
+The array is allocated outside the block region, regardless of its size, and never moves.
+</p>
+</li>
+</ul>
+<p>
+The last rule motivates the preceding one: C may retain a pointer to the elements of such an array, so the elements must keep both their address and their representation. An array created with an explicit type is always a typed array, even for 
+<code>&quot;double&quot;</code>
+ and 
+<code>&quot;int64_t&quot;</code>
+, whose layout matches a plain array; thus 
+<code>array(n, 0.0, &quot;double&quot;)</code>
+ creates doubles to which C may retain a pointer.
+</p>
+<p>
+<code>type()</code>
+ of any array is 
+<code>&quot;list&quot;</code>
+.
+</p>
+<h3 id="sec-arrayargs">
+5.3 Arrays as arguments
+</h3>
+<p>
+A parameter 
+<code>T *</code>
+ or 
+<code>T[]</code>
+ of a numeric type accepts a list or an array. Whether C operates on the Unicon data or on a copy depends on the argument.
+</p>
+<p>
+<strong>
+In place.
+</strong>
+ For an array made by 
+<code>array()</code>
+, C receives the address of the elements themselves when their representation matches the parameter:
+</p>
+<ul>
+<li>
+<p>
+a plain array of reals for 
+<code>double</code>
+;
+</p>
+</li>
+<li>
+<p>
+a plain array of integers for a 64-bit integer type, signed or unsigned (on a 64-bit build);
+</p>
+</li>
+<li>
+<p>
+a typed array for a parameter of the same size and kind: both floating, or both integer with the same signedness. 
+<code>_Bool</code>
+ matches only 
+<code>_Bool</code>
+.
+</p>
+</li>
+</ul>
+<p>
+Nothing is copied, and C's modifications are visible in the array when the call returns.
+</p>
+<p>
+<strong>
+Copied.
+</strong>
+ Otherwise the elements are converted, one at a time, into a temporary C array, each checked as an argument of type 
+<code>T</code>
+. After the call the C array is converted back into the original list or array, unless the parameter is 
+<code>const</code>
+. This applies to every list, and to arrays whose element type differs from the parameter's.
+</p>
+<pre><code class="language-unicon">procedure main()
+   local getloadavg, frexp, qsort_r, memset, load, e, L, bytes
+   getloadavg := loadfunc(&quot;c&quot;, &quot;getloadavg&quot;, &quot;int getloadavg(double avg[], int n)&quot;)
+   frexp := loadfunc(&quot;m&quot;, &quot;frexp&quot;, &quot;double frexp(double x, int *exp)&quot;)
+   memset := loadfunc(&quot;c&quot;, &quot;memset&quot;, &quot;void *memset(uint8_t *s, int c, size_t n)&quot;)
+
+   # an array of doubles goes to C in place
+   load := array(3, 0.0)
+   if getloadavg(load, 3) = 3 then
+      write(&quot;load averages: &quot;, *load, &quot; reals&quot;)
+
+   # a list is copied in, and copied back after the call
+   e := [0]
+   write(frexp(48.0, e), &quot; * 2^&quot;, e[1])
+
+   # an array with a C element type, filled by C in place
+   bytes := array(8, 0, &quot;uint8_t&quot;)
+   memset(bytes, 255, 4)
+   every writes(&quot; &quot;, !bytes)
+   write()
+end
+</code></pre>
+<pre><code class="language-text">load averages: 3 reals
+0.75 * 2^6
+ 255 255 255 255 0 0 0 0
+</code></pre>
+<p>
+The second call shows the idiom for a C function that returns a number through a pointer: a list or array of one element.
+</p>
+<p>
+Copying back has four consequences:
+</p>
+<ul>
+<li>
+<p>
+A list's elements become numbers of the C type. The list 
+<code>[1.5, 2, &quot;3.5&quot;]</code>
+ passed for 
+<code>double[]</code>
+ holds three reals after the call.
+</p>
+</li>
+<li>
+<p>
+A value written by C that is out of range for the element type of a typed array raises error 101 or 102 after the call.
+</p>
+</li>
+<li>
+<p>
+A plain array of integers passed for 
+<code>double[]</code>
+ or 
+<code>float[]</code>
+ accepts only integral values on return: 2.5 from C raises error 101 after the call. An array of reals should be passed for a floating-point parameter.
+</p>
+</li>
+<li>
+<p>
+A list or array passed for two parameters of the same call is copied twice, and C sees two distinct arrays.
+</p>
+</li>
+</ul>
+<p>
+Unicon knows the length of the array it passes, but C does not, and C's accesses are not bounds-checked. The program is responsible for passing the length, as most C functions require.
+</p>
+<h3 id="sec-offheap">
+5.4 Arrays outside the block region and the collector
+</h3>
+<p>
+Blocks in the block region move when the region is collected. Array blocks created by 
+<code>array()</code>
+, and all typed array blocks, are allocated outside it with 
+<code>malloc()</code>
+. The list header that refers to such an array block remains in the block region; only the element block is outside.
+</p>
+<p>
+A registry records every array block outside the region. It is an open-addressing hash table of block addresses, kept at most half full, together with the lowest and highest registered addresses, so that most pointers are excluded by two comparisons.
+</p>
+<p>
+The collector treats a registered block as it treats a block in a region not being collected: it marks the block in place and traces the pointers it contains. After marking, the sweep of the registry frees every unmarked block and clears the marks of the remainder.
+</p>
+<p>
+Only references from Unicon keep an array alive. A pointer that C retains does not: the collector frees an unreachable array even if C still holds a pointer to its elements, and the memory may then be reused. A program must therefore keep such an array reachable for as long as C may use it (
+<a href="utr32.html#sec-examples">section 8.5</a>
+).
+</p>
+<p>
+Allocating outside the block region does not fill the region, so it would never cause a collection by itself. The run-time system therefore counts the bytes allocated outside the region since the last collection, and treats them as if they had been allocated in it: when a new array would raise that count above the size of the current block region, a collection runs first. A program that repeatedly creates and discards arrays with 
+<code>array()</code>
+ thus collects at approximately the same rate as one that allocates the same arrays in the region.
+</p>
+<p>
+If 
+<code>malloc()</code>
+ fails, the program terminates with error 307, as when the block region cannot be expanded.
+</p>
+<h2 id="sec-threads">
+6. Other threads during a call
+</h2>
+<p>
+In a multithreaded program, a collection waits until every running thread reaches a safe point. A thread executing a C function is not at a safe point; if it were counted as running, a C call lasting one second would delay every thread that needs a collection by one second.
+</p>
+<p>
+A call through a prototype therefore removes the thread from the set of running threads for the duration of the call, as the run-time system does around its own blocking system calls, and the other threads continue to run and collect.
+</p>
+<pre><code class="language-unicon"># Collect while another thread sleeps for half a second in C.
+procedure main()
+   local nap, t, t0
+   nap := loadfunc(&quot;c&quot;, &quot;usleep&quot;, &quot;int usleep(unsigned int usec)&quot;)
+   t := thread nap(500000)
+   delay(50)
+   t0 := ms()
+   collect()
+   write(&quot;collect() waited &quot;, if ms() - t0 &lt; 100 then &quot;under&quot; else &quot;over&quot;,
+         &quot; 100 ms&quot;)
+   wait(t)
+end
+
+procedure ms()
+   local t
+   t := gettimeofday()
+   return t.sec * 1000 + t.usec / 1000
+end
+</code></pre>
+<pre><code class="language-text">collect() waited under 100 ms
+</code></pre>
+<p>
+This is safe because C holds no reference into the heap while it runs. Strings are copied to C memory, pointers refer to C memory, and the result is constructed only after the thread re-enters the run-time system. Blocks in the block region may move during the call, so arrays are passed as follows:
+</p>
+<ul>
+<li>
+<p>
+An array created by 
+<code>array()</code>
+ whose element type matches is passed in place and 
+<em>
+held
+</em>
+ for the duration of the call: it cannot be freed or converted to a list. An attempt by another thread to convert a held array to a list, for example with 
+<code>put()</code>
+, raises error 220. The hold is released when the call returns. If another thread is already converting the array to a list when the call begins, C receives the previous array, which remains valid until the call ends; C's modifications to it are discarded.
+</p>
+</li>
+<li>
+<p>
+An array created by 
+<code>list()</code>
+ with a matching element type is copied, and copied back after the call.
+</p>
+</li>
+<li>
+<p>
+Lists, and arrays of another element type, are copied as usual.
+</p>
+</li>
+<li>
+<p>
+A record passed for a struct parameter is copied into a C struct and copied back after the call (
+<a href="utr31.html#sec-structs">section 4.11</a>
+).
+</p>
+</li>
+</ul>
+<p>
+Data passed to C in quantity should therefore be created with 
+<code>array()</code>
+.
+</p>
+<p>
+Leaving and re-entering the run-time system is inexpensive: two million calls to 
+<code>abs()</code>
+ take the same time either way.
+</p>
+<p>
+A function in the loadfunc convention (
+<a href="utr31.html#sec-convention">section 7.3</a>
+) operates on Unicon values directly, so its thread remains in the run-time system. During a long operation that uses no Unicon value, such as waiting on a device, it may leave the run-time system with two 
+<code>icall.h</code>
+ macros:
+</p>
+<pre><code class="language-c">int send_out(int argc, descriptor argv[])
+{
+   long n;
+   char *buf;
+   ArgString(1);
+   n = StringLen(argv[1]);
+   if ((buf = malloc(n)) == NULL)
+      Error(305);
+   memcpy(buf, StringAddr(argv[1]), n);  /* the bytes, not a pointer */
+   LeaveRuntime();
+   send_to_device(buf, n);   /* no Unicon values in here */
+   EnterRuntime();
+   free(buf);
+   RetArg(1);                /* argv[1] is where the string is now */
+}
+</code></pre>
+<p>
+Between the two macros, the function must not use any descriptor, string or block, or call any 
+<code>icall.h</code>
+ facility, since a collection may move or free them. This includes a 
+<code>char *</code>
+ obtained from 
+<code>StringAddr()</code>
+ or 
+<code>StringVal()</code>
+, which points into the string region; the function therefore copies the bytes. After 
+<code>EnterRuntime()</code>
+ it reloads its arguments from 
+<code>argv</code>
+, which the collector keeps current.
+</p>
+<p>
+A nested 
+<code>LeaveRuntime()</code>
+ has no effect, and a function that returns without 
+<code>EnterRuntime()</code>
+, for example through 
+<code>Fail</code>
+ or 
+<code>Error()</code>
+, re-enters the run-time system on return. In a function bound through a C prototype the thread is already outside the run-time system, so both macros have no effect.
+</p>
+<h2 id="sec-cblocks">
+7. $C blocks and inline C
+</h2>
+<p>
+A 
+<code>$C</code>
+ ... 
+<code>$Cend</code>
+ block appears at the level of a program's declarations. It contains two kinds of content, in any order: declarations of library functions, and C source.
+</p>
+<pre><code class="language-unicon">$C
+#include &lt;ctype.h&gt;
+#include &lt;stdint.h&gt;
+#include &lt;string.h&gt;
+
+&quot;m&quot; { double cbrt(double), double hypot(double x, double y) as dist }
+
+static int vowel(int c) { return strchr(&quot;aeiou&quot;, tolower(c)) != NULL; }
+
+/* a C function: bound by its own header */
+int vowels(const char *s)
+{
+   int n = 0;
+   for (; *s; s++) n += vowel(*s);
+   return n;
+}
+
+/* an array parameter: C writes into the Unicon array */
+void squares(int32_t v[], int n)
+{
+   int i;
+   for (i = 0; i &lt; n; i++) v[i] = i * i;
+}
+
+/* the loadfunc convention: C that works on Unicon values */
+int count(int argc, descriptor argv[])
+{
+   RetInteger(argc);
+}
+$Cend
+
+procedure main()
+   local a
+   write(cbrt(27.0), &quot; &quot;, dist(3, 4))
+   write(vowels(&quot;Unicon calls C&quot;))
+   a := array(6, 0, &quot;int32_t&quot;)
+   squares(a, *a)
+   every writes(&quot; &quot;, !a)
+   write()
+   write(count(1, &quot;two&quot;, 3.0))
+end
+</code></pre>
+<pre><code class="language-text">3.0 5.0
+4
+ 0 1 4 9 16 25
+3
+</code></pre>
+<h3 id="sec-declare">
+7.1 Declaring library functions
+</h3>
+<p>
+A line of the form
+</p>
+<pre><code class="language-text">library { prototype, prototype as name, ... }
+</code></pre>
+<p>
+declares functions in a shared library. Each becomes a Unicon procedure named after the function, or after the name following 
+<code>as</code>
+. 
+<code>as</code>
+ serves C names that would shadow a Unicon function or that are Unicon reserved words. The braces may span several lines.
+</p>
+<p>
+<code>getenv()</code>
+ and 
+<code>abs()</code>
+ are Unicon functions, and 
+<code>link</code>
+ is a reserved word, so a program that requires the C library's versions binds them under other names, or binds them with 
+<code>loadfunc()</code>
+ to local variables, which hide the built-in functions within the procedure, as in the first example of 
+<a href="utr31.html#sec-use">section 4</a>
+:
+</p>
+<pre><code class="language-unicon">procedure main()
+   write(getenv(&quot;HOME&quot;))      # Unicon's getenv()
+   write(cgetenv(&quot;HOME&quot;))     # the C library's
+   write(cabs(-7))            # 7
+   hardlink(&quot;notes.txt&quot;, &quot;notes-link.txt&quot;) = 0 |
+      stop(&quot;cannot link notes.txt&quot;)
+end
+
+$C
+&quot;c&quot; {
+   char *getenv(const char *name) as cgetenv,
+   int abs(int n) as cabs,
+   int link(const char *old, const char *new) as hardlink
+}
+$Cend
+</code></pre>
+<p>
+Without 
+<code>as</code>
+, the declaration of 
+<code>abs</code>
+ shadows Unicon's 
+<code>abs()</code>
+ throughout the program, without a warning:
+</p>
+<pre><code class="language-unicon">procedure main()
+   write(abs(-2.5))           # 2, not 2.5: C's abs() takes an int
+end
+
+$C
+&quot;c&quot; { int abs(int n) }
+$Cend
+</code></pre>
+<p>
+A reserved word without 
+<code>as</code>
+ is rejected at translation time. 
+<code>&quot;c&quot; { int link(const char *old, const char *new) }</code>
+ produces
+</p>
+<pre><code class="language-text">File links.icn; Line 4 # $C: the C function link has the name of a Unicon reserved word; give it another with &quot;as name&quot;
+</code></pre>
+<p>
+A library name containing a directory or a suffix is written unquoted: 
+<code>./mylib.so { ... }</code>
+. A bare name is quoted: 
+<code>&quot;m&quot; { ... }</code>
+. Any name may be quoted.
+</p>
+<p>
+The preprocessor does not interpret the prototypes. It extracts the function name from each and emits a procedure that calls 
+<code>loadfunc()</code>
+ with the library, the name and the prototype text. The declaration of 
+<code>dist</code>
+ in the example expands to the following procedure, shown here on several lines:
+</p>
+<pre><code class="language-unicon">invocable &quot;dist&quot;
+procedure dist(__a[]); static __f; local __t;
+   initial { __t := 1
+      __f := loadfunc(&quot;m&quot;, &quot;hypot&quot;, &quot;double hypot(double x, double y)&quot;) }
+   if /__t then
+      /__f := loadfunc(&quot;m&quot;, &quot;hypot&quot;, &quot;double hypot(double x, double y)&quot;)
+   if *__a = 1 &amp; __a[1] === dist then return \__f
+   return (\__f | fail) ! __a; end
+</code></pre>
+<p>
+The library is therefore opened at the first call, not at program start. A program that never calls the function never requires the library, and an invalid prototype is reported as a run-time error at the first call. The 
+<code>initial</code>
+ clause ensures that threads calling the function concurrently for the first time wait for a single load. Under error conversion the call fails, and each subsequent call retries the load and reports the error again.
+</p>
+<p>
+The procedure is invocable, so 
+<code>proc()</code>
+ finds it by name and the linker keeps it even when no call in the program names it. Called with itself as its only argument, it produces the bound C function instead of calling it; the runtime uses this to call C functions directly, as for random engines written in C (UTR 32).
+</p>
+<h3 id="sec-csource">
+7.2 C functions in the source
+</h3>
+<p>
+Everything in a block that is not a library declaration is C. Each function defined there that is not 
+<code>static</code>
+ becomes a procedure, bound through its own declaration. 
+<code>static</code>
+ functions, variables, types, and 
+<code>#include</code>
+ and 
+<code>#define</code>
+ lines are visible only to C. A function defined in more than one branch of 
+<code>#if</code>
+ is bound once when its parameters are the same in each branch; otherwise the translator reports it.
+</p>
+<p>
+Parameters and results follow 
+<a href="utr31.html#sec-types">section 4.3</a>
+, because the binding is an ordinary 
+<code>loadfunc()</code>
+ call with the function's declaration as the prototype. A function whose declaration the prototype parser does not accept, such as one with a 
+<code>union</code>
+ parameter passed by value, compiles, but its first call from Unicon raises error 205. Such a function should be declared 
+<code>static</code>
+ if it is used only from C.
+</p>
+<p>
+The C code sees only the headers it includes. The types of 
+<code>&lt;stdint.h&gt;</code>
+ are known to the prototype parser but not to the C compiler unless the C includes that header. All the C of one source file is compiled as one unit, in source order (
+<a href="utr31.html#sec-howbuilt">section 7.6</a>
+), so a header included in one block is visible in the blocks that follow it.
+</p>
+<p>
+<code>#include &quot;file&quot;</code>
+ searches the directory of the Unicon source file.
+</p>
+<p>
+A C function named after a Unicon reserved word, such as 
+<code>next</code>
+ or 
+<code>end</code>
+, cannot become a procedure, and the translator reports an error. Such a function can be declared 
+<code>static</code>
+ and called from another function, or, for a library function, bound under another name with 
+<code>as</code>
+ (
+<a href="utr31.html#sec-declare">section 7.1</a>
+). The block
+</p>
+<pre><code class="language-unicon">$C
+int next(int n) { return n + 1; }
+$Cend
+</code></pre>
+<p>
+is rejected with
+</p>
+<pre><code class="language-text">File count.icn; Line 2 # $C: the C function next has the name of a Unicon reserved word; make it static and call it from another
+</code></pre>
+<p>
+whereas the following is accepted, and 
+<code>next_of(41)</code>
+ returns 42 in Unicon:
+</p>
+<pre><code class="language-unicon">$C
+static int next(int n) { return n + 1; }
+int next_of(int n) { return next(n); }
+$Cend
+</code></pre>
+<p>
+Because the directives are processed by the preprocessor, and expanding a block into procedures involves no compilation, tools that only preprocess a program, including the language server, see the generated procedures.
+</p>
+<h3 id="sec-convention">
+7.3 The loadfunc convention
+</h3>
+<p>
+A function defined as
+</p>
+<pre><code class="language-c">int f(int argc, descriptor argv[])
+</code></pre>
+<p>
+(or with 
+<code>descriptor *argv</code>
+ or 
+<code>dptr argv</code>
+) is bound with the two-argument 
+<code>loadfunc()</code>
+. It receives Unicon descriptors and uses the macros of 
+<code>icall.h</code>
+, which the translator includes ahead of the file's C when any function requires it. 
+<code>count()</code>
+ in the example above is such a function.
+</p>
+<p>
+This convention covers what the prototype layer cannot express: a function that takes a variable number of arguments, takes or returns a list, fails, or raises a Unicon run-time error. 
+<code>icall.h</code>
+ is installed with Unicon, and its 
+<code>IListVal</code>
+ and 
+<code>RListVal</code>
+ macros accept typed arrays as well as lists and plain arrays. Its 
+<code>LeaveRuntime()</code>
+ and 
+<code>EnterRuntime()</code>
+ macros allow other threads to collect during a long wait (
+<a href="utr33.html#sec-threads">section 6</a>
+).
+</p>
+<h3 id="sec-cfiles">
+7.4 C files in $include
+</h3>
+<p>
+<code>$include</code>
+ determines the language from the file name's extension: a file ending in 
+<code>.c</code>
+ or 
+<code>.h</code>
+ is C. No new directive is required, and the file's content is not inspected to determine its language.
+</p>
+<p>
+<code>$include &quot;file.c&quot;</code>
+ reads a C file as if its text appeared in a 
+<code>$C</code>
+ block at that line: each non-
+<code>static</code>
+ function becomes a procedure, and the file is compiled with the program's other C.
+</p>
+<p>
+<code>$include &quot;file.h&quot;</code>
+ defines the header's constants. Each 
+<code>#define</code>
+ whose value is a single literal (an integer in any C base, a real, a string or a character) or a previously defined constant, and each 
+<code>enum</code>
+ member, becomes a symbol as if by 
+<code>$define</code>
+. A character constant becomes its code. A name already defined by the program keeps the program's value, so a program can override a header's constants. A later 
+<code>#define</code>
+ of a name replaces the earlier one, 
+<code>#undef</code>
+ removes it, and a name that is a Unicon reserved word is skipped. Only the named header is read, not the headers it includes, and conditional sections under 
+<code>#if</code>
+, 
+<code>#ifdef</code>
+ or 
+<code>#ifndef</code>
+ are skipped, except the header's include guard, because the translator cannot determine which branch the C compiler would take. Expressions such as 
+<code>(A + 1)</code>
+, casts and function-like macros are also skipped, as is an enum member whose value is one of these, together with the following members up to the next one with a literal value. A system header such as 
+<code>&lt;sys/types.h&gt;</code>
+ defines most of its contents in the headers it includes and under conditions, so 
+<code>$include</code>
+ of it yields few symbols; C code obtains its types with 
+<code>#include</code>
+ in a 
+<code>$C</code>
+ block.
+</p>
+<p>
+When a 
+<code>.c</code>
+ file of the same name accompanies the header, the header is treated as the interface of a C module: each function prototype in it becomes a procedure, and the 
+<code>.c</code>
+ file is compiled into the program's library. Functions of the 
+<code>.c</code>
+ file not declared in the header are not bound. A header without a corresponding 
+<code>.c</code>
+ file yields only its constants, so a library's installed header can be read for them. The header is searched for in the directory of the source file, then in the 
+<code>$include</code>
+ search path, then in 
+<code>CPATH</code>
+, 
+<code>C_INCLUDE_PATH</code>
+ and the standard include directories.
+</p>
+<pre><code class="language-c">/* stats.h -- the functions of stats.c */
+#define STATS_MAX 1024
+enum stats_scale { STATS_UNIT = 1, STATS_PERCENT = 100 };
+double mean(const double v[], int n);
+void normalize(double v[], int n);
+</code></pre>
+<pre><code class="language-unicon">$include &quot;stats.h&quot;
+
+procedure main()
+   local v
+   v := [1.0, 3.0, 4.0]
+   write(mean(v, *v))
+   normalize(v, *v)
+   every writes(&quot; &quot;, !v * STATS_PERCENT)
+   write(&quot; (at most &quot;, STATS_MAX, &quot; values)&quot;)
+end
+</code></pre>
+<pre><code class="language-text">2.666666666666667
+ 12.5 37.5 50.0 (at most 1024 values)
+</code></pre>
+<p>
+<code>mean()</code>
+ declares its array parameter 
+<code>const</code>
+, so the list is not copied back; 
+<code>normalize()</code>
+ does not, so the list receives C's values.
+</p>
+<p>
+A 
+<code>.c</code>
+ file is searched for in the directory of the source file, then in the 
+<code>$include</code>
+ search path. In a header, 
+<code>extern</code>
+, 
+<code>inline</code>
+, 
+<code>__attribute__((...))</code>
+ and 
+<code>extern &quot;C&quot;</code>
+, before a prototype or as a guard, are ignored, and a pointer to a function, or a function that returns one, is not bound.
+</p>
+<h3 id="sec-structlines">
+7.5 Struct lines
+</h3>
+<p>
+A line by itself in a 
+<code>$C</code>
+ block such as
+</p>
+<pre><code class="language-text">struct tm (tm_year, tm_mon, tm_mday) as date
+</code></pre>
+<p>
+declares the record 
+<code>date(tm_year, tm_mon, tm_mday)</code>
+ for 
+<code>struct tm</code>
+ (without 
+<code>as</code>
+, a record named 
+<code>tm</code>
+), and supplies its layout to every function in the source file that follows the line and takes or returns the struct or a pointer to it. The line is not C and is not passed to the C compiler.
+</p>
+<pre><code class="language-unicon">$C
+#include &lt;time.h&gt;
+
+struct tm (tm_year, tm_mon, tm_mday, tm_hour, tm_min, tm_wday, tm_yday) as date
+
+&quot;c&quot; {
+   time_t timegm(struct tm *t),
+   struct tm *gmtime_r(const time_t *t, struct tm *out)
+}
+$Cend
+
+procedure main()
+   local d, t
+   d := date(126, 11, 25, 9, 30)        # 25 December 2026, 09:30 UTC
+   t := timegm(d)
+   write(t)
+   write(&quot;weekday &quot;, d.tm_wday, &quot;, day &quot;, d.tm_yday + 1, &quot; of the year&quot;)
+   d := gmtime_r([t + 7 * 86400], date())
+   write(d.tm_year + 1900, &quot;-&quot;, d.tm_mon + 1, &quot;-&quot;, d.tm_mday)
+end
+</code></pre>
+<pre><code class="language-text">1798191000
+weekday 5, day 359 of the year
+2027-1-1
+</code></pre>
+<p>
+<code>timegm()</code>
+ normalizes the struct and fills in the weekday and the day of the year, which the record receives because the parameter is a pointer. 
+<code>gmtime_r()</code>
+ returns the pointer it was given, so its result is a second record with the same fields. 
+<code>time_t *</code>
+ is a pointer to a number, so it accepts a list.
+</p>
+<p>
+For each struct line the translator adds a small C function to the program's library. It reports 
+<code>sizeof</code>
+ and 
+<code>_Alignof</code>
+ of the struct and, for each field, 
+<code>offsetof</code>
+, 
+<code>sizeof</code>
+ and a type code, which C11's 
+<code>_Generic</code>
+ selects from the numeric types, 
+<code>char *</code>
+, 
+<code>void *</code>
+ and 
+<code>char</code>
+ arrays. The struct must be defined in the block or in a header that the block includes. A field of any other type raises error 205, 
+<code>field type not supported</code>
+, at the first call of a function that uses the struct, and a bit-field causes a compilation error.
+</p>
+<p>
+A struct line must precede the functions that use it, including the prototypes of a header named by 
+<code>$include</code>
+. A record name that coincides with the name of a bound function, as with 
+<code>struct stat</code>
+ and 
+<code>stat()</code>
+, requires 
+<code>as</code>
+. In the following example both are renamed, the record because Unicon has its own 
+<code>stat()</code>
+, and the C function because the record would otherwise take its name:
+</p>
+<pre><code class="language-unicon">procedure main()
+   local st
+   st := statinfo()
+   if cstat(&quot;notes.txt&quot;, st) = 0 then
+      write(&quot;notes.txt has &quot;, st.st_size, &quot; bytes&quot;)
+   write(stat(&quot;notes.txt&quot;).size)      # Unicon's stat(), the same
+end
+
+$C
+#include &lt;sys/stat.h&gt;
+struct stat (st_size, st_mode) as statinfo
+&quot;c&quot; { int stat(const char *path, struct stat *buf) as cstat }
+$Cend
+</code></pre>
+<p>
+Without the first 
+<code>as</code>
+, the record 
+<code>stat</code>
+ and the procedure 
+<code>stat</code>
+ share a name, and the translator reports 
+<code>&quot;stat&quot;: inconsistent redeclaration</code>
+. With only 
+<code>as cstat</code>
+, the record 
+<code>stat</code>
+ shadows Unicon's 
+<code>stat()</code>
+, and 
+<code>stat(&quot;notes.txt&quot;)</code>
+ constructs a record instead of returning the file's status.
+</p>
+<h3 id="sec-howbuilt">
+7.6 Building the C code
+</h3>
+<p>
+All C code of one Unicon source file is linked into one shared library named after the file: 
+<code>prog.icn</code>
+ yields 
+<code>prog-c.so</code>
+, or 
+<code>prog-c.dll</code>
+ on Windows. The translator builds it after preprocessing the file, whether it produces an executable or only a 
+<code>.u</code>
+ file with 
+<code>-c</code>
+. The library is placed in the program's directory: the current directory, or the directory of the 
+<code>-o</code>
+ argument.
+</p>
+<p>
+The C compiler is the one named by the environment variable 
+<code>CC</code>
+, or otherwise the compiler that built Unicon, as recorded in 
+<code>&amp;features</code>
+. For the example above, on Linux, the command is as follows, with the 
+<code>icall.h</code>
+ directory abbreviated:
+</p>
+<pre><code class="language-sh">gcc -shared -O2 -fPIC -o inline-c.so /tmp/uni11844798.c -lm \
+    -I. -I.../uni/icall
+</code></pre>
+<p>
+The temporary file contains the C code of the file's blocks, each preceded by a 
+<code>#line</code>
+ directive, so the C compiler reports errors at lines of the Unicon source. Here line 7 of 
+<code>bad.icn</code>
+ belongs to a 
+<code>$C</code>
+ block (gcc output, abridged):
+</p>
+<pre><code class="language-text">bad.icn: In function 'twice':
+bad.icn:7:15: error: 'm' undeclared (first use in this function)
+    7 |    return 2 * m;
+      |               ^
+bad.icn: the C in $C did not compile
+</code></pre>
+<p>
+Translation stops if the C code does not compile.
+</p>
+<p>
+<strong>
+Libraries.
+</strong>
+ The C code is linked against every library that the file's 
+<code>$C</code>
+ blocks name by a bare name. An empty declaration suffices: 
+<code>&quot;z&quot; {}</code>
+ makes zlib available to the C code and adds 
+<code>-lz</code>
+ to the command. The library's development files must be installed, since the linker requires the header and the unversioned 
+<code>libz.so</code>
+. The math library is always linked.
+</p>
+<p>
+<strong>
+Undefined functions.
+</strong>
+ On Linux, FreeBSD, NetBSD and DragonFly the library is linked with 
+<code>-Wl,-z,defs</code>
+, so a C function that is called but not defined anywhere is reported as a link error at translation time rather than as a failure at the first call. The option is omitted when the C code uses the run-time system (a function in the loadfunc convention, or a 
+<code>.c</code>
+ or 
+<code>.o</code>
+ file named in a declaration), because 
+<code>iconx</code>
+ provides those symbols when the library is loaded. On macOS such code is linked with 
+<code>-undefined dynamic_lookup</code>
+ for the same reason, and the 
+<code>include</code>
+ and 
+<code>lib</code>
+ directories of Homebrew and MacPorts are searched.
+</p>
+<p>
+<strong>
+Object and C files.
+</strong>
+ A declaration may name a 
+<code>.c</code>
+ or 
+<code>.o</code>
+ file in place of a library, as in the original 
+<code>$C</code>
+: 
+<code>vsum.o { double vec1_sum(const double[], int) }</code>
+. The file is compiled or linked into the program's library, and the function is bound by its prototype. A relative name is resolved in the directory of the source file, or else in the current directory, where an out-of-tree build places its object files.
+</p>
+<p>
+<strong>
+At run time
+</strong>
+ the program loads 
+<code>prog-c.so</code>
+ from the directory that holds the program file, also when the program is started through 
+<code>PATH</code>
+ or a symbolic link (
+<a href="utr31.html#sec-libs">section 4.6</a>
+). The program and its library are installed together.
+</p>
+<p>
+The library is rebuilt on every translation of the file. The same library serves both the interpreter and 
+<code>iconc</code>
+.
+</p>
+<h3 id="sec-cplusplus">
+7.7 C++
+</h3>
+<p>
+C++ code is reached through functions with C linkage. In a 
+<code>$C</code>
+ block compiled as C++, a definition marked 
+<code>extern &quot;C&quot;</code>
+, by itself or inside an 
+<code>extern &quot;C&quot; { ... }</code>
+ block, is bound like a C function, and its body can use the whole C++ language and library. When the code contains 
+<code>extern &quot;C&quot;</code>
+, only functions with C linkage are bound; a function without it has a C++ symbol name that the program cannot load, and the bound functions can call it. The block is compiled as C++ when 
+<code>CC</code>
+ names the C++ compiler:
+</p>
+<pre><code class="language-sh">CC=g++ unicon words.icn
+</code></pre>
+<p>
+All the C code of the file is then compiled as C++. Classes, overloaded functions, templates and methods are not bound directly; a function with C linkage wraps each use and passes an object as a 
+<code>void *</code>
+:
+</p>
+<pre><code class="language-unicon">procedure main()
+   c := counter_new()
+   every counter_add(c, ![&quot;to&quot;, &quot;be&quot;, &quot;or&quot;, &quot;not&quot;, &quot;to&quot;, &quot;be&quot;])
+   write(counter_get(c, &quot;be&quot;), &quot; &quot;, counter_size(c))   # 2 4
+   counter_free(c)
+end
+
+$C
+#include &lt;map&gt;
+#include &lt;string&gt;
+
+typedef std::map&lt;std::string, int&gt; counter;
+
+extern &quot;C&quot; {
+void *counter_new(void) { return new counter; }
+void counter_add(void *c, const char *w) { (*(counter *)c)[w]++; }
+int counter_size(void *c) { return (int)((counter *)c)-&gt;size(); }
+void counter_free(void *c) { delete (counter *)c; }
+}
+
+extern &quot;C&quot; int counter_get(void *c, const char *w)
+{
+   counter::const_iterator i = ((counter *)c)-&gt;find(w);
+   return i == ((counter *)c)-&gt;end() ? 0 : i-&gt;second;
+}
+$Cend
+</code></pre>
+<p>
+An exception must not leave a function with C linkage: such a function catches it and returns a value that reports the error, or, in the loadfunc convention, fails or returns an error number. 
+<code>icall.h</code>
+ declares the functions of the run-time system with C linkage, so the loadfunc convention is available from C++ as from C. A C++ library that exports C functions, usually through a header with 
+<code>extern &quot;C&quot;</code>
+ guards, is declared, loaded or named in 
+<code>$include</code>
+ like a C library and needs no C++ compiler. Struct lines (
+<a href="utr31.html#sec-structlines">section 7.5</a>
+) are not available in C++ code, because the code generated for them uses C11's 
+<code>_Generic</code>
+.
+</p>
+<h3 id="sec-otherlangs">
+7.8 Other languages
+</h3>
+<p>
+Any language that builds a shared library of functions with the C calling convention is reached the same way: the program loads the library with 
+<code>loadfunc()</code>
+ or declares it in a 
+<code>$C</code>
+ block, with the prototype of each function in C terms. Go marks such functions with 
+<code>//export</code>
+ and builds the library with 
+<code>-buildmode=c-shared</code>
+:
+</p>
+<pre><code class="language-go">package main
+
+// #include &lt;stdint.h&gt;
+import &quot;C&quot;
+
+import (
+   &quot;crypto/sha256&quot;
+   &quot;encoding/hex&quot;
+   &quot;unsafe&quot;
+)
+
+//export Sha256Hex
+func Sha256Hex(s *C.char) *C.char {
+   sum := sha256.Sum256([]byte(C.GoString(s)))
+   return C.CString(hex.EncodeToString(sum[:]))
+}
+
+//export SumInts
+func SumInts(a *C.int64_t, n C.int) C.int64_t {
+   var t C.int64_t
+   for _, x := range unsafe.Slice(a, int(n)) {
+      t += x
+   }
+   return t
+}
+
+func main() {}
+</code></pre>
+<pre><code class="language-sh">go build -buildmode=c-shared -o libgohash.so hash.go
+</code></pre>
+<p>
+The string that 
+<code>Sha256Hex()</code>
+ returns is allocated with C's 
+<code>malloc()</code>
+, so the program frees it as in 
+<a href="utr31.html#sec-free">section 4.9</a>
+, and a typed array is passed to Go in place:
+</p>
+<pre><code class="language-unicon">procedure main()
+   sha := loadfunc(&quot;./libgohash.so&quot;, &quot;Sha256Hex&quot;, &quot;void *Sha256Hex(char *s)&quot;)
+   sum := loadfunc(&quot;./libgohash.so&quot;, &quot;SumInts&quot;,
+                   &quot;int64_t SumInts(const int64_t a[], int n)&quot;)
+   free := loadfunc(&quot;c&quot;, &quot;free&quot;, &quot;void free(void *p)&quot;)
+
+   p := sha(&quot;abc&quot;)
+   write(cstr(p))                 # ba7816bf...
+   free(p)
+
+   A := array(4, 0, &quot;int64_t&quot;)
+   every i := 1 to 4 do A[i] := 10 * i
+   write(sum(A, *A))              # 100
+end
+
+$C
+char *cstr(void *p) { return p; }
+$Cend
+</code></pre>
+<p>
+Rust marks such functions 
+<code>#[no_mangle] pub extern &quot;C&quot;</code>
+ and builds a 
+<code>cdylib</code>
+:
+</p>
+<pre><code class="language-rust">#[no_mangle]
+pub extern &quot;C&quot; fn gcd(mut a: u64, mut b: u64) -&gt; u64 {
+    while b != 0 {
+        let t = a % b;
+        a = b;
+        b = t;
+    }
+    a
+}
+
+#[no_mangle]
+pub extern &quot;C&quot; fn scale(a: *mut f64, n: i32, k: f64) {
+    let v = unsafe { std::slice::from_raw_parts_mut(a, n as usize) };
+    for x in v.iter_mut() {
+        *x *= k;
+    }
+}
+</code></pre>
+<pre><code class="language-sh">rustc --crate-type cdylib -O -o libgcd.so lib.rs
+</code></pre>
+<pre><code class="language-unicon">procedure main()
+   gcd := loadfunc(&quot;./libgcd.so&quot;, &quot;gcd&quot;, &quot;uint64_t gcd(uint64_t a, uint64_t b)&quot;)
+   scale := loadfunc(&quot;./libgcd.so&quot;, &quot;scale&quot;, &quot;void scale(double a[], int n, double k)&quot;)
+   write(gcd(84, 36))             # 12
+   L := [1.0, 2.5, 4.0]
+   scale(L, *L, 2.0)
+   every writes(!L, &quot; &quot;)          # 2.0 5.0 8.0
+   write()
+end
+</code></pre>
+<p>
+The rules for C apply to these functions as well. A pointer into a Unicon value is valid only during the call. Memory that the library allocates is freed by the library's own function, or by 
+<code>free()</code>
+ where the library allocates it with 
+<code>malloc()</code>
+, as Go's 
+<code>C.CString()</code>
+ does. A language with its own run-time system, such as Go, starts it when the library is loaded and keeps its own threads beside the program's.
+</p>
+<h3 id="7-9-translator-diagnostics">
+7.9 Translator diagnostics
+</h3>
+<table>
+<caption>Diagnostics for $C and C files</caption>
+<thead>
+<tr>
+<th>
+Message
+</th>
+<th>
+Cause
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>$C: unfinished C code block</code>
+</td>
+<td>
+missing 
+<code>$Cend</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>$C: missing } after &quot;lib&quot;</code>
+</td>
+<td>
+an unterminated declaration
+</td>
+</tr>
+<tr>
+<td>
+<code>$C: expected a C prototype: ...</code>
+</td>
+<td>
+an entry of a declaration that is not a prototype
+</td>
+</tr>
+<tr>
+<td>
+<code>$C: expected &quot;as name&quot; after ...</code>
+</td>
+<td>
+text after a prototype other than 
+<code>as</code>
+ and a name
+</td>
+</tr>
+<tr>
+<td>
+<code>$C: the C function next has the name of a Unicon reserved word; ...</code>
+</td>
+<td>
+a function that cannot become a procedure under its own name
+</td>
+</tr>
+<tr>
+<td>
+<code>$C: the field next has the name of a Unicon reserved word</code>
+</td>
+<td>
+a struct line listing a field that a record cannot have
+</td>
+</tr>
+<tr>
+<td>
+<code>$C: the record end has the name of a Unicon reserved word; ...</code>
+</td>
+<td>
+a struct line whose record requires 
+<code>as</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>$C: struct s lists a twice</code>
+</td>
+<td>
+a field listed twice in a struct line
+</td>
+</tr>
+<tr>
+<td>
+<code>$C: a second struct line for struct s</code>
+</td>
+<td>
+two struct lines for the same struct in one source file
+</td>
+</tr>
+<tr>
+<td>
+<code>$include: cannot open &quot;file&quot;</code>
+</td>
+<td>
+the file cannot be found
+</td>
+</tr>
+<tr>
+<td>
+<code>$include: no function prototypes or constants in &quot;file.h&quot;</code>
+</td>
+<td>
+a header with a corresponding C file but nothing to bind or define
+</td>
+</tr>
+<tr>
+<td>
+<code>$include: no constants in &quot;file.h&quot; and no &quot;file.c&quot; beside it</code>
+</td>
+<td>
+a header that yields nothing
+</td>
+</tr>
+<tr>
+<td>
+<code>file: the C in $C did not compile</code>
+</td>
+<td>
+the C compiler or linker reported an error
+</td>
+</tr>
+</tbody>
+</table>
+<h2 id="sec-examples">
+8. Worked examples
+</h2>
+<p>
+The distribution includes nine example programs in 
+<code>uni/cint</code>
+: one for each mode of use, one for the Raspberry Pi and two random engines. 
+<code>make</code>
+ builds them and 
+<code>make run</code>
+ runs all but the Raspberry Pi example. The excerpts below show the relevant parts of each; some long lines are wrapped.
+</p>
+<h3 id="8-1-sysinfo-c-library-calls-nothing-compiled">
+8.1 sysinfo: C library calls, nothing compiled
+</h3>
+<p>
+Four C library functions are bound by prototype. The host name is returned in a buffer filled by C, an array of 
+<code>char</code>
+; the load averages are returned in an array of doubles passed in place.
+</p>
+<pre><code class="language-unicon">gethostname := loadfunc(&quot;c&quot;, &quot;gethostname&quot;,
+                        &quot;int gethostname(char name[], size_t len)&quot;)
+getloadavg := loadfunc(&quot;c&quot;, &quot;getloadavg&quot;,
+                       &quot;int getloadavg(double avg[], int n)&quot;)
+...
+buf := array(256, 0, &quot;char&quot;)           # C writes the name into it
+gethostname(buf, *buf) = 0 | stop(&quot;gethostname failed&quot;)
+name := &quot;&quot;
+every i := 1 to *buf do name ||:= char(0 ~= buf[i]) | break
+
+load := array(3, 0.0)                  # an array of doubles goes in place
+if getloadavg(load, 3) = 3 then
+   write(&quot;load      &quot;, load[1], &quot; &quot;, load[2], &quot; &quot;, load[3])
+</code></pre>
+<p>
+<code>char name[]</code>
+ declares an array of bytes; 
+<code>char *name</code>
+ would declare a string, which C cannot modify.
+</p>
+<pre><code class="language-text">pid       885
+host      vm
+load      0.03564453125 0.0283203125 0.00244140625
+errno 1   Operation not permitted
+errno 2   No such file or directory
+errno 3   No such process
+</code></pre>
+<h3 id="8-2-zcrc-zlib-through-declarations">
+8.2 zcrc: zlib through declarations
+</h3>
+<p>
+A 
+<code>$C</code>
+ block declares five zlib 
+[<a class="cite" href="#cite-zlib">7</a>] functions; nothing is compiled. Strings supply the input bytes. The output buffer is an array of 
+<code>unsigned char</code>
+, and the length that 
+<code>compress2()</code>
+ reads and updates through a pointer is a one-element array of 
+<code>unsigned long</code>
+.
+</p>
+<pre><code class="language-unicon">$C
+&quot;z&quot; {
+   char *zlibVersion(void),
+   unsigned long crc32(unsigned long crc, const char *buf, unsigned len),
+   unsigned long compressBound(unsigned long n),
+   int compress2(unsigned char dest[], unsigned long destlen[],
+                 const char *src, unsigned long n, int level) as zcompress,
+   ...
+}
+$Cend
+...
+s := repl(&quot;Unicon calls C. &quot;, 4096)
+dest := array(compressBound(*s), 0, &quot;unsigned char&quot;)
+dlen := array(1, *dest, &quot;unsigned long&quot;)      # in: room, out: bytes used
+zcompress(dest, dlen, s, *s, 9) = 0 | stop(&quot;compress failed&quot;)
+write(*s, &quot; bytes compress to &quot;, dlen[1])
+</code></pre>
+<pre><code class="language-text">zlib 1.3
+cbd591e7  zcrc.icn
+65536 bytes compress to 171
+round trip ok
+</code></pre>
+<h3 id="8-3-sqlmini-sqlite-without-a-line-of-c">
+8.3 sqlmini: SQLite without a line of C
+</h3>
+<p>
+SQLite 
+[<a class="cite" href="#cite-sqlite">8</a>] returns its handles through pointer parameters: 
+<code>sqlite3_open(const char *, sqlite3 **)</code>
+. A prototype cannot express a pointer output parameter (
+<a href="utr33.html#sec-limits">section 11</a>
+), so the program declares the handle as a pointer-sized integer and receives it in a one-element 
+<code>intptr_t</code>
+ array:
+</p>
+<pre><code class="language-unicon">$C
+&quot;sqlite3&quot; {
+   char *sqlite3_libversion(void),
+   int sqlite3_open(const char *file, intptr_t db[]),
+   int sqlite3_close(intptr_t db),
+   char *sqlite3_errmsg(intptr_t db),
+   int sqlite3_prepare_v2(intptr_t db, const char *sql, int n,
+                          intptr_t stmt[], void *tail),
+   int sqlite3_step(intptr_t stmt),
+   char *sqlite3_column_text(intptr_t stmt, int col),
+   ...
+}
+$Cend
+...
+h := array(1, 0, &quot;intptr_t&quot;)
+sqlite3_open(&quot;:memory:&quot;, h) = 0 | stop(&quot;cannot open database&quot;)
+db := h[1]
+</code></pre>
+<p>
+The program declares these functions in the 
+<code>$C</code>
+ block rather than with 
+<code>$include</code>
+ of 
+<code>sqlite3.h</code>
+, because a header without a corresponding 
+<code>.c</code>
+ file yields only constants (
+<a href="utr31.html#sec-cfiles">section 7.4</a>
+) and the handles are declared here as 
+<code>intptr_t</code>
+.
+</p>
+<p>
+This approach forgoes type checking: 
+<code>db</code>
+ is a plain integer. A two-line C function in the block that calls 
+<code>sqlite3_open()</code>
+ and returns the 
+<code>sqlite3 *</code>
+ would preserve it.
+</p>
+<p>
+<code>sqlite3_column_text()</code>
+ returns NULL for an SQL NULL, so the call fails and the program substitutes a default: 
+<code>left(sqlite3_column_text(st, i) | &quot;NULL&quot;, 10)</code>
+.
+</p>
+<pre><code class="language-text">SQLite 3.45.1
+Icon      1977
+Unicon    1999
+</code></pre>
+<h3 id="8-4-zpack-inline-c-linked-against-a-library">
+8.4 zpack: inline C linked against a library
+</h3>
+<p>
+Here the C code in the block calls zlib directly. The 
+<code>&quot;z&quot;</code>
+ declaration in the same block adds 
+<code>-lz</code>
+ to the link command.
+</p>
+<pre><code class="language-unicon">$C
+#include &lt;stdlib.h&gt;
+#include &lt;zlib.h&gt;
+&quot;z&quot; {
+   const char *zlibVersion(void)
+}
+
+/* the bytes that s packs to, or -1 */
+long packed_size(const char *s, long n)
+{
+   uLongf out = compressBound(n);
+   Bytef *buf = malloc(out);
+   int rc;
+   if (buf == NULL)
+      return -1;
+   rc = compress(buf, &amp;out, (const Bytef *)s, n);
+   free(buf);
+   return rc == Z_OK ? (long)out : -1;
+}
+$Cend
+</code></pre>
+<pre><code class="language-text">zlib 1.3
+7 bytes pack to 15
+16000 bytes pack to 75
+1019 bytes of a file pack to 550
+</code></pre>
+<h3 id="8-5-ringstat-c-keeps-a-pointer">
+8.5 ringstat: C keeps a pointer
+</h3>
+<p>
+C retains a pointer to a Unicon array after one call and writes samples into it on every subsequent call. The array has a C element type, so it never moves, regardless of intervening collections.
+</p>
+<pre><code class="language-unicon">$C
+#include &lt;math.h&gt;
+static double *ring;
+static int size, at;
+
+void ring_attach(double buf[], int n) { ring = buf; size = n; at = 0; }
+
+/* store n samples of a slow sine wave plus a ramp */
+void ring_feed(int n)
+{
+   static long tick;
+   for (; n &gt; 0; n--, tick++) {
+      ring[at] = sin(tick * 0.05) + tick * 0.001;
+      at = (at + 1) % size;
+      }
+}
+$Cend
+
+procedure main()
+   local buf, i, sum, hi
+   buf := array(64, 0.0, &quot;double&quot;)     # stays where it is, always
+   ring_attach(buf, *buf)
+   every i := 1 to 5 do {
+      ring_feed(200)
+      every 1 to 2000 do list(50)      # make garbage: collections happen
+      collect()
+      ...
+</code></pre>
+<pre><code class="language-text">round 1: mean 0.709 max 1.157
+round 2: mean 0.082 max 1.29
+round 3: mean 0.505 max 1.531
+round 4: mean 1.158 max 1.786
+round 5: mean 0.374 max 1.254
+</code></pre>
+<p>
+If the array were created with 
+<code>list(64, 0.0)</code>
+ instead, a collection could move the 64 doubles and leave C writing to stale memory. The program must also keep 
+<code>buf</code>
+ reachable for as long as C uses it: the collector frees an array that is unreachable from Unicon, regardless of pointers held by C.
+</p>
+<p>
+The same pattern applies to audio buffers and vertex arrays.
+</p>
+<h3 id="8-6-mandel-a-c-function-on-several-threads">
+8.6 mandel: a C function on several threads
+</h3>
+<p>
+The inner loop is written in C; threads, rows and output are handled in Unicon. Each thread computes every fourth row. A thread executing C does not delay a collection in the others.
+</p>
+<pre><code class="language-unicon"># rows k, k+n, k+2n, ... : each thread stores into its own slots of rows
+procedure band(k, n, w, h)
+   local y, row
+   every y := k to h - 1 by n do {
+      row := array(w, 0, &quot;unsigned char&quot;)
+      mandel_row(row, w, -2.2, 3.2 / w, -1.2 + 2.4 * y / (h - 1), 60)
+      rows[y + 1] := row
+      }
+end
+</code></pre>
+<p>
+Each row is a typed array outside the block region, so C fills it in place while other threads collect. 
+<code>./mandel 56 15 4</code>
+ prints:
+</p>
+<pre><code class="language-text">                               ....
+                             ...#@.:
+                        .......@@@:.... ..
+                      ...:@@@@@@@@@@@@@@@.
+            ..........@@@@@@@@@@@@@@@@@@@@+
+          ...@@@@@@@@:@@@@@@@@@@@@@@@@@@@@.
+@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@+..
+          ...@@@@@@@@:@@@@@@@@@@@@@@@@@@@@.
+            ..........@@@@@@@@@@@@@@@@@@@@+
+                      ...:@@@@@@@@@@@@@@@.
+                        .......@@@:.... ..
+                             ...#@.:
+                               ....
+</code></pre>
+<h3 id="8-7-gpioblink-gpio-with-libgpiod-v2">
+8.7 gpioblink: GPIO with libgpiod v2
+</h3>
+<p>
+libgpiod 
+[<a class="cite" href="#cite-libgpiod">9</a>] controls the GPIO lines of Linux boards such as the Raspberry Pi through the kernel's character devices. Version 2 of its interface consists of opaque objects: a chip, line settings, a line configuration, a line request, and an edge event buffer. A 
+<code>$C</code>
+ block declares the functions; nothing is compiled. Each object is returned as a typed external value, a NULL result fails, and enumerations are ints. The program defines the constants it uses with 
+<code>$define</code>
+, so that it builds where 
+<code>gpiod.h</code>
+ is not installed; where it is, 
+<code>$include &quot;gpiod.h&quot;</code>
+ defines all of them (
+<a href="utr31.html#sec-cfiles">section 7.4</a>
+).
+</p>
+<pre><code class="language-unicon">$C
+&quot;gpiod&quot; {
+   struct gpiod_chip *gpiod_chip_open(const char *path),
+   int gpiod_line_config_add_line_settings(struct gpiod_line_config *c,
+      const unsigned int offsets[], size_t n,
+      struct gpiod_line_settings *s),
+   int gpiod_line_request_wait_edge_events(
+      struct gpiod_line_request *r, int64_t timeout_ns),
+   ...
+}
+$Cend
+...
+chip := gpiod_chip_open(chipname) | stop(chipname, &quot;: &quot;, strerror(&amp;errno))
+...
+every 1 to secs * 4 do {
+   gpiod_line_request_set_value(req, led, on := 1 - on)
+   if gpiod_line_request_wait_edge_events(req, 250000000) &gt; 0 then {
+      n := gpiod_line_request_read_edge_events(req, buf, 16)
+      every i := 0 to n - 1 do {
+         e := gpiod_edge_event_buffer_get_event(buf, i)
+         ...
+</code></pre>
+<p>
+The LED on line 17 blinks at 2 Hz, and the wait for button edges provides the delay; other threads run during the wait. The line offsets are passed as a list, converted to an 
+<code>unsigned int</code>
+ array for the call. When the request fails, the program saves 
+<code>&amp;errno</code>
+ before releasing the settings, since those calls may change it.
+</p>
+<p>
+The prototypes and enumeration values match 
+<code>gpiod.h</code>
+ of libgpiod 2 (C API 2.2.1). On a system without a GPIO chip the program reports the library version and then the failure to open the chip, with its 
+<code>&amp;errno</code>
+ text.
+</p>
+<h3 id="8-8-mtengine-and-rabbitengine-random-engines-in-c">
+8.8 mtengine and rabbitengine: random engines in C
+</h3>
+<p>
+A random engine written in C is a set of functions named after the engine. 
+<code>open(name, &quot;e?&quot;, &quot;provider=custom&quot;)</code>
+ finds them, and the handle it returns serves 
+<code>?x</code>
+, 
+<code>reads()</code>
+ and 
+<code>&amp;random</code>
+ like a built-in engine (UTR 32, section 8). 
+<code>mtengine</code>
+ implements the 64-bit Mersenne Twister, MT19937-64:
+</p>
+<pre><code class="language-unicon">mt := open(&quot;mt&quot;, &quot;e?&quot;, &quot;provider=custom&quot;, &quot;seed=5489&quot;)
+&amp;random := mt
+&amp;random := 2026
+every 1 to 10 do writes(&quot; &quot;, ?6)
+...
+$C
+size_t mt_size(void) { return (NN + 1) * sizeof(uint64_t); }
+void mt_seed(uint64_t *s, uint64_t v) { ... }
+uint64_t mt_next(uint64_t *s) { ... }
+$Cend
+</code></pre>
+<p>
+Its first output for seed 5489 is 14514284786278117030, the reference value. 
+<code>rabbitengine</code>
+ implements the Rabbit stream cipher (RFC 4503). A string of 48 hexadecimal digits sets its key and IV, 16 digits set a new IV, 
+<code>rbt_real</code>
+ supplies the reals for 
+<code>?x</code>
+, and 
+<code>rbt_bytes</code>
+ and 
+<code>rbt_skip</code>
+ serve 
+<code>reads()</code>
+ and 
+<code>seek()</code>
+ from whole keystream blocks. Its draws match those of the rngRbt plugin for the same seed. Both examples need a build with OpenSSL.
+</p>
+<h2 id="sec-impl">
+9. Implementation notes
+</h2>
+<p>
+<strong>
+The prototype parser.
+</strong>
+ The parser tokenizes the prototype and reads a result type, an optional name and the parameters. Each type is represented by a 
+<code>struct uffi_type</code>
+: a kind (void, integer, real, string, array, pointer, struct, struct pointer, function pointer), a size in bytes, and flags for unsigned, real, 
+<code>const</code>
+ and 
+<code>_Bool</code>
+; a pointer also carries its type name. A struct with a layout is represented by a 
+<code>struct uffi_struct</code>
+ that lists each field's name, offset, size and type, and caches its record constructor once resolved. A complete prototype is a 
+<code>struct uffi_sig</code>
+. The same parser reads the element type of 
+<code>array(n, x, ctype)</code>
+, so both interpret type names identically.
+</p>
+<p>
+<code>uffi_prep()</code>
+ translates the signature into a libffi call descriptor once, when the function is loaded, and 
+<code>uffi_call()</code>
+ performs the call. Values cross the boundary between the run-time system and the libffi layer in a union holding a 64-bit integer, a double or a pointer; 
+<code>uffi_call()</code>
+ narrows each argument to its C width and widens the result. The run-time system does not depend on libffi's header.
+</p>
+<p>
+<strong>
+The procedure.
+</strong>
+ 
+<code>loadfunc()</code>
+ builds a standard procedure block. The block's function slot holds either the address of the C function or, for a prototype binding, the signature, together with a flag that distinguishes the two. The glue routine through which every loaded function is called tests the flag and either calls the function or passes the signature and the arguments to 
+<code>ffi_dispatch()</code>
+. Signatures, like procedure blocks, are never freed.
+</p>
+<p>
+<strong>
+The call.
+</strong>
+ 
+<code>ffi_dispatch()</code>
+ proceeds in a fixed order, because no heap allocation may occur between taking the address of an array's elements and the return of the C function:
+</p>
+<ol start="1">
+<li>
+<p>
+Convert every argument. Conversion may allocate, so no address of heap data is taken yet. Strings are copied to C memory. Arrays eligible to be passed in place are only recorded.
+</p>
+</li>
+<li>
+<p>
+Re-examine the recorded arrays. Converting a later argument may trigger a collection, and another thread may meanwhile have converted an array to a list. Such an argument is copied instead; copying may itself collect, so the check repeats until no change is found.
+</p>
+</li>
+<li>
+<p>
+Take the addresses of the arrays passed in place. Hold those outside the block region and copy the others.
+</p>
+</li>
+<li>
+<p>
+Call the function with the thread outside the run-time system.
+</p>
+</li>
+<li>
+<p>
+Release the holds, copy arrays back, and only then construct the result.
+</p>
+</li>
+</ol>
+<p>
+Another thread may modify a copied array during the call; C's values are written back into as many elements as the array then has.
+</p>
+<p>
+<strong>
+Pointers.
+</strong>
+ The external value for a pointer occupies three words: a tag identifying values created by the interface, the address, and the address of the type name in the originating signature.
+</p>
+<p>
+<strong>
+Pointers to functions.
+</strong>
+ For each procedure argument, 
+<code>ffi_dispatch()</code>
+ creates a libffi closure from the parameter's signature, prepared when the function was loaded, and passes the closure's code address. When C invokes it, the closure's entry point saves 
+<code>errno</code>
+, passes the C arguments to 
+<code>ffi_callback()</code>
+ in the run-time system, and stores the result in the form libffi requires, widening small integers to a full word. 
+<code>ffi_callback()</code>
+ verifies the thread, places the arguments on the tended list, and calls the procedure with 
+<code>calliconproc()</code>
+, the routine also used to call signal handlers and pattern procedures. The first error is retained until the end of the call, and the closures are freed when the call returns.
+</p>
+<p>
+<code>calliconproc()</code>
+ allocates its instruction buffer on its own stack, so a callback that calls C with another procedure does not disturb the outer call's buffer. On return it restores the traceback's record of the current call, so an error after a callback produces a complete traceback.
+</p>
+<p>
+<strong>
+Arrays.
+</strong>
+ An array block carries an element-kind word: 0 for plain arrays of words or doubles, otherwise the element size with flags for unsigned, real and 
+<code>_Bool</code>
+. Elements of typed arrays are accessed through two routines, 
+<code>arr_get()</code>
+ and 
+<code>arr_set()</code>
+. Code that traverses list elements directly, such as 
+<code>sort()</code>
+, first replaces a typed array by a list of its values.
+</p>
+<p>
+<strong>
+Resumed calls under the compiler.
+</strong>
+ After each call, the compiler's glue for loaded functions restores the procedure in its argument list, so a resumed call, within 
+<code>every</code>
+ or with a generator argument, calls the same function again. Both forms of 
+<code>loadfunc()</code>
+ share this glue.
+</p>
+<h2 id="sec-portability">
+10. Portability
+</h2>
+<p>
+<strong>
+libffi on every platform.
+</strong>
+ 
+<code>configure</code>
+ locates libffi through pkg-config, in Homebrew's directories, or at the location given by 
+<code>--with-libffi</code>
+. The CI jobs for Linux, Alpine, macOS, FreeBSD, Haiku and Windows install it and verify that the build includes the interface, so a 
+<code>configure</code>
+ that fails to find the library fails the job. The Debian, RPM and Arch packages are built with it. A program can test whether its Unicon includes the interface:
+</p>
+<pre><code class="language-unicon">if not (&amp;features == &quot;foreign function interface&quot;) then
+   stop(&quot;this Unicon was built without libffi&quot;)
+</code></pre>
+<p>
+<strong>
+Windows.
+</strong>
+ Unicon is linked statically on Windows, including libffi from the MSYS2 package.
+</p>
+<p>
+<strong>
+Library names.
+</strong>
+ The bare-name search is implemented for each family of systems (
+<a href="utr31.html#sec-libs">section 4.6</a>
+), so one source file names the same library on every platform:
+</p>
+<pre><code class="language-unicon">$C
+&quot;z&quot; { char *zlibVersion(void) }
+$Cend
+</code></pre>
+<p>
+resolves to 
+<code>libz.so.1</code>
+ on Linux without the zlib development package, 
+<code>libz.dylib</code>
+ on macOS and 
+<code>zlib1.dll</code>
+ on Windows, with no 
+<code>$ifdef</code>
+ in the program.
+</p>
+<p>
+<strong>
+Link flags.
+</strong>
+ The translator builds C with 
+<code>-fPIC</code>
+ and 
+<code>-Wl,-z,defs</code>
+ on Linux and the BSDs other than OpenBSD, with 
+<code>-undefined dynamic_lookup</code>
+ and Homebrew's directories on macOS, and with Unicon's run-time entry table on Windows for C in the loadfunc convention. 
+<code>-z defs</code>
+ causes a misspelled function to be detected at translation time:
+</p>
+<pre><code class="language-unicon">$C
+int twice(int n) { return dobule(n); }
+$Cend
+</code></pre>
+<p>
+On Linux the C compiler warns about 
+<code>dobule</code>
+ and the linker fails with 
+<code>undefined reference to `dobule'</code>
+; the translator then reports 
+<code>the C in $C did not compile</code>
+. On macOS and OpenBSD the library builds, and the error appears only when 
+<code>twice()</code>
+ is called, as a diagnostic from the system loader.
+</p>
+<p>
+The following restrictions apply.
+</p>
+<p>
+<strong>
+Compiler paths containing spaces on Windows.
+</strong>
+ The translator places the compiler name on the command line unquoted, so
+</p>
+<pre><code class="language-sh">CC=&quot;C:/Program Files/LLVM/bin/clang.exe&quot; unicon prog.icn
+</code></pre>
+<p>
+attempts to run 
+<code>C:/Program</code>
+. The compiler's directory should be added to 
+<code>PATH</code>
+ and 
+<code>CC</code>
+ given the bare name:
+</p>
+<pre><code class="language-sh">PATH=&quot;/c/Program Files/LLVM/bin:$PATH&quot; CC=clang unicon prog.icn
+</code></pre>
+<p>
+<strong>
+Run-time system access from inline C on Windows.
+</strong>
+ A Windows DLL cannot resolve symbols in 
+<code>iconx</code>
+ by name. C in the loadfunc convention reaches the run-time system through an entry table, which does not include the functions behind 
+<code>IListVal</code>
+ and 
+<code>RListVal</code>
+. Inline C that uses only prototypes is unaffected. Of the following two functions, which sum a list of integers, the first works on every platform except Windows and the second on every platform:
+</p>
+<pre><code class="language-unicon">procedure main()
+   L := [3, 4, 5]
+   write(sum(L))          # 12, not on Windows
+   write(sum2(L, *L))     # 12 everywhere
+end
+
+$C
+#include &lt;stdlib.h&gt;
+
+/* the loadfunc convention: IListVal calls into the run-time system */
+int sum(int argc, descriptor argv[])
+{
+   int n, i, *a;
+   long s = 0;
+   ArgList(1);
+   n = ListLen(argv[1]);
+   a = malloc(n * sizeof(int));
+   IListVal(argv[1], a);
+   for (i = 0; i &lt; n; i++) s += a[i];
+   free(a);
+   RetInteger(s);
+}
+
+/* a prototype: the list arrives as a C array */
+long sum2(const int a[], int n)
+{
+   long s = 0;
+   while (n-- &gt; 0) s += a[n];
+   return s;
+}
+$Cend
+</code></pre>
+<p>
+<strong>
+Machines without a C compiler.
+</strong>
+ A program with inline C requires a compiler on every translation, even when its 
+<code>prog-c.so</code>
+ was built elsewhere and copied into place:
+</p>
+<pre><code class="language-sh">$ unicon prog.icn          # on a machine without cc
+sh: 1: cc: not found
+prog.icn: the C in $C did not compile
+</code></pre>
+<p>
+Translation against an existing 
+<code>prog-c.so</code>
+ is not supported. Programs that only declare library functions require no compiler, so a library declaration with 
+<code>as</code>
+ names, such as the first example of 
+<a href="utr31.html#sec-declare">section 7.1</a>
+, translates on such a machine.
+</p>
+<p>
+<strong>
+32-bit Windows.
+</strong>
+ Calls use the platform's default calling convention. On 32-bit x86 Windows most system functions use 
+<code>stdcall</code>
+, which a prototype cannot specify. The following declaration works on 64-bit Windows, which has a single calling convention, and corrupts the stack on 32-bit Windows:
+</p>
+<pre><code class="language-unicon">$C
+&quot;user32&quot; { int MessageBoxA(void *w, const char *text,
+                           const char *title, unsigned type) }
+$Cend
+</code></pre>
+<p>
+On 32-bit Windows, a wrapper in the block includes 
+<code>&lt;windows.h&gt;</code>
+, so that the C compiler applies the correct convention, and Unicon calls the wrapper:
+</p>
+<pre><code class="language-unicon">$C
+#include &lt;windows.h&gt;
+int message_box(const char *text, const char *title)
+{
+   return MessageBoxA(NULL, text, title, MB_OK);
+}
+$Cend
+</code></pre>
+<p>
+The wrapper requires a C compiler.
+</p>
+<p>
+<strong>
+Formatted I/O from the C runtime on Windows.
+</strong>
+ With the Universal C Runtime, 
+<code>printf()</code>
+, 
+<code>sscanf()</code>
+ and the other members of the 
+<code>printf</code>
+ and 
+<code>scanf</code>
+ families are defined inline in the C headers, and 
+<code>ucrtbase.dll</code>
+ does not export them, so 
+<code>loadfunc(&quot;c&quot;, &quot;printf&quot;, ...)</code>
+ raises error 216 there. Inline C calls them as any C does:
+</p>
+<pre><code class="language-unicon">procedure main()
+   show(&quot;%d items\n&quot;, 3)
+end
+
+$C
+#include &lt;stdio.h&gt;
+int show(const char *fmt, int n)
+{
+   return printf(fmt, n);
+}
+$Cend
+</code></pre>
+<h2 id="sec-limits">
+11. Limits
+</h2>
+<p>
+A prototype cannot express every C declaration. Most of the following restrictions can be avoided with a short C wrapper in a 
+<code>$C</code>
+ block, which Unicon calls in place of the function.
+</p>
+<p>
+<strong>
+Array results.
+</strong>
+ A function that returns 
+<code>int *</code>
+ or 
+<code>double *</code>
+ must be declared to return 
+<code>void *</code>
+, and its elements are then not accessible from Unicon. Declared with its actual result type, it produces error 205 at the first call:
+</p>
+<pre><code class="language-text">Run-time error 205
+a function cannot return an array (in int *first_primes(int n))
+</code></pre>
+<p>
+A wrapper copies the elements into an array supplied by the caller:
+</p>
+<pre><code class="language-unicon">procedure main()
+   local a
+   a := array(5, 0, &quot;int&quot;)
+   primes(a, *a)
+   every writes(!a, &quot; &quot;)     # 2 3 5 7 11
+   write()
+end
+
+$C
+static int table[] = {2, 3, 5, 7, 11, 13, 17, 19};
+static const int *prime_table(void) { return table; }
+
+void primes(int out[], int n)
+{
+   const int *p = prime_table();
+   int i;
+   for (i = 0; i &lt; n &amp;&amp; i &lt; 8; i++) out[i] = p[i];
+}
+$Cend
+</code></pre>
+<p>
+<strong>
+Pointer output parameters.
+</strong>
+ A parameter such as 
+<code>char **</code>
+ or 
+<code>sqlite3 **</code>
+ can be declared and passed NULL, but Unicon cannot provide storage in which C returns a pointer. 
+<code>strtol()</code>
+ reports the end of the number through such a parameter; Unicon passes 
+<code>&amp;null</code>
+ there, and a wrapper converts the pointer to an offset when the position is required:
+</p>
+<pre><code class="language-unicon">procedure main()
+   local used
+   write(strtol(&quot;42 apples&quot;, &amp;null, 10))    # 42
+   used := array(1, 0, &quot;int&quot;)
+   write(parse(&quot;0x1F rest&quot;, 16, used), &quot; used &quot;, used[1])  # 31 used 4
+end
+
+$C
+#include &lt;stdlib.h&gt;
+&quot;c&quot; { long strtol(const char *s, char **end, int base) }
+
+long parse(const char *s, int base, int used[])
+{
+   char *end;
+   long v = strtol(s, &amp;end, base);
+   used[0] = (int)(end - s);
+   return v;
+}
+$Cend
+</code></pre>
+<p>
+For a handle, a one-element 
+<code>intptr_t</code>
+ array receives the address as an integer, as in the 
+<code>sqlite3_open()</code>
+ call of 
+<code>sqlmini</code>
+ (
+<a href="utr32.html#sec-examples">section 8.3</a>
+).
+</p>
+<p>
+<strong>
+Strings end at NUL.
+</strong>
+ C sees a 
+<code>char *</code>
+ argument only up to its first NUL byte, and a 
+<code>char *</code>
+ result is copied up to its first NUL. C receives a copy of a string argument and cannot modify the original. Binary data is passed in arrays of 
+<code>unsigned char</code>
+:
+</p>
+<pre><code class="language-unicon">procedure main()
+   local s, b, i
+   s := &quot;ab\x00cd&quot;
+   write(strlen(s))                # 2: C stops at the NUL
+   b := array(*s, 0, &quot;uint8_t&quot;)
+   every i := 1 to *s do b[i] := ord(s[i])
+   write(crc32(0, b, *b))          # 4149218125, all five bytes
+end
+
+$C
+&quot;c&quot; { unsigned long strlen(const char *s) }
+&quot;z&quot; { unsigned long crc32(unsigned long crc,
+                          const unsigned char buf[], unsigned len) }
+$Cend
+</code></pre>
+<p>
+<strong>
+char * results are not freed.
+</strong>
+ The result is copied and the pointer discarded, so 
+<code>&quot;c&quot; { char *strdup(const char *s) }</code>
+ leaks every string that 
+<code>strdup()</code>
+ allocates. Such a function is declared to return 
+<code>void *</code>
+, and the program frees the memory, as shown in 
+<a href="utr31.html#sec-free">section 4.9</a>
+.
+</p>
+<p>
+<strong>
+At most 32 parameters.
+</strong>
+ A longer prototype is error 205, 
+<code>too many parameters</code>
+. A wrapper can receive the arguments in an array and pass them individually.
+</p>
+<p>
+<strong>
+long double and complex types.
+</strong>
+ 
+<code>&quot;m&quot; { long double expl(long double x) }</code>
+ is error 205, 
+<code>long double is not supported</code>
+. A wrapper computes in 
+<code>long double</code>
+ and returns a 
+<code>double</code>
+:
+</p>
+<pre><code class="language-unicon">$C
+#include &lt;math.h&gt;
+double exp_ld(double x) { return (double)expl((long double)x); }
+$Cend
+</code></pre>
+<p>
+<strong>
+Libraries are not unloaded, and bindings are not freed.
+</strong>
+ Each call of the three-argument 
+<code>loadfunc()</code>
+ parses the prototype and creates a new procedure, so a program should bind a function once and retain the procedure:
+</p>
+<pre><code class="language-unicon">every x := !data do
+   write(loadfunc(&quot;m&quot;, &quot;cbrt&quot;, &quot;double cbrt(double)&quot;)(x))  # a binding per value
+
+cbrt := loadfunc(&quot;m&quot;, &quot;cbrt&quot;, &quot;double cbrt(double)&quot;)      # one binding
+every x := !data do write(cbrt(x))
+</code></pre>
+<p>
+A 
+<code>$C</code>
+ declaration binds at the first call and retains the procedure (
+<a href="utr31.html#sec-declare">section 7.1</a>
+).
+</p>
+<p>
+<strong>
+Sets and tables.
+</strong>
+ No C type corresponds to a set or a table. Passed for a number, a string or an array, one raises error 101, 102, 103 or 108, as any value of the wrong type does. A cset converts to a string for a 
+<code>char *</code>
+ parameter, as it does for a built-in function.
+</p>
+<p>
+<strong>
+Digraphs and trigraphs.
+</strong>
+ The prototype parser does not accept them, and the translator does not recognize them when it finds the functions defined in a 
+<code>$C</code>
+ block: a function written with them compiles but does not become a procedure.
+</p>
+<p>
+<strong>
+C is not checked.
+</strong>
+ An incorrect prototype, an excessive length, or a pointer used after it is freed crashes the program or corrupts its memory, as in C. Here the length is incorrect, and 
+<code>memset()</code>
+ writes far past the end of the array:
+</p>
+<pre><code class="language-unicon">$C
+&quot;c&quot; { void *memset(unsigned char buf[], int c, unsigned long n) }
+$Cend
+...
+b := array(4, 0, &quot;uint8_t&quot;)
+memset(b, 255, 4096)       # 4096 bytes into a 4-byte array
+</code></pre>
+<h2 id="sec-testing">
+12. Testing and status
+</h2>
+<h3 id="12-1-the-test-suite">
+12.1 The test suite
+</h3>
+<p>
+The interface has 25 test programs with expected output. They use a common test library and are skipped, with a message, in a build without the interface.
+</p>
+<table>
+<caption>Interface tests</caption>
+<thead>
+<tr>
+<th>
+Test
+</th>
+<th>
+What it covers
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>ffitypes</code>
+</td>
+<td>
+integers of every width at their limits, 
+<code>_Bool</code>
+, reals, mixed and ten-parameter calls, strings (UTF-8, NULL both ways), 
+<code>void</code>
+, extra arguments, generator arguments
+</td>
+</tr>
+<tr>
+<td>
+<code>ffierrors</code>
+</td>
+<td>
+twenty-five bad prototypes and layouts with their reasons; wrong and out-of-range arguments
+</td>
+</tr>
+<tr>
+<td>
+<code>ffiptr</code>
+</td>
+<td>
+typed pointers, NULL results, the wrong pointer type, 
+<code>void *</code>
+ both ways
+</td>
+</tr>
+<tr>
+<td>
+<code>ffiarrays</code>
+</td>
+<td>
+arrays in place, lists copied in and back, 
+<code>const</code>
+, narrower element types, bad elements
+</td>
+</tr>
+<tr>
+<td>
+<code>ffityped</code>
+</td>
+<td>
+typed arrays in place and copied, values that do not fit on the way back, 
+<code>_Bool</code>
+ against 
+<code>uint8_t</code>
+, values too big for a 
+<code>float</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>ffipinned</code>
+</td>
+<td>
+C keeps a pointer into arrays made by 
+<code>array()</code>
+ through collections
+</td>
+</tr>
+<tr>
+<td>
+<code>ffithreadgc</code>
+</td>
+<td>
+other threads collect during a call; a held array gives error 220; arrays made by 
+<code>list()</code>
+ are copied back
+</td>
+</tr>
+<tr>
+<td>
+<code>ffithreads</code>
+</td>
+<td>
+four threads call the same bound functions
+</td>
+</tr>
+<tr>
+<td>
+<code>ffierrno</code>
+</td>
+<td>
+<code>&amp;errno</code>
+ after calls that set 
+<code>errno</code>
+, leave it alone, and fail
+</td>
+</tr>
+<tr>
+<td>
+<code>ffifree</code>
+</td>
+<td>
+a 
+<code>void *</code>
+ result read through a C helper and freed
+</td>
+</tr>
+<tr>
+<td>
+<code>ffivarargs</code>
+</td>
+<td>
+<code>...</code>
+: 
+<code>int</code>
+ and 
+<code>long long</code>
+ at their edges, reals, strings, NULL, 
+<code>[type, value]</code>
+ lists with promotions, typed pointers and 
+<code>sscanf()</code>
+ into an array and a list, wrong and out-of-range values
+</td>
+</tr>
+<tr>
+<td>
+<code>ffistruct</code>
+</td>
+<td>
+structs by value and by pointer, results, 
+<code>as</code>
+, 
+<code>const</code>
+, a field the struct does not list, 
+<code>char</code>
+ arrays, 
+<code>void *</code>
+ fields, a layout written by hand, wrong records and field values
+</td>
+</tr>
+<tr>
+<td>
+<code>fficallback</code>
+</td>
+<td>
+procedures as pointers to functions: 
+<code>qsort()</code>
+, every argument and result kind, struct pointers written back, NULL, nesting, a collection while C holds an array, failures and wrong results
+</td>
+</tr>
+<tr>
+<td>
+<code>fficbconcur</code>
+</td>
+<td>
+several threads in callbacks at the same time, each with its own results
+</td>
+</tr>
+<tr>
+<td>
+<code>fficbthread</code>
+</td>
+<td>
+a procedure called from a thread that C started
+</td>
+</tr>
+<tr>
+<td>
+<code>ffilibc</code>
+</td>
+<td>
+glibc and libm by file name, 
+<code>FILE *</code>
+ (Linux only)
+</td>
+</tr>
+<tr>
+<td>
+<code>ffibare</code>
+, 
+<code>ffidotted</code>
+</td>
+<td>
+bare library names; a dotted name with two versions, of which the newer must be chosen
+</td>
+</tr>
+<tr>
+<td>
+<code>cdecl</code>
+</td>
+<td>
+<code>$C</code>
+ declarations, 
+<code>as</code>
+, a 
+<code>.c</code>
+ entry
+</td>
+</tr>
+<tr>
+<td>
+<code>cinline</code>
+</td>
+<td>
+inline C, 
+<code>static</code>
+, two blocks in one file, the loadfunc convention, 
+<code>#include</code>
+ beside the source
+</td>
+</tr>
+<tr>
+<td>
+<code>cinclude</code>
+</td>
+<td>
+<code>$include</code>
+ of a 
+<code>.c</code>
+ file and of headers with and without a 
+<code>.c</code>
+ file; constants from 
+<code>#define</code>
+ and 
+<code>enum</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>cplusplus</code>
+</td>
+<td>
+C++ in 
+<code>$C</code>
+: 
+<code>extern &quot;C&quot;</code>
+ definitions alone and in a block, the loadfunc convention, an exception caught inside (skipped without a C++ compiler)
+</td>
+</tr>
+<tr>
+<td>
+<code>cthreadgc</code>
+</td>
+<td>
+<code>LeaveRuntime()</code>
+ and 
+<code>EnterRuntime()</code>
+: other threads collect during a wait in the loadfunc convention, and the argument is read again after
+</td>
+</tr>
+<tr>
+<td>
+<code>cerrors</code>
+</td>
+<td>
+the translator's messages
+</td>
+</tr>
+<tr>
+<td>
+<code>cdemos</code>
+</td>
+<td>
+the 
+<code>ringstat</code>
+ and 
+<code>mandel</code>
+ examples, cut down to output that is the same everywhere
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+Arrays are also tested in builds without libffi: 
+<code>bigarray</code>
+ covers arrays from 
+<code>array()</code>
+ and 
+<code>list()</code>
+, error 220 and the release of memory; 
+<code>typedarray</code>
+ covers every element type at its limits, sections, copies and the operations that produce lists; 
+<code>arrayq</code>
+ covers the message queue operators on arrays.
+</p>
+<h3 id="12-2-platforms">
+12.2 Platforms
+</h3>
+<p>
+The 25 tests pass on Ubuntu 24.04 (x86_64, gcc 13.3, libffi from the distribution) under the interpreter and under the compiler (
+<code>unicon -C -fa</code>
+). Six of the seven example programs were built and run on the same system; their output appears in 
+<a href="utr32.html#sec-examples">section 8</a>
+. 
+<code>gpioblink</code>
+ was run against libgpiod on a system with no GPIO chip (
+<a href="utr32.html#sec-examples">section 8.7</a>
+).
+</p>
+<p>
+The CI jobs run the tests on the other Linux distributions, Alpine on x86 and emulated riscv64, macOS on Intel and ARM, FreeBSD, Haiku, Windows (UCRT64), arm64 under the thread stress job, and a thread sanitizer build. The macOS, BSD and Haiku jobs skip 
+<code>ffilibc</code>
+, which names glibc's libraries. The Windows jobs also skip 
+<code>cinline</code>
+, which requires the run-time entries described in 
+<a href="utr31.html#sec-portability">section 10</a>
+, 
+<code>cerrors</code>
+, which runs the translator through 
+<code>sh</code>
+, and 
+<code>fficbthread</code>
+, which starts a POSIX thread. Builds without threads skip 
+<code>ffithreads</code>
+, 
+<code>ffithreadgc</code>
+, 
+<code>cthreadgc</code>
+, 
+<code>fficbthread</code>
+ and 
+<code>fficbconcur</code>
+.
+</p>
+<h2 id="sec-future">
+13. Future work
+</h2>
+<p>
+<strong>
+Persistent callbacks.
+</strong>
+ GUI and audio libraries retain a function pointer and call it later, often from their own threads. Supporting them requires a pointer that remains valid until the program releases it, and a means of running the procedure on a Unicon thread, for example through a message queue.
+</p>
+<p>
+<strong>
+Structure layouts.
+</strong>
+ Nested structs, numeric array fields and unions in a layout, and lists of records as arrays of structs.
+</p>
+<p>
+<strong>
+Pointer output parameters and array results.
+</strong>
+ Receiving a typed pointer through a parameter, and reading the elements behind a pointer result, would remove the two wrappers shown in 
+<a href="utr33.html#sec-limits">section 11</a>
+.
+</p>
+<p>
+<strong>
+Constant expressions.
+</strong>
+ 
+<code>$include</code>
+ of a header defines literal constants only. Constants defined by expressions, casts or conditional sections could be evaluated by the C compiler.
+</p>
+<p>
+<strong>
+Windows.
+</strong>
+ Compiler paths containing spaces, the remaining run-time entries for inline C, and a calling convention keyword for 32-bit builds (
+<a href="utr31.html#sec-portability">section 10</a>
+).
+</p>
+<p>
+<strong>
+Translation without a compiler.
+</strong>
+ A mode in which the translator uses an existing 
+<code>prog-c.so</code>
+ would allow a program with inline C to be translated on a machine without a C compiler. Comparing the C text with the text the library was built from would also avoid rebuilding the library on every translation.
+</p>
+<p>
+<strong>
+Inline C in compiled programs.
+</strong>
+ Under 
+<code>iconc</code>
+ the C of a 
+<code>$C</code>
+ block could be compiled into the executable instead of a shared library.
+</p>
+<h2 id="acknowledgments">
+Acknowledgments
+</h2>
+<p>
+This interface builds on the work of others. U. Batchu designed the first 
+<code>$C</code>
+ interface. Kostas N. Oikonomou, who joined Bell Labs in 1982 and was at AT&amp;T Labs Research from 2003 to 2020, rebuilt it as 
+<code>cip.nw</code>
+, gave 
+<code>$C</code>
+ its present form, and is one of the authors of 
+<code>icall.h</code>
+ with Gregg Townsend and others. Brian Tiffin called C from Unicon through libffi in his book 
+<em>
+Unicon Programming
+</em>
+, and the lists that give an argument after 
+<code>...</code>
+ its C type come from his 
+<code>uniffi</code>
+. The 
+<code>sqlite</code>
+, 
+<code>SHA</code>
+ and 
+<code>bitman</code>
+ plugins and the libgpiod v2 work of Don Ward, one of the authors of 
+<code>icall.h</code>
+, and their requirements, influenced this interface. This work is also made possible by libffi 
+[<a class="cite" href="#cite-libffi">6</a>].
+</p>
+<h2 id="license">
+License
+</h2>
+<p>
+Permission is granted to copy, distribute and/or modify this document under the terms of the GNU Free Documentation License, Version 1.2 or any later version published by the Free Software Foundation; with no Invariant Sections, no Front-Cover Texts, and no Back-Cover Texts. The license is available at 
+<a href="https://www.gnu.org/licenses/fdl-1.2.html" rel="noopener">https://www.gnu.org/licenses/fdl-1.2.html</a>
+.
+</p>
+<h2 id="references">
+References
+</h2>
+<div class="bibliography">
+<ol class="bibliography-list">
+<li id="cite-jeffery-utr15" value="1">
+Clinton Jeffery. &quot;How to Write a Unicon Technical Report&quot;. doc/utr/utr15.tex. 2013.
+</li>
+<li id="cite-jeffery-pwu" value="2">
+Clinton Jeffery and Shamim Mohamed and Jafar Al-Gharaibeh. &quot;Programming with Unicon&quot;. doc/book/. 2026.
+</li>
+<li id="cite-batchu-cinterface" value="3">
+U. Batchu. &quot;An Improved C Calling Interface for the Unicon Language&quot;. Technical report, Department of Computer Science, University of New Mexico.
+</li>
+<li id="cite-oikonomou-cip" value="4">
+Kostas Oikonomou. &quot;C Interface for Unicon&quot;. uni/cint/cip.nw.
+</li>
+<li id="cite-tiffin-up" value="5">
+Brian Tiffin. &quot;Unicon Programming&quot;. 2019.
+</li>
+<li id="cite-libffi" value="6">
+Anthony Green and others. &quot;libffi: A Portable Foreign Function Interface Library&quot;. Software library.
+</li>
+<li id="cite-zlib" value="7">
+Jean-loup Gailly and Mark Adler. &quot;zlib&quot;. Compression library.
+</li>
+<li id="cite-sqlite" value="8">
+D. Richard Hipp and others. &quot;SQLite&quot;. SQL database engine library.
+</li>
+<li id="cite-libgpiod" value="9">
+Bartosz Golaszewski and others. &quot;libgpiod: C library and tools for the Linux GPIO character device&quot;. Software library.
+</li>
+</ol></div>
+<footer class="footer" role="contentinfo">
+&copy; 2026, Jafar Al-Gharaibeh. | Powered by uscribe | <a href="utr31.pdf">pdf</a> | <a href="_sources/utr31.rst.txt" rel="nofollow">source</a>
+</footer>
+</div></div>
+</body></html>

@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Preprocessor - Unicon Language Reference</title>
+<link rel="stylesheet" href="../uhelp.css"></head><body>
+<nav class="uhelp-bar"><a class="home" href="../index.html">Unicon Help</a> <a href="../langref/index.html">Language</a> <a href="../builtins.html">Functions</a><form action="/search" method="get"><input type="search" name="q" placeholder="Search"></form></nav>
+<main>
+<p class="crumbs"><a href="index.html">Language Reference</a> | <a href="functions.html">&larr; Operators and Built-in Functions</a> | <a href="errors.html">Execution Errors &rarr;</a></p>
+<h1>Preprocessor</h1>
+<p>Unicon features a simple preprocessor that supports file
+inclusion and symbolic constants. It is a subset of the capabilities found in
+the C preprocessor, and is used primarily to support platform-specific code
+sections and large collections of symbols.</p>
+<h2 id="preprocessor-commands">Preprocessor commands</h2>
+<p>Preprocessor directives are lines beginning with a dollar sign. The
+available preprocessor commands are:</p>
+<div class="entry" id="pp-define">
+<h3><span class="sig">$define symbol text</span><span class="what">symbolic substitution</span></h3>
+<p>All subsequent occurrences of <i>symbol</i> are
+replaced by the <i>text</i> within the current file. Note that
+$define does not support arguments, unlike C.</p>
+</div>
+<div class="entry" id="pp-include">
+<h3><span class="sig">$include filename</span><span class="what">insert source file</span></h3>
+<p>The named file is inserted into the compilation in place
+of the $include line.
+</p>
+<p>A file whose name ends in <code>.c</code> or <code>.h</code> is C, not Unicon
+source. A <code>.c</code> file is read as if it were the C of a $C
+block: each function in it that is not <code>static</code> becomes a
+procedure. A <code>.h</code> file defines its constants: each
+<code>#define</code> whose value is one literal or an earlier constant,
+and each <code>enum</code> member, as if by $define, unless the program
+has already defined the name. Anything under <code>#if</code>,
+<code>#ifdef</code> or <code>#ifndef</code>, other than the header&rsquo;s include
+guard, is left out, and so are expressions, casts and macros with
+arguments. When the <code>.c</code> file of the same name is beside the
+header, each function prototype in the header also becomes a procedure
+and the <code>.c</code> file is built into the library. A C file is looked
+for beside the source file, then where $include looks, and a header
+also where the C compiler looks for headers.</p>
+</div>
+<div class="entry" id="pp-ifdef">
+<h3><span class="sig">$ifdef symbol</span><span class="what">conditional compilation</span></h3>
+<h3><span class="sig">$ifndef <i>symbol</i></span><span class="what">conditional compilation</span></h3>
+<h3><span class="sig">$else</span><span class="what">conditional alternative</span></h3>
+<h3><span class="sig">$endif</span><span class="what">end of conditional code</span></h3>
+<p>The subsequent lines of code, up to an $else or $endif, are discarded
+unless <i>symbol</i> is defined by some $define directive. $ifndef
+reverses this logic.</p>
+</div>
+<div class="entry" id="pp-error">
+<h3><span class="sig">$error text</span><span class="what">compile error</span></h3>
+<p>The compiler will emit an error with the
+supplied text as a message.</p>
+</div>
+<div class="entry" id="pp-line">
+<h3><span class="sig">$line <i>number</i> [<i>filename</i>]</span><span class="what">source code line</span></h3>
+<h3><span class="sig">#line <i>number</i> [<i>filename</i>]</span><span class="what">source code line</span></h3>
+<p>The subsequent lines of code are treated by the compiler as commencing
+from line <i>number</i> in the file <i>filename</i> or the current
+file if no filename is given.</p>
+</div>
+<div class="entry" id="pp-C">
+<h3><span class="sig">$C</span><span class="what">C functions</span></h3>
+<h3><span class="sig">$Cend</span><span class="what">end of C functions</span></h3>
+<p>The lines up to $Cend declare C functions to call
+from Unicon, through the three-argument form of <code>loadfunc()</code>.
+Each one becomes an invocable procedure that loads its function on its
+first call, so <code>proc()</code> finds it by name. A line such as
+</p>
+<pre>./mylib.so { int add(int, int), double scale(double *v, int n) as sc }</pre>
+<p>
+declares functions in a shared library; <code>as</code> gives the
+procedure another name. A bare library name is quoted, as in
+<code>"m" { double cbrt(double) }</code>. The rest of the block is C source: each
+function in it that is not <code>static</code> becomes a procedure too. A
+function written as <code>int f(int argc, descriptor argv[])</code> gets
+the Unicon values themselves, as for the two-argument
+<code>loadfunc()</code>, and its C sees <code>icall.h</code>. A declaration may
+also name a <code>.c</code> or <code>.o</code> file. The translator compiles a
+source file&rsquo;s C, with the C compiler named by the environment variable
+<code>CC</code> or else the one that built Unicon, into a library named
+after the source file (<code>prog.icn</code> gives <code>prog-c.so</code>, or
+<code>prog-c.dll</code> on Windows) in the directory of the program.
+An <code>#include "file"</code> in the C finds files beside the source
+file. The C is linked against each library that the file&rsquo;s $C blocks
+name by a bare name, so <code>"z" {}</code> with no declarations lets
+the C call zlib; that library&rsquo;s development files (its header and the
+unversioned <code>libz.so</code>) must be installed. A C function named
+after a Unicon reserved word, such as <code>next</code>, needs <code>as</code>
+or must be <code>static</code>. A line of its own such as
+</p>
+<pre>struct tm (tm_year, tm_mon, tm_mday) as date</pre>
+<p>
+declares the record <code>date(tm_year, tm_mon, tm_mday)</code> for
+<code>struct tm</code>, without <code>as</code> a record named <code>tm</code>; the
+C compiler reports where the fields are, so every function in the
+source file after the line that takes or returns the structure, or a
+pointer to it, takes and returns such records (see
+<code>loadfunc()</code>). The structure must be defined in the block or a
+header it includes. The examples in <code>uni/cint</code> show
+each of these forms.</p>
+</div>
+<div class="entry" id="pp-export">
+<h3><span class="sig">$export "prototype"</span><span class="what">C function for a procedure</span></h3>
+<p>Declares a C function that calls the procedure named in
+the C prototype, and makes that procedure invocable. A program built
+with <code>unicon -shared</code> becomes a shared library with one such
+function for each $export, together with a C header that declares
+them; C, or any language that calls C, calls the functions directly,
+and the library loads the program on the first call. Built any other
+way, the program is unaffected beyond the procedure being invocable.
+In
+</p>
+<pre>$export "double mean(const char *text, int n)" 
+$export "unsigned char wrap(int n) as wrap_byte"</pre>
+<p>
+the first line declares <code>mean()</code>, which calls the procedure
+<code>mean</code>; <code>as</code> gives the C function another name. A
+parameter of an integer type (<code>char</code>, <code>short</code>,
+<code>int</code>, <code>long</code>, <code>long long</code>, signed or unsigned,
+<code>bool</code>, <code>size_t</code>, <code>ssize_t</code>,
+<code>intptr_t</code>, <code>uintptr_t</code> and the exact-width types
+<code>int8_t</code> to <code>uint64_t</code>) becomes an integer,
+<code>float</code> and <code>double</code> a real, <code>char *</code> and
+<code>const char *</code> a string (a null pointer becomes &amp;null), and
+<code>unicon_value</code>, a handle of the C interface in
+<code>unicon.h</code>, the value it holds. The result may have any of
+these types, or <code>void</code>. A string result stays valid until the
+same thread&rsquo;s next call of a function of the library that returns a
+string; a <code>unicon_value</code> result is a new handle for the caller
+to release. When the procedure fails, ends in a run-time error, or
+calls <code>exit()</code> or <code>stop()</code>, the function returns 0 or a
+null pointer, and <code>unicon_status()</code> tells which; the process
+continues. C names that begin with <code>unicon_</code> are reserved, and
+<code>unicon -shared</code> rejects a name that the C library, libunicon or
+a library it links already defines, such as <code>free</code>.</p>
+</div>
+<div class="entry" id="pp-undef">
+<h3><span class="sig">$undef symbol</span><span class="what">remove symbol definition</span></h3>
+<p>Subsequent occurrences of <i>symbol</i> are no longer
+replaced by any substitute text.</p>
+</div>
+<div class="entry" id="EBCDIC">
+<h3><span class="sig">EBCDIC transliterations</span><span class="what">alternative bracket characters</span></h3>
+<p>These character combinations were introduced for legacy keyboards that
+were missing certain bracket characters.
+</p>
+<pre><b>$</b>( for {  
+<b>$</b>) for }  
+<b>$</b>&lt;&nbsp;for <i>[</i>  
+<b>$</b>&gt; for <i>]</i> </pre>
+<p>These character combinations are substitutes for curly and square
+brackets on keyboards that do not have these characters.</p>
+</div>
+<h2 id="predefined-symbols">Predefined symbols</h2>
+<p>Predefined symbols are provided for each
+platform and each feature that is optionally compiled in on some
+platforms. These symbols include:
+</p>
+<p><b>Preprocessor Symbol&nbsp;&nbsp;&nbsp;&nbsp;Feature</b>
+</p>
+<p>_V9&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Version 9<br>
+
+_CMS&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;CMS<br>
+
+_MSDOS_386&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;MS-DOS/386<br>
+
+_MS_WINDOWS_NT&nbsp;&nbsp;&nbsp;&nbsp;MS Windows NT<br>
+
+_MSDOS&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;MS-DOS<br>
+
+_MVS&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;MVS<br>
+
+_OS2&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;OS/2<br>
+
+_PORT&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;PORT<br>
+
+_UNIX&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;UNIX<br>
+
+_POSIX&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;POSIX<br>
+
+_DBM&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;DBM<br>
+
+_VMS&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;VMS<br>
+
+_ASCII&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;ASCII<br>
+
+_EBCDIC&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;EBCDIC<br>
+
+_CO_EXPRESSIONS&nbsp;&nbsp;&nbsp;&nbsp;co-expressions<br>
+
+_CONSOLE_WINDOW&nbsp;&nbsp;&nbsp;&nbsp;console window<br>
+
+_DYNAMIC_LOADING&nbsp;&nbsp;&nbsp;&nbsp;dynamic loading<br>
+
+_EVENT_MONITOR&nbsp;&nbsp;&nbsp;&nbsp;event monitoring<br>
+
+_EXTERNAL_FUNCTIONS&nbsp;&nbsp;external functions<br>
+
+_FFI&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;foreign function interface<br>
+
+_KEYBOARD_FUNCTIONS&nbsp;&nbsp;keyboard functions<br>
+
+_LARGE_INTEGERS&nbsp;&nbsp;&nbsp;&nbsp;large integers<br>
+
+_MULTITASKING&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;multiple programs<br>
+
+_PIPES&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;pipes<br>
+
+_RECORD_IO&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;record I/O<br>
+
+_SYSTEM_FUNCTION&nbsp;&nbsp;&nbsp;&nbsp;system function<br>
+
+_MESSAGING&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;messaging<br>
+
+_GRAPHICS&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;graphics<br>
+
+_X_WINDOW_SYSTEM&nbsp;&nbsp;&nbsp;&nbsp;X Windows<br>
+
+_MS_WINDOWS&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;MS Windows<br>
+
+_WIN32&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Win32<br>
+
+_PRESENTATION_MGR&nbsp;&nbsp;&nbsp;&nbsp;Presentation Manager<br>
+
+_DOS_FUNCTIONS&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;MS-DOS extensions<br>
+
+_DEVMODE&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;developer mode<br>
+
+_UNICODE&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Unicode</p>
+
+</main></body></html>

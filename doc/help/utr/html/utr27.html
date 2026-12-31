@@ -1,0 +1,3007 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="basic"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cryptographic Facilities in Unicon</title>
+<script>
+(function(){try{var t=localStorage.getItem('uscribe-theme');
+if(t==='basic'||t==='classic'||t==='dark')
+document.documentElement.setAttribute('data-theme',t);
+else t='basic';
+document.write('<link id="theme-css" rel="stylesheet" href="_static/theme-'+t+'.css">');
+}catch(e){document.write('<link id="theme-css" rel="stylesheet" href="_static/theme-basic.css">');}})();
+</script>
+<noscript><link id="theme-css" rel="stylesheet" href="_static/theme-basic.css"></noscript>
+<link rel="stylesheet" href="_static/highlight.css">
+<script defer src="_static/search.js"></script>
+<script defer src="_static/highlight-unicon.js"></script>
+<script defer src="_static/theme-switcher.js"></script>
+</head><body>
+<div class="layout">
+<nav class="sidebar" aria-label="Report contents">
+<div class="book-title"><a href="index.html">Unicon Technical Reports</a></div>
+<label class="search-hint" for="theme-select">Theme</label>
+<select class="search-box" id="theme-select" aria-label="Color theme">
+<option value="basic">basic</option>
+<option value="classic">classic</option>
+<option value="dark">dark</option>
+</select>
+<p class="search-hint">Filter sections; Enter for full search</p>
+<input class="search-box" id="nav-search" type="search" 
+placeholder="Search..." aria-label="Filter section list">
+<ol id="nav-toc">
+<li class="toc-l1"><a href="#sec-intro">1. Introduction
+</a></li>
+<li class="toc-l1"><a href="#sec-motivation">2. Motivation
+</a></li>
+<li class="toc-l1"><a href="#sec-principles">3. Design principles
+</a></li>
+<li class="toc-l1"><a href="#sec-modes">4. Modes
+</a></li>
+<li class="toc-l1"><a href="#sec-ops">5. Operations
+</a></li>
+<li class="toc-l1"><a href="#sec-attrs">6. Attributes
+</a></li>
+<li class="toc-l2"><a href="#sec-attrs-tls">6.1 TLS / DTLS attributes
+</a></li>
+<li class="toc-l2"><a href="#sec-attrs-crypto">6.2 Crypto attributes
+</a></li>
+<li class="toc-l2"><a href="#sec-attrs-shared">6.3 Shared names with SSH
+</a></li>
+<li class="toc-l2"><a href="#sec-peek">6.4 Status peek (
+<code>[ ]</code>
+ and 
+<code>key()</code>
+)
+</a></li>
+<li class="toc-l1"><a href="#sec-handles">7. Material handles
+</a></li>
+<li class="toc-l1"><a href="#sec-examples">8. Examples
+</a></li>
+<li class="toc-l2"><a href="#sec-ex-hash">8.1 Hash
+</a></li>
+<li class="toc-l2"><a href="#sec-ex-hmac">8.2 HMAC
+</a></li>
+<li class="toc-l2"><a href="#sec-ex-sign">8.3 Sign and verify
+</a></li>
+<li class="toc-l2"><a href="#sec-ex-enc">8.4 Symmetric encrypt and decrypt
+</a></li>
+<li class="toc-l2"><a href="#sec-ex-file">8.5 File encrypt and decrypt
+</a></li>
+<li class="toc-l2"><a href="#sec-ex-tls">8.6 TLS identity reuse and DTLS
+</a></li>
+<li class="toc-l2"><a href="#8-7-starttls">8.7 STARTTLS
+</a></li>
+<li class="toc-l2"><a href="#8-8-one-shot-procedures">8.8 One-shot procedures
+</a></li>
+<li class="toc-l1"><a href="#sec-io">9. I/O and 
+<code>Attrib()</code>
+</a></li>
+<li class="toc-l1"><a href="#sec-errors">10. Error handling
+</a></li>
+<li class="toc-l1"><a href="#sec-build">11. Build integration
+</a></li>
+<li class="toc-l1"><a href="#sec-status">12. Status and remaining work
+</a></li>
+<li class="toc-l1"><a href="#sec-coverage">Appendix: test coverage
+</a></li>
+<li class="toc-l1"><a href="#references">References
+</a></li>
+</ol>
+<p class="search-hint"><a href="search.html">Search page</a></p>
+</nav>
+<div class="main">
+<header class="report-masthead">
+<h1 class="report-title">Cryptographic Facilities in Unicon</h1>
+<p class="report-authors">Jafar Al-Gharaibeh</p>
+<p class="report-tr">Unicon Technical Report: 27</p>
+<p class="report-date">August 2026</p>
+<p class="report-pdf"><a href="_sources/utr27.rst.txt">txt</a></p>
+<div class="report-abstract">
+<p class="report-abstract-label">Abstract</p>
+<p>Unicon has long used OpenSSL for encrypted network sockets, but hashing, HMAC, signing, and symmetric encryption were not available as language primitives. This report describes the facilities that close that gap: cryptographic operations reached through the same open(), read(), write(), and close() interface already used for files and sockets, with ``[ ]`` for status and Attrib() for idle-window mutation. Mode letter ``e`` is reused as a modifier; ``op=`` selects the operation; keys and certificates are loaded as file-typed handles and passed as attributes. Encrypted TCP is unchanged; encrypted UDP uses DTLS. The implementation is the OpenSSL EVP interface already linked for TLS.</p>
+<p class="report-keywords"><span class="report-keywords-label">Keywords:</span> Unicon, cryptography, OpenSSL, TLS, DTLS, hash, HMAC, sign, encrypt, runtime, technical report.</p>
+</div>
+<p class="report-organization">Unicon Project<br><a href="http://unicon.org">http://unicon.org</a></p>
+</header>
+<h2 id="sec-intro">
+1. Introduction
+</h2>
+<p>
+This report describes the cryptographic facilities in the Unicon runtime: how a handle is opened, how payload flows through 
+<code>write()</code>
+ / 
+<code>read()</code>
+, how key and certificate material is loaded and reused, and how the same letters and attributes compose with encrypted sockets. It is formatted as a Unicon Technical Report 
+[<a class="cite" href="#cite-jeffery-utr15">1</a>]. The language-facing reference lives in 
+<em>
+Programming with Unicon
+</em>
+ (Chapter 6) and the language reference (
+<code>open</code>
+ modes 
+<code>e</code>
+ / 
+<code>er</code>
+ / 
+<code>eh</code>
+ / 
+<code>re</code>
+ / 
+<code>we</code>
+, and 
+<code>ne</code>
+ / 
+<code>nue</code>
+, subscript peek, 
+<code>key()</code>
+). Automated tests live under 
+<code>tests/crypto/</code>
+.
+</p>
+<p>
+The feature is optional in the same sense as TLS. A build with OpenSSL reports 
+<code>secure sockets layer encryption</code>
+ in 
+<code>&amp;features</code>
+ (the 
+<code>_SSL</code>
+ flag). Without the library, the crypto paths are compiled out.
+</p>
+<h2 id="sec-motivation">
+2. Motivation
+</h2>
+<p>
+Unicon already links OpenSSL 
+[<a class="cite" href="#cite-openssl">2</a>] for mode 
+<code>n</code>
+ with 
+<code>e</code>
+ -- encrypted TCP. Programs that needed a SHA-256 digest, an HMAC, a signature, or a file encrypted at rest had to use external tools. The facilities here expose those primitives without a second API: hashing a stream is opening a handle and writing to it; reading an encrypted file is opening the file with a transform on the way through.
+</p>
+<p>
+No new external dependency is introduced. The implementation uses OpenSSL's EVP interface, which the encrypted-socket support already requires.
+</p>
+<h2 id="sec-principles">
+3. Design principles
+</h2>
+<p>
+<strong>
+<code>e</code>
+ is the crypto letter, reused not invented.
+</strong>
+ Unicon already uses 
+<code>e</code>
+ for encryption (
+<code>Fs_Encrypt</code>
+). New modes carry that letter rather than adding one letter per operation. 
+<code>op=</code>
+ selects what the handle does.
+</p>
+<p>
+<strong>
+<code>e</code>
+ composes as a modifier.
+</strong>
+ Mode letters already stack, and several already branch on bits accumulated so far: 
+<code>n</code>
+ + 
+<code>e</code>
+ is an encrypted socket; 
+<code>r</code>
+ + 
+<code>e</code>
+ / 
+<code>w</code>
+ + 
+<code>e</code>
+ is a file transform; 
+<code>e</code>
+ + 
+<code>h</code>
+ is an in-memory hash; 
+<code>e</code>
+ + 
+<code>r</code>
+ is raw key material rather than a path.
+</p>
+<p>
+<strong>
+The open target configures the operation; payload is I/O.
+</strong>
+ Target is never the message being hashed or encrypted. What target means depends on the mode (algorithm name, key path, data file, host:port). Payload always flows through 
+<code>write()</code>
+ / 
+<code>read()</code>
+ / 
+<code>reads()</code>
+.
+</p>
+<p>
+<strong>
+Attributes are 
+<code>name=value</code>
+ strings, or handles.
+</strong>
+ A string element is parsed as always. A 
+<strong>
+handle
+</strong>
+ -- the return value of a prior 
+<code>open(..., &quot;e&quot;)</code>
+ -- is a typed attribute that could not survive being flattened into a string. Handles are interpreted by 
+<strong>
+role
+</strong>
+ from their own content (private key, public key, cert, symmetric key), not by position or by an attribute name.
+</p>
+<p>
+<strong>
+Material comes from a file, raw bytes, or a handle.
+</strong>
+ A file path is the target under mode 
+<code>e</code>
+, or 
+<code>key=</code>
+ when the target is already spoken for (
+<code>re</code>
+ / 
+<code>we</code>
+, 
+<code>n</code>
+ + 
+<code>e</code>
+). Raw bytes use mode 
+<code>er</code>
+. A handle avoids re-parsing.
+</p>
+<p>
+<strong>
+Initialization is lazy.
+</strong>
+ 
+<code>open()</code>
+ does not create the underlying EVP context until the first 
+<code>write()</code>
+ (or the first transforming 
+<code>read()</code>
+ on a file). A handle that is never used costs nothing. 
+<code>read()</code>
+ finalizes and resets, so the next 
+<code>write()</code>
+ initializes again. An empty result, such as the plaintext of an encrypted empty string, reads as 
+<code>&quot;&quot;</code>
+.
+</p>
+<p>
+<strong>
+<code>Attrib()</code>
+ reconfigures only in the idle window
+</strong>
+ -- before the first 
+<code>write()</code>
+, or after a 
+<code>read()</code>
+ and before the next 
+<code>write()</code>
+. Changing 
+<code>op=</code>
+, 
+<code>alg=</code>
+, 
+<code>cipher=</code>
+, or 
+<code>iv=</code>
+ mid-operation fails. When every setting is applied, 
+<code>Attrib()</code>
+ produces each assigned value, as it does for sockets. Handles are accepted by 
+<code>open()</code>
+.
+</p>
+<h2 id="sec-modes">
+4. Modes
+</h2>
+<p>
+<code>open()</code>
+'s mode string is scanned character by character in 
+<code>src/runtime/fsys.r</code>
+. Letters are not independent: 
+<code>u</code>
+ after 
+<code>n</code>
+ is UDP, 
+<code>r</code>
+ after 
+<code>n</code>
+ is raw, 
+<code>h</code>
+ after 
+<code>e</code>
+ is hash. Order matters. 
+<code>e</code>
+ already set 
+<code>Fs_Encrypt</code>
+; this design adds 
+<code>Fs_Crypto</code>
+ for hash / HMAC / sign / verify / encrypt-decrypt handles so they are distinct from TLS sockets that also carry 
+<code>Fs_Encrypt</code>
+.
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Mode
+</th>
+<th>
+Meaning
+</th>
+<th>
+Target
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>e</code>
+</td>
+<td>
+Load material, or an operation whose target is material
+</td>
+<td>
+Key/cert path, or a material handle
+</td>
+</tr>
+<tr>
+<td>
+<code>er</code>
+</td>
+<td>
+Same, but the target is raw bytes
+</td>
+<td>
+In-memory string
+</td>
+</tr>
+<tr>
+<td>
+<code>eh</code>
+</td>
+<td>
+Hash; no 
+<code>op=</code>
+ needed
+</td>
+<td>
+Digest name, e.g. 
+<code>sha256</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>e?</code>
+</td>
+<td>
+Random bytes; no 
+<code>op=</code>
+ needed
+</td>
+<td>
+Source name, e.g. 
+<code>default</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>re</code>
+</td>
+<td>
+Read a file, transformed (hash or decrypt)
+</td>
+<td>
+Data-file path
+</td>
+</tr>
+<tr>
+<td>
+<code>we</code>
+</td>
+<td>
+Write a file, transformed (encrypt)
+</td>
+<td>
+Data-file path
+</td>
+</tr>
+<tr>
+<td>
+<code>ne</code>
+</td>
+<td>
+Encrypted TCP (TLS) -- unchanged
+</td>
+<td>
+<code>host:port</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>nue</code>
+ / 
+<code>naue</code>
+</td>
+<td>
+Encrypted UDP (DTLS)
+</td>
+<td>
+<code>host:port</code>
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+<code>e</code>
+ / 
+<code>er</code>
+ are the 
+<strong>
+data-pipe
+</strong>
+ shape: write payload in, read the result out. 
+<code>eh</code>
+ and 
+<code>e?</code>
+ are separate because their target is an algorithm or source name, not material. 
+<code>re</code>
+ / 
+<code>we</code>
+ are the 
+<strong>
+file-transform
+</strong>
+ shape: the target is the data file, so key material arrives via 
+<code>key=</code>
+ or a handle attribute.
+</p>
+<p>
+<code>h</code>
+ alone remains SSH. 
+<code>r</code>
+ alone remains read. The new meanings apply only when 
+<code>e</code>
+ was seen first.
+</p>
+<p>
+Mode 
+<code>-</code>
+ skips peer verification on TLS (
+<code>ne-</code>
+) and SSH (
+<code>h-</code>
+), the same as 
+<code>verifyPeer=no</code>
+. An explicit 
+<code>verifyPeer=</code>
+ overrides the mode flag.
+</p>
+<h2 id="sec-ops">
+5. Operations
+</h2>
+<p>
+<code>op=</code>
+ names the operation when the mode does not already imply one. Loading material (
+<code>e</code>
+ / 
+<code>er</code>
+ with a file or raw target and no 
+<code>op=</code>
+), hashing in memory (
+<code>eh</code>
+), random bytes (
+<code>e?</code>
+), and TLS / DTLS sockets take no 
+<code>op=</code>
+.
+</p>
+<table>
+<thead>
+<tr>
+<th>
+<code>op=</code>
+</th>
+<th>
+What it does
+</th>
+<th>
+Typical mode
+</th>
+<th>
+Other attributes
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>hash</code>
+</td>
+<td>
+Digest of a file
+</td>
+<td>
+<code>re</code>
+</td>
+<td>
+<code>alg=</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>hmac</code>
+</td>
+<td>
+Keyed digest (RFC 2104)
+</td>
+<td>
+<code>e</code>
+ / 
+<code>er</code>
+</td>
+<td>
+<code>alg=</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>sign</code>
+</td>
+<td>
+Produce a signature
+</td>
+<td>
+<code>e</code>
+ / 
+<code>er</code>
+</td>
+<td>
+<code>alg=</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>verify</code>
+</td>
+<td>
+Check a signature
+</td>
+<td>
+<code>e</code>
+ / 
+<code>er</code>
+</td>
+<td>
+<code>alg=</code>
+, 
+<code>sig=</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>encrypt</code>
+</td>
+<td>
+Symmetric encrypt
+</td>
+<td>
+<code>e</code>
+ / 
+<code>er</code>
+, or 
+<code>we</code>
+</td>
+<td>
+<code>cipher=</code>
+; 
+<code>key=</code>
+ or a handle for 
+<code>we</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>decrypt</code>
+</td>
+<td>
+Symmetric decrypt
+</td>
+<td>
+<code>e</code>
+ / 
+<code>er</code>
+, or 
+<code>re</code>
+</td>
+<td>
+<code>cipher=</code>
+; 
+<code>key=</code>
+ or a handle for 
+<code>re</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>rand</code>
+</td>
+<td>
+Secure random bytes
+</td>
+<td>
+<code>e?</code>
+, or 
+<code>e</code>
+ with 
+<code>op=rand</code>
+</td>
+<td>
+Target names the source; 
+<code>provider=</code>
+; 
+<code>cipher=</code>
+ / 
+<code>alg=</code>
+ for DRBGs
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+HMAC is the construction of RFC 2104 
+[<a class="cite" href="#cite-rfc2104">3</a>] over the digest named by 
+<code>alg=</code>
+. Algorithm and cipher names are OpenSSL's own (
+<code>sha256</code>
+, 
+<code>aes-256-gcm</code>
+) and are passed through rather than mapped to a Unicon-defined set.
+</p>
+<p>
+Defaults are 
+<code>alg=sha256</code>
+ and 
+<code>cipher=aes-256-gcm</code>
+.
+</p>
+<p>
+The mode 
+<code>e?</code>
+, or 
+<code>e</code>
+ with 
+<code>op=rand</code>
+, produces random bytes. The 
+<code>open()</code>
+ target names the source, and the source decides their strength: all but 
+<code>splitmix64</code>
+ and 
+<code>rabbit</code>
+ are secure generators that the program cannot seed.
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Target
+</th>
+<th>
+Source
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>default</code>
+</td>
+<td>
+OpenSSL's shared DRBG (
+<code>RAND_bytes</code>
+), seeded by the OS
+</td>
+</tr>
+<tr>
+<td>
+<code>os</code>
+</td>
+<td>
+The operating system's CSPRNG directly (
+<code>getentropy</code>
+, 
+<code>arc4random_buf</code>
+, 
+<code>/dev/urandom</code>
+ or 
+<code>RtlGenRandom</code>
+)
+</td>
+</tr>
+<tr>
+<td>
+<code>cpu</code>
+ / 
+<code>cpuseed</code>
+</td>
+<td>
+The processor's random number instruction: RDRAND / RDSEED on x86-64, RNDR / RNDRRS on 64-bit ARM
+</td>
+</tr>
+<tr>
+<td>
+<code>rdrand</code>
+, 
+<code>rdseed</code>
+, 
+<code>rndr</code>
+, 
+<code>rndrrs</code>
+</td>
+<td>
+The named instruction, on its own architecture only
+</td>
+</tr>
+<tr>
+<td>
+<code>splitmix64</code>
+</td>
+<td>
+SplitMix64, a fast generator for repeatable sequences, not for secrets (64-bit builds); see UTR 32
+</td>
+</tr>
+<tr>
+<td>
+<code>rabbit</code>
+</td>
+<td>
+The Rabbit stream cipher (RFC 4503), repeatable from a seed and as unpredictable as the seed is secret; see UTR 32
+</td>
+</tr>
+<tr>
+<td>
+<code>ctr-drbg</code>
+, 
+<code>hash-drbg</code>
+, 
+<code>hmac-drbg</code>
+, 
+<code>seed-src</code>
+</td>
+<td>
+A private OpenSSL 3 
+<code>EVP_RAND</code>
+ instance; any name a loaded provider adds also works
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+<code>ctr-drbg</code>
+ takes 
+<code>cipher=</code>
+ (default 
+<code>aes-256-ctr</code>
+); 
+<code>hash-drbg</code>
+ and 
+<code>hmac-drbg</code>
+ take 
+<code>alg=</code>
+ (default 
+<code>sha256</code>
+). Names are case-insensitive. An unknown source, one this machine lacks, or a rejected 
+<code>cipher=</code>
+ / 
+<code>alg=</code>
+ fails 
+<code>open()</code>
+ with 1311.
+</p>
+<p>
+Unicon's own sources (
+<code>default</code>
+, 
+<code>os</code>
+, the CPU sources, 
+<code>splitmix64</code>
+, 
+<code>rabbit</code>
+) come before OpenSSL's names, which prefer OpenSSL's default provider. 
+<code>provider=</code>
+ says where the name is looked up: 
+<code>unicon</code>
+ takes only Unicon's own sources, 
+<code>openssl</code>
+ only OpenSSL's 
+<code>EVP_RAND</code>
+ names, 
+<code>custom</code>
+ an engine written in C in the program (functions 
+<code>NAME_next</code>
+, 
+<code>NAME_size</code>
+, 
+<code>NAME_seed</code>
+ and so on; see UTR 32), and any other value names the OpenSSL provider to fetch from, such as 
+<code>fips</code>
+ or 
+<code>tpm2</code>
+. A provider that OpenSSL's configuration does not activate is loaded on first use, for random engines only, and stays loaded. An unknown provider, or a name the provider does not supply, fails 
+<code>open()</code>
+ with 1311.
+</p>
+<p>
+<code>reads(r, n)</code>
+ produces exactly 
+<code>n</code>
+ bytes and 
+<code>read(r)</code>
+ produces 32, enough for an 
+<code>aes-256-gcm</code>
+ key. The stream has no end, so a count 
+<code>n &lt;= 0</code>
+ is run-time error 205, and 
+<code>write()</code>
+ fails. If the source cannot produce bytes the read fails with 1318. 
+<code>seek(r, n)</code>
+ moves the source 
+<code>n</code>
+ bytes forward without producing them, or back when 
+<code>n &lt; 0</code>
+ on a source that can step back; elsewhere a move back fails with 1328. 
+<code>r[&quot;source&quot;]</code>
+ names the source in use and 
+<code>r[&quot;provider&quot;]</code>
+ where it came from. Other attributes are fixed by 
+<code>open()</code>
+, except 
+<code>seed=</code>
+ on 
+<code>splitmix64</code>
+, 
+<code>rabbit</code>
+ and engines written in C, which UTR 32 describes with 
+<code>r[&quot;state&quot;]</code>
+, and 
+<code>entropy=</code>
+ and 
+<code>reseed=</code>
+.
+</p>
+<p>
+A DRBG takes entropy from the program in two ways. Another engine passed to 
+<code>open()</code>
+ is its source, read when the DRBG is opened and each time it reseeds; the word 
+<code>&quot;reseed&quot;</code>
+ (the default) adds the source's bytes to the operating system's entropy, and 
+<code>&quot;seed&quot;</code>
+ makes the source its only entropy. 
+<code>reseed=</code>
+ supplies entropy bytes directly. 
+<code>entropy=</code>
+, a real in 
+<code>(0,1]</code>
+ (default 1), states how much of a byte's worth of entropy each such byte carries; the DRBG takes enough for its full strength, and 
+<code>reseed=</code>
+ with fewer bytes fails with 1319. On 
+<code>default</code>
+, 
+<code>reseed=</code>
+ adds any number of bytes to OpenSSL's shared DRBG with that credit. UTR 32 describes both.
+</p>
+<pre><code class="language-unicon">s := open(&quot;cpuseed&quot;, &quot;e?&quot;)
+d := open(&quot;ctr-drbg&quot;, &quot;e?&quot;, s, &quot;reseed&quot;, &quot;entropy=0.5&quot;)
+Attrib(d, &quot;reseed=&quot; || reads(s, 64))
+</code></pre>
+<pre><code class="language-unicon">r := open(&quot;default&quot;, &quot;e?&quot;) | stop(&amp;errortext)
+ky := open(reads(r, 32), &quot;er&quot;)          # a fresh 256-bit key
+c := open(ky, &quot;e&quot;, &quot;op=encrypt&quot;)
+
+d := open(&quot;ctr-drbg&quot;, &quot;e?&quot;, &quot;cipher=aes-128-ctr&quot;)
+f := open(&quot;ctr-drbg&quot;, &quot;e?&quot;, &quot;provider=fips&quot;)
+</code></pre>
+<p>
+Use 
+<code>default</code>
+ unless there is a reason not to. The CPU sources give the instruction's output with no further processing by Unicon, for programs that specifically want them.
+</p>
+<p>
+This is the source to use for keys, nonces, salts and tokens. 
+<code>&amp;random</code>
+ and 
+<code>?x</code>
+ are for simulation and games; their state can be read and assigned, so they must never produce secrets unless a secure source is installed as their engine (UTR 32). The engine is per thread: a new thread starts on its creator's engine.
+</p>
+<h2 id="sec-attrs">
+6. Attributes
+</h2>
+<p>
+Trailing 
+<code>open()</code>
+ arguments are 
+<code>name=value</code>
+ strings or crypto handles. Names match in any case (
+<code>verifypeer=</code>
+ is 
+<code>verifyPeer=</code>
+). Empty values and unknown names fail with 1302; setting an attribute while an operation is under way is 1316. 
+<code>f[&quot;kind&quot;]</code>
+ names the kind of handle: 
+<code>&quot;crypto&quot;</code>
+ here, 
+<code>&quot;tls&quot;</code>
+ on a TLS socket.
+</p>
+<h3 id="sec-attrs-tls">
+6.1 TLS / DTLS attributes
+</h3>
+<p>
+These are the names 
+<code>create_ssl_context()</code>
+ accepts. They apply to 
+<code>ne</code>
+ / 
+<code>nue</code>
+ and are unchanged except for the two alignments in 
+<a href="utr27.html#sec-attrs-shared">section 6.3</a>
+.
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Attribute
+</th>
+<th>
+Meaning
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>cert=</code>
+</td>
+<td>
+Certificate file path; intermediate certificates that follow the leaf in the file are sent as the chain
+</td>
+</tr>
+<tr>
+<td>
+<code>key=</code>
+</td>
+<td>
+Private key file path
+</td>
+</tr>
+<tr>
+<td>
+<code>keypass=</code>
+</td>
+<td>
+Passphrase for an encrypted private key
+</td>
+</tr>
+<tr>
+<td>
+<code>ca=</code>
+ / 
+<code>caDir=</code>
+ / 
+<code>caStore=</code>
+</td>
+<td>
+Trust store: a file, a directory, or an OpenSSL store URI such as 
+<code>file:/etc/ssl/certs</code>
+ (
+<code>caStore=</code>
+ needs OpenSSL 1.1.1 or later, and 
+<code>org.openssl.winstore:</code>
+ OpenSSL 3.2; error 1305 otherwise)
+</td>
+</tr>
+<tr>
+<td>
+<code>ciphers=</code>
+ / 
+<code>ciphers1.3=</code>
+</td>
+<td>
+TLS 1.2 list (e.g. 
+<code>HIGH</code>
+, 
+<code>ECDHE-RSA-AES256-GCM-SHA384</code>
+) and TLS 1.3 suites (e.g. 
+<code>TLS_AES_256_GCM_SHA384</code>
+)
+</td>
+</tr>
+<tr>
+<td>
+<code>minProto=</code>
+ / 
+<code>maxProto=</code>
+</td>
+<td>
+Protocol version bounds, e.g. 
+<code>TLS1.2</code>
+, 
+<code>TLS1.3</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>verifyPeer=</code>
+</td>
+<td>
+<code>yes</code>
+ / 
+<code>no</code>
+; 
+<code>no</code>
+ is the same as mode 
+<code>-</code>
+. A verifying client also checks that the certificate names the host it dialed (DNS name or IP address); a mismatch fails 
+<code>open()</code>
+ with 1322.
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+Socket attributes (
+<code>reuseaddr</code>
+, 
+<code>ttl</code>
+, 
+<code>iface</code>
+, 
+<code>join</code>
+, 
+<code>proto</code>
+, 
+<code>timeout</code>
+, ...) are applied separately, and a TLS socket answers their peeks too: 
+<code>conn[&quot;rcvbuf&quot;]</code>
+ reads the socket's receive buffer size. Live-session status is 
+<a href="utr27.html#sec-peek">section 6.4</a>
+.
+</p>
+<h3 id="sec-attrs-crypto">
+6.2 Crypto attributes
+</h3>
+<table>
+<thead>
+<tr>
+<th>
+Attribute
+</th>
+<th>
+Meaning
+</th>
+<th>
+Used with
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>op=</code>
+</td>
+<td>
+Operation: 
+<code>hash</code>
+, 
+<code>hmac</code>
+, 
+<code>sign</code>
+, 
+<code>verify</code>
+, 
+<code>encrypt</code>
+, 
+<code>decrypt</code>
+</td>
+<td>
+All data-pipe and file-transform ops
+</td>
+</tr>
+<tr>
+<td>
+<code>alg=</code>
+</td>
+<td>
+Digest name passed to OpenSSL (default 
+<code>sha256</code>
+; also 
+<code>sha512</code>
+, 
+<code>sha1</code>
+, 
+<code>sha3-256</code>
+, 
+<code>blake2b512</code>
+). Peek 
+<code>h[&quot;alg&quot;]</code>
+ reports the library name (
+<code>SHA256</code>
+)
+</td>
+<td>
+<code>hash</code>
+, 
+<code>hmac</code>
+, 
+<code>sign</code>
+, 
+<code>verify</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>cipher=</code>
+</td>
+<td>
+Symmetric cipher (default 
+<code>aes-256-gcm</code>
+; also 
+<code>aes-128-gcm</code>
+, 
+<code>aes-256-cbc</code>
+, 
+<code>chacha20-poly1305</code>
+)
+</td>
+<td>
+<code>encrypt</code>
+, 
+<code>decrypt</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>iv=</code>
+</td>
+<td>
+Explicit IV; omit for automatic IV
+</td>
+<td>
+<code>encrypt</code>
+, 
+<code>decrypt</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>sig=</code>
+</td>
+<td>
+Signature being checked
+</td>
+<td>
+<code>verify</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>key=</code>
+</td>
+<td>
+Key path when the target is already a data file or host
+</td>
+<td>
+<code>re</code>
+ / 
+<code>we</code>
+, and TLS
+</td>
+</tr>
+<tr>
+<td>
+<code>type=</code>
+</td>
+<td>
+Narrow a multi-item file: 
+<code>cert</code>
+, 
+<code>key</code>
+, 
+<code>pubkey</code>
+</td>
+<td>
+Material load (
+<code>e</code>
+ / 
+<code>er</code>
+)
+</td>
+</tr>
+<tr>
+<td>
+<code>keypass=</code>
+</td>
+<td>
+Passphrase for an encrypted key file
+</td>
+<td>
+Material load
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+<code>key=</code>
+ on a crypto handle is typed by content and by the operation: PEM / DER private keys for 
+<code>sign</code>
+ and TLS; raw bytes for 
+<code>encrypt</code>
+, 
+<code>decrypt</code>
+, and 
+<code>hmac</code>
+. A role mismatch fails.
+</p>
+<p>
+Without 
+<code>iv=</code>
+, 
+<code>encrypt</code>
+ generates a fresh random IV per operation and prepends it to the ciphertext; 
+<code>decrypt</code>
+ reads that prefix. Supplying 
+<code>iv=</code>
+ opts out -- useful for a wire format that does not prepend an IV, or for test vectors -- and hands uniqueness back to the caller. The default cipher is AEAD; the runtime appends the authentication tag after the ciphertext. Status peeks are 
+<a href="utr27.html#sec-peek">section 6.4</a>
+.
+</p>
+<h3 id="sec-attrs-shared">
+6.3 Shared names with SSH
+</h3>
+<p>
+<code>key=</code>
+ is a private-key path on TLS, crypto, and SSH. 
+<code>keypass=</code>
+ is the key-file passphrase on all three. On SSH, 
+<code>password=</code>
+ is the login password; crypto and TLS take no 
+<code>password=</code>
+. An SSH 
+<code>key=</code>
+ may also be a crypto handle that holds a private key, so one loaded key serves TLS, signing and SSH.
+</p>
+<p>
+<code>verifyPeer=yes|no</code>
+ and mode 
+<code>-</code>
+ mean the same thing on TLS and SSH. An explicit 
+<code>verifyPeer=</code>
+ overrides the mode flag. SSH alone also takes 
+<code>verifyPeer=accept-new</code>
+, which trusts and records a host's key the first time it is seen. Trust stores stay distinct: TLS uses 
+<code>ca=</code>
+ (X.509); SSH uses 
+<code>hostkeyfile=</code>
+ (OpenSSH 
+<code>known_hosts</code>
+).
+</p>
+<h3 id="sec-peek">
+6.4 Status peek (
+<code>[ ]</code>
+ and 
+<code>key()</code>
+)
+</h3>
+<p>
+<code>h[&quot;name&quot;]</code>
+ / 
+<code>conn[&quot;name&quot;]</code>
+ is a non-destructive get. 
+<code>Attrib()</code>
+ only assigns in the idle window (
+<code>op=</code>
+, 
+<code>alg=</code>
+, 
+<code>sig=</code>
+, ...). Unknown names raise 1302 on a crypto handle and 1326 on a TLS socket. An unpopulated field fails. A boolean field that 
+<em>
+did
+</em>
+ answer succeeds: 
+<code>&quot;yes&quot;</code>
+ for true, 
+<code>&amp;null</code>
+ for false, so 
+<code>if \h[&quot;expired&quot;]</code>
+ succeeds only on an expired certificate. 
+<code>key(h)</code>
+ generates every 
+<em>
+answerable
+</em>
+ field, including false booleans, so any 
+<code>k</code>
+ from 
+<code>key(h)</code>
+ makes 
+<code>h[k]</code>
+ succeed. Dump with 
+<code>image(h[k])</code>
+ so 
+<code>&amp;null</code>
+ is visible.
+</p>
+<p>
+<code>h[&quot;*&quot;]</code>
+ returns a table of those same fields captured under one lock. No status field is named 
+<code>*</code>
+. Peeking a closed handle is error 174. 
+<code>key(h)</code>
+ that has not yet produced a name also raises 174 if the handle is already closed. After the first suspend, 
+<code>close()</code>
+ makes the generator fail instead of raising, so a walk does not turn a mid-generation close into an error.
+</p>
+<p>
+<code>h[&quot;type&quot;]</code>
+ is a role label (
+<code>key</code>
+, 
+<code>cert</code>
+, 
+<code>key,cert</code>
+), not a list. 
+<code>h[&quot;san&quot;]</code>
+ and 
+<code>conn[&quot;san&quot;]</code>
+ are lists of SAN strings (
+<code>DNS:host</code>
+, 
+<code>IP:1.2.3.4</code>
+). 
+<code>conn[&quot;certchain&quot;]</code>
+ is a list of PEM strings. A single item is still a list of length 1. 
+<code>h[&quot;op&quot;]</code>
+ is always populated on an operation handle.
+</p>
+<p>
+<strong>
+Material
+</strong>
+ (mode 
+<code>e</code>
+ / 
+<code>er</code>
+, no 
+<code>op=</code>
+).
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Name
+</th>
+<th>
+Value
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>type</code>
+</td>
+<td>
+<code>key</code>
+, 
+<code>pubkey</code>
+, 
+<code>cert</code>
+, 
+<code>symkey</code>
+, or a comma-joined combination after a merge (
+<code>key,cert</code>
+)
+</td>
+</tr>
+<tr>
+<td>
+<code>alg</code>
+</td>
+<td>
+Public-key algorithm: 
+<code>rsaEncryption</code>
+, 
+<code>id-ecPublicKey</code>
+, 
+<code>ED25519</code>
+, 
+<code>dsaEncryption</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>keysize</code>
+</td>
+<td>
+Size in bits (integer), e.g. 
+<code>2048</code>
+, 
+<code>256</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>subject</code>
+ / 
+<code>issuer</code>
+</td>
+<td>
+Certificate DN, OpenSSL oneline (
+<code>/C=US/O=Example/CN=host</code>
+)
+</td>
+</tr>
+<tr>
+<td>
+<code>san</code>
+</td>
+<td>
+List of Subject Alternative Names (
+<code>DNS:localhost</code>
+, 
+<code>IP:192.0.2.1</code>
+, 
+<code>email:user@host</code>
+); unpopulated if the cert has no SAN extension
+</td>
+</tr>
+<tr>
+<td>
+<code>notbefore</code>
+ / 
+<code>notafter</code>
+</td>
+<td>
+Validity timestamps (
+<code>2024-01-01T00:00:00Z</code>
+)
+</td>
+</tr>
+<tr>
+<td>
+<code>expired</code>
+</td>
+<td>
+<code>&quot;yes&quot;</code>
+ or 
+<code>&amp;null</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>fingerprint</code>
+</td>
+<td>
+SHA-256 of the cert or public key (hex)
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+Certificate names fail on a key-only handle.
+</p>
+<p>
+<strong>
+Hash
+</strong>
+ (
+<code>eh</code>
+, or 
+<code>op=hash</code>
+).
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Name
+</th>
+<th>
+Value
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>op</code>
+</td>
+<td>
+<code>hash</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>alg</code>
+</td>
+<td>
+Digest name: 
+<code>SHA256</code>
+ (default), 
+<code>SHA512</code>
+, 
+<code>SHA1</code>
+, 
+<code>SHA3-256</code>
+. 
+<code>alg=</code>
+ at open uses the lowercase OpenSSL spelling (
+<code>sha256</code>
+)
+</td>
+</tr>
+<tr>
+<td>
+<code>hash</code>
+</td>
+<td>
+Current digest / MAC / signature bytes without finalizing (
+<code>EVP_MD_CTX_copy_ex</code>
+). Unpopulated until the first 
+<code>write()</code>
+. Not populated on 
+<code>verify</code>
+.
+</td>
+</tr>
+<tr>
+<td>
+<code>bytecount</code>
+</td>
+<td>
+Bytes written so far (integer)
+</td>
+</tr>
+<tr>
+<td>
+<code>blocksize</code>
+ / 
+<code>digestsize</code>
+</td>
+<td>
+Algorithm sizes (integers); SHA-256 is 64 / 32
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+<strong>
+HMAC, sign, verify.
+</strong>
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Name
+</th>
+<th>
+Value
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>op</code>
+</td>
+<td>
+<code>hmac</code>
+, 
+<code>sign</code>
+, or 
+<code>verify</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>hash</code>
+</td>
+<td>
+Running HMAC or signature bytes (same copy-and-finalize peek). Unpopulated on 
+<code>verify</code>
+ -- use 
+<code>verified</code>
+.
+</td>
+</tr>
+<tr>
+<td>
+<code>alg</code>
+</td>
+<td>
+Digest used for HMAC or for the signature: 
+<code>SHA256</code>
+, 
+<code>SHA512</code>
+, 
+<code>SHA1</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>bytecount</code>
+</td>
+<td>
+Bytes written (integer)
+</td>
+</tr>
+<tr>
+<td>
+<code>verified</code>
+</td>
+<td>
+<code>&quot;yes&quot;</code>
+ or 
+<code>&amp;null</code>
+ after a verify; unpopulated before
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+<strong>
+Encrypt / decrypt.
+</strong>
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Name
+</th>
+<th>
+Value
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>op</code>
+</td>
+<td>
+<code>encrypt</code>
+ or 
+<code>decrypt</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>cipher</code>
+</td>
+<td>
+Symmetric cipher: 
+<code>AES-256-GCM</code>
+ (default), 
+<code>AES-128-GCM</code>
+, 
+<code>AES-256-CBC</code>
+, 
+<code>ChaCha20-Poly1305</code>
+. 
+<code>cipher=</code>
+ at open uses 
+<code>aes-256-gcm</code>
+, etc.
+</td>
+</tr>
+<tr>
+<td>
+<code>iv</code>
+</td>
+<td>
+IV that was set or generated (bytes)
+</td>
+</tr>
+<tr>
+<td>
+<code>bytecount</code>
+</td>
+<td>
+Bytes processed (integer)
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+<strong>
+Random
+</strong>
+ (
+<code>op=rand</code>
+).
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Name
+</th>
+<th>
+Value
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>op</code>
+</td>
+<td>
+<code>rand</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>source</code>
+</td>
+<td>
+<code>default</code>
+, 
+<code>os</code>
+, the instruction a CPU source uses (
+<code>rdrand</code>
+, 
+<code>rdseed</code>
+, 
+<code>rndr</code>
+, 
+<code>rndrrs</code>
+), 
+<code>splitmix64</code>
+, 
+<code>rabbit</code>
+, the 
+<code>EVP_RAND</code>
+ name as OpenSSL reports it (
+<code>CTR-DRBG</code>
+), or the target of a 
+<code>custom</code>
+ engine
+</td>
+</tr>
+<tr>
+<td>
+<code>provider</code>
+</td>
+<td>
+<code>unicon</code>
+, 
+<code>openssl</code>
+, 
+<code>custom</code>
+, or the name of the OpenSSL provider named by 
+<code>provider=</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>state</code>
+</td>
+<td>
+<code>splitmix64</code>
+ only: its state, an integer (UTR 32)
+</td>
+</tr>
+<tr>
+<td>
+<code>entropy</code>
+</td>
+<td>
+A DRBG or 
+<code>default</code>
+: its 
+<code>entropy=</code>
+, a real
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+<strong>
+TLS socket
+</strong>
+ (after handshake). These are not 
+<code>open()</code>
+ attributes.
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Name
+</th>
+<th>
+Value
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>cipher</code>
+</td>
+<td>
+Negotiated suite: 
+<code>TLS_AES_256_GCM_SHA384</code>
+, 
+<code>TLS_AES_128_GCM_SHA256</code>
+, 
+<code>TLS_CHACHA20_POLY1305_SHA256</code>
+ (TLS 1.3) or 
+<code>ECDHE-RSA-AES256-GCM-SHA384</code>
+ (TLS 1.2)
+</td>
+</tr>
+<tr>
+<td>
+<code>version</code>
+</td>
+<td>
+<code>TLSv1.3</code>
+, 
+<code>TLSv1.2</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>alpn</code>
+</td>
+<td>
+Selected protocol: 
+<code>h2</code>
+, 
+<code>http/1.1</code>
+; unpopulated if none
+</td>
+</tr>
+<tr>
+<td>
+<code>peercert</code>
+</td>
+<td>
+Peer certificate as PEM
+</td>
+</tr>
+<tr>
+<td>
+<code>certchain</code>
+</td>
+<td>
+List of PEMs
+</td>
+</tr>
+<tr>
+<td>
+<code>subject</code>
+ / 
+<code>issuer</code>
+</td>
+<td>
+Peer DN, e.g. 
+<code>/CN=host.example</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>san</code>
+</td>
+<td>
+Peer SANs as a list (
+<code>DNS:host.example</code>
+)
+</td>
+</tr>
+<tr>
+<td>
+<code>notbefore</code>
+ / 
+<code>notafter</code>
+ / 
+<code>expired</code>
+</td>
+<td>
+Peer validity; 
+<code>expired</code>
+ is 
+<code>&quot;yes&quot;</code>
+ or 
+<code>&amp;null</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>certverified</code>
+</td>
+<td>
+<code>&quot;yes&quot;</code>
+ or 
+<code>&amp;null</code>
+. Always populated: with 
+<code>verifyPeer=yes</code>
+ it is 
+<code>&quot;yes&quot;</code>
+ (otherwise 
+<code>open()</code>
+ failed). With 
+<code>verifyPeer=no</code>
+ it reports what strict verification would have said.
+</td>
+</tr>
+<tr>
+<td>
+<code>verifyresult</code>
+</td>
+<td>
+<code>ok</code>
+, 
+<code>expired</code>
+, 
+<code>self-signed</code>
+, 
+<code>untrusted-CA</code>
+, 
+<code>hostname-mismatch</code>
+, or 
+<code>revoked</code>
+. Always populated.
+</td>
+</tr>
+<tr>
+<td>
+<code>hostnamematch</code>
+</td>
+<td>
+<code>&quot;yes&quot;</code>
+ or 
+<code>&amp;null</code>
+: did CN/SAN match the requested host, independent of chain trust. Always populated when a peer certificate and hostname are available.
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+Handshake failure means 
+<code>open()</code>
+ failed; there is no handle to subscript. Distinguish expired / untrusted CA / hostname mismatch / no shared cipher / protocol version via 
+<code>&amp;errornumber</code>
+ 1320--1325. A leading integer in 
+<code>open()</code>
+, or 
+<code>timeout=</code>
+ (which is used when both are given), limits the handshake in milliseconds, for clients and servers alike. With neither, the limit is 30 seconds (0 or less means no limit). A handshake that runs out of time fails with 1327, so a peer that connects and says nothing cannot hold an 
+<code>open()</code>
+. A DTLS server binds its cookies to the client's address.
+</p>
+<p>
+<code>select()</code>
+ and 
+<code>ready()</code>
+ count input the TLS library has already decrypted and buffered, so a record that arrived with an earlier one does not wait for more network data.
+</p>
+<pre><code class="language-unicon">cert := open(&quot;client.crt&quot;, &quot;e&quot;) | stop(&amp;errortext)
+write(&quot;material &quot;, cert[&quot;type&quot;], &quot; &quot;, cert[&quot;subject&quot;])
+every name := !cert[&quot;san&quot;] do
+   write(&quot;  SAN &quot;, name)
+every k := key(cert) do
+   write(&quot;  &quot;, k)
+
+h := open(&quot;sha256&quot;, &quot;eh&quot;) | stop(&amp;errortext)
+write(h, &quot;abc&quot;)
+write(&quot;op=&quot;, h[&quot;op&quot;], &quot; peek hash *&quot;, *h[&quot;hash&quot;])
+close(h)
+
+conn := open(&quot;host:443&quot;, &quot;ne&quot;, &quot;ca=unicon-ca.crt&quot;) | stop(&amp;errortext)
+write(conn[&quot;cipher&quot;], &quot; &quot;, conn[&quot;version&quot;])
+every pem := !conn[&quot;certchain&quot;] do
+   write(*pem, &quot; byte PEM&quot;)
+close(conn)
+</code></pre>
+<h2 id="sec-handles">
+7. Material handles
+</h2>
+<p>
+Mode 
+<code>e</code>
+ with no 
+<code>op=</code>
+ loads keys and certificates. Content is auto-detected (PEM by header, DER by probe-by-parse). A file that holds several items -- a combined cert+key PEM, or a cert plus chain -- loads into one handle. 
+<code>type=</code>
+ narrows that to a single role.
+</p>
+<pre><code class="language-unicon">k  := open(&quot;signing.pem&quot;, &quot;e&quot;)
+pk := open(&quot;verify.pem&quot;, &quot;e&quot;)
+c  := open(&quot;client.pem&quot;, &quot;e&quot;)
+kb := open(key_bytes, &quot;er&quot;)
+ek := open(&quot;enc.key&quot;, &quot;e&quot;, &quot;keypass=&quot; || pw)
+c  := open(&quot;bundle.pem&quot;, &quot;e&quot;, &quot;type=cert&quot;)
+</code></pre>
+<p>
+A raw key is still a file value; 
+<code>h[&quot;type&quot;]</code>
+ reports the role:
+</p>
+<pre><code class="language-unicon">procedure main()
+   local k
+   k := open(&quot;thirty-two-byte-key-material-ok!&quot;, &quot;er&quot;) |
+      stop(&amp;errortext)
+   write(type(k))
+   write(k[&quot;type&quot;])
+   close(k)
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">file
+symkey
+</code></pre>
+<p>
+Material split across files can be merged:
+</p>
+<pre><code class="language-unicon">idh := open(&quot;client.pem&quot;, &quot;e&quot;)
+Attrib(idh, &quot;key=client.key&quot;)
+</code></pre>
+<p>
+<code>image(h)</code>
+ names a handle by its role or operation (
+<code>file(symkey)</code>
+, 
+<code>file(sha256)</code>
+), never by its key bytes.
+</p>
+<p>
+A handle is a file value (
+<code>type(h)</code>
+ is 
+<code>&quot;file&quot;</code>
+) carrying 
+<code>Fs_Crypto</code>
+, the same way a window or socket is a file that does not support every file operation. The underlying 
+<code>CryptoFile</code>
+ is malloc'd so pointers stay stable across garbage collection and are freed by 
+<code>close()</code>
+.
+</p>
+<p>
+Consumers ask a handle for the roles they need. An encrypted socket wants a cert and a private key: one merged handle satisfies both, or two handles each contribute what they have. 
+<code>op=sign</code>
+ wants a private key; 
+<code>op=hmac</code>
+ wants symmetric bytes. A missing role, or two handles supplying the same role, fails at 
+<code>open()</code>
+.
+</p>
+<h2 id="sec-examples">
+8. Examples
+</h2>
+<p>
+These assume a build with 
+<code>secure sockets layer encryption</code>
+. Failures set 
+<code>&amp;errortext</code>
+; the usual form is 
+<code>h := open(...) | stop(&amp;errortext)</code>
+. Package 
+<code>crypto</code>
+ (
+<code>uni/lib/crypto.icn</code>
+) supplies 
+<code>hexencode</code>
+ / 
+<code>hexbytes</code>
+ and base64 helpers for dumping binary digests and keys. The programs under 
+<code>tests/crypto/</code>
+ are the executable form of this section.
+</p>
+<h3 id="sec-ex-hash">
+8.1 Hash
+</h3>
+<p>
+SHA-256 of the known vector 
+<code>abc</code>
+:
+</p>
+<pre><code class="language-unicon">import crypto
+
+procedure main()
+   local h, digest
+   h := open(&quot;sha256&quot;, &quot;eh&quot;) | stop(&amp;errortext)
+   write(h, &quot;abc&quot;)
+   digest := read(h)
+   write(hexbytes(digest, 1))
+   close(h)
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+</code></pre>
+<p>
+<code>write()</code>
+ may be called many times; 
+<code>read()</code>
+ finalizes the digest 
+<strong>
+and resets
+</strong>
+ the handle, so the same handle can hash unrelated messages. Chunked 
+<code>&quot;hel&quot;</code>
+ + 
+<code>&quot;lo&quot;</code>
+ matches a single write of 
+<code>&quot;hello&quot;</code>
+. A read with nothing pending fails:
+</p>
+<pre><code class="language-unicon">import crypto
+
+procedure main()
+   local h, d1, d2
+   h := open(&quot;sha256&quot;, &quot;eh&quot;) | stop(&amp;errortext)
+   write(h, &quot;hello&quot;)
+   d1 := hexbytes(read(h), 1)
+   write(h, &quot;hel&quot;)
+   write(h, &quot;lo&quot;)
+   d2 := hexbytes(read(h), 1)
+   write(d1)
+   write(d2)
+   if read(h) then write(&quot;idle:fail&quot;) else write(&quot;idle:ok&quot;)
+   close(h)
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824
+2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824
+idle:ok
+</code></pre>
+<p>
+A whole file uses the file-transform shape. The first 
+<code>read()</code>
+ consumes the file and returns the digest:
+</p>
+<pre><code class="language-unicon">import crypto
+
+procedure main()
+   local f, h, digest
+   f := open(&quot;hash.dat&quot;, &quot;w&quot;) | stop(&amp;errortext)
+   writes(f, &quot;abc&quot;)
+   close(f)
+   h := open(&quot;hash.dat&quot;, &quot;re&quot;, &quot;op=hash&quot;, &quot;alg=sha256&quot;) |
+      stop(&amp;errortext)
+   digest := read(h)
+   write(hexbytes(digest, 1))
+   close(h)
+   remove(&quot;hash.dat&quot;)
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+</code></pre>
+<h3 id="sec-ex-hmac">
+8.2 HMAC
+</h3>
+<p>
+Raw key bytes use mode 
+<code>er</code>
+. 
+<code>read()</code>
+ returns the MAC; the same handle can MAC many messages after each finalize:
+</p>
+<pre><code class="language-unicon">import crypto
+
+procedure main()
+   local hm, mac
+   hm := open(&quot;secret-key-bytes&quot;, &quot;er&quot;, &quot;op=hmac&quot;, &quot;alg=sha256&quot;) |
+      stop(&amp;errortext)
+   write(hm, &quot;message one&quot;)
+   mac := read(hm)
+   write(hexbytes(mac, 1))
+   write(*mac)
+   close(hm)
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">9fd1a900325bd173af31bf6467de8139d6615202654cf0fe2645cd2997eaf879
+32
+</code></pre>
+<p>
+A key loaded from a file is the same, with the material handle as the 
+<code>open()</code>
+ target and 
+<code>op=hmac</code>
+ as an attribute:
+</p>
+<pre><code class="language-unicon">k  := open(&quot;hmac.key&quot;, &quot;e&quot;)
+hm := open(k, &quot;e&quot;, &quot;op=hmac&quot;, &quot;alg=sha256&quot;)
+</code></pre>
+<h3 id="sec-ex-sign">
+8.3 Sign and verify
+</h3>
+<p>
+A private key signs; a certificate or public key verifies. 
+<code>read()</code>
+ on the signer returns the signature bytes. The listing assumes 
+<code>signing.pem</code>
+ and 
+<code>verify.pem</code>
+ in the current directory:
+</p>
+<pre><code class="language-unicon">procedure main()
+   local k, sg, pk, vf, signature
+   k := open(&quot;signing.pem&quot;, &quot;e&quot;) | stop(&amp;errortext)
+   sg := open(k, &quot;e&quot;, &quot;op=sign&quot;, &quot;alg=sha256&quot;) | stop(&amp;errortext)
+   write(sg, &quot;hello&quot;)
+   signature := read(sg) | stop(&amp;errortext)
+   close(sg)
+
+   pk := open(&quot;verify.pem&quot;, &quot;e&quot;) | stop(&amp;errortext)
+   vf := open(pk, &quot;e&quot;, &quot;op=verify&quot;, &quot;alg=sha256&quot;,
+      &quot;sig=&quot; || signature) | stop(&amp;errortext)
+   write(vf, &quot;hello&quot;)
+   if read(vf) then write(&quot;ok&quot;) else stop(&quot;bad signature: &quot;,
+      &amp;errortext)
+   close(vf)
+   close(k)
+   close(pk)
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">ok
+</code></pre>
+<p>
+A failed verify sets 
+<code>&amp;errornumber</code>
+ 1315 so it is distinct from &quot;nothing written.&quot; The same handle can check many messages by setting 
+<code>sig=</code>
+ in the idle window:
+</p>
+<pre><code class="language-unicon">procedure main()
+   local k, sg, pk, vf, signature, msg
+   k := open(&quot;signing.pem&quot;, &quot;e&quot;) | stop(&amp;errortext)
+   sg := open(k, &quot;e&quot;, &quot;op=sign&quot;, &quot;alg=sha256&quot;) | stop(&amp;errortext)
+   pk := open(&quot;verify.pem&quot;, &quot;e&quot;) | stop(&amp;errortext)
+   vf := open(pk, &quot;e&quot;, &quot;op=verify&quot;, &quot;alg=sha256&quot;) |
+      stop(&amp;errortext)
+   every msg := ![&quot;one&quot;, &quot;two&quot;] do {
+      write(sg, msg)
+      signature := read(sg) | stop(&amp;errortext)
+      Attrib(vf, &quot;sig=&quot; || signature)
+      write(vf, msg)
+      if read(vf) then write(msg, &quot;:ok&quot;) else write(msg, &quot;:fail&quot;)
+      }
+   every close(sg | vf | k | pk)
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">one:ok
+two:ok
+</code></pre>
+<h3 id="sec-ex-enc">
+8.4 Symmetric encrypt and decrypt
+</h3>
+<p>
+The idle-window 
+<code>Attrib(..., &quot;op=decrypt&quot;)</code>
+ reuses the bound key. Ciphertext is binary; the recovered plaintext is what matters:
+</p>
+<pre><code class="language-unicon">procedure main()
+   local ky, c, ct, pt
+   ky := open(&quot;thirty-two-byte-key-material-ok!&quot;, &quot;er&quot;) |
+      stop(&amp;errortext)
+   c := open(ky, &quot;e&quot;, &quot;op=encrypt&quot;) | stop(&amp;errortext)
+   write(c, &quot;hello&quot;)
+   ct := read(c)
+   Attrib(c, &quot;op=decrypt&quot;)
+   write(c, ct)
+   pt := read(c)
+   write(pt)
+   close(c)
+   close(ky)
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">hello
+</code></pre>
+<p>
+With no 
+<code>iv=</code>
+, each 
+<code>read()</code>
+ generates a fresh IV and prepends it, so one handle can encrypt many messages. Lengths below include the IV and AEAD tag:
+</p>
+<pre><code class="language-unicon">procedure main()
+   local ky, c, msg, ct
+   ky := open(&quot;thirty-two-byte-key-material-ok!&quot;, &quot;er&quot;) |
+      stop(&amp;errortext)
+   c := open(ky, &quot;e&quot;, &quot;op=encrypt&quot;) | stop(&amp;errortext)
+   every msg := ![&quot;alpha&quot;, &quot;beta&quot;, &quot;gamma&quot;] do {
+      write(c, msg)
+      ct := read(c)
+      write(msg, &quot; &quot;, *ct, &quot; bytes&quot;)
+      }
+   close(c)
+   close(ky)
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">alpha 33 bytes
+beta 32 bytes
+gamma 33 bytes
+</code></pre>
+<p>
+For a wire format that does not prepend an IV, or for test vectors, set 
+<code>iv=</code>
+ in the idle window and take uniqueness yourself:
+</p>
+<pre><code class="language-unicon">every plaintext := !messages do {
+   Attrib(c, &quot;iv=&quot; || newiv())
+   write(c, plaintext)
+   ciphertext := read(c)
+   }
+</code></pre>
+<h3 id="sec-ex-file">
+8.5 File encrypt and decrypt
+</h3>
+<p>
+Writes encrypt and are finalized on 
+<code>close()</code>
+. Reads decrypt as a stream. AEAD authentication is checked on the 
+<strong>
+final
+</strong>
+ read: earlier 
+<code>reads()</code>
+ chunks are provisional. Nothing decrypted should be acted on until the stream completes without error.
+</p>
+<pre><code class="language-unicon">procedure main()
+   local ky, f, chunk, pending
+   ky := open(&quot;thirty-two-byte-key-material-ok!&quot;, &quot;er&quot;) |
+      stop(&amp;errortext)
+   f := open(&quot;secrets.dat&quot;, &quot;we&quot;, &quot;op=encrypt&quot;, ky) |
+      stop(&amp;errortext)
+   writes(f, &quot;classified&quot;)
+   close(f)
+   f := open(&quot;secrets.dat&quot;, &quot;re&quot;, &quot;op=decrypt&quot;, ky) |
+      stop(&amp;errortext)
+   pending := &quot;&quot;
+   while chunk := reads(f, 4096) do
+      pending ||:= chunk
+   if \ &amp;errornumber then
+      stop(&quot;tampered: &quot;, &amp;errortext)
+   write(pending)
+   close(f)
+   remove(&quot;secrets.dat&quot;)
+   close(ky)
+end
+</code></pre>
+<p>
+Output:
+</p>
+<pre><code class="language-text">classified
+</code></pre>
+<p>
+Callers who cannot defer processing should use the data-pipe shape, where a single 
+<code>read()</code>
+ returns plaintext only after the tag verifies.
+</p>
+<p>
+The same key handle can wrap many files:
+</p>
+<pre><code class="language-unicon">keyh := open(&quot;aes.key&quot;, &quot;e&quot;)
+every name := !filenames do {
+   f := open(name || &quot;.enc&quot;, &quot;we&quot;, &quot;op=encrypt&quot;, keyh)
+   write(f, contents(name))
+   close(f)
+   }
+</code></pre>
+<h3 id="sec-ex-tls">
+8.6 TLS identity reuse and DTLS
+</h3>
+<p>
+Encrypted TCP remains 
+<code>&quot;ne&quot;</code>
+. Material handles may be passed as attributes so certs and keys are parsed once. The socket asks by role, not by position: one combined PEM, or two handles, both work.
+</p>
+<pre><code class="language-unicon">id := open(&quot;client.pem&quot;, &quot;e&quot;)
+conn := open(&quot;host:443&quot;, &quot;ne&quot;, id, &quot;verifyPeer=no&quot;)
+conn := open(&quot;host:443&quot;, &quot;ne-&quot;, id)    # same as verifyPeer=no
+
+certh := open(&quot;client.pem&quot;, &quot;e&quot;)
+keyh  := open(&quot;client.key&quot;, &quot;e&quot;)
+conn  := open(&quot;host:443&quot;, &quot;ne&quot;, certh, keyh)
+</code></pre>
+<p>
+After a handshake, 
+<code>conn[&quot;cipher&quot;]</code>
+ peeks the negotiated suite and 
+<code>conn[&quot;certchain&quot;]</code>
+ is a list of peer certificates as PEM strings; see 
+<a href="utr27.html#sec-peek">section 6.4</a>
+ (
+<code>tests/crypto/tlspeek.icn</code>
+). 
+<code>certh[&quot;type&quot;]</code>
+ / 
+<code>keyh[&quot;type&quot;]</code>
+ are material-handle peeks, not session fields.
+</p>
+<p>
+Encrypted UDP (DTLS) uses 
+<code>&quot;nue&quot;</code>
+ / 
+<code>&quot;naue&quot;</code>
+. The runtime selects a DTLS context when the socket is datagram. After the handshake, a read waits at most 5 seconds for a datagram on the client side and 1 second on the server side, then fails.
+</p>
+<h3 id="8-7-starttls">
+8.7 STARTTLS
+</h3>
+<p>
+A protocol that starts in the clear and then switches to TLS opens a TLS file on the connected socket: 
+<code>open(sock, &quot;e&quot;, ...)</code>
+ for the client side and 
+<code>open(sock, &quot;ea&quot;, ...)</code>
+ for the server side. Both take the TLS attributes of 
+<a href="utr27.html#sec-attrs-tls">section 6.1</a>
+ and a leading integer or 
+<code>timeout=</code>
+ for the handshake. The new file takes the connection over: the plain socket can no longer be read or written, and closing it has no effect. A handshake that fails or runs out of time closes the connection, so the plain socket is no longer usable either.
+</p>
+<pre><code class="language-unicon">c := open(&quot;mail.example:587&quot;, &quot;n&quot;) | stop(&amp;errortext)
+write(c, &quot;STARTTLS&quot;)
+read(c)
+t := open(c, &quot;e&quot;, 5000, &quot;ca=ca.crt&quot;) | stop(&amp;errortext)
+write(t, &quot;EHLO client.example&quot;)
+</code></pre>
+<h3 id="8-8-one-shot-procedures">
+8.8 One-shot procedures
+</h3>
+<p>
+Package 
+<code>crypto</code>
+ wraps the open / write / read / close cycle for short messages: 
+<code>hash(s, alg)</code>
+, 
+<code>hmac(key, s, alg)</code>
+, 
+<code>sign(key, s, alg)</code>
+, 
+<code>verify(key, s, sig, alg)</code>
+, 
+<code>encrypt(key, s, cipher)</code>
+ and 
+<code>decrypt(key, s, cipher)</code>
+. A key is a handle, or a string: raw bytes for 
+<code>hmac</code>
+, 
+<code>encrypt</code>
+ and 
+<code>decrypt</code>
+, a PEM file name for 
+<code>sign</code>
+ and 
+<code>verify</code>
+. Each fails with 
+<code>&amp;errortext</code>
+ set when the operation does.
+</p>
+<pre><code class="language-unicon">import crypto
+
+procedure main()
+   local k, c
+   write(hexencode(hash(&quot;abc&quot;)))
+   k := &quot;thirty-two-byte-key-material-ok!&quot;
+   c := encrypt(k, &quot;attack at dawn&quot;)
+   write(decrypt(k, c))
+end
+</code></pre>
+<h2 id="sec-io">
+9. I/O and 
+<code>Attrib()</code>
+</h2>
+<p>
+On a data-pipe handle, 
+<code>write()</code>
+ accumulates and 
+<code>read()</code>
+ finalizes. 
+<code>read()</code>
+ is always terminal -- one read consumes the whole result and resets the handle -- for two reasons that are easy to forget later. First, the default cipher is AEAD (
+<code>aes-256-gcm</code>
+): nothing authenticated can be released until the tag is checked at the end, so a mid-stream plaintext read would be a lie. Second, 
+<code>read()</code>
+ already means &quot;finalize and reset&quot; for hash / HMAC / sign; a partial encrypt read would look identical to a final one, and the handle would reset under the caller. Block ciphers such as CBC or CTR 
+<em>
+could
+</em>
+ emit ciphertext at a block boundary, but that would be a second meaning of 
+<code>read()</code>
+ next to the AEAD and digest rules, so it is not offered. A second 
+<code>read()</code>
+ with nothing written since the last one fails, as when reading a socket with no data. 
+<code>close()</code>
+ is idempotent: a second 
+<code>close()</code>
+, or 
+<code>close()</code>
+ on a never-written handle, releases the handle and drops its reference to any bound key.
+</p>
+<p>
+On 
+<code>we</code>
+, writes encrypt to the file and 
+<code>close()</code>
+ flushes the AEAD tag. On 
+<code>re</code>
+ with 
+<code>op=decrypt</code>
+, 
+<code>reads()</code>
+ yields plaintext chunks. On 
+<code>re</code>
+ with 
+<code>op=hash</code>
+, the first 
+<code>read()</code>
+ returns the digest.
+</p>
+<p>
+<code>Attrib()</code>
+ during the idle window may change 
+<code>op=</code>
+, 
+<code>alg=</code>
+, 
+<code>cipher=</code>
+, 
+<code>iv=</code>
+, and 
+<code>sig=</code>
+. A change while a digest or cipher is in flight fails (1316). Status gets are 
+<a href="utr27.html#sec-peek">section 6.4</a>
+. Handles are not valid 
+<code>Attrib()</code>
+ values.
+</p>
+<p>
+Framing is owned by the runtime: IV prepended, tag appended, both fixed-length per cipher. The same layout is used for 
+<code>e</code>
+ / 
+<code>er</code>
+ output and for 
+<code>we</code>
+ files.
+</p>
+<h2 id="sec-errors">
+10. Error handling
+</h2>
+<p>
+Crypto and TLS connect failures 
+<strong>
+fail
+</strong>
+, they do not 
+<code>runerr</code>
+. This matches the SSL connect path: set 
+<code>&amp;errortext</code>
+, tear down what was allocated, and fail, so callers write 
+<code>if h := open(...) then ... else ...</code>
+. Runtime errors are reserved for mistakes in the program: a mode letter that means nothing for the kind of file (209), a non-file where a handle is required, or a peek or 
+<code>key()</code>
+ walk on a closed handle (174).
+</p>
+<p>
+Error numbers, defined in 
+<code>src/runtime/data.r</code>
+:
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Number
+</th>
+<th>
+Text
+</th>
+<th>
+Typical cause
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+1300--1308
+</td>
+<td>
+SSL / certificate / cipher errors
+</td>
+<td>
+TLS context, handshake and connection
+</td>
+</tr>
+<tr>
+<td>
+1302
+</td>
+<td>
+bad ssl attribute
+</td>
+<td>
+Unknown attribute name, bad 
+<code>op=</code>
+ value, empty value
+</td>
+</tr>
+<tr>
+<td>
+1311
+</td>
+<td>
+unknown cryptographic algorithm or cipher
+</td>
+<td>
+Bad 
+<code>alg=</code>
+ or 
+<code>cipher=</code>
+</td>
+</tr>
+<tr>
+<td>
+1312
+</td>
+<td>
+cryptographic handle lacks required material
+</td>
+<td>
+Missing key, cert, or wrong role
+</td>
+</tr>
+<tr>
+<td>
+1313
+</td>
+<td>
+duplicate cryptographic material role
+</td>
+<td>
+Two handles both supply the same role
+</td>
+</tr>
+<tr>
+<td>
+1314
+</td>
+<td>
+AEAD authentication failed
+</td>
+<td>
+Tampered or truncated ciphertext
+</td>
+</tr>
+<tr>
+<td>
+1315
+</td>
+<td>
+signature verification failed
+</td>
+<td>
+<code>op=verify</code>
+ did not match
+</td>
+</tr>
+<tr>
+<td>
+1316
+</td>
+<td>
+invalid cryptographic operation state
+</td>
+<td>
+Mid-operation 
+<code>Attrib()</code>
+, empty read
+</td>
+</tr>
+<tr>
+<td>
+1317
+</td>
+<td>
+cryptographic material could not be loaded
+</td>
+<td>
+Unreadable path, parse failure, allocation
+</td>
+</tr>
+<tr>
+<td>
+1318
+</td>
+<td>
+random bytes unavailable
+</td>
+<td>
+The 
+<code>op=rand</code>
+ source could not produce bytes
+</td>
+</tr>
+<tr>
+<td>
+1319
+</td>
+<td>
+random source cannot be seeded
+</td>
+<td>
+<code>seed=</code>
+ on an 
+<code>op=rand</code>
+ source that cannot be seeded; 
+<code>entropy=</code>
+ outside 
+<code>(0,1]</code>
+; 
+<code>reseed=</code>
+ with too few bytes or on a source that takes none
+</td>
+</tr>
+<tr>
+<td>
+1328
+</td>
+<td>
+random source cannot move back
+</td>
+<td>
+<code>seek(r, n)</code>
+ with 
+<code>n &lt; 0</code>
+ on an 
+<code>op=rand</code>
+ source that cannot move back
+</td>
+</tr>
+</tbody>
+</table>
+<h2 id="sec-build">
+11. Build integration
+</h2>
+<p>
+Crypto compiles under 
+<code>HAVE_LIBSSL</code>
+, the same guard as TLS. 
+<code>configure --disable-ssl</code>
+ turns both off. 
+<code>--enable-thin</code>
+ disables SSL as part of a minimal build. Otherwise 
+<code>CHECK_OPENSSL</code>
+ probes for the library and headers.
+</p>
+<p>
+<code>&amp;features</code>
+ reports 
+<code>secure sockets layer encryption</code>
+. 
+<code>tests/crypto/Makefile</code>
+ skips the suite when that string is absent. TLS echo tests also require 
+<code>concurrent threads</code>
+.
+</p>
+<p>
+Guards are 
+<code>#if HAVE_LIBSSL</code>
+ in 
+<code>rstructs.h</code>
+, 
+<code>rmacros.h</code>
+, 
+<code>feature.h</code>
+, 
+<code>fsys.r</code>
+, 
+<code>fmisc.r</code>
+, 
+<code>rposix.r</code>
+, and 
+<code>rcrypto.ri</code>
+. TLS helpers (
+<code>create_ssl_context</code>
+, 
+<code>is_ssl_attr</code>
+) and the 
+<code>CryptoFile</code>
+ implementation share 
+<code>src/runtime/rcrypto.ri</code>
+.
+</p>
+<h2 id="sec-status">
+12. Status and remaining work
+</h2>
+<p>
+The language surface described here is implemented: modes 
+<code>e</code>
+ / 
+<code>er</code>
+ / 
+<code>eh</code>
+ / 
+<code>re</code>
+ / 
+<code>we</code>
+, TLS handle reuse, DTLS context selection and handshake, 
+<code>keypass=</code>
+ / 
+<code>verifyPeer=</code>
+ alignment with SSH, and the error numbers in 
+<a href="utr33.html#sec-errors">section 10</a>
+.
+</p>
+<p>
+<strong>
+Separate configure switch.
+</strong>
+ Crypto cannot be compiled out while leaving TLS sockets on. A 
+<code>Unicon_Crypto</code>
+ / 
+<code>NoCrypto</code>
+ guard driven by 
+<code>--disable-crypto</code>
+ is the obvious next step if a distribution wants encrypted sockets without the new 
+<code>open()</code>
+ modes.
+</p>
+<p>
+<strong>
+<code>~</code>
+ in 
+<code>key=</code>
+.
+</strong>
+ Not expanded, matching SSH. Callers must expand a leading 
+<code>~/</code>
+ themselves.
+</p>
+<p>
+<strong>
+Asymmetric encrypt / decrypt.
+</strong>
+ The 
+<code>op=</code>
+ set is hash, HMAC, sign, verify, and symmetric encrypt/decrypt. Public-key encryption is not exposed.
+</p>
+<p>
+<strong>
+Trust-on-first-use and key generation
+</strong>
+ are out of scope. Certificates and keys are created out of band.
+</p>
+<h2 id="sec-coverage">
+Appendix: test coverage
+</h2>
+<p>
+Automated tests live under 
+<code>tests/crypto/</code>
+, one program per concern: 
+<code>hash</code>
+, 
+<code>hmac</code>
+, 
+<code>sha512</code>
+, 
+<code>sign</code>
+, 
+<code>encrypt</code>
+, 
+<code>iv</code>
+, 
+<code>freshiv</code>
+, 
+<code>tamper</code>
+, 
+<code>filehash</code>
+, 
+<code>filecrypt</code>
+, 
+<code>filekey</code>
+, 
+<code>filekeyattr</code>
+, 
+<code>filetamper</code>
+, 
+<code>opswitch</code>
+, 
+<code>midattrib</code>
+, 
+<code>badalg</code>
+, 
+<code>badkey</code>
+, 
+<code>badrole</code>
+, 
+<code>badverify</code>
+, plus TLS / DTLS (
+<code>tlsplain</code>
+, 
+<code>tlsverify</code>
+, 
+<code>tlsauth</code>
+, 
+<code>tlsproto</code>
+, 
+<code>tlscipher</code>
+, 
+<code>tlshandle</code>
+, 
+<code>tlspeek</code>
+, 
+<code>dtls</code>
+, 
+<code>dtlsecho</code>
+). 
+<code>tests/crypto/Makefile</code>
+ skips the suite when OpenSSL is absent, and skips the threaded TLS echo tests when concurrency is absent. Expected output is 
+<code>tests/crypto/stand/*.std</code>
+.
+</p>
+<h2 id="references">
+References
+</h2>
+<div class="bibliography">
+<ol class="bibliography-list">
+<li id="cite-jeffery-utr15" value="1">
+Clinton Jeffery. &quot;How to Write a Unicon Technical Report&quot;. doc/utr/utr15.tex. 2013.
+</li>
+<li id="cite-openssl" value="2">
+The OpenSSL Project. &quot;OpenSSL -- Cryptography and SSL/TLS Toolkit&quot;. https://www.openssl.org/. 2026.
+</li>
+<li id="cite-rfc2104" value="3">
+H. Krawczyk and M. Bellare and R. Canetti. &quot;HMAC: Keyed-Hashing for Message Authentication&quot;. RFC 2104. 1997.
+</li>
+</ol></div>
+<footer class="footer" role="contentinfo">
+&copy; 2026, Jafar Al-Gharaibeh. | Powered by uscribe | <a href="utr27.pdf">pdf</a> | <a href="_sources/utr27.rst.txt" rel="nofollow">source</a>
+</footer>
+</div></div>
+</body></html>

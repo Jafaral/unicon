@@ -1,0 +1,4517 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="basic"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Selectable Random Number Engines in Unicon</title>
+<script>
+(function(){try{var t=localStorage.getItem('uscribe-theme');
+if(t==='basic'||t==='classic'||t==='dark')
+document.documentElement.setAttribute('data-theme',t);
+else t='basic';
+document.write('<link id="theme-css" rel="stylesheet" href="_static/theme-'+t+'.css">');
+}catch(e){document.write('<link id="theme-css" rel="stylesheet" href="_static/theme-basic.css">');}})();
+</script>
+<noscript><link id="theme-css" rel="stylesheet" href="_static/theme-basic.css"></noscript>
+<link rel="stylesheet" href="_static/highlight.css">
+<script defer src="_static/search.js"></script>
+<script defer src="_static/highlight-unicon.js"></script>
+<script defer src="_static/theme-switcher.js"></script>
+</head><body>
+<div class="layout">
+<nav class="sidebar" aria-label="Report contents">
+<div class="book-title"><a href="index.html">Unicon Technical Reports</a></div>
+<label class="search-hint" for="theme-select">Theme</label>
+<select class="search-box" id="theme-select" aria-label="Color theme">
+<option value="basic">basic</option>
+<option value="classic">classic</option>
+<option value="dark">dark</option>
+</select>
+<p class="search-hint">Filter sections; Enter for full search</p>
+<input class="search-box" id="nav-search" type="search" 
+placeholder="Search..." aria-label="Filter section list">
+<ol id="nav-toc">
+<li class="toc-l1"><a href="#sec-intro">1. Introduction
+</a></li>
+<li class="toc-l2"><a href="#sec-summary">1.1 Summary of Language Changes
+</a></li>
+<li class="toc-l2"><a href="#sec-terms">1.2 Terminology
+</a></li>
+<li class="toc-l1"><a href="#sec-builtin">2. The Built-in Generator
+</a></li>
+<li class="toc-l1"><a href="#sec-engines">3. Engines
+</a></li>
+<li class="toc-l2"><a href="#sec-opening">3.1 Opening an engine
+</a></li>
+<li class="toc-l2"><a href="#sec-sources">3.2 Sources
+</a></li>
+<li class="toc-l2"><a href="#sec-providers">3.3 Providers
+</a></li>
+<li class="toc-l2"><a href="#sec-handle">3.4 Operations on the handle
+</a></li>
+<li class="toc-l1"><a href="#sec-selecting">4. Selecting an Engine
+</a></li>
+<li class="toc-l2"><a href="#sec-randomfields">4.1 Fields of 
+<code>&amp;random</code>
+</a></li>
+<li class="toc-l1"><a href="#sec-seeding">5. Seeding
+</a></li>
+<li class="toc-l2"><a href="#sec-seedforms">5.1 Seed values
+</a></li>
+<li class="toc-l2"><a href="#sec-seedsplitmix">5.2 Seeding 
+<code>splitmix64</code>
+ and 
+<code>rabbit</code>
+</a></li>
+<li class="toc-l2"><a href="#sec-unseedable">5.3 Engines that cannot be seeded
+</a></li>
+<li class="toc-l2"><a href="#sec-entropy">5.4 Entropy for a DRBG
+</a></li>
+<li class="toc-l1"><a href="#sec-reading">6. State
+</a></li>
+<li class="toc-l2"><a href="#sec-value">6.1 The value of 
+<code>&amp;random</code>
+</a></li>
+<li class="toc-l2"><a href="#6-2-saving-and-restoring">6.2 Saving and restoring
+</a></li>
+<li class="toc-l2"><a href="#sec-reversible">6.3 Reversible assignment and swaps
+</a></li>
+<li class="toc-l2"><a href="#sec-seek">6.4 Moving through the stream
+</a></li>
+<li class="toc-l1"><a href="#sec-draws">7. How 
+<code>?x</code>
+ Draws
+</a></li>
+<li class="toc-l1"><a href="#sec-custom">8. Engines Written in C
+</a></li>
+<li class="toc-l2"><a href="#8-1-a-complete-engine">8.1 A complete engine
+</a></li>
+<li class="toc-l2"><a href="#sec-customfuncs">8.2 Engine functions
+</a></li>
+<li class="toc-l2"><a href="#sec-customstate">8.3 State
+</a></li>
+<li class="toc-l2"><a href="#sec-customseed">8.4 Seeding
+</a></li>
+<li class="toc-l2"><a href="#sec-customdraws">8.5 Words, bytes, reals and moves
+</a></li>
+<li class="toc-l2"><a href="#8-6-names-lookup-and-errors">8.6 Names, lookup and errors
+</a></li>
+<li class="toc-l2"><a href="#sec-pr200">8.7 Relation to PR #200
+</a></li>
+<li class="toc-l1"><a href="#sec-threads">9. Threads and Co-expressions
+</a></li>
+<li class="toc-l1"><a href="#sec-errors">10. Errors
+</a></li>
+<li class="toc-l1"><a href="#sec-examples">11. Examples
+</a></li>
+<li class="toc-l1"><a href="#sec-open">12. Limitations
+</a></li>
+<li class="toc-l2"><a href="#sec-bigstate">12.1 State larger than one integer
+</a></li>
+<li class="toc-l2"><a href="#sec-noopenssl">12.2 Build requirements
+</a></li>
+<li class="toc-l2"><a href="#12-3-compiled-programs">12.3 Compiled programs
+</a></li>
+<li class="toc-l1"><a href="#sec-tests">13. Tests
+</a></li>
+<li class="toc-l1"><a href="#sec-ack">14. Acknowledgments
+</a></li>
+<li class="toc-l1"><a href="#references">References
+</a></li>
+</ol>
+<p class="search-hint"><a href="search.html">Search page</a></p>
+</nav>
+<div class="main">
+<header class="report-masthead">
+<h1 class="report-title">Selectable Random Number Engines in Unicon</h1>
+<p class="report-authors">Jafar Al-Gharaibeh, Don Ward</p>
+<p class="report-tr">Unicon Technical Report: 32</p>
+<p class="report-date">November 2026</p>
+<p class="report-pdf"><a href="_sources/utr32.rst.txt">txt</a></p>
+<div class="report-abstract">
+<p class="report-abstract-label">Abstract</p>
+<p>Unicon's random operator ?x draws from a built-in 31-bit linear congruential generator whose state is the keyword &amp;random. This report describes how a program selects a different generator, an engine, for ?x. An engine is a random-byte handle opened with mode &quot;e?&quot;. Its source is a secure generator of the operating system, the processor or OpenSSL, the seedable generators splitmix64 and rabbit, or a generator that the program supplies as C functions in its own source. Assigning an engine to &amp;random makes every ?x in the current thread draw from it, assigning an integer or a string seeds it, and assigning &amp;null returns to the built-in generator. &amp;random remains an integer. The report defines the engines, their seeding and state, the mapping from random words to the results of ?x, the interface for engines written in C, and the behavior under threads and errors.</p>
+<p class="report-keywords"><span class="report-keywords-label">Keywords:</span> Unicon, random numbers, &amp;random, random operator, PRNG, CSPRNG, SplitMix64, OpenSSL, foreign function interface, runtime, technical report.</p>
+</div>
+<p class="report-organization">Unicon Project<br><a href="http://unicon.org">http://unicon.org</a></p>
+</header>
+<h2 id="sec-intro">
+1. Introduction
+</h2>
+<p>
+The random operator 
+<code>?x</code>
+ produces an integer in 
+<code>1..n</code>
+ for 
+<code>?n</code>
+, a real in 
+<code>[0,1)</code>
+ for 
+<code>?0</code>
+, and a random character, element or field of a string, cset, list, set, table or record 
+[<a class="cite" href="#cite-jeffery-pwu">1</a>]. Every form draws from one generator. By default that is a small generator built into the runtime, which suits games and quick simulations but neither statistical work nor secrets (
+<a href="utr32.html#sec-builtin">section 2</a>
+).
+</p>
+<p>
+This report describes how a program chooses the generator behind 
+<code>?x</code>
+. A generator that can be chosen is called an 
+<em>
+engine
+</em>
+. An engine is a random-byte handle of the cryptographic facilities 
+[<a class="cite" href="#cite-algharaibeh-utr27">2</a>], opened with mode 
+<code>e?</code>
+, and it is put to work by assigning it to 
+<code>&amp;random</code>
+:
+</p>
+<pre><code class="language-unicon">procedure main()
+   local r
+   r := open(&quot;splitmix64&quot;, &quot;e?&quot;) | stop(&amp;errortext)
+   &amp;random := r             # ?x now draws from r
+   &amp;random := 2026          # seed r
+   every 1 to 10 do writes(?6, &quot; &quot;)
+   write(?&quot;abcdef&quot;, &quot; &quot;, ?[&quot;red&quot;, &quot;green&quot;, &quot;blue&quot;])
+   &amp;random := &amp;null         # back to the built-in generator
+   close(r)
+end
+</code></pre>
+<p>
+prints, on every run:
+</p>
+<pre><code class="language-text">2 6 3 1 4 4 1 2 3 3 b green
+</code></pre>
+<p>
+Assignment to 
+<code>&amp;random</code>
+ does all the work. What it does depends on the value assigned:
+</p>
+<table>
+<caption>Assignment to &amp;random</caption>
+<thead>
+<tr>
+<th>
+Assignment
+</th>
+<th>
+Effect
+</th>
+<th>
+Section
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>&amp;random := r</code>
+, an engine
+</td>
+<td>
+Install 
+<code>r</code>
+: every 
+<code>?x</code>
+ in the current thread draws from it
+</td>
+<td>
+<a href="utr32.html#sec-selecting">4</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>&amp;random := i</code>
+, an integer
+</td>
+<td>
+Seed the generator in use with 
+<code>i</code>
+</td>
+<td>
+<a href="utr32.html#sec-seeding">5</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>&amp;random := s</code>
+, a string
+</td>
+<td>
+Seed the generator in use with 
+<code>s</code>
+</td>
+<td>
+<a href="utr32.html#sec-seeding">5</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>&amp;random := &amp;null</code>
+</td>
+<td>
+Return to the built-in generator
+</td>
+<td>
+<a href="utr32.html#sec-selecting">4</a>
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+Reading 
+<code>&amp;random</code>
+ always produces an integer. A program that never assigns an engine to 
+<code>&amp;random</code>
+ is unaffected by anything in this report.
+</p>
+<p>
+<a href="utr34.html#sec-summary">Section 1.1</a>
+ lists the changes to the language. Sections 2 to 7 are for every user of 
+<code>?x</code>
+: the built-in generator, the engines Unicon provides, and how 
+<code>&amp;random</code>
+ selects, seeds and reports them. 
+<a href="utr32.html#sec-custom">Section 8</a>
+ is for programs that supply an engine of their own, written in C. Sections 9 and 10 cover threads and errors, 
+<a href="utr32.html#sec-examples">section 11</a>
+ gives further examples, and sections 12 and 13 state the limitations and the tests.
+</p>
+<h3 id="sec-summary">
+1.1 Summary of Language Changes
+</h3>
+<p>
+The tables below list each language-level addition and change, with the section that defines it. Everything else in the language is unchanged.
+</p>
+<table>
+<caption>Keywords and operators</caption>
+<thead>
+<tr>
+<th>
+Keyword or operator
+</th>
+<th>
+Change
+</th>
+<th>
+Section
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>&amp;random := r</code>
+</td>
+<td>
+New: assigning an engine installs it as the generator behind 
+<code>?x</code>
+ in the current thread
+</td>
+<td>
+<a href="utr32.html#sec-selecting">4</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>&amp;random := s</code>
+</td>
+<td>
+New: a string seeds the generator in use
+</td>
+<td>
+<a href="utr32.html#sec-seedforms">5.1</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>&amp;random := i</code>
+</td>
+<td>
+Changed: seeds the installed engine when there is one; otherwise the built-in generator, as before
+</td>
+<td>
+<a href="utr32.html#sec-seeding">5</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>&amp;random := &amp;null</code>
+</td>
+<td>
+New: returns to the built-in generator
+</td>
+<td>
+<a href="utr32.html#sec-selecting">4</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>&amp;random</code>
+</td>
+<td>
+Changed: with 
+<code>splitmix64</code>
+ or an engine that reports its state installed, the engine's state. Always an integer
+</td>
+<td>
+<a href="utr32.html#sec-value">6.1</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>&amp;random[s]</code>
+</td>
+<td>
+New: the read-only fields 
+<code>&quot;engine&quot;</code>
+, 
+<code>&quot;source&quot;</code>
+, 
+<code>&quot;provider&quot;</code>
+, 
+<code>&quot;state&quot;</code>
+, 
+<code>&quot;entropy&quot;</code>
+ and 
+<code>&quot;op&quot;</code>
+ of the installed engine
+</td>
+<td>
+<a href="utr32.html#sec-randomfields">4.1</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>?x</code>
+</td>
+<td>
+Changed: draws from the installed engine, when there is one
+</td>
+<td>
+<a href="utr32.html#sec-draws">7</a>
+</td>
+</tr>
+</tbody>
+</table>
+<table>
+<caption>Functions</caption>
+<thead>
+<tr>
+<th>
+Function
+</th>
+<th>
+Change
+</th>
+<th>
+Section
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>open(s, &quot;e?&quot;, ...)</code>
+</td>
+<td>
+New mode 
+<code>e?</code>
+, the short form of mode 
+<code>e</code>
+ with 
+<code>op=rand</code>
+: opens an engine on source 
+<code>s</code>
+. New attributes 
+<code>provider=</code>
+, 
+<code>seed=</code>
+, 
+<code>entropy=</code>
+ and 
+<code>reseed=</code>
+, and an engine argument with the role 
+<code>&quot;seed&quot;</code>
+ or 
+<code>&quot;reseed&quot;</code>
+</td>
+<td>
+<a href="utr32.html#sec-opening">3.1</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>open(s, &quot;e?&quot;, &quot;provider=custom&quot;)</code>
+</td>
+<td>
+New: opens an engine whose functions the program supplies in C
+</td>
+<td>
+<a href="utr32.html#sec-custom">8</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>read(r)</code>
+, 
+<code>reads(r, n)</code>
+</td>
+<td>
+New on engines: random bytes. 
+<code>n</code>
+ less than 1 is run-time error 205
+</td>
+<td>
+<a href="utr32.html#sec-handle">3.4</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>seek(r, n)</code>
+</td>
+<td>
+New on engines: moves the engine 
+<code>n</code>
+ bytes forward, or back for negative 
+<code>n</code>
+</td>
+<td>
+<a href="utr32.html#sec-seek">6.4</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>r[s]</code>
+</td>
+<td>
+New on engines: the fields 
+<code>&quot;engine&quot;</code>
+, 
+<code>&quot;source&quot;</code>
+, 
+<code>&quot;provider&quot;</code>
+, 
+<code>&quot;state&quot;</code>
+, 
+<code>&quot;entropy&quot;</code>
+ and 
+<code>&quot;op&quot;</code>
+</td>
+<td>
+<a href="utr32.html#sec-handle">3.4</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>Attrib(r, ...)</code>
+</td>
+<td>
+New on engines: 
+<code>seed=</code>
+, 
+<code>entropy=</code>
+ and 
+<code>reseed=</code>
+. Changed on every cryptographic handle: a setting produces the assigned value, and a refused setting fails and sets 
+<code>&amp;errortext</code>
+</td>
+<td>
+<a href="utr32.html#sec-handle">3.4</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>close(r)</code>
+</td>
+<td>
+New on engines: closes the engine. If it is installed, the next 
+<code>?x</code>
+ is run-time error 1316
+</td>
+<td>
+<a href="utr32.html#sec-selecting">4</a>
+</td>
+</tr>
+</tbody>
+</table>
+<table>
+<caption>Sources, providers and errors</caption>
+<thead>
+<tr>
+<th>
+Item
+</th>
+<th>
+Change
+</th>
+<th>
+Section
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+Sources
+</td>
+<td>
+New: 
+<code>default</code>
+, 
+<code>os</code>
+, 
+<code>cpu</code>
+, 
+<code>cpuseed</code>
+, 
+<code>rdrand</code>
+, 
+<code>rdseed</code>
+, 
+<code>rndr</code>
+, 
+<code>rndrrs</code>
+, 
+<code>splitmix64</code>
+, 
+<code>rabbit</code>
+, and OpenSSL's generators such as 
+<code>ctr-drbg</code>
+, 
+<code>hash-drbg</code>
+, 
+<code>hmac-drbg</code>
+ and 
+<code>seed-src</code>
+</td>
+<td>
+<a href="utr32.html#sec-sources">3.2</a>
+</td>
+</tr>
+<tr>
+<td>
+Providers
+</td>
+<td>
+New: 
+<code>unicon</code>
+, 
+<code>openssl</code>
+, the name of an OpenSSL provider, and 
+<code>custom</code>
+</td>
+<td>
+<a href="utr32.html#sec-providers">3.3</a>
+</td>
+</tr>
+<tr>
+<td>
+Threads
+</td>
+<td>
+New: each thread has its own installed engine, and a new thread starts on its creator's engine
+</td>
+<td>
+<a href="utr33.html#sec-threads">9</a>
+</td>
+</tr>
+<tr>
+<td>
+Run-time errors
+</td>
+<td>
+New: 1318 (random bytes unavailable), 1319 (random source cannot be seeded) and 1328 (random source cannot move back)
+</td>
+<td>
+<a href="utr33.html#sec-errors">10</a>
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+Procedures that bind C functions with 
+<code>$C</code>
+ are now declared invocable, so 
+<code>proc()</code>
+ finds them by name; an engine written in C relies on this (
+<a href="utr32.html#sec-custom">section 8</a>
+).
+</p>
+<h3 id="sec-terms">
+1.2 Terminology
+</h3>
+<table>
+<thead>
+<tr>
+<th>
+Term
+</th>
+<th>
+Meaning
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+Built-in generator
+</td>
+<td>
+The linear congruential generator that 
+<code>?x</code>
+ uses when no engine is installed. It is not an engine
+</td>
+</tr>
+<tr>
+<td>
+Engine
+</td>
+<td>
+A handle opened with mode 
+<code>e?</code>
+. It produces random bytes for 
+<code>reads()</code>
+ and, once installed, random words for 
+<code>?x</code>
+</td>
+</tr>
+<tr>
+<td>
+Source
+</td>
+<td>
+What an engine draws from, named by the 
+<code>open()</code>
+ target: 
+<code>default</code>
+, 
+<code>os</code>
+, 
+<code>splitmix64</code>
+ and so on
+</td>
+</tr>
+<tr>
+<td>
+Install
+</td>
+<td>
+Assign an engine to 
+<code>&amp;random</code>
+, which makes it the generator behind 
+<code>?x</code>
+ in the current thread (
+<a href="utr32.html#sec-selecting">section 4</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+Installed engine
+</td>
+<td>
+The engine most recently assigned to 
+<code>&amp;random</code>
+ in a thread. A thread has at most one
+</td>
+</tr>
+<tr>
+<td>
+Generator in use
+</td>
+<td>
+The installed engine, or the built-in generator when there is none
+</td>
+</tr>
+<tr>
+<td>
+Cryptographically secure
+</td>
+<td>
+A property of a generator: given any amount of its output, no feasible computation predicts a later or an earlier output, or recovers the generator's state, with a probability better than chance. The property depends on the algorithm and on a seed that is unpredictable and kept secret
+</td>
+</tr>
+<tr>
+<td>
+Secure engine
+</td>
+<td>
+An engine whose source is a cryptographically secure generator of the operating system, the processor or OpenSSL. The program cannot seed it, and its output cannot be repeated unless a DRBG takes a repeatable source in the 
+<code>&quot;seed&quot;</code>
+ role (
+<a href="utr32.html#sec-entropy">section 5.4</a>
+). An engine that implements a cryptographically secure algorithm and accepts a seed, such as 
+<code>rabbit</code>
+, is a seedable engine: its output is as unpredictable as its seed is secret
+</td>
+</tr>
+<tr>
+<td>
+Seedable engine
+</td>
+<td>
+An engine that accepts a seed and then produces a sequence determined by it: 
+<code>splitmix64</code>
+, 
+<code>rabbit</code>
+ and engines written in C
+</td>
+</tr>
+<tr>
+<td>
+PRNG, CSPRNG
+</td>
+<td>
+Pseudorandom number generator: an algorithm whose output is determined by its seed. A CSPRNG is a PRNG that is cryptographically secure
+</td>
+</tr>
+<tr>
+<td>
+DRBG
+</td>
+<td>
+Deterministic random bit generator: a CSPRNG of the kind that NIST SP 800-90A 
+[<a class="cite" href="#cite-nist-sp800-90a">3</a>] defines, which takes its seed from an entropy source and reseeds from it. OpenSSL's 
+<code>ctr-drbg</code>
+, 
+<code>hash-drbg</code>
+ and 
+<code>hmac-drbg</code>
+ are DRBGs (
+<a href="utr32.html#sec-entropy">section 5.4</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+TPM
+</td>
+<td>
+Trusted Platform Module: a security chip, or firmware, with a hardware random number generator among its functions (
+<a href="utr32.html#sec-providers">section 3.3</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+Word
+</td>
+<td>
+An unsigned integer of the machine's word size 
+<code>w</code>
+: 64 bits, or 32 bits on a 32-bit build
+</td>
+</tr>
+</tbody>
+</table>
+<h2 id="sec-builtin">
+2. The Built-in Generator
+</h2>
+<p>
+The built-in generator is a linear congruential generator. Its whole state is the integer value of 
+<code>&amp;random</code>
+. Assigning an integer to 
+<code>&amp;random</code>
+ seeds it, and reading 
+<code>&amp;random</code>
+ gives its current state, so a sequence can be replayed:
+</p>
+<pre><code class="language-unicon">procedure main()
+   local saved, x
+   &amp;random := 42
+   saved := &amp;random
+   x := ?1000
+   write(x, &quot; &quot;, &amp;random)
+   &amp;random := saved
+   write(?1000, &quot; &quot;, &amp;random)
+end
+</code></pre>
+<p>
+prints:
+</p>
+<pre><code class="language-text">794 1704300376
+794 1704300376
+</code></pre>
+<p>
+Each thread has its own 
+<code>&amp;random</code>
+. Its initial value comes from the operating system (
+<code>getentropy</code>
+, 
+<code>arc4random_buf</code>
+, 
+<code>/dev/urandom</code>
+ or 
+<code>RtlGenRandom</code>
+), or from the clock if the system offers none, so different runs draw different numbers unless the program seeds 
+<code>&amp;random</code>
+ itself.
+</p>
+<p>
+The generator stays the default, so a program that seeds 
+<code>&amp;random</code>
+ with an integer and installs no engine draws the same sequences as it always has.
+</p>
+<p>
+The generator has two limitations. Its state is 31 bits, so it has at most 
+<code>2^31</code>
+ distinct sequences, and 
+<code>?n</code>
+ reaches at most 
+<code>2^31</code>
+ distinct values however large 
+<code>n</code>
+ is. Its low bits are weak, as in every power-of-two linear congruential generator. It must never produce secrets: a few outputs are enough to compute the rest.
+</p>
+<h2 id="sec-engines">
+3. Engines
+</h2>
+<h3 id="sec-opening">
+3.1 Opening an engine
+</h3>
+<p>
+Mode 
+<code>e?</code>
+ of 
+<code>open()</code>
+ creates an engine. It is the short form of mode 
+<code>e</code>
+ with the attribute 
+<code>op=rand</code>
+ 
+[<a class="cite" href="#cite-algharaibeh-utr27">2</a>]. The target names the source, and further arguments are 
+<code>name=value</code>
+ attributes:
+</p>
+<pre><code class="language-unicon">open(source, &quot;e?&quot;, &quot;provider=...&quot;, &quot;seed=...&quot;)
+open(drbg, &quot;e?&quot;, r, &quot;seed&quot; | &quot;reseed&quot;, &quot;entropy=...&quot;)
+</code></pre>
+<table>
+<caption>Attributes of open() for an engine</caption>
+<thead>
+<tr>
+<th>
+Attribute
+</th>
+<th>
+Meaning
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>provider=</code>
+</td>
+<td>
+Where the source name is looked up (
+<a href="utr32.html#sec-providers">section 3.3</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+<code>seed=</code>
+</td>
+<td>
+A seed for a seedable engine, read the same way as a string seed (
+<a href="utr32.html#sec-seedforms">section 5.1</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+<code>cipher=</code>
+, 
+<code>alg=</code>
+</td>
+<td>
+The cipher or digest of an OpenSSL generator that takes one, such as 
+<code>ctr-drbg</code>
+ (cipher) or 
+<code>hash-drbg</code>
+ and 
+<code>hmac-drbg</code>
+ (digest) 
+[<a class="cite" href="#cite-algharaibeh-utr27">2</a>]. Every other source refuses them, and no engine takes 
+<code>iv=</code>
+, 
+<code>sig=</code>
+ or 
+<code>key=</code>
+</td>
+</tr>
+<tr>
+<td>
+An engine 
+<code>r</code>
+, then 
+<code>&quot;seed&quot;</code>
+ or 
+<code>&quot;reseed&quot;</code>
+</td>
+<td>
+The entropy source of a DRBG and its role (
+<a href="utr32.html#sec-entropy">section 5.4</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+<code>entropy=</code>
+, 
+<code>reseed=</code>
+</td>
+<td>
+Entropy per byte from the source, and entropy bytes, for a DRBG or 
+<code>default</code>
+ (
+<a href="utr32.html#sec-entropy">section 5.4</a>
+)
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+Attribute names are written in lower case. A handle owns its state, so a program can hold several engines at once, including several with the same source. 
+<code>open()</code>
+ fails if the source is unknown or is not available on this machine:
+</p>
+<pre><code class="language-unicon">procedure main()
+   local r, key, name
+   r := open(&quot;default&quot;, &quot;e?&quot;) | stop(&amp;errortext)
+   key := reads(r, 32)
+   write(*key, &quot; bytes from &quot;, r[&quot;source&quot;])
+   close(r)
+   every name := &quot;os&quot; | &quot;ctr-drbg&quot; | &quot;splitmix64&quot; | &quot;mt19937&quot; do
+      if r := open(name, &quot;e?&quot;) then {
+         write(name, &quot;: source=&quot;, r[&quot;source&quot;], &quot; provider=&quot;, r[&quot;provider&quot;])
+         close(r)
+         }
+      else write(name, &quot;: &quot;, &amp;errortext)
+end
+</code></pre>
+<p>
+prints:
+</p>
+<pre><code class="language-text">32 bytes from default
+os: source=os provider=unicon
+ctr-drbg: source=CTR-DRBG provider=openssl
+splitmix64: source=splitmix64 provider=unicon
+mt19937: unknown cryptographic algorithm or cipher
+</code></pre>
+<p>
+Engines are cryptographic handles, and cryptographic handles exist only in builds with OpenSSL 
+[<a class="cite" href="#cite-openssl">4</a>] (
+<a href="utr32.html#sec-noopenssl">section 12.2</a>
+).
+</p>
+<h3 id="sec-sources">
+3.2 Sources
+</h3>
+<table>
+<caption>Sources</caption>
+<thead>
+<tr>
+<th>
+Target
+</th>
+<th>
+Source
+</th>
+<th>
+Secure
+</th>
+<th>
+Seedable
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>default</code>
+</td>
+<td>
+OpenSSL's shared generator (
+<code>RAND_bytes</code>
+)
+</td>
+<td>
+yes
+</td>
+<td>
+no
+</td>
+</tr>
+<tr>
+<td>
+<code>os</code>
+</td>
+<td>
+The operating system's generator, read directly
+</td>
+<td>
+yes
+</td>
+<td>
+no
+</td>
+</tr>
+<tr>
+<td>
+<code>cpu</code>
+, 
+<code>cpuseed</code>
+</td>
+<td>
+The processor's random number instruction, with no further processing by Unicon
+</td>
+<td>
+yes
+</td>
+<td>
+no
+</td>
+</tr>
+<tr>
+<td>
+<code>rdrand</code>
+, 
+<code>rdseed</code>
+, 
+<code>rndr</code>
+, 
+<code>rndrrs</code>
+</td>
+<td>
+The named instruction, on the architecture that has it
+</td>
+<td>
+yes
+</td>
+<td>
+no
+</td>
+</tr>
+<tr>
+<td>
+<code>ctr-drbg</code>
+, 
+<code>hash-drbg</code>
+, 
+<code>hmac-drbg</code>
+, 
+<code>seed-src</code>
+ and any other OpenSSL 
+<code>EVP_RAND</code>
+ name
+</td>
+<td>
+A private OpenSSL generator for this handle; requires OpenSSL 3 or later
+</td>
+<td>
+yes
+</td>
+<td>
+no
+</td>
+</tr>
+<tr>
+<td>
+<code>splitmix64</code>
+</td>
+<td>
+SplitMix64 
+[<a class="cite" href="#cite-steele-splitmix">5</a>]; 64-bit builds only
+</td>
+<td>
+no
+</td>
+<td>
+yes
+</td>
+</tr>
+<tr>
+<td>
+<code>rabbit</code>
+</td>
+<td>
+The Rabbit stream cipher 
+[<a class="cite" href="#cite-rfc4503">6</a>]</td>
+<td>
+algorithm
+</td>
+<td>
+yes
+</td>
+</tr>
+<tr>
+<td>
+A name with 
+<code>provider=custom</code>
+</td>
+<td>
+C functions in the program (
+<a href="utr32.html#sec-custom">section 8</a>
+)
+</td>
+<td>
+as written
+</td>
+<td>
+yes
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+The names in the first seven rows are case-insensitive.
+</p>
+<p>
+<code>cpu</code>
+ uses RDRAND on x86-64 and RNDR on 64-bit ARM; 
+<code>cpuseed</code>
+ uses the instruction intended for seeding, RDSEED or RNDRRS. On a 
+<code>cpu</code>
+ or 
+<code>cpuseed</code>
+ handle, 
+<code>r[&quot;source&quot;]</code>
+ reports the instruction in use, such as 
+<code>&quot;rdrand&quot;</code>
+. The instruction names are accepted only on their own architecture. A CPU source fails to open with error 1311 when the processor lacks the instruction. On x86-64 the instructions are detected on every operating system, Intel Macs included. On 64-bit ARM they are detected on Linux, FreeBSD and macOS; Apple silicon reports them through 
+<code>hw.optional.arm.FEAT_RNG</code>
+, and a processor or macOS release without the feature has no 
+<code>cpu</code>
+ source.
+</p>
+<p>
+The secure engines are seeded by the operating system or by OpenSSL. They are the engines to install when the results of 
+<code>?x</code>
+ must be unpredictable: passwords, tokens, shuffles that an observer must not reconstruct. 
+<code>default</code>
+ is the usual choice.
+</p>
+<p>
+<code>splitmix64</code>
+ is the engine for repeatable sequences. Its state is one 64-bit integer and its period is 
+<code>2^64</code>
+. It passes the BigCrush test battery 
+[<a class="cite" href="#cite-lecuyer-testu01">7</a>], every 64-bit value is a valid seed, and a draw costs a few arithmetic operations. It is not secure. Opened without 
+<code>seed=</code>
+, it starts from a seed supplied by the operating system, so two unseeded handles produce different sequences.
+</p>
+<p>
+<code>rabbit</code>
+ is the engine for repeatable sequences that must stay unpredictable to anyone who does not know the seed. Its output is the keystream of the Rabbit stream cipher 
+[<a class="cite" href="#cite-rfc4503">6</a>], under a 128-bit key and a 64-bit IV, byte for byte; Rabbit is part of the eSTREAM software portfolio. The algorithm is cryptographically secure, so the output is as unpredictable as the seed is secret, and the Secure column above reads &quot;algorithm&quot;: a seed chosen by the program makes 
+<code>rabbit</code>
+ a seedable engine rather than a secure one. Opened without 
+<code>seed=</code>
+, it takes its key and IV from the operating system, and 
+<code>open()</code>
+ fails with 
+<code>&amp;errornumber</code>
+ 1318 when the operating system supplies none. It runs on 32-bit and 64-bit builds, and its keystream does not depend on the word size.
+</p>
+<h3 id="sec-providers">
+3.3 Providers
+</h3>
+<p>
+Without 
+<code>provider=</code>
+, a target is looked up among Unicon's own sources first (
+<code>default</code>
+, 
+<code>os</code>
+, the CPU sources, 
+<code>splitmix64</code>
+, 
+<code>rabbit</code>
+) and then among OpenSSL's 
+<code>EVP_RAND</code>
+ names, preferring OpenSSL's default provider. 
+<code>provider=</code>
+ restricts the lookup:
+</p>
+<table>
+<caption>Values of provider=</caption>
+<thead>
+<tr>
+<th>
+Value
+</th>
+<th>
+The target is
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>unicon</code>
+</td>
+<td>
+One of Unicon's own sources
+</td>
+</tr>
+<tr>
+<td>
+<code>openssl</code>
+</td>
+<td>
+An 
+<code>EVP_RAND</code>
+ name from any loaded OpenSSL provider
+</td>
+</tr>
+<tr>
+<td>
+<code>custom</code>
+</td>
+<td>
+An engine written in C and bound through the foreign function interface 
+[<a class="cite" href="#cite-algharaibeh-utr31">8</a>] (
+<a href="utr32.html#sec-custom">section 8</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+Any other name
+</td>
+<td>
+An 
+<code>EVP_RAND</code>
+ name from that OpenSSL provider, such as 
+<code>default</code>
+, 
+<code>fips</code>
+ or 
+<code>tpm2</code>
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+A provider name starts with a letter and holds only letters, digits, 
+<code>-</code>
+, 
+<code>_</code>
+ and 
+<code>.</code>
+; case does not matter. A provider that the OpenSSL configuration does not activate is loaded on first use, from OpenSSL's module directory, and stays loaded until the program ends. It is loaded for random engines only: hashing, encryption and TLS in the rest of the program do not use it.
+</p>
+<p>
+<code>r[&quot;provider&quot;]</code>
+ reports where an engine came from: 
+<code>unicon</code>
+, 
+<code>openssl</code>
+, 
+<code>custom</code>
+, or the name of the OpenSSL provider.
+</p>
+<p>
+A TPM 2.0 is reached through the 
+<code>tpm2</code>
+ provider of the tpm2-openssl project 
+[<a class="cite" href="#cite-tpm2-openssl">9</a>]. The provider registers its generator as 
+<code>CTR-DRBG</code>
+ for compatibility; the bytes come from the TPM.
+</p>
+<pre><code class="language-unicon">r := open(&quot;ctr-drbg&quot;, &quot;e?&quot;, &quot;provider=tpm2&quot;) | stop(&amp;errortext)
+</code></pre>
+<p>
+Each read is a command sent to the TPM, so the engine is slow. It suits seeding another engine rather than drawing many numbers.
+</p>
+<h3 id="sec-handle">
+3.4 Operations on the handle
+</h3>
+<p>
+An engine supports the following operations, whether or not it is installed (assigned to 
+<code>&amp;random</code>
+).
+</p>
+<table>
+<caption>Operations on an engine r</caption>
+<thead>
+<tr>
+<th>
+Operation
+</th>
+<th>
+Result
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>reads(r, n)</code>
+</td>
+<td>
+A string of 
+<code>n</code>
+ random bytes. 
+<code>n</code>
+ must be positive: 
+<code>reads(r, 0)</code>
+ and 
+<code>reads(r, -1)</code>
+ are run-time error 205
+</td>
+</tr>
+<tr>
+<td>
+<code>read(r)</code>
+</td>
+<td>
+A string of 32 random bytes
+</td>
+</tr>
+<tr>
+<td>
+<code>seek(r, n)</code>
+</td>
+<td>
+Moves the engine 
+<code>n</code>
+ bytes forward, and 
+<code>seek(r, -n)</code>
+ moves it 
+<code>n</code>
+ bytes back. Produces 
+<code>r</code>
+. Fails on a source that cannot move back (
+<a href="utr32.html#sec-seek">section 6.4</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+<code>r[&quot;source&quot;]</code>
+</td>
+<td>
+The source. For an OpenSSL generator it is OpenSSL's spelling of the name, such as 
+<code>CTR-DRBG</code>
+; for an engine written in C it is the target as given
+</td>
+</tr>
+<tr>
+<td>
+<code>r[&quot;provider&quot;]</code>
+</td>
+<td>
+The provider (
+<a href="utr32.html#sec-providers">section 3.3</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+<code>r[&quot;state&quot;]</code>
+</td>
+<td>
+The state, an integer, for 
+<code>splitmix64</code>
+ and for an engine written in C that reports one (
+<a href="utr32.html#sec-customstate">section 8.3</a>
+). Fails for every other source
+</td>
+</tr>
+<tr>
+<td>
+<code>r[&quot;engine&quot;]</code>
+</td>
+<td>
+<code>r</code>
+ itself (
+<a href="utr32.html#sec-randomfields">section 4.1</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+<code>r[&quot;op&quot;]</code>
+</td>
+<td>
+<code>&quot;rand&quot;</code>
+, the operation of every engine
+</td>
+</tr>
+<tr>
+<td>
+<code>r[&quot;entropy&quot;]</code>
+</td>
+<td>
+The 
+<code>entropy=</code>
+ of a DRBG or 
+<code>default</code>
+, a real (
+<a href="utr32.html#sec-entropy">section 5.4</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+<code>Attrib(r, &quot;seed=&quot; || s)</code>
+</td>
+<td>
+Seeds the engine with 
+<code>s</code>
+ and produces 
+<code>s</code>
+. Fails on an engine that does not take the seed
+</td>
+</tr>
+<tr>
+<td>
+<code>Attrib(r, &quot;entropy=&quot; || x, &quot;reseed=&quot; || b)</code>
+</td>
+<td>
+Adds the bytes 
+<code>b</code>
+, each carrying 
+<code>x</code>
+ of a byte's worth of entropy, to a DRBG or 
+<code>default</code>
+ (
+<a href="utr32.html#sec-entropy">section 5.4</a>
+)
+</td>
+</tr>
+<tr>
+<td>
+<code>close(r)</code>
+</td>
+<td>
+Closes the engine
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+Once 
+<code>r</code>
+ is closed, 
+<code>r[s]</code>
+ is run-time error 174 for every name, as it is for any closed file.
+</p>
+<p>
+<code>Attrib()</code>
+ and 
+<code>open()</code>
+ read the value of 
+<code>seed=</code>
+ the same way as a string seed (
+<a href="utr32.html#sec-seedforms">section 5.1</a>
+). 
+<code>seed=</code>
+, 
+<code>entropy=</code>
+ and 
+<code>reseed=</code>
+ are the attributes that 
+<code>Attrib()</code>
+ sets on an engine; the others are fixed by 
+<code>open()</code>
+. 
+<code>Attrib()</code>
+ applies its settings in order, and a refused setting leaves the earlier ones in effect.
+</p>
+<p>
+On 
+<code>splitmix64</code>
+ and on engines written in C, the bytes of 
+<code>reads()</code>
+ are the engine's words, least significant byte first. Each call consumes whole words, so 
+<code>reads(r, 3)</code>
+ advances the engine by one word and discards the rest of it. An engine written in C may instead produce the bytes itself (
+<a href="utr32.html#sec-customdraws">section 8.5</a>
+). On 
+<code>rabbit</code>
+ the bytes of 
+<code>reads()</code>
+ are the keystream itself, and 
+<code>reads(r, 3)</code>
+ consumes three bytes of it.
+</p>
+<pre><code class="language-unicon">procedure main()
+   local r, s, os
+   r := open(&quot;splitmix64&quot;, &quot;e?&quot;, &quot;seed=2026&quot;) | stop(&amp;errortext)
+   write(r[&quot;source&quot;], &quot; &quot;, r[&quot;state&quot;])
+   s := r[&quot;state&quot;]
+   write(image(reads(r, 4)), &quot; &quot;, r[&quot;state&quot;])
+   write(image(Attrib(r, &quot;seed=&quot; || s)))          # rewind
+   write(image(reads(r, 4)))
+   os := open(&quot;os&quot;, &quot;e?&quot;)
+   write(image(os[&quot;state&quot;]) | &quot;os: no state&quot;)
+   Attrib(os, &quot;seed=1&quot;) | write(&quot;os: &quot;, &amp;errortext)
+   open(&quot;os&quot;, &quot;e?&quot;, &quot;seed=1&quot;) | write(&quot;os: &quot;, &amp;errortext)
+end
+</code></pre>
+<p>
+prints:
+</p>
+<pre><code class="language-text">splitmix64 2026
+&quot;#\x8d\x94\x91&quot; -7046029254386351105
+&quot;2026&quot;
+&quot;#\x8d\x94\x91&quot;
+os: no state
+os: random source cannot be seeded
+os: random source cannot be seeded
+</code></pre>
+<p>
+<code>read()</code>
+, 
+<code>reads()</code>
+, 
+<code>seek()</code>
+ and 
+<code>seed=</code>
+ act on the same state that 
+<code>?x</code>
+ uses when the engine is installed. A failed operation sets 
+<code>&amp;errornumber</code>
+ and 
+<code>&amp;errortext</code>
+; 
+<a href="utr33.html#sec-errors">section 10</a>
+ lists the codes.
+</p>
+<h2 id="sec-selecting">
+4. Selecting an Engine
+</h2>
+<p>
+<code>&amp;random := r</code>
+ installs the engine 
+<code>r</code>
+. From then on, every form of 
+<code>?x</code>
+ in the current thread draws from 
+<code>r</code>
+. If another engine was installed, 
+<code>r</code>
+ replaces it, and the replaced engine keeps its state in its handle.
+</p>
+<p>
+<code>&amp;random := &amp;null</code>
+ removes the installed engine. The built-in generator then resumes with the state it had when the first engine was installed: that state is set aside while engines are in use, and draws from engines do not disturb it. With no engine installed, 
+<code>&amp;random := &amp;null</code>
+ has no effect.
+</p>
+<pre><code class="language-unicon">procedure main()
+   local r
+   r := open(&quot;os&quot;, &quot;e?&quot;) | stop(&amp;errortext)
+   &amp;random := 5
+   &amp;random := r             # the built-in generator is set aside at 5
+   every 1 to 10 do ?100    # draws from r
+   &amp;random := &amp;null
+   write(&amp;random)
+end
+</code></pre>
+<p>
+prints:
+</p>
+<pre><code class="language-text">5
+</code></pre>
+<p>
+The following rules complete the definition.
+</p>
+<ul>
+<li>
+<p>
+<code>r</code>
+ must be an open engine. Any other file, or a closed engine, is run-time error 1316.
+</p>
+</li>
+<li>
+<p>
+The result of the expression 
+<code>&amp;random := r</code>
+ is the variable 
+<code>&amp;random</code>
+, whose value is an integer (
+<a href="utr32.html#sec-value">section 6.1</a>
+), not 
+<code>r</code>
+.
+</p>
+</li>
+<li>
+<p>
+The installed engine is referenced by 
+<code>&amp;random</code>
+. The program need not keep the handle in a variable of its own, and the handle is not reclaimed while it is installed. 
+<code>&amp;random[&quot;engine&quot;]</code>
+ produces it (
+<a href="utr32.html#sec-randomfields">section 4.1</a>
+).
+</p>
+</li>
+<li>
+<p>
+Garbage collection never closes an engine. An engine that is replaced or removed while no variable holds it can no longer be closed, so an engine written in C never receives its 
+<code>NAME_close</code>
+ call (
+<a href="utr32.html#sec-customstate">section 8.3</a>
+) and keeps what it holds until the program ends. A program that installs a handle straight from 
+<code>open()</code>
+ closes it with 
+<code>close(&amp;random[&quot;engine&quot;])</code>
+ before replacing it.
+</p>
+</li>
+<li>
+<p>
+Installing an engine affects the current thread and the threads it creates afterwards (
+<a href="utr33.html#sec-threads">section 9</a>
+).
+</p>
+</li>
+<li>
+<p>
+If the installed engine is closed, the next 
+<code>?x</code>
+ is run-time error 1316.
+</p>
+</li>
+</ul>
+<h3 id="sec-randomfields">
+4.1 Fields of 
+<code>&amp;random</code>
+</h3>
+<p>
+<code>&amp;random[s]</code>
+ reads a field of the installed engine. It is the same as 
+<code>r[s]</code>
+ on the installed handle 
+<code>r</code>
+, with one addition: 
+<code>&amp;random[&quot;engine&quot;]</code>
+ is the handle itself.
+</p>
+<table>
+<caption>Fields of &amp;random</caption>
+<thead>
+<tr>
+<th>
+Expression
+</th>
+<th>
+Result
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>&amp;random[&quot;engine&quot;]</code>
+</td>
+<td>
+The installed engine
+</td>
+</tr>
+<tr>
+<td>
+<code>&amp;random[&quot;source&quot;]</code>
+, 
+<code>&amp;random[&quot;provider&quot;]</code>
+, 
+<code>&amp;random[&quot;state&quot;]</code>
+, 
+<code>&amp;random[&quot;entropy&quot;]</code>
+, 
+<code>&amp;random[&quot;op&quot;]</code>
+</td>
+<td>
+The field of the installed engine (
+<a href="utr32.html#sec-handle">section 3.4</a>
+). Fails where the engine has no such value
+</td>
+</tr>
+<tr>
+<td>
+<code>&amp;random[i]</code>
+, for an integer 
+<code>i</code>
+</td>
+<td>
+The 
+<code>i</code>
+-th character of the value of 
+<code>&amp;random</code>
+, as for any other integer
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+Every field fails when no engine is installed. The fields are read only: assigning to 
+<code>&amp;random[s]</code>
+ is run-time error 111. A name that no engine has is run-time error 1302. After the installed engine has been closed, 
+<code>&amp;random[&quot;engine&quot;]</code>
+ still produces it, so that a program can find it and replace it, and every other field is run-time error 1316. Field names are not case sensitive.
+</p>
+<pre><code class="language-unicon">procedure main()
+   local r
+   &amp;random := open(&quot;splitmix64&quot;, &quot;e?&quot;, &quot;seed=7&quot;) | stop(&amp;errortext)
+   write(&amp;random[&quot;source&quot;], &quot; &quot;, &amp;random[&quot;state&quot;])
+   ?10
+   write(&amp;random[&quot;state&quot;] = &amp;random)
+   r := &amp;random[&quot;engine&quot;]
+   &amp;random := &amp;null
+   close(r)
+   write(image(&amp;random[&quot;engine&quot;]) | &quot;no engine&quot;)
+end
+</code></pre>
+<p>
+prints:
+</p>
+<pre><code class="language-text">splitmix64 7
+-7046029254386353124
+no engine
+</code></pre>
+<h2 id="sec-seeding">
+5. Seeding
+</h2>
+<p>
+Assigning an integer or a string to 
+<code>&amp;random</code>
+ seeds the generator in use.
+</p>
+<table>
+<caption>Seeding through &amp;random</caption>
+<thead>
+<tr>
+<th>
+Assignment
+</th>
+<th>
+No engine installed
+</th>
+<th>
+Seedable engine installed
+</th>
+<th>
+Secure engine installed
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>&amp;random := 42</code>
+</td>
+<td>
+Seeds the built-in generator with 42
+</td>
+<td>
+Seeds the engine with 42
+</td>
+<td>
+Error 1319
+</td>
+</tr>
+<tr>
+<td>
+<code>&amp;random := &quot;42&quot;</code>
+</td>
+<td>
+Seeds the built-in generator with 42
+</td>
+<td>
+Seeds the engine with 42
+</td>
+<td>
+Error 1319
+</td>
+</tr>
+<tr>
+<td>
+<code>&amp;random := &quot;a key&quot;</code>
+</td>
+<td>
+Error 101
+</td>
+<td>
+Seeds the engine with the bytes of the string
+</td>
+<td>
+Error 1319
+</td>
+</tr>
+</tbody>
+</table>
+<h3 id="sec-seedforms">
+5.1 Seed values
+</h3>
+<p>
+With an engine installed, a seed is interpreted as follows.
+</p>
+<ol start="1">
+<li>
+<p>
+An integer is the seed.
+</p>
+</li>
+<li>
+<p>
+A string that converts to an integer is that integer, however the number is written. 
+<code>&amp;random := &quot;42&quot;</code>
+ and 
+<code>&amp;random := 42</code>
+ therefore give the same sequence, as they do for the built-in generator. 
+<code>&quot; 42&quot;</code>
+, 
+<code>&quot;42.0&quot;</code>
+ and 
+<code>&quot;16r2A&quot;</code>
+ are also 42, and 
+<code>&quot;3.7&quot;</code>
+ is 3.
+</p>
+</li>
+<li>
+<p>
+Any other string seeds the engine with its bytes. This includes a string of digits too long for a word, and a key such as 
+<code>&quot;9f86d081884c7d65&quot;</code>
+. A key that must be used as bytes should not read as a number. 
+<code>rabbit</code>
+ reads its hexadecimal keys before this rule and rule 2 (
+<a href="utr32.html#sec-seedsplitmix">section 5.2</a>
+).
+</p>
+</li>
+<li>
+<p>
+A value of another type is converted to an integer as for the built-in generator. A real is truncated. A value that does not convert, including a large integer, is run-time error 101.
+</p>
+</li>
+</ol>
+<pre><code class="language-unicon">procedure main()
+   local s
+   &amp;random := open(&quot;splitmix64&quot;, &quot;e?&quot;) | stop(&amp;errortext)
+   every s := 42 | &quot;42&quot; | &quot; 42&quot; | &quot;42.0&quot; | &quot;16r2A&quot; | 3.7 | &quot;a key&quot; |
+              &quot;9f86d081884c7d65&quot; do {
+      &amp;random := s
+      write(left(image(s), 20), &amp;random)
+      }
+end
+</code></pre>
+<p>
+prints each seed and the state of 
+<code>splitmix64</code>
+ that results:
+</p>
+<pre><code class="language-text">42                  42
+&quot;42&quot;                42
+&quot; 42&quot;               42
+&quot;42.0&quot;              42
+&quot;16r2A&quot;             42
+3.7                 3
+&quot;a key&quot;             -5064743501590428671
+&quot;9f86d081884c7d65&quot;  -3052329501272645711
+</code></pre>
+<p>
+<code>seed=</code>
+ in 
+<code>open()</code>
+ and 
+<code>Attrib()</code>
+ supplies a string, read by rules 2 and 3.
+</p>
+<h3 id="sec-seedsplitmix">
+5.2 Seeding 
+<code>splitmix64</code>
+ and 
+<code>rabbit</code>
+</h3>
+<p>
+An integer seed becomes the state of 
+<code>splitmix64</code>
+. Seed 0 produces the published SplitMix64 sequence, whose first word is 
+<code>16rE220A8397B1DCDAF</code>
+.
+</p>
+<p>
+A string seed is folded into the state eight bytes at a time, least significant byte first, with the last group padded with zeros. Each group is mixed with SplitMix64's output function, and the length of the string is mixed in last, so 
+<code>&quot;a&quot;</code>
+ and 
+<code>&quot;a\0&quot;</code>
+ give different states. The same string always gives the same state.
+</p>
+<p>
+<code>rabbit</code>
+ takes a key and an IV from a seed and starts its keystream from the beginning:
+</p>
+<ul>
+<li>
+<p>
+A string of 48 hexadecimal digits is a key of 32 digits followed by an IV of 16, each in memory order: the first two digits are the first byte.
+</p>
+</li>
+<li>
+<p>
+A string of 16 hexadecimal digits is a new IV under the current key. It is read as hexadecimal even when it consists of decimal digits only.
+</p>
+</li>
+<li>
+<p>
+An integer, or a string that converts to one, gives its eight bytes, least significant first, twice as the key and once as the IV. A negative integer is taken in two's complement.
+</p>
+</li>
+<li>
+<p>
+Any other string gives the first 24 bytes of its SHA-256 digest as the key and the IV.
+</p>
+</li>
+</ul>
+<pre><code class="language-unicon">procedure main()
+   local r, s
+   r := open(&quot;rabbit&quot;, &quot;e?&quot;) | stop(&amp;errortext)
+   &amp;random := r
+   &amp;random := &quot;000102030405060708090a0b0c0d0e0f1011121314151617&quot;
+   s := reads(r, 8)
+   &amp;random := &quot;1011121314151617&quot;         # the same IV again
+   write(if reads(r, 8) == s then &quot;keystream restarted&quot;)
+   &amp;random := &quot;correct horse battery staple&quot;
+   s := reads(r, 8)
+   &amp;random := &quot;correct horse battery staple&quot;
+   write(if reads(r, 8) == s then &quot;same passphrase, same keystream&quot;)
+end
+</code></pre>
+<p>
+prints:
+</p>
+<pre><code class="language-text">keystream restarted
+same passphrase, same keystream
+</code></pre>
+<p>
+Engines written in C receive seeds through their own functions (
+<a href="utr32.html#sec-customseed">section 8.4</a>
+).
+</p>
+<h3 id="sec-unseedable">
+5.3 Engines that cannot be seeded
+</h3>
+<p>
+Assigning a seed to 
+<code>&amp;random</code>
+ while a secure engine is installed is run-time error 1319, 
+<em>
+random source cannot be seeded
+</em>
+, with the engine as the offending value. The same error results when an engine written in C refuses a seed or has no seed function.
+</p>
+<p>
+This is an error and not a failure because a seed is nearly always a statement of its own: a failure would go unnoticed, and a program that expects a repeatable sequence would silently not get one. As with any run-time error, 
+<code>&amp;error</code>
+ converts it to failure:
+</p>
+<pre><code class="language-unicon">procedure main()
+   &amp;random := open(&quot;os&quot;, &quot;e?&quot;) | stop(&amp;errortext)
+   &amp;error := 1
+   if not (&amp;random := 42) then
+      write(&quot;not seeded: &quot;, &amp;errortext)
+end
+</code></pre>
+<p>
+prints:
+</p>
+<pre><code class="language-text">not seeded: random source cannot be seeded
+</code></pre>
+<p>
+Seeding through the handle follows the convention of 
+<code>open()</code>
+ and 
+<code>Attrib()</code>
+ instead: with 
+<code>seed=</code>
+ both fail on such an engine, set 
+<code>&amp;errornumber</code>
+ to 1319 and leave the engine as it was (
+<a href="utr32.html#sec-handle">section 3.4</a>
+).
+</p>
+<h3 id="sec-entropy">
+5.4 Entropy for a DRBG
+</h3>
+<p>
+A DRBG (
+<code>ctr-drbg</code>
+, 
+<code>hash-drbg</code>
+, 
+<code>hmac-drbg</code>
+) takes its entropy from the operating system when it is opened, and again each time it reseeds, on the schedule OpenSSL sets for it: after a number of requests and after a time interval. A program can give it entropy of its own in two ways: an engine as its source, read at each of these points, and bytes supplied with 
+<code>reseed=</code>
+.
+</p>
+<p>
+<strong>
+A source engine.
+</strong>
+ Any engine may be passed to 
+<code>open()</code>
+ as the source of a DRBG. A word after it gives its role:
+</p>
+<table>
+<caption>Roles of a source engine</caption>
+<thead>
+<tr>
+<th>
+Word
+</th>
+<th>
+Role
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>&quot;reseed&quot;</code>
+, or no word
+</td>
+<td>
+The source's bytes are added to the operating system's entropy.
+</td>
+</tr>
+<tr>
+<td>
+<code>&quot;seed&quot;</code>
+</td>
+<td>
+The source is the only entropy. The DRBG's output depends on the source alone, so a repeatable source, such as a seeded 
+<code>splitmix64</code>
+, gives a repeatable DRBG.
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+<strong>
+entropy=
+</strong>
+ states how much entropy each byte from the source or from 
+<code>reseed=</code>
+ carries, as a fraction of a byte's worth: a real greater than 0 and at most 1, 1 by default. The DRBG reads enough bytes for its full strength. A 256-bit DRBG reads 32 bytes at 
+<code>entropy=1</code>
+ and 64 bytes at 
+<code>entropy=0.5</code>
+, and in the 
+<code>&quot;seed&quot;</code>
+ role it also reads a nonce of half that much when it is opened; 
+<code>r[&quot;entropy&quot;]</code>
+ reports the value. If the source fails, every read from the DRBG fails until a reseed from the source succeeds.
+</p>
+<p>
+A source engine stays with its DRBG until the DRBG is closed, even after the program closes the source engine. Garbage collection does not close engines (
+<a href="utr32.html#sec-selecting">section 4</a>
+), so a program should keep its source engines in variables and close them after their DRBGs.
+</p>
+<p>
+<strong>
+reseed=
+</strong>
+ supplies entropy bytes directly, through 
+<code>open()</code>
+ or 
+<code>Attrib()</code>
+, and produces them. A DRBG needs enough bytes for its full strength at the current 
+<code>entropy=</code>
+, and fails with error 1319 otherwise. On 
+<code>default</code>
+, OpenSSL's shared generator, any number of bytes is added, credited with 
+<code>entropy=</code>
+ of their length. Other sources fail with error 1319.
+</p>
+<pre><code class="language-unicon">procedure main()
+   local s, d, d2, k, k2, b
+   s := open(&quot;cpuseed&quot;, &quot;e?&quot;) | open(&quot;os&quot;, &quot;e?&quot;)
+   d := open(&quot;ctr-drbg&quot;, &quot;e?&quot;, s, &quot;entropy=0.5&quot;) | stop(&amp;errortext)
+   write(d[&quot;entropy&quot;], &quot; &quot;, *reads(d, 16))
+
+   k := open(&quot;splitmix64&quot;, &quot;e?&quot;, &quot;seed=7&quot;)
+   k2 := open(&quot;splitmix64&quot;, &quot;e?&quot;, &quot;seed=7&quot;)
+   d := open(&quot;ctr-drbg&quot;, &quot;e?&quot;, k, &quot;seed&quot;)
+   d2 := open(&quot;ctr-drbg&quot;, &quot;e?&quot;, k2, &quot;seed&quot;)
+   b := reads(d, 8)
+   write(if b == reads(d2, 8) then &quot;repeatable&quot; else &quot;different&quot;)
+   every close(d | d2 | k | k2)
+
+   d := open(&quot;ctr-drbg&quot;, &quot;e?&quot;)
+   Attrib(d, &quot;reseed=&quot; || reads(s, 32)) &amp; write(&quot;reseeded&quot;)
+   Attrib(d, &quot;entropy=0.5&quot;, &quot;reseed=&quot; || reads(s, 32)) |
+      write(&amp;errortext)
+end
+</code></pre>
+<p>
+prints:
+</p>
+<pre><code class="language-text">0.5 16
+repeatable
+reseeded
+random source cannot be seeded
+</code></pre>
+<p>
+A DRBG cannot be seeded with 
+<code>seed=</code>
+ or 
+<code>&amp;random := n</code>
+ (
+<a href="utr32.html#sec-unseedable">section 5.3</a>
+); a repeatable DRBG takes a source engine in the 
+<code>&quot;seed&quot;</code>
+ role.
+</p>
+<p>
+Under OpenSSL's FIPS provider (
+<code>provider=fips</code>
+), OpenSSL uses bytes that a program supplies as additional input rather than entropy, as NIST SP 800-90A 
+[<a class="cite" href="#cite-nist-sp800-90a">3</a>] requires.
+</p>
+<h2 id="sec-reading">
+6. State
+</h2>
+<h3 id="sec-value">
+6.1 The value of 
+<code>&amp;random</code>
+</h3>
+<p>
+<code>&amp;random</code>
+ is always an integer.
+</p>
+<table>
+<caption>The value of &amp;random</caption>
+<thead>
+<tr>
+<th>
+Generator in use
+</th>
+<th>
+Value
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+Built-in generator
+</td>
+<td>
+Its state
+</td>
+</tr>
+<tr>
+<td>
+<code>splitmix64</code>
+</td>
+<td>
+The engine's state, updated by every draw. The state is a signed 64-bit integer, so it is negative about half the time
+</td>
+</tr>
+<tr>
+<td>
+An engine written in C that reports its state (
+<a href="utr32.html#sec-customstate">section 8.3</a>
+)
+</td>
+<td>
+The engine's state, updated by every draw
+</td>
+</tr>
+<tr>
+<td>
+Any other engine
+</td>
+<td>
+The state of the built-in generator that was set aside. It does not change as the engine draws
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+With 
+<code>splitmix64</code>
+ or an engine that reports its state installed, 
+<code>&amp;random</code>
+ also follows 
+<code>reads()</code>
+, 
+<code>read()</code>
+, 
+<code>seek()</code>
+ and 
+<code>seed=</code>
+ on the handle, and equals 
+<code>r[&quot;state&quot;]</code>
+. The exception is a handle shared between threads (
+<a href="utr33.html#sec-threads">section 9</a>
+).
+</p>
+<h3 id="6-2-saving-and-restoring">
+6.2 Saving and restoring
+</h3>
+<p>
+With the built-in generator, 
+<code>splitmix64</code>
+, or an engine written in C that reports its state and seeds from it in use, saving 
+<code>&amp;random</code>
+ and assigning it back resumes the sequence exactly:
+</p>
+<pre><code class="language-unicon">procedure main()
+   local saved, x
+   &amp;random := open(&quot;splitmix64&quot;, &quot;e?&quot;, &quot;seed=2026&quot;) | stop(&amp;errortext)
+   saved := &amp;random
+   x := ?1000
+   &amp;random := saved
+   write(x, &quot; &quot;, ?1000)
+end
+</code></pre>
+<p>
+prints:
+</p>
+<pre><code class="language-text">52 52
+</code></pre>
+<p>
+The same is done through the handle with 
+<code>r[&quot;state&quot;]</code>
+ and 
+<code>Attrib(r, &quot;seed=&quot; || state)</code>
+, whether or not 
+<code>r</code>
+ is installed (
+<a href="utr32.html#sec-handle">section 3.4</a>
+).
+</p>
+<p>
+The other engines have no state that 
+<code>&amp;random</code>
+ reports. Reading 
+<code>&amp;random</code>
+ succeeds, but assigning the value back is a seed: it raises error 1319 on a secure engine, and it seeds an engine written in C with that integer, which does not resume its sequence.
+</p>
+<h3 id="sec-reversible">
+6.3 Reversible assignment and swaps
+</h3>
+<p>
+Reversible assignment undoes what it changed. When 
+<code>&amp;random &lt;- x</code>
+ or 
+<code>&amp;random &lt;-&gt; y</code>
+ is resumed, the engine that was installed before, the state of the built-in generator and the value of 
+<code>&amp;random</code>
+ are all restored. This confines an engine to one expression:
+</p>
+<pre><code class="language-unicon">procedure main()
+   local sec, words, pw
+   sec := open(&quot;os&quot;, &quot;e?&quot;) | stop(&amp;errortext)
+   words := [&quot;amber&quot;, &quot;birch&quot;, &quot;cedar&quot;, &quot;delta&quot;, &quot;ember&quot;, &quot;flint&quot;]
+   &amp;random := 7
+   (&amp;random &lt;- sec) &amp; (pw := ?words) &amp; &amp;fail
+   write(&amp;random)           # 7: the built-in generator is back
+end
+</code></pre>
+<p>
+prints:
+</p>
+<pre><code class="language-text">7
+</code></pre>
+<p>
+If the same 
+<code>splitmix64</code>
+ engine, or the same engine written in C that reports its state, is installed before and after, as in 
+<code>&amp;random &lt;- 99</code>
+, its earlier state is restored, as the built-in generator's is, even if other threads drew from it in the meantime. On an engine written in C the state is restored by seeding the engine with it. Draws taken from any other engine are not returned to it, and a seed given to it stays in effect.
+</p>
+<p>
+A swap, 
+<code>:=:</code>
+ or 
+<code>&lt;-&gt;</code>
+, makes its assignment to 
+<code>&amp;random</code>
+ first. An error in that assignment, such as error 1319 or a closed engine, leaves both operands unchanged.
+</p>
+<h3 id="sec-seek">
+6.4 Moving through the stream
+</h3>
+<p>
+<code>seek(r, n)</code>
+ moves an engine through its output without producing it: 
+<code>seek(r, n)</code>
+ moves 
+<code>n</code>
+ bytes forward, and 
+<code>seek(r, -n)</code>
+ moves 
+<code>n</code>
+ bytes back. It produces 
+<code>r</code>
+, and 
+<code>seek(r, 0)</code>
+ leaves the engine as it is. On the built-in sources, 
+<code>seek(r, n)</code>
+ leaves the engine where 
+<code>reads(r, n)</code>
+ would have, and on 
+<code>splitmix64</code>
+ the next 
+<code>reads(r, n)</code>
+ after 
+<code>seek(r, -n)</code>
+ repeats the last 
+<code>n</code>
+ bytes read. A DRBG's output depends on the sizes of the reads as well as their total, so on a DRBG 
+<code>seek(r, n)</code>
+ matches one 
+<code>reads(r, n)</code>
+, not several smaller reads that add up to 
+<code>n</code>
+.
+</p>
+<p>
+How an engine moves depends on its source.
+</p>
+<ul>
+<li>
+<p>
+<code>splitmix64</code>
+ moves by whole words in either direction, so a count that is not a multiple of 8 moves to the next word boundary beyond it. Every move, however long, is one addition to the state.
+</p>
+</li>
+<li>
+<p>
+<code>rabbit</code>
+ moves by bytes in either direction, back as far as the start of the keystream; a move further back fails with 
+<code>&amp;errornumber</code>
+ 1328. Rabbit computes its keystream in blocks of 16 bytes, one step of the cipher for each block passed over, and a move back computes the keystream again from its start.
+</p>
+</li>
+<li>
+<p>
+An engine written in C with 
+<code>NAME_skip</code>
+ moves itself (
+<a href="utr32.html#sec-customdraws">section 8.5</a>
+).
+</p>
+</li>
+<li>
+<p>
+Every other source moves forward by drawing the bytes and discarding them, and cannot move back: 
+<code>seek(r, n)</code>
+ with 
+<code>n &lt; 0</code>
+ fails with 
+<code>&amp;errornumber</code>
+ 1328.
+</p>
+</li>
+</ul>
+<pre><code class="language-unicon">procedure main()
+   local r, s, os
+   r := open(&quot;splitmix64&quot;, &quot;e?&quot;, &quot;seed=2026&quot;) | stop(&amp;errortext)
+   s := reads(r, 24)
+   seek(r, -16)                          # back two words
+   write(if reads(r, 8) == s[9:17] then &quot;second word again&quot;)
+   seek(r, 8000000)                      # a million words ahead
+   write(r[&quot;state&quot;])
+   os := open(&quot;os&quot;, &quot;e?&quot;)
+   seek(os, -8) | write(&quot;os: &quot;, &amp;errortext)
+end
+</code></pre>
+<p>
+prints:
+</p>
+<pre><code class="language-text">second word again
+4147157754398404436
+os: random source cannot move back
+</code></pre>
+<h2 id="sec-draws">
+7. How 
+<code>?x</code>
+ Draws
+</h2>
+<p>
+Every form of 
+<code>?x</code>
+ reduces to one of two draws: a real 
+<code>u</code>
+ in 
+<code>[0,1)</code>
+, or an index in 
+<code>0..n-1</code>
+. The generator in use decides how each is made.
+</p>
+<table>
+<caption>Draws</caption>
+<thead>
+<tr>
+<th>
+Generator in use
+</th>
+<th>
+Real 
+<code>u</code>
+</th>
+<th>
+Index in 
+<code>0..n-1</code>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+Built-in generator
+</td>
+<td>
+The next state, scaled into 
+<code>[0,1)</code>
+</td>
+<td>
+<code>u * n</code>
+, truncated
+</td>
+</tr>
+<tr>
+<td>
+Engine
+</td>
+<td>
+The top 53 bits of a word, divided by 
+<code>2^53</code>
+</td>
+<td>
+A word modulo 
+<code>n</code>
+, after rejecting the lowest 
+<code>2^w mod n</code>
+ words
+</td>
+</tr>
+<tr>
+<td>
+Engine written in C that supplies reals (
+<a href="utr32.html#sec-customdraws">section 8.5</a>
+)
+</td>
+<td>
+The engine's real
+</td>
+<td>
+<code>u * n</code>
+, truncated
+</td>
+</tr>
+</tbody>
+</table>
+<table>
+<caption>Results of ?x</caption>
+<thead>
+<tr>
+<th>
+Expression
+</th>
+<th>
+Result
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>?0</code>
+</td>
+<td>
+<code>u</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>?n</code>
+, 
+<code>n &gt; 0</code>
+</td>
+<td>
+An index plus 1
+</td>
+</tr>
+<tr>
+<td>
+<code>?x</code>
+ for a string, cset, list, set, table or record of size 
+<code>n</code>
+</td>
+<td>
+The element or variable at an index; fails if 
+<code>n</code>
+ is 0
+</td>
+</tr>
+<tr>
+<td>
+<code>?n</code>
+, 
+<code>n</code>
+ a large integer
+</td>
+<td>
+Digits built from successive reals
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+For a set or table, the index counts elements in the order that 
+<code>!x</code>
+ generates them. That order is not specified, but it is the same each time a program builds the same structure in the same way, so a seeded generator gives the same results on every run.
+</p>
+<p>
+The mapping of the built-in generator is fixed: a program that seeds it gets the same results in every release of Unicon. With an engine, rejection makes every value of 
+<code>?n</code>
+ equally likely for any 
+<code>n</code>
+ that fits a word. On a 32-bit build a real takes 27 and 26 bits of two words. Large-integer 
+<code>?n</code>
+ is not exactly uniform under any generator.
+</p>
+<p>
+<code>splitmix64</code>
+ computes each word directly, and 
+<code>rabbit</code>
+ one block of 16 bytes for every two words. The secure engines supply each word from their byte stream with one call to the source, so 
+<code>?x</code>
+ on them is far slower. They are for programs that need unpredictable draws, not fast ones. The following times are one measurement in the interpreter on x86-64 Linux.
+</p>
+<table>
+<caption>Seconds for twenty million ?100</caption>
+<thead>
+<tr>
+<th>
+Generator in use
+</th>
+<th>
+Seconds
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+Built-in generator
+</td>
+<td>
+0.6
+</td>
+</tr>
+<tr>
+<td>
+<code>splitmix64</code>
+</td>
+<td>
+0.8
+</td>
+</tr>
+<tr>
+<td>
+<code>rabbit</code>
+</td>
+<td>
+1.2
+</td>
+</tr>
+<tr>
+<td>
+<code>os</code>
+</td>
+<td>
+5.5
+</td>
+</tr>
+<tr>
+<td>
+<code>ctr-drbg</code>
+</td>
+<td>
+9.1
+</td>
+</tr>
+<tr>
+<td>
+<code>default</code>
+</td>
+<td>
+13.9
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+With no engine installed, engines cost 
+<code>?x</code>
+ one test per draw.
+</p>
+<h2 id="sec-custom">
+8. Engines Written in C
+</h2>
+<p>
+With 
+<code>provider=custom</code>
+, the target of 
+<code>open()</code>
+ names an engine that the program itself supplies as C functions: in 
+<code>$C</code>
+ blocks of its source, or in 
+<code>.c</code>
+ and 
+<code>.h</code>
+ files named by 
+<code>$include</code>
+ 
+[<a class="cite" href="#cite-algharaibeh-utr31">8</a>]. Nothing is built or installed separately. The resulting handle is an engine like any other: it serves 
+<code>reads()</code>
+, it can be installed in 
+<code>&amp;random</code>
+, and it can be seeded.
+</p>
+<p>
+Engines written in C require a build with both OpenSSL and the foreign function interface.
+</p>
+<h3 id="8-1-a-complete-engine">
+8.1 A complete engine
+</h3>
+<p>
+The following program supplies and uses 
+<code>xorshift64*</code>
+ 
+[<a class="cite" href="#cite-vigna-xorshift">10</a>], a generator with 64 bits of state:
+</p>
+<pre><code class="language-unicon">procedure main()
+   &amp;random := open(&quot;xs&quot;, &quot;e?&quot;, &quot;provider=custom&quot;, &quot;seed=1&quot;) |
+      stop(&amp;errortext)
+   every 1 to 10 do writes(?6, &quot; &quot;)
+   write()
+end
+
+$C
+#include &lt;stdint.h&gt;
+#include &lt;stddef.h&gt;
+
+size_t xs_size(void) { return sizeof(uint64_t); }
+void xs_seed(uint64_t *s, uint64_t v) { *s = v ? v : 1; }
+uint64_t xs_next(uint64_t *s)
+{
+   uint64_t x = *s;
+   x ^= x &gt;&gt; 12; x ^= x &lt;&lt; 25; x ^= x &gt;&gt; 27;
+   *s = x;
+   return x * 0x2545F4914F6CDD1DULL;
+}
+$Cend
+</code></pre>
+<p>
+prints:
+</p>
+<pre><code class="language-text">2 6 2 4 3 2 4 2 3 6
+</code></pre>
+<p>
+The engine named 
+<code>xs</code>
+ is the three functions 
+<code>xs_size</code>
+, 
+<code>xs_seed</code>
+ and 
+<code>xs_next</code>
+. 
+<code>open()</code>
+ finds them by name, and the runtime calls them directly.
+</p>
+<h3 id="sec-customfuncs">
+8.2 Engine functions
+</h3>
+<p>
+An engine named 
+<code>NAME</code>
+ is a set of C functions whose names begin with 
+<code>NAME_</code>
+.
+</p>
+<table>
+<caption>Functions of an engine named NAME</caption>
+<thead>
+<tr>
+<th>
+Function
+</th>
+<th>
+Required
+</th>
+<th>
+Purpose
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>size_t NAME_size(void)</code>
+</td>
+<td>
+yes
+</td>
+<td>
+The size of the engine's state in bytes, from 1 to 
+<code>2^30</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>uint64_t NAME_next(void *s)</code>
+</td>
+<td>
+this or 
+<code>NAME_next32</code>
+</td>
+<td>
+The next 64 random bits
+</td>
+</tr>
+<tr>
+<td>
+<code>uint32_t NAME_next32(void *s)</code>
+</td>
+<td>
+this or 
+<code>NAME_next</code>
+</td>
+<td>
+The next 32 random bits. Used when there is no 
+<code>NAME_next</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>void NAME_seed(void *s, uint64_t v)</code>
+</td>
+<td>
+no
+</td>
+<td>
+Seeds the engine with an integer
+</td>
+</tr>
+<tr>
+<td>
+<code>void NAME_seedbytes(void *s, const char *b, size_t n)</code>
+</td>
+<td>
+no
+</td>
+<td>
+Seeds the engine with the 
+<code>n</code>
+ bytes at 
+<code>b</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>double NAME_real(void *s)</code>
+</td>
+<td>
+no
+</td>
+<td>
+The next real in 
+<code>[0,1)</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>void NAME_bytes(void *s, char *b, size_t n)</code>
+</td>
+<td>
+no
+</td>
+<td>
+Stores the next 
+<code>n</code>
+ random bytes at 
+<code>b</code>
+, for 
+<code>reads()</code>
+ and 
+<code>read()</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>int NAME_skip(void *s, int64_t n)</code>
+</td>
+<td>
+no
+</td>
+<td>
+Moves the engine 
+<code>n</code>
+ bytes forward, or 
+<code>-n</code>
+ bytes back, for 
+<code>seek()</code>
+. Returns 0, or another value to refuse the move
+</td>
+</tr>
+<tr>
+<td>
+<code>int NAME_open(void *s)</code>
+</td>
+<td>
+no
+</td>
+<td>
+Prepares a new handle's state. Returns 0, or another value to make 
+<code>open()</code>
+ fail
+</td>
+</tr>
+<tr>
+<td>
+<code>void NAME_close(void *s)</code>
+</td>
+<td>
+no
+</td>
+<td>
+Releases what 
+<code>NAME_open</code>
+ acquired, when the handle is closed
+</td>
+</tr>
+<tr>
+<td>
+<code>int64_t NAME_state(void *s)</code>
+</td>
+<td>
+no
+</td>
+<td>
+The whole state of the engine as one integer, for 
+<code>r[&quot;state&quot;]</code>
+ and 
+<code>&amp;random</code>
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+The prototypes may vary as follows.
+</p>
+<ul>
+<li>
+<p>
+The state parameter 
+<code>s</code>
+ may be declared as any pointer type, such as 
+<code>uint64_t *</code>
+ or a pointer to a struct.
+</p>
+</li>
+<li>
+<p>
+<code>NAME_seed</code>
+ may take a 
+<code>uint32_t</code>
+, and then receives the low 32 bits of the seed.
+</p>
+</li>
+<li>
+<p>
+<code>NAME_seed</code>
+ and 
+<code>NAME_seedbytes</code>
+ may return 
+<code>int</code>
+. A result other than 0 refuses the seed (
+<a href="utr32.html#sec-unseedable">section 5.3</a>
+).
+</p>
+</li>
+<li>
+<p>
+<code>NAME_seedbytes</code>
+ may omit 
+<code>n</code>
+ and take a NUL-terminated string. A Unicon seed string that contains a NUL byte cannot be passed to such a function, and is refused.
+</p>
+</li>
+<li>
+<p>
+<code>NAME_bytes</code>
+ may return 
+<code>int</code>
+. A result other than 0 makes the read fail with 
+<code>&amp;errornumber</code>
+ 1318.
+</p>
+</li>
+<li>
+<p>
+<code>NAME_skip</code>
+ may return 
+<code>void</code>
+ if it accepts every move.
+</p>
+</li>
+<li>
+<p>
+<code>NAME_close</code>
+ may return 
+<code>int</code>
+; the result is ignored.
+</p>
+</li>
+<li>
+<p>
+<code>NAME_state</code>
+ may return 
+<code>uint64_t</code>
+, 
+<code>int32_t</code>
+ or 
+<code>uint32_t</code>
+. A 
+<code>uint64_t</code>
+ result is reported as the signed 64-bit integer with the same bits.
+</p>
+</li>
+</ul>
+<h3 id="sec-customstate">
+8.3 State
+</h3>
+<p>
+Each handle has its own state: 
+<code>NAME_size()</code>
+ bytes, filled with zeros, that 
+<code>open()</code>
+ allocates and passes to every other function as 
+<code>s</code>
+. Only the engine's functions read or write it. The state is cleared and freed when the handle is closed.
+</p>
+<p>
+Two handles opened on the same engine name are independent generators.
+</p>
+<p>
+An engine whose whole state is one integer reports it with 
+<code>NAME_state</code>
+. 
+<code>r[&quot;state&quot;]</code>
+ then produces it, and while the engine is installed 
+<code>&amp;random</code>
+ follows it as it does for 
+<code>splitmix64</code>
+ (
+<a href="utr32.html#sec-value">section 6.1</a>
+). When 
+<code>NAME_seed</code>
+ sets the state to the seed it is given, assigning the value of 
+<code>&amp;random</code>
+ back resumes the sequence. Reading the state of an engine that has not been seeded seeds it first, as its first draw would (
+<a href="utr32.html#sec-customseed">section 8.4</a>
+). On a 32-bit build a state that does not fit a 32-bit integer is not reported: 
+<code>r[&quot;state&quot;]</code>
+ fails and 
+<code>&amp;random</code>
+ does not follow the engine. Without 
+<code>NAME_state</code>
+, 
+<code>r[&quot;state&quot;]</code>
+ fails (
+<a href="utr32.html#sec-bigstate">section 12.1</a>
+).
+</p>
+<pre><code class="language-unicon">procedure main()
+   local saved, x
+   &amp;random := open(&quot;ctr&quot;, &quot;e?&quot;, &quot;provider=custom&quot;, &quot;seed=40&quot;) |
+      stop(&amp;errortext)
+   saved := &amp;random
+   x := ?1000
+   write(saved, &quot; &quot;, &amp;random)
+   &amp;random := saved
+   write(x = ?1000)
+end
+
+$C
+#include &lt;stdint.h&gt;
+#include &lt;stddef.h&gt;
+
+size_t ctr_size(void) { return sizeof(uint64_t); }
+void ctr_seed(uint64_t *s, uint64_t v) { *s = v; }
+uint64_t ctr_state(uint64_t *s) { return *s; }
+uint64_t ctr_next(uint64_t *s)
+{
+   uint64_t z = (*s += 0x9E3779B97F4A7C15ULL);
+   z = (z ^ (z &gt;&gt; 30)) * 0xBF58476D1CE4E5B9ULL;
+   return z ^ (z &gt;&gt; 31);
+}
+$Cend
+</code></pre>
+<p>
+prints:
+</p>
+<pre><code class="language-text">40 -7046029254386353091
+626
+</code></pre>
+<p>
+An engine that holds an operating-system resource, such as an open device, acquires it in 
+<code>NAME_open</code>
+ and releases it in 
+<code>NAME_close</code>
+. 
+<code>open()</code>
+ calls 
+<code>NAME_open</code>
+ once, after allocating the state and before any other call on it. When 
+<code>NAME_open</code>
+ returns a value other than 0, 
+<code>open()</code>
+ fails: if the function left 
+<code>errno</code>
+ set, 
+<code>&amp;errno</code>
+ and 
+<code>&amp;errortext</code>
+ report it as they do for a failed system call; otherwise 
+<code>&amp;errornumber</code>
+ is 1318 and 
+<code>&amp;errortext</code>
+ names the function and its result. 
+<code>NAME_close</code>
+ is called once, before the state is cleared, when a handle whose 
+<code>NAME_open</code>
+ succeeded, or that has no 
+<code>NAME_open</code>
+, is closed.
+</p>
+<p>
+The following engine reads the hardware random number generator that Linux provides as 
+<code>/dev/hwrng</code>
+. It has no seed function, so it takes no seed (
+<a href="utr32.html#sec-customseed">section 8.4</a>
+):
+</p>
+<pre><code class="language-unicon">procedure main()
+   &amp;random := open(&quot;hwrng&quot;, &quot;e?&quot;, &quot;provider=custom&quot;) |
+      stop(&amp;errortext)
+   every 1 to 10 do writes(?6, &quot; &quot;)
+   write()
+end
+
+$C
+#include &lt;fcntl.h&gt;
+#include &lt;stdint.h&gt;
+#include &lt;stddef.h&gt;
+#include &lt;unistd.h&gt;
+
+struct hwrng { int fd; };
+
+static int hwrng_fill(struct hwrng *h, void *b, size_t n)
+{
+   char *p = b;
+   while (n &gt; 0) {
+      ssize_t k = read(h-&gt;fd, p, n);
+      if (k &lt;= 0) return -1;
+      p += k;
+      n -= (size_t)k;
+      }
+   return 0;
+}
+
+size_t hwrng_size(void) { return sizeof(struct hwrng); }
+
+int hwrng_open(struct hwrng *h)
+{
+   h-&gt;fd = open(&quot;/dev/hwrng&quot;, O_RDONLY | O_CLOEXEC);
+   return h-&gt;fd &lt; 0 ? -1 : 0;
+}
+
+void hwrng_close(struct hwrng *h) { close(h-&gt;fd); }
+
+uint64_t hwrng_next(struct hwrng *h)
+{
+   uint64_t w = 0;
+   hwrng_fill(h, &amp;w, sizeof(w));
+   return w;
+}
+
+int hwrng_bytes(struct hwrng *h, char *b, size_t n)
+{
+   return hwrng_fill(h, b, n);
+}
+$Cend
+</code></pre>
+<p>
+Where the device is missing or the program may not read it, 
+<code>open()</code>
+ fails with the system's message, such as 
+<code>Permission denied</code>
+. 
+<code>reads()</code>
+ reports a failed read of the device through 
+<code>hwrng_bytes</code>
+.
+</p>
+<h3 id="sec-customseed">
+8.4 Seeding
+</h3>
+<p>
+A seed, interpreted as in 
+<a href="utr32.html#sec-seedforms">section 5.1</a>
+, reaches the engine according to the seed functions it has.
+</p>
+<table>
+<caption>Delivery of a seed to an engine written in C</caption>
+<thead>
+<tr>
+<th>
+Seed
+</th>
+<th>
+<code>NAME_seed</code>
+ only
+</th>
+<th>
+<code>NAME_seedbytes</code>
+ only
+</th>
+<th>
+Both
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+Integer 
+<code>i</code>
+</td>
+<td>
+<code>NAME_seed(s, i)</code>
+</td>
+<td>
+The decimal digits of 
+<code>i</code>
+, as bytes
+</td>
+<td>
+<code>NAME_seed(s, i)</code>
+</td>
+</tr>
+<tr>
+<td>
+String that converts to an integer 
+<code>i</code>
+</td>
+<td>
+<code>NAME_seed(s, i)</code>
+</td>
+<td>
+The bytes of the string
+</td>
+<td>
+<code>NAME_seed(s, i)</code>
+</td>
+</tr>
+<tr>
+<td>
+Any other string
+</td>
+<td>
+<code>NAME_seed</code>
+ with the string folded to 64 bits as 
+<a href="utr32.html#sec-seedsplitmix">section 5.2</a>
+ describes
+</td>
+<td>
+The bytes of the string
+</td>
+<td>
+The bytes of the string
+</td>
+</tr>
+<tr>
+<td>
+None before the first draw
+</td>
+<td>
+64 bits from the operating system
+</td>
+<td>
+32 bytes from the operating system
+</td>
+<td>
+64 bits from the operating system
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+An engine with only 
+<code>NAME_seedbytes</code>
+ therefore gets the same seed from 
+<code>&amp;random := 42</code>
+ and 
+<code>&amp;random := &quot;42&quot;</code>
+. An engine that is drawn from before the program has seeded it is seeded from the operating system at that first draw. A 
+<code>NAME_seedbytes</code>
+ that takes a NUL-terminated string receives those 32 bytes as 64 hexadecimal digits. A negative integer reaches 
+<code>NAME_seed</code>
+ as its 64-bit two's complement on every build: 
+<code>&amp;random := -1</code>
+ passes all ones.
+</p>
+<p>
+An engine with neither 
+<code>NAME_seed</code>
+ nor 
+<code>NAME_seedbytes</code>
+ takes no seed. It is drawn from without being seeded, and a seed given to it is refused as for a secure engine (
+<a href="utr32.html#sec-unseedable">section 5.3</a>
+).
+</p>
+<h3 id="sec-customdraws">
+8.5 Words, bytes, reals and moves
+</h3>
+<p>
+The runtime builds words from the engine's results so that the engine's byte stream is the same on every build.
+</p>
+<ul>
+<li>
+<p>
+On a 64-bit build with 
+<code>NAME_next32</code>
+, a word is two calls, the first giving its low half.
+</p>
+</li>
+<li>
+<p>
+On a 32-bit build with 
+<code>NAME_next</code>
+, each result supplies two words, the low half first.
+</p>
+</li>
+</ul>
+<p>
+<code>reads()</code>
+ delivers these words least significant byte first.
+</p>
+<p>
+An engine with 
+<code>NAME_bytes</code>
+ produces the bytes of 
+<code>reads()</code>
+ and 
+<code>read()</code>
+ itself. Each read is a single call with the whole count, so 
+<code>reads(r, n)</code>
+ is 
+<code>NAME_bytes(s, b, n)</code>
+, and the engine decides how its output maps to bytes, for instance taking whole blocks of a stream cipher's keystream. 
+<code>?x</code>
+ still draws words through 
+<code>NAME_next</code>
+ or 
+<code>NAME_next32</code>
+.
+</p>
+<p>
+An engine with 
+<code>NAME_skip</code>
+ serves 
+<code>seek(r, n)</code>
+ with the single call 
+<code>NAME_skip(s, n)</code>
+. The count is in bytes and negative for a move back; the engine decides how a count maps to its own steps, for instance whole blocks of a keystream, or a jump that does not compute the values passed over. A result other than 0 refuses the move: 
+<code>seek()</code>
+ fails with 
+<code>&amp;errornumber</code>
+ 1328 for a move back and 1318 for a move forward. Without 
+<code>NAME_skip</code>
+, 
+<code>seek()</code>
+ moves forward by drawing and discarding words, or bytes from 
+<code>NAME_bytes</code>
+ in calls of at most 65536 bytes, and cannot move back.
+</p>
+<p>
+An engine without 
+<code>NAME_real</code>
+ serves 
+<code>?x</code>
+ from its words, as every built-in engine does (
+<a href="utr32.html#sec-draws">section 7</a>
+). An engine with 
+<code>NAME_real</code>
+ serves 
+<code>?x</code>
+ from its reals alone: 
+<code>?0</code>
+ is the engine's real, and 
+<code>?n</code>
+ and the structure forms scale one real by 
+<code>n</code>
+. 
+<code>reads()</code>
+ still delivers words. A real outside 
+<code>[0,1)</code>
+ is run-time error 1318.
+</p>
+<p>
+The following engine uses the optional forms. It is the 32-bit PCG generator 
+[<a class="cite" href="#cite-oneill-pcg">11</a>], with a state of two integers, a seed function that takes bytes and refuses an empty seed, and reals of its own:
+</p>
+<pre><code class="language-unicon">procedure main()
+   local r
+   r := open(&quot;pcg&quot;, &quot;e?&quot;, &quot;provider=custom&quot;) | stop(&amp;errortext)
+   write(r[&quot;source&quot;], &quot; &quot;, r[&quot;provider&quot;])
+   &amp;random := r
+   &amp;random := &quot;a pass phrase&quot;
+   every 1 to 5 do writes(?100, &quot; &quot;)
+   write(?0)
+   &amp;error := 1
+   (&amp;random := &quot;&quot;) | write(&amp;errortext)
+end
+
+$C
+#include &lt;stdint.h&gt;
+#include &lt;stddef.h&gt;
+
+typedef struct { uint64_t state, inc; } pcg;
+
+size_t pcg_size(void) { return sizeof(pcg); }
+
+uint32_t pcg_next32(pcg *p)
+{
+   uint64_t old = p-&gt;state;
+   uint32_t x = (uint32_t)(((old &gt;&gt; 18) ^ old) &gt;&gt; 27), rot = old &gt;&gt; 59;
+   p-&gt;state = old * 6364136223846793005ULL + p-&gt;inc;
+   return (x &gt;&gt; rot) | (x &lt;&lt; ((-rot) &amp; 31));
+}
+
+/* FNV-1a of the seed bytes; an empty seed is refused */
+int pcg_seedbytes(pcg *p, const char *b, size_t n)
+{
+   uint64_t h = 14695981039346656037ULL;
+   size_t i;
+   if (n == 0) return 1;
+   for (i = 0; i &lt; n; i++)
+      h = (h ^ (unsigned char)b[i]) * 1099511628211ULL;
+   p-&gt;state = 0; p-&gt;inc = (h &lt;&lt; 1) | 1;
+   pcg_next32(p); p-&gt;state += h; pcg_next32(p);
+   return 0;
+}
+
+double pcg_real(pcg *p) { return pcg_next32(p) / 4294967296.0; }
+$Cend
+</code></pre>
+<p>
+prints:
+</p>
+<pre><code class="language-text">pcg custom
+99 17 73 8 48 0.9528309749439359
+random source cannot be seeded
+</code></pre>
+<p>
+Two larger engines are among the examples of the foreign function interface (
+[<a class="cite" href="#cite-algharaibeh-utr31">8</a>], section 8.8): 
+<code>mtengine</code>
+, the 64-bit Mersenne Twister 
+[<a class="cite" href="#cite-nishimura-mt64">12</a>], and 
+<code>rabbitengine</code>
+, the Rabbit stream cipher 
+[<a class="cite" href="#cite-rfc4503">6</a>].
+</p>
+<h3 id="8-6-names-lookup-and-errors">
+8.6 Names, lookup and errors
+</h3>
+<p>
+An engine name consists of letters, digits and underscores, does not begin with a digit, and is case-sensitive. A target of the form 
+<code>pkg::NAME</code>
+ names an engine whose functions are declared in package 
+<code>pkg</code>
+.
+</p>
+<p>
+<code>open()</code>
+ looks the functions up among the program's global procedures, as 
+<code>proc()</code>
+ looks up a procedure by name. Only C functions bound by a prototype qualify: a Unicon procedure, or a C function in the 
+<code>loadfunc()</code>
+ calling convention (
+[<a class="cite" href="#cite-algharaibeh-utr31">8</a>], section 7.3), with the name of an engine function is not accepted in its place.
+</p>
+<p>
+The functions may also come from a library built beforehand. A 
+<code>$C</code>
+ block that names the library and lists the prototypes binds them:
+</p>
+<pre><code class="language-unicon">$C
+&quot;xs&quot; { size_t xs_size(void), void xs_seed(uint64_t *s, uint64_t v),
+       uint64_t xs_next(uint64_t *s) }
+$Cend
+</code></pre>
+<p>
+So does 
+<code>loadfunc()</code>
+ with a prototype, when its result is assigned to a global variable with the function's name.
+</p>
+<p>
+When a required function is missing, a prototype does not match, or 
+<code>NAME_size()</code>
+ is out of range, 
+<code>open()</code>
+ fails with 
+<code>&amp;errornumber</code>
+ 1311 and an 
+<code>&amp;errortext</code>
+ that names the function:
+</p>
+<pre><code class="language-text">unknown cryptographic algorithm or cipher: no C function mt_next
+unknown cryptographic algorithm or cipher: mt_next is not uint64_t mt_next(void *)
+</code></pre>
+<p>
+Every call into an engine written in C is made while holding one lock, shared by all such engines. A handle that several threads use therefore takes each step of the engine once, and an engine's functions need no locking of their own (
+<a href="utr33.html#sec-threads">section 9</a>
+).
+</p>
+<h3 id="sec-pr200">
+8.7 Relation to PR #200
+</h3>
+<p>
+Don Ward's PR #200 
+[<a class="cite" href="#cite-ward-pr200">13</a>] gives Unicon loadable random number generator libraries, with libraries for Rabbit, RANLUX++ and the GSL collection of generators. PR #200 showed what a choice of generators behind 
+<code>?x</code>
+ gives Unicon programs, and that users can add generators of their own without rebuilding Unicon. PR #200 defined a compact library interface of six entry points for that purpose, and the functions of an engine written in C follow its model:
+</p>
+<table>
+<caption>PR #200 entry points and engine functions</caption>
+<thead>
+<tr>
+<th>
+PR #200 entry point
+</th>
+<th>
+Engine function
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>startRng</code>
+</td>
+<td>
+<code>NAME_size</code>
+, with the state allocated by 
+<code>open()</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>putSeed</code>
+</td>
+<td>
+<code>NAME_seed</code>
+, 
+<code>NAME_seedbytes</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>getRandomInt</code>
+</td>
+<td>
+<code>NAME_next</code>
+, 
+<code>NAME_next32</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>getRandomBits</code>
+</td>
+<td>
+<code>NAME_bytes</code>
+, and 
+<code>NAME_skip</code>
+ for a request without a buffer
+</td>
+</tr>
+<tr>
+<td>
+<code>getRandomFpt</code>
+</td>
+<td>
+<code>NAME_real</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>getErrorText</code>
+</td>
+<td>
+None; errors are reported through 
+<code>&amp;errornumber</code>
+ and 
+<code>&amp;errortext</code>
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+<code>rabbitengine</code>
+ is the Rabbit generator of PR #200's 
+<code>rngRbt</code>
+ library written as an engine. For the same seeds it produces the same results from 
+<code>?x</code>
+ as that library.
+</p>
+<p>
+The built-in 
+<code>rabbit</code>
+ engine produces the same keystream as 
+<code>rngRbt</code>
+ for the same 48-digit key and IV, and for the same integer seed. Its 
+<code>?x</code>
+ results differ: 
+<code>rabbit</code>
+ draws words as every built-in source does (
+<a href="utr32.html#sec-draws">section 7</a>
+), while 
+<code>rngRbt</code>
+ scales a real for each draw and discards the bytes left in a block. 
+<code>rabbitengine</code>
+ is the engine for reproducing 
+<code>rngRbt</code>
+'s results.
+</p>
+<p>
+PR #200's function 
+<code>rngbits(n)</code>
+ gives 
+<code>n</code>
+ bits of a generator's output as a list of integers, and 
+<code>rngbits(-n)</code>
+ moves the generator past 
+<code>n</code>
+ bits. On an engine with 
+<code>NAME_bytes</code>
+ and 
+<code>NAME_skip</code>
+, 
+<code>reads()</code>
+ and 
+<code>seek()</code>
+ make the same calls into the generator, so 
+<code>rngbits()</code>
+ can be written in Unicon with identical results. For 
+<code>rabbitengine</code>
+ each call is one call of the keystream function or of the block skip, as in 
+<code>rngRbt</code>
+:
+</p>
+<pre><code class="language-unicon">procedure rngbits(r, n)
+   local s, L, i, k, w
+   if n &lt; 0 then return seek(r, (-n + 7) / 8)
+   if n = 0 then n := 128                # one Rabbit block
+   s := reads(r, (n + 7) / 8)
+   L := []
+   every i := 1 to *s by 8 do {
+      w := 0
+      every k := min(i + 7, *s) to i by -1 do w := w * 256 + ord(s[k])
+      if w &gt;= 2 ^ 63 then w -:= 2 ^ 64   # a signed 64-bit word
+      put(L, w)
+      }
+   return L
+end
+</code></pre>
+<h2 id="sec-threads">
+9. Threads and Co-expressions
+</h2>
+<p>
+The installed engine is a property of a thread, like 
+<code>&amp;random</code>
+ itself.
+</p>
+<p>
+<strong>
+Inheritance.
+</strong>
+ A new thread, created with 
+<code>thread</code>
+ or 
+<code>spawn()</code>
+, starts with the engine its creator had installed at that moment. A program that installs a secure engine therefore keeps it in every thread it creates afterwards. The new thread's built-in generator has a fresh seed of its own, which the thread uses if it assigns 
+<code>&amp;null</code>
+. A thread whose creator had no engine starts on the built-in generator.
+</p>
+<p>
+<strong>
+Shared handles.
+</strong>
+ The creator and the new thread share one handle, and so one state. Draws from a shared handle are safe, and their interleaving between threads is unspecified. On 
+<code>splitmix64</code>
+, 
+<code>rabbit</code>
+ and engines written in C each draw takes its own step of the engine, so the threads together draw exactly the values that one thread would draw from the same seed, in some order:
+</p>
+<pre><code class="language-unicon">procedure main()
+   local shared, solo, T, i
+   &amp;random := open(&quot;splitmix64&quot;, &quot;e?&quot;, &quot;seed=7&quot;) | stop(&amp;errortext)
+   shared := mutex([])
+   T := []
+   every 1 to 4 do
+      put(T, thread every 1 to 1000 do put(shared, ?1000000))
+   every wait(!T)
+
+   &amp;random := 7                        # the same 4000 draws, one thread
+   solo := []
+   every 1 to 4000 do put(solo, ?1000000)
+
+   shared := sort(shared)
+   solo := sort(solo)
+   every i := 1 to 4000 do
+      if shared[i] ~= solo[i] then stop(&quot;different&quot;)
+   write(&quot;same &quot;, *shared, &quot; draws&quot;)
+end
+</code></pre>
+<p>
+prints:
+</p>
+<pre><code class="language-text">same 4000 draws
+</code></pre>
+<p>
+With a shared handle that reports its state, such as 
+<code>splitmix64</code>
+, 
+<code>&amp;random</code>
+ in each thread is the engine's state as of that thread's own last draw or seed; 
+<code>r[&quot;state&quot;]</code>
+ is the state now.
+</p>
+<p>
+A shared handle must stay open while other threads draw from it. A source engine (
+<a href="utr32.html#sec-entropy">section 5.4</a>
+) may serve DRBGs in several threads at once.
+</p>
+<p>
+<strong>
+Separate streams.
+</strong>
+ A thread that needs a repeatable stream of its own installs its own engine:
+</p>
+<pre><code class="language-unicon">procedure main()
+   local t, i, r
+   r := open(&quot;splitmix64&quot;, &quot;e?&quot;, &quot;seed=1&quot;) | stop(&amp;errortext)
+   &amp;random := r
+   t := thread write(&quot;inherited: &quot;, ?100)
+   wait(t)
+   &amp;random := 1
+   write(&quot;creator:   &quot;, ?100)
+   every i := 1 to 3 do {
+      t := thread {
+         &amp;random := open(&quot;splitmix64&quot;, &quot;e?&quot;, &quot;seed=&quot; || i)
+         write(&quot;thread &quot;, i, &quot;: &quot;, ?100, &quot; &quot;, ?100, &quot; &quot;, ?100)
+         }
+      wait(t)
+      }
+end
+</code></pre>
+<p>
+prints:
+</p>
+<pre><code class="language-unicon">inherited: 66
+creator:   66
+thread 1: 66 20 91
+thread 2: 11 27 52
+thread 3: 54 62 30
+</code></pre>
+<p>
+<strong>
+Co-expressions.
+</strong>
+ Co-expressions that run in one thread share its engine, exactly as they share 
+<code>&amp;random</code>
+.
+</p>
+<p>
+<strong>
+keyword().
+</strong>
+ 
+<code>keyword(&quot;random&quot;, ce)</code>
+ is the 
+<code>&amp;random</code>
+ variable of the thread of 
+<code>ce</code>
+. For the current thread, assigning to it is the same as assigning to 
+<code>&amp;random</code>
+. For another thread, a facility for debugging and monitoring, only an integer can be assigned, and it changes only the integer: it does not install, remove or seed an engine there, and the next draw from an engine installed there that reports its state replaces it.
+</p>
+<p>
+<strong>
+Signal handlers.
+</strong>
+ In the interpreter, a 
+<code>trap()</code>
+ handler for an asynchronous signal runs between instructions, in whichever thread reaches an instruction boundary first, so 
+<code>?x</code>
+ and 
+<code>&amp;random := n</code>
+ in a handler act on that thread's engine. Programs compiled with 
+<code>iconc</code>
+, and concurrent builds without C11 atomics, run a handler as soon as the signal arrives, which can be in the middle of a draw. There a handler should draw only from the built-in generator or 
+<code>splitmix64</code>
+, because the other sources cannot be entered again while a draw is under way.
+</p>
+<h2 id="sec-errors">
+10. Errors
+</h2>
+<p>
+Operators, field references, and 
+<code>reads()</code>
+ given a count that is not positive, raise run-time errors, which 
+<code>&amp;error</code>
+ converts to failure.
+</p>
+<table>
+<caption>Run-time errors of &amp;random, ?x, reads() and fields</caption>
+<thead>
+<tr>
+<th>
+Number
+</th>
+<th>
+Raised when
+</th>
+<th>
+Offending value
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+101
+</td>
+<td>
+Assigning to 
+<code>&amp;random</code>
+ a value that is not an engine, 
+<code>&amp;null</code>
+ or a string and does not convert to an integer. With no engine installed, assigning a string that does not convert to an integer. In a build without OpenSSL, assigning any file
+</td>
+<td>
+The value
+</td>
+</tr>
+<tr>
+<td>
+111
+</td>
+<td>
+Assigning to 
+<code>&amp;random[s]</code>
+</td>
+<td>
+The variable
+</td>
+</tr>
+<tr>
+<td>
+205
+</td>
+<td>
+<code>reads(r, n)</code>
+ on an engine with 
+<code>n &lt;= 0</code>
+</td>
+<td>
+<code>n</code>
+</td>
+</tr>
+<tr>
+<td>
+1302
+</td>
+<td>
+<code>&amp;random[s]</code>
+ with a name that no engine has
+</td>
+<td>
+<code>s</code>
+</td>
+</tr>
+<tr>
+<td>
+1316
+</td>
+<td>
+Assigning a file that is not an open engine
+</td>
+<td>
+The file
+</td>
+</tr>
+<tr>
+<td>
+174
+</td>
+<td>
+<code>r[s]</code>
+ after the engine 
+<code>r</code>
+ was closed
+</td>
+<td>
+<code>r</code>
+</td>
+</tr>
+<tr>
+<td>
+1316
+</td>
+<td>
+<code>&amp;random[s]</code>
+, for a name other than 
+<code>&quot;engine&quot;</code>
+, after the installed engine was closed
+</td>
+<td>
+The engine
+</td>
+</tr>
+<tr>
+<td>
+1316
+</td>
+<td>
+Seeding through 
+<code>&amp;random</code>
+ after the installed engine was closed
+</td>
+<td>
+The engine
+</td>
+</tr>
+<tr>
+<td>
+1316
+</td>
+<td>
+<code>?x</code>
+ after the installed engine was closed
+</td>
+<td>
+None
+</td>
+</tr>
+<tr>
+<td>
+1318
+</td>
+<td>
+<code>?x</code>
+ when the installed engine cannot produce bytes, or when an engine written in C produces a real outside 
+<code>[0,1)</code>
+</td>
+<td>
+None
+</td>
+</tr>
+<tr>
+<td>
+1319
+</td>
+<td>
+Seeding through 
+<code>&amp;random</code>
+ when the installed engine cannot be seeded or refuses the seed
+</td>
+<td>
+The engine
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+An engine written in C that refuses the seed supplied by the operating system at its first draw (
+<a href="utr32.html#sec-customseed">section 8.4</a>
+) raises 1319 from 
+<code>?x</code>
+, and 
+<code>read()</code>
+, 
+<code>reads()</code>
+ and 
+<code>seek()</code>
+ on it fail with 
+<code>&amp;errornumber</code>
+ 1319.
+</p>
+<p>
+Functions fail and set 
+<code>&amp;errornumber</code>
+ and 
+<code>&amp;errortext</code>
+.
+</p>
+<table>
+<caption>Failures of functions on an engine</caption>
+<thead>
+<tr>
+<th>
+Number
+</th>
+<th>
+<code>&amp;errortext</code>
+</th>
+<th>
+Set when
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+1302
+</td>
+<td>
+bad ssl attribute
+</td>
+<td>
+<code>open()</code>
+ is given an attribute it does not know
+</td>
+</tr>
+<tr>
+<td>
+1311
+</td>
+<td>
+unknown cryptographic algorithm or cipher
+</td>
+<td>
+<code>open()</code>
+ is given an unknown source or provider, a source this machine or build lacks, a rejected 
+<code>cipher=</code>
+ or 
+<code>alg=</code>
+, or an engine written in C with a missing or mismatched function
+</td>
+</tr>
+<tr>
+<td>
+1316
+</td>
+<td>
+invalid cryptographic operation state
+</td>
+<td>
+<code>open()</code>
+ is given 
+<code>op=</code>
+ other than 
+<code>rand</code>
+, a handle argument that is not an engine, a handle argument or 
+<code>&quot;seed&quot;</code>
+ for a source other than a DRBG, two handle arguments, 
+<code>&quot;seed&quot;</code>
+ or 
+<code>&quot;reseed&quot;</code>
+ without one, or both; 
+<code>entropy=</code>
+ is given for a source other than a DRBG or 
+<code>default</code>
+; 
+<code>cipher=</code>
+ or 
+<code>alg=</code>
+ is given for a source that does not take it; 
+<code>iv=</code>
+, 
+<code>sig=</code>
+ or 
+<code>key=</code>
+ is given; 
+<code>Attrib()</code>
+ is given an attribute other than 
+<code>seed=</code>
+, 
+<code>entropy=</code>
+ or 
+<code>reseed=</code>
+; 
+<code>write()</code>
+ is applied to an engine
+</td>
+</tr>
+<tr>
+<td>
+1318
+</td>
+<td>
+random bytes unavailable
+</td>
+<td>
+<code>read()</code>
+ or 
+<code>reads()</code>
+ cannot get bytes from the source, or from a DRBG's source engine when it reseeds, or an engine written in C refuses a read or a move forward
+</td>
+</tr>
+<tr>
+<td>
+1319
+</td>
+<td>
+random source cannot be seeded
+</td>
+<td>
+<code>open()</code>
+ or 
+<code>Attrib()</code>
+ is given 
+<code>seed=</code>
+ for an engine that cannot be seeded or refuses the seed, 
+<code>entropy=</code>
+ outside 
+<code>(0,1]</code>
+, or 
+<code>reseed=</code>
+ with too few bytes for a DRBG's strength or for a source that takes none; a DRBG cannot reseed from its source engine; 
+<code>read()</code>
+, 
+<code>reads()</code>
+ or 
+<code>seek()</code>
+ reaches an engine written in C that refuses the seed the operating system supplies
+</td>
+</tr>
+<tr>
+<td>
+1328
+</td>
+<td>
+random source cannot move back
+</td>
+<td>
+<code>seek(r, n)</code>
+ is given 
+<code>n &lt; 0</code>
+ for an engine that cannot move back or refuses the move
+</td>
+</tr>
+</tbody>
+</table>
+<h2 id="sec-examples">
+11. Examples
+</h2>
+<p>
+<strong>
+Repeatable and secure draws in one program.
+</strong>
+ A simulation draws from a seeded engine. Secret values come from a secure engine, either as bytes read from the handle or through 
+<code>?x</code>
+ while that engine is installed. The simulation's sequence is not affected by either.
+</p>
+<pre><code class="language-unicon">procedure main()
+   local sim, sec, words, pw, nonce
+   words := [&quot;amber&quot;, &quot;birch&quot;, &quot;cedar&quot;, &quot;delta&quot;, &quot;ember&quot;, &quot;flint&quot;]
+   sim := open(&quot;splitmix64&quot;, &quot;e?&quot;, &quot;seed=2026&quot;) | stop(&amp;errortext)
+   sec := open(&quot;os&quot;, &quot;e?&quot;) | stop(&amp;errortext)
+
+   &amp;random := sim                      # a repeatable simulation
+   every 1 to 5 do writes(?6, &quot; &quot;)
+   write()
+
+   nonce := reads(sec, 12)             # bytes from another engine
+   write(*nonce)
+
+   &amp;random := sec                      # secure choices
+   pw := &quot;&quot;
+   every 1 to 4 do pw ||:= ?words || &quot; &quot;
+   &amp;random := sim
+   every 1 to 5 do writes(?6, &quot; &quot;)     # the simulation continues
+   write()
+end
+</code></pre>
+<p>
+prints the ten rolls of the first example in 
+<a href="utr34.html#sec-intro">section 1</a>
+:
+</p>
+<pre><code class="language-text">2 6 3 1 4
+12
+4 1 2 3 3
+</code></pre>
+<p>
+<strong>
+A seed that the generator in use may not accept.
+</strong>
+ A library procedure that seeds on behalf of its caller may not know which generator is in use. It could inspect 
+<code>&amp;random[&quot;engine&quot;]</code>
+ (
+<a href="utr32.html#sec-randomfields">section 4.1</a>
+), but trying the seed covers every case:
+</p>
+<pre><code class="language-unicon">procedure seed(n)
+   &amp;error := 1
+   if &amp;random := n then &amp;error := 0
+   else write(&amp;errout, &quot;seed ignored: &quot;, &amp;errortext)
+end
+
+procedure main()
+   seed(1)
+   write(?100)
+   &amp;random := open(&quot;default&quot;, &quot;e?&quot;) | stop(&amp;errortext)
+   seed(1)
+end
+</code></pre>
+<p>
+prints:
+</p>
+<pre><code class="language-text">73
+seed ignored: random source cannot be seeded
+</code></pre>
+<h2 id="sec-open">
+12. Limitations
+</h2>
+<h3 id="sec-bigstate">
+12.1 State larger than one integer
+</h3>
+<p>
+<code>r[&quot;state&quot;]</code>
+ and the value of 
+<code>&amp;random</code>
+ report the state of an engine only when that state is one integer: 
+<code>splitmix64</code>
+, and an engine written in C that has 
+<code>NAME_state</code>
+. 
+<code>rabbit</code>
+ and the other engines written in C have no means to export or restore their state; a program resumes such an engine by seeding it again and repeating its draws, or on 
+<code>rabbit</code>
+ by seeding it again and moving through the keystream with 
+<code>seek()</code>
+. A state attribute whose value is a string, tagged with the engine's name so that one engine rejects the state of another, would remove this limitation and is not implemented.
+</p>
+<h3 id="sec-noopenssl">
+12.2 Build requirements
+</h3>
+<table>
+<thead>
+<tr>
+<th>
+Facility
+</th>
+<th>
+Requires
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+Any engine
+</td>
+<td>
+A build with OpenSSL
+</td>
+</tr>
+<tr>
+<td>
+OpenSSL 
+<code>EVP_RAND</code>
+ names, and 
+<code>provider=</code>
+ values that name an OpenSSL provider
+</td>
+<td>
+OpenSSL 3 or later
+</td>
+</tr>
+<tr>
+<td>
+<code>splitmix64</code>
+</td>
+<td>
+A 64-bit build
+</td>
+</tr>
+<tr>
+<td>
+<code>cpu</code>
+, 
+<code>cpuseed</code>
+ and the instruction names
+</td>
+<td>
+An x86-64 processor with RDRAND and RDSEED, or a 64-bit ARM processor with RNDR and RNDRRS under Linux, FreeBSD or macOS
+</td>
+</tr>
+<tr>
+<td>
+Engines written in C
+</td>
+<td>
+A build with OpenSSL and the foreign function interface
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+<code>os</code>
+, the CPU sources and 
+<code>splitmix64</code>
+ use nothing from OpenSSL, and 
+<code>rabbit</code>
+ only its SHA-256 for a passphrase seed; all of them are available only where the handles are.
+</p>
+<h3 id="12-3-compiled-programs">
+12.3 Compiled programs
+</h3>
+<p>
+Engines behave the same in programs compiled with 
+<code>iconc</code>
+ as in the interpreter, apart from the timing of signal handlers (
+<a href="utr33.html#sec-threads">section 9</a>
+). For type inference, 
+<code>&amp;random</code>
+ is an integer and assignment to it has no effect on types. The procedures that bind the C functions of an engine are reached only by name, at run time; 
+<code>iconc</code>
+ keeps them, as it keeps every invocable procedure. A program whose integers grow past a word, such as 
+<code>rngbits()</code>
+ in 
+<a href="utr32.html#sec-pr200">section 8.7</a>
+, is compiled with 
+<code>-fl</code>
+, which enables large integers.
+</p>
+<h2 id="sec-tests">
+13. Tests
+</h2>
+<p>
+The examples in this report were run in the interpreter and compiled with 
+<code>iconc</code>
+, and their output is reproduced verbatim. The test suite verifies the following.
+</p>
+<table>
+<thead>
+<tr>
+<th>
+Tests
+</th>
+<th>
+Verify
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>tests/crypto</code>
+</td>
+<td>
+Opening every source and provider, 
+<code>reads()</code>
+ and 
+<code>read()</code>
+, and refusal of invalid arguments. 
+<code>splitmix64</code>
+ reproduces the published sequence for seed 0. Engines are installed, replaced and removed, and the built-in generator resumes where it was. 
+<code>&amp;random</code>
+, 
+<code>r[&quot;state&quot;]</code>
+ and 
+<code>seed=</code>
+ agree, and a saved state resumes 
+<code>?n</code>
+, 
+<code>?0</code>
+, strings, lists and large integers. 
+<code>?n</code>
+ and 
+<code>?0</code>
+ stay in range. Errors 1316 and 1319 carry the documented offending values. Reversible assignment and swaps restore the generator. An engine referenced only by 
+<code>&amp;random</code>
+ survives garbage collection. Co-expressions and new threads draw from the expected engine. 
+<code>seek()</code>
+ moves 
+<code>splitmix64</code>
+ both ways by whole words, 
+<code>&amp;random</code>
+ follows it, and other sources refuse to move back. 
+<code>&amp;random[s]</code>
+ produces the installed engine and its fields, fails with the built-in generator, and refuses assignment, unknown names and a closed engine; 
+<code>reads(r, n)</code>
+ with 
+<code>n &lt;= 0</code>
+ is error 205. DRBGs take a source engine in both roles; in the 
+<code>&quot;seed&quot;</code>
+ role the same source gives the same stream for all three DRBGs, also after 
+<code>reseed=</code>
+; 
+<code>entropy=</code>
+ reads more bytes; a closed source stays with its DRBG; 
+<code>reseed=</code>
+ takes enough bytes for a DRBG's strength and any number on 
+<code>default</code>
+; and invalid sources, roles and values are refused. 
+<code>rabbit</code>
+ reproduces the test vectors of RFC 4503, Appendix A.2; its seed forms give the keys and IVs of 
+<a href="utr32.html#sec-seedsplitmix">section 5.2</a>
+; 
+<code>seek()</code>
+ moves it both ways by bytes and refuses a move before the start of the keystream
+</td>
+</tr>
+<tr>
+<td>
+<code>tests/thread</code>
+</td>
+<td>
+Four threads draw from one shared 
+<code>splitmix64</code>
+ handle, and from one shared 
+<code>rabbit</code>
+ handle with 
+<code>?x</code>
+ and 
+<code>reads()</code>
+; sorted, their draws are those of one thread from the same seed. Four threads open DRBGs on one shared source engine, draw from two shared DRBGs and reseed one of them at once
+</td>
+</tr>
+<tr>
+<td>
+<code>tests/ffi</code>
+</td>
+<td>
+Engines written in C: the 64-bit Mersenne Twister reproduces its reference output for seed 5489; engines with only 
+<code>NAME_next32</code>
+ or only 
+<code>NAME_seedbytes</code>
+ receive words and seeds as 
+<a href="utr32.html#sec-custom">section 8</a>
+ specifies; missing and mismatched functions are rejected by name; a package engine opens as 
+<code>pkg::NAME</code>
+; a shared handle is drawn from by several threads; a real outside 
+<code>[0,1)</code>
+ and a refused seed raise 1318 and 1319; 
+<code>NAME_bytes</code>
+ receives each read in one call; 
+<code>NAME_skip</code>
+ moves an engine both ways and its refusal fails 
+<code>seek()</code>
+; an engine without it moves forward only; 
+<code>NAME_state</code>
+ gives 
+<code>r[&quot;state&quot;]</code>
+, 
+<code>&amp;random</code>
+ follows it through draws and 
+<code>seek()</code>
+, and assigning it back resumes the sequence
+</td>
+</tr>
+<tr>
+<td>
+<code>tests/rand</code>
+</td>
+<td>
+Reference output of PR #200's Rabbit generator for six seeds, 
+<code>rngbits()</code>
+ included, which the Rabbit engine in 
+<code>tests/ffi</code>
+ reproduces exactly through 
+<code>?x</code>
+, 
+<code>reads()</code>
+ and 
+<code>seek()</code>
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+The seeded sequences of the built-in generator are verified by the existing tests of 
+<code>?x</code>
+, whose expected output is unchanged.
+</p>
+<h2 id="sec-ack">
+14. Acknowledgments
+</h2>
+<p>
+Don Ward's work on loadable random number generators in PR #200 inspired this design. PR #200 made the case for choosing the generator behind 
+<code>?x</code>
+ and for letting users add generators without rebuilding Unicon. PR #200 also defined the library interface that engines written in C follow, and PR #200's Rabbit generator provides the reference output that the Rabbit engine reproduces.
+</p>
+<h2 id="references">
+References
+</h2>
+<div class="bibliography">
+<ol class="bibliography-list">
+<li id="cite-jeffery-pwu" value="1">
+Clinton Jeffery and Shamim Mohamed and Jafar Al-Gharaibeh. &quot;Programming with Unicon&quot;. doc/book/. 2026.
+</li>
+<li id="cite-algharaibeh-utr27" value="2">
+Jafar Al-Gharaibeh. &quot;Cryptographic Facilities in Unicon&quot;. doc/utr/utr27.rst. 2026.
+</li>
+<li id="cite-nist-sp800-90a" value="3">
+Elaine Barker and John Kelsey. &quot;Recommendation for Random Number Generation Using
+                  Deterministic Random Bit Generators&quot;. 2015.
+</li>
+<li id="cite-openssl" value="4">
+The OpenSSL Project. &quot;OpenSSL -- Cryptography and SSL/TLS Toolkit&quot;. https://www.openssl.org/. 2026.
+</li>
+<li id="cite-steele-splitmix" value="5">
+Guy L. Steele and Doug Lea and Christine H. Flood. &quot;Fast Splittable Pseudorandom Number Generators&quot;. Proceedings of OOPSLA 2014, pages 453--472. 2014.
+</li>
+<li id="cite-rfc4503" value="6">
+M. Boesgaard and M. Vesterager and E. Zenner. &quot;A Description of the Rabbit Stream Cipher Algorithm&quot;. RFC 4503. 2006.
+</li>
+<li id="cite-lecuyer-testu01" value="7">
+Pierre L'Ecuyer and Richard Simard. &quot;TestU01: A C Library for Empirical Testing of Random Number Generators&quot;. ACM Transactions on Mathematical Software 33(4). 2007.
+</li>
+<li id="cite-algharaibeh-utr31" value="8">
+Jafar Al-Gharaibeh and Don Ward. &quot;A Foreign Function Interface for Unicon&quot;. doc/utr/utr31.rst. 2026.
+</li>
+<li id="cite-tpm2-openssl" value="9">
+The tpm2-software community. &quot;tpm2-openssl: Provider for Integration of TPM 2.0 to OpenSSL 3.0&quot;. https://github.com/tpm2-software/tpm2-openssl. 2026.
+</li>
+<li id="cite-vigna-xorshift" value="10">
+Sebastiano Vigna. &quot;An Experimental Exploration of Marsaglia's xorshift Generators, Scrambled&quot;. ACM Transactions on Mathematical Software 42(4). 2016.
+</li>
+<li id="cite-oneill-pcg" value="11">
+Melissa E. O'Neill. &quot;PCG: A Family of Simple Fast Space-Efficient Statistically Good Algorithms for Random Number Generation&quot;. Harvey Mudd College. 2014.
+</li>
+<li id="cite-nishimura-mt64" value="12">
+Takuji Nishimura. &quot;Tables of 64-bit Mersenne Twisters&quot;. ACM Transactions on Modeling and Computer Simulation 10(4), pages 348--357. 2000.
+</li>
+<li id="cite-ward-pr200" value="13">
+Don Ward. &quot;Loadable Random Number Generators&quot;. Unicon pull request 200. 2022.
+</li>
+</ol></div>
+<footer class="footer" role="contentinfo">
+&copy; 2026, Jafar Al-Gharaibeh. | Powered by uscribe | <a href="utr32.pdf">pdf</a> | <a href="_sources/utr32.rst.txt" rel="nofollow">source</a>
+</footer>
+</div></div>
+</body></html>

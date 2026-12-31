@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="basic"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>uscribe User Guide</title>
+<script>
+(function(){try{var t=localStorage.getItem('uscribe-theme');
+if(t==='basic'||t==='classic'||t==='dark')
+document.documentElement.setAttribute('data-theme',t);
+else t='basic';
+document.write('<link id="theme-css" rel="stylesheet" href="_static/theme-'+t+'.css">');
+}catch(e){document.write('<link id="theme-css" rel="stylesheet" href="_static/theme-basic.css">');}})();
+</script>
+<noscript><link id="theme-css" rel="stylesheet" href="_static/theme-basic.css"></noscript>
+<link rel="stylesheet" href="_static/highlight.css">
+<script defer src="_static/search.js"></script>
+<script defer src="_static/highlight-unicon.js"></script>
+<script defer src="_static/theme-switcher.js"></script>
+</head><body>
+<div class="layout">
+<nav class="sidebar" aria-label="Book contents">
+<a class="sidebar-logo" href="index.html"><img src="_static/uscribe-logo.png" alt="uscribe User Guide"></a>
+<div class="book-title"><a href="index.html">uscribe User Guide</a></div>
+<label class="search-hint" for="theme-select">Theme</label>
+<select class="search-box" id="theme-select" aria-label="Color theme">
+<option value="basic">basic</option>
+<option value="classic">classic</option>
+<option value="dark">dark</option>
+</select>
+<p class="search-hint">Filter chapters and sections; Enter for full search</p>
+<input class="search-box" id="nav-search" type="search" 
+placeholder="Search..." aria-label="Filter chapter and section list">
+<ol id="nav-toc">
+<li class="toc-l1"><a href="intro.html">Introduction</a></li>
+<li class="toc-l1"><a href="install.html">Installation</a></li>
+<li class="toc-l1"><a href="quickstart.html">Quick Start</a></li>
+<li class="toc-l1"><a href="reports.html">Reports</a></li>
+<li class="toc-l1"><a href="config.html">Book Configuration</a></li>
+<li class="toc-l1"><a href="markup.html">Markup Reference</a></li>
+<li class="toc-l1"><a href="themes.html">Themes</a></li>
+<li class="current toc-l1"><a href="cli.html">Command Line
+</a>
+<ol class="toc-local">
+<li class="toc-sec"><a href="#synopsis"><span class="toc-num">8.1</span>Synopsis
+</a>
+</li>
+<li class="toc-sec"><a href="#options"><span class="toc-num">8.2</span>Options
+</a>
+</li>
+<li class="toc-sec"><a href="#outputs"><span class="toc-num">8.3</span>Outputs
+</a>
+</li>
+<li class="toc-sec"><a href="#exit-status"><span class="toc-num">8.4</span>Exit status
+</a>
+</li>
+</ol>
+</li>
+</ol>
+<p class="search-hint"><a href="search.html">Search page</a></p>
+</nav>
+<div class="main">
+<div class="prevnext">
+<a href="themes.html">&larr; Themes</a>
+<span></span>
+</div>
+<h2 id="command-line">
+Command Line
+</h2>
+<h3 id="synopsis">
+Synopsis
+</h3>
+<pre><code class="language-sh">uscribe [options]
+</code></pre>
+<h3 id="options">
+Options
+</h3>
+<dl>
+<dt><strong>
+--manifest=FILE
+</strong>
+</dt>
+<dd>
+<p>
+Plain-text chapter list: one source path per line. Lines starting with 
+<code>#</code>
+ and blank lines are ignored. Paths are relative to the process current working directory. Default: 
+<code>book.manifest</code>
+ in the current directory.
+</p>
+</dd>
+<dt><strong>
+--config=FILE
+</strong>
+</dt>
+<dd>
+<p>
+Book-level settings file. If omitted, uscribe loads 
+<code>book.conf</code>
+ next to the manifest when that file exists. See 
+<a href="config.html#book-configuration">Book Configuration</a>
+ for the key list, path rules, and defaults. Any command-line option overrides the file.
+</p>
+</dd>
+<dt><strong>
+--title=TITLE
+</strong>
+</dt>
+<dd>
+<p>
+Book title for 
+<code>&lt;title&gt;</code>
+, the sidebar heading, the index page, and the LaTeX 
+<code>\\title</code>
+. Default: from 
+<code>book.conf</code>
+, else 
+<code>Untitled Book</code>
+.
+</p>
+</dd>
+<dt><strong>
+--copyright=TEXT
+</strong>
+</dt>
+<dd>
+<p>
+Optional footer copyright (text after ©), e.g. 
+<code>2026, Jafar Al-Gharaibeh</code>
+. HTML only. Every HTML page always ends with 
+<code>Powered by uscribe</code>
+; chapter pages also link 
+<strong>
+pdf
+</strong>
+ (the book PDF from 
+<code>--name</code>
+, or a sibling PDF for reports) and 
+<strong>
+source
+</strong>
+ (
+<code>_sources/name.rst.txt</code>
+, viewable as plain text in the browser).
+</p>
+</dd>
+<dt><strong>
+--name=STEM
+</strong>
+</dt>
+<dd>
+<p>
+Basename for the book 
+<code>.tex</code>
+ / 
+<code>.pdf</code>
+ (default: 
+<code>book</code>
+). HTML footers and the index link to 
+<code>STEM.pdf</code>
+. A trailing 
+<code>.pdf</code>
+ or 
+<code>.tex</code>
+ is stripped. Letters, digits, 
+<code>_</code>
+, and 
+<code>-</code>
+ only. Ignored for report collections (one file per report, named like the HTML stem).
+</p>
+</dd>
+<dt><strong>
+--logo=FILE
+</strong>
+</dt>
+<dd>
+<p>
+Optional logo. HTML copies it into 
+<code>targetDir/_static/</code>
+ and shows it in the sidebar. LaTeX / PDF copies it into 
+<code>targetDir</code>
+ and places it on the title page (page 1), not as a chapter figure.
+</p>
+</dd>
+<dt><strong>
+--format=FMT
+</strong>
+</dt>
+<dd>
+<p>
+Output format: 
+<code>html</code>
+ (default), 
+<code>latex</code>
+, or 
+<code>pdf</code>
+.
+</p>
+<p>
+- 
+<code>html</code>
+ — one page per chapter plus index/search/themes.   Report manifests get a catalog table on 
+<code>index.html</code>
+. Each   report page's sidebar lists that report's sections. Book   chapter pages list every chapter and expand the current   chapter with a numbered local TOC (
+<code>1.1</code>
+, 
+<code>2.3.1</code>
+, …).   Tree lines are off unless 
+<code>toctree: true</code>
+ in 
+<code>book.conf</code>
+.   See 
+<a href="reports.html#reports">Reports</a>
+. - 
+<code>latex</code>
+ — for books, a single 
+<code>STEM.tex</code>
+ (default   
+<code>book.tex</code>
+); for report manifests (every chapter is a   report), one 
+<code>.tex</code>
+ per report - 
+<code>pdf</code>
+ — like 
+<code>latex</code>
+, then run 
+<code>pdflatex</code>
+, 
+<code>xelatex</code>
+, or   
+<code>lualatex</code>
+ (whichever is first in 
+<code>PATH</code>
+) twice for TOC/xrefs
+</p>
+</dd>
+<dt><strong>
+--targetDir=DIR
+</strong>
+</dt>
+<dd>
+<p>
+Output directory. Default: 
+<code>./htmlBook</code>
+ for HTML, 
+<code>./latexBook</code>
+ for latex/pdf. Created if missing.
+</p>
+</dd>
+<dt><strong>
+--theme=NAME
+</strong>
+</dt>
+<dd>
+<p>
+Initial HTML theme: 
+<code>basic</code>
+, 
+<code>classic</code>
+, or 
+<code>dark</code>
+ (or a custom name under 
+<code>--themePath</code>
+). Default: 
+<code>basic</code>
+. Ignored for latex/pdf.
+</p>
+</dd>
+<dt><strong>
+--themePath=DIR
+</strong>
+</dt>
+<dd>
+<p>
+Directory that contains theme subdirectories (
+<code>DIR/basic/static</code>
+, …). If omitted, uscribe searches 
+<code>./themes</code>
+, 
+<code>../themes</code>
+, 
+<code>themes</code>
+, then Unicon's 
+<code>uni/uscribe/themes</code>
+ using the 
+<code>Binaries at</code>
+ / 
+<code>Libraries at</code>
+ strings in 
+<code>&amp;features</code>
+. HTML only.
+</p>
+</dd>
+</dl>
+<h3 id="outputs">
+Outputs
+</h3>
+<p>
+<strong>
+HTML
+</strong>
+ (
+<code>--format=html</code>
+): for each chapter 
+<code>path/name.rst</code>
+, writes 
+<code>targetDir/name.html</code>
+, plus:
+</p>
+<ul>
+<li>
+<p>
+<code>index.html</code>
+ — contents landing page (chapter list, or a catalog table of reports with a 
+<strong>
+Formats
+</strong>
+ column of 
+<code>pdf</code>
+ / 
+<code>txt</code>
+)
+</p>
+</li>
+<li>
+<p>
+<code>search.html</code>
+ + 
+<code>searchindex.js</code>
+ — full-text search
+</p>
+</li>
+<li>
+<p>
+<code>_static/</code>
+ — theme CSS, search JS, highlighter, theme switcher
+</p>
+</li>
+<li>
+<p>
+<code>_sources/</code>
+ — chapter sources as 
+<code>name.rst.txt</code>
+ (browser-viewable text; linked as 
+<strong>
+txt
+</strong>
+ / 
+<strong>
+source
+</strong>
+). Omitted when 
+<code>sources</code>
+ is off; a rebuild then deletes a leftover 
+<code>_sources/</code>
+</p>
+</li>
+</ul>
+<p>
+<strong>
+LaTeX / PDF
+</strong>
+: book manifests write 
+<code>targetDir/STEM.tex</code>
+ (and 
+<code>STEM.pdf</code>
+ with 
+<code>--format=pdf</code>
+; default stem 
+<code>book</code>
+). Report manifests write one 
+<code>.tex</code>
+ / 
+<code>.pdf</code>
+ per report, named like the HTML stem (
+<code>ex-report.tex</code>
+ beside 
+<code>ex-report.html</code>
+). Local 
+<code>.. image::</code>
+ files are copied into 
+<code>targetDir</code>
+ automatically (relative paths preserved). SVG is not embedded in LaTeX (a boxed placeholder is emitted instead — convert to PDF/PNG for TeX).
+</p>
+<h3 id="exit-status">
+Exit status
+</h3>
+<p>
+Usage errors and missing files call 
+<code>stop()</code>
+ (non-zero). A successful build prints 
+<code>wrote …</code>
+ lines for each output file.
+</p>
+<div class="prevnext">
+<a href="themes.html">&larr; Themes</a>
+<span></span>
+</div>
+<footer class="footer" role="contentinfo">
+&copy; 2026, Jafar Al-Gharaibeh. | Powered by uscribe | <a href="uscribe-userguide.pdf">pdf</a> | <a href="_sources/cli.rst.txt" rel="nofollow">source</a>
+</footer>
+</div></div>
+</body></html>

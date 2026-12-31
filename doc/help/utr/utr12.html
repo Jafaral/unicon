@@ -1,0 +1,390 @@
+<html><head><meta charset="utf-8"><title>Ui: a Unicon Development Environment</title></head><body>
+
+<br><br><br>
+<center>
+<h2>Ui: a Unicon Development Environment</h2>
+<h4>
+Clinton L. Jeffery, Hani Bani-Salameh, Sean Harris, Ben Jeffery,
+Shea Newton, Serendel Macphereson, and Jafar Al-Gharaibeh<br>
+December 29, 2026<br>
+Unicon Technical Report #12b
+</h4>
+<br>
+<h4>Abstract</h4>
+</center>
+
+Ui is an integrated development environment (IDE) for the Unicon
+programming language. Programs are edited, built, run and debugged in one
+window. Ui runs on any platform that supports Unicon's 2D graphics
+facilities, including Linux, macOS and Windows.
+
+<br><br><br>
+<center><table>
+<tbody><tr>
+<td><img src="unilogo.jpg"></td>
+<td>http://unicon.org/utr/utr12.html</td>
+</tr></tbody></table></center>
+<br><br>
+
+<h3>Contents</h3>
+<ol>
+<li> <a href="#intro">Introduction</a>
+<li> <a href="#window">The Window</a>
+<li> <a href="#editing">Editing</a>
+<li> <a href="#findreplace">Finding and Replacing</a>
+<li> <a href="#building">Building and Running</a>
+<li> <a href="#terminal">The Terminal</a>
+<li> <a href="#debugging">Debugging</a>
+<li> <a href="#projects">Projects</a>
+<li> <a href="#context">Help on the Language</a>
+<li> <a href="#options">Options</a>
+<li> <a href="#keys">Keys</a>
+<li> <a href="#history">History and Related Work</a>
+<li> <a href="#implementation">Implementation Notes</a>
+</ol>
+
+<h3><a name="intro">1. Introduction</a></h3>
+
+This report describes Ui, the integrated development environment of the
+Unicon programming language[1]. Ui is part of the Unicon distribution. It is
+written in Unicon, and is smaller and easier to learn than the IDEs of
+industry.
+<p>
+Readers who are not familiar with Unicon may wish to consult the other
+technical reports at http://unicon.org along with this one, and on Windows
+the report on Windows Unicon[2].
+<p>
+Send questions and comments to <code>jeffery@unicon.org</code>. Problems are
+reported at https://github.com/uniconproject/unicon/issues; the item
+<b>About Unicon IDE</b> of the Help menu has a button that opens that page.
+
+<h3><a name="window">2. The Window</a></h3>
+
+The command <code>ui</code> starts the IDE. It takes the names of files to
+open, or the name of a folder. Without a name, it opens the files of the last
+session, each at the place where the cursor was.
+<p>
+<img src="utr12/window.png"><br>
+Figure 1: the window of Ui
+<p>
+Each open file has a tab. The pane at the left shows an outline of the open
+files, or the files of the open folder. The pane at the bottom has these tabs:
+<ul>
+<li> <b>Problems</b>: the errors and warnings in the open files
+<li> <b>Output</b>: what the compiler and <em>make</em> write
+<li> <b>Console</b>: the program that runs, with a line for its input
+<li> <b>Try</b>: Unicon expressions and their values
+<li> <b>Results</b>: what a search in files or for the uses of a name has found
+<li> <b>Debug</b>: the call stack, the variables and the watched expressions
+<li> <b>Terminal</b>: a shell, except on MS Windows
+</ul>
+A line that names a place in a file is a link to it in all of these tabs. The
+edges between the panes can be dragged. The View menu, and the two buttons at
+the right end of the tool bar, show and hide the panes.
+<p>
+The outline is a tree of the package, the linked files, the globals, records,
+classes with their fields and methods, and procedures of each file. A click
+goes to the definition. The View
+menu has an item that limits the outline to the current file.
+
+<h3><a name="editing">3. Editing</a></h3>
+
+Reserved words, literals, comments, keywords and preprocessor directives of
+Unicon source are shown in colors. Text is UTF-8, and Arabic and Hebrew text
+runs from right to left. Files with other extensions than <code>.icn</code>
+are edited as plain text.
+<p>
+While a file is edited, the Unicon language server <em>ulsp</em> checks it.
+An error is underlined where it is, and listed in the Problems tab. The
+language server also provides these items of the Edit and Search menus:
+<ul>
+<li> <b>Complete</b> lists the names that complete the word at the cursor. The
+list also opens while a name is typed.
+<li> <b>Show Signature</b> shows the parameters of the call at the cursor.
+<li> <b>Rename...</b> changes a name in all the places where it is used. A
+field or method is also changed in the classes that share it by inheritance.
+A use of it that can be that of another class with the same name is not
+changed: the Results tab lists these uses, to be checked.
+<li> <b>Format Document</b> indents the file.
+<li> <b>Go to Definition</b> and <b>Find References</b> find the definition
+and the uses of a name.
+<li> <b>Describe Name</b> shows the declaration and the comment of a name, as
+does resting the mouse on it.
+</ul>
+The submenu <b>Insert</b> of the Edit menu, and three buttons of the tool bar
+with the icons that the outline has, insert a new procedure, class or method at
+the cursor.
+<p>
+In a folder that is under Git, marks beside the line numbers show the lines
+that differ from the last commit. <b>Next Change</b> and <b>Previous
+Change</b> go from one to the next. A click on a mark shows the earlier text.
+<p>
+Text that was not saved when Ui ended without being closed is offered again
+when Ui is next started.
+
+<h3><a name="findreplace">4. Finding and Replacing</a></h3>
+
+<b>Find...</b> opens a bar below the text and marks every match.
+<b>Replace...</b> adds a second field. The buttons of the bar make a search
+case-sensitive, or use a regular expression.
+<p>
+<img src="utr12/find.png"><br>
+Figure 2: finding text
+<p>
+<b>Search in Files...</b> searches the open folder, or the folder of the
+current file, and lists the matches in the Results tab. Its button
+<b>Replace...</b> shows what a replacement would change before anything is
+changed. <b>Go to File...</b> in the File menu opens a file by a part of its
+name.
+
+<h3><a name="building">5. Building and Running</a></h3>
+
+<b>Build</b> saves the current file, compiles it and links the program.
+<b>Run</b> builds the program if that is needed and runs it in the Console
+tab. <b>Run in a Terminal</b> runs it in a terminal, in a tab of its own; on
+MS Windows, in a window of its own.
+<b>Run Arguments...</b> and <b>Compile Options...</b> set the arguments of the
+program and the options of the compiler.
+<p>
+<img src="utr12/console.png"><br>
+Figure 3: a program that has run in the Console tab
+<p>
+When the compiler finds an error, its message is shown in the Output tab and
+the line is selected.
+<p>
+<img src="utr12/error.png"><br>
+Figure 4: a compile error
+<p>
+The Try tab evaluates expressions without a program: <b>Try Selection</b> in
+the Run menu evaluates the selected text, or the line of the cursor.
+Variables, procedures and classes stay defined until <b>Clear Try</b>.
+
+<h3><a name="terminal">6. The Terminal</a></h3>
+
+The Terminal tab runs the shell of the user, with its settings, in the open
+folder or the directory of the current file. It understands the control
+sequences of <em>xterm</em> with 256 or more colors, so programs that use the
+whole screen, such as <em>vi</em>, <em>emacs</em> and <em>less</em>, work in
+it.
+<p>
+<img src="utr12/terminal.png"><br>
+Figure 5: vi in the Terminal tab
+<p>
+<b>Terminal</b> in the View menu shows the tab, and hides it again. <b>New
+Terminal</b> opens another one beside it. The size of the terminal follows
+that of the pane.
+<p>
+While the terminal has the keyboard, the keys go to the program in it. These
+stay with Ui: the key of Terminal itself, Ctrl with Shift and a letter, and the
+keys that go from tab to tab. The function keys go to a program that uses
+the whole screen, and are those of Ui otherwise. On macOS, all keys with
+Command stay with Ui.
+<p>
+<table cellpadding="3">
+<tr><td>Ctrl+Shift+C, Ctrl+Shift+V</td><td>Copy, Paste (Cmd+C, Cmd+V on macOS)</td></tr>
+<tr><td>Shift+PgUp, Shift+PgDn</td><td>Show earlier and later lines; the mouse wheel does as well</td></tr>
+<tr><td>Double click, triple click</td><td>Select a word, a line</td></tr>
+<tr><td>Ctrl+click</td><td>Go to the place that the line names, such as that of a compile error (Cmd+click on macOS)</td></tr>
+</table>
+<p>
+The right mouse button opens a menu with these commands, <b>Clear</b> and
+<b>Kill Terminal</b>. In a program that uses the mouse itself, Shift with the
+mouse selects text. When the shell has ended, Return starts it again.
+
+<h3><a name="debugging">7. Debugging</a></h3>
+
+<b>Start Debugging</b> runs the program of the current file under <em>udb</em>,
+the Unicon debugger. A click in the column left of the line numbers sets a
+breakpoint; a right click there gives it a condition.
+<p>
+<img src="utr12/debug.png"><br>
+Figure 6: a program stopped at a breakpoint
+<p>
+While the program is stopped, the Debug tab shows its call stack and
+variables. The value of a variable can be changed. The program goes on with
+<b>Continue</b>, <b>Step Over</b>, <b>Step Into</b> or <b>Step Out</b>. A
+run-time error stops the program at its line, with the variables as they were.
+On UNIX, <b>udb Console</b> runs the debugger with its own commands in the
+Console tab.
+
+<h3><a name="projects">8. Projects</a></h3>
+
+A program that consists of several source files is a project. The Project menu
+builds and runs it whichever file is the current one.
+<p>
+<img src="utr12/project.png"><br>
+Figure 7: the files and options of a project
+<p>
+<b>New Project...</b> asks for a directory and a name, and then for the source
+files, all of which are in that directory. <b>Files and Options...</b> shows
+the same window for the project that is open. A project is kept in two files:
+<ul>
+<li> <code><i>name</i>.uprj</code> lists the source files, one on a line
+<li> <code><i>name</i>_uprjMakefile</code> is the makefile, which Ui writes. It
+can also be used without Ui, with <code>make -f</code>.
+</ul>
+<b>Build Project</b> compiles the files that have changed, and those that
+depend on them, and links the program. <b>Rebuild Project</b> compiles all of
+them. <b>Clean Project</b> removes the compiled files and the program. A
+source file of a project is not named in a <code>link</code> declaration of
+another one, except when that file is also built without the project.
+
+<h3><a name="context">9. Help on the Language</a></h3>
+
+The Help menu opens this report, the language reference[4] and other
+documents in a web browser. <b>Reference for Name</b>, also in the menu of the
+right mouse button as <b>Language Reference</b>, opens the language reference
+at the entry of the built-in function or reserved word at the cursor.
+<p>
+The browser is the one that the environment variable <code>BROWSER</code>
+names, or else that of the system.
+
+<h3><a name="options">10. Options</a></h3>
+
+<b>Preferences...</b> in the Edit menu chooses standard or Emacs keys, light or
+dark colors, the width of the indentation, what a session opens and the sizes
+of the fonts. <b>Font...</b> chooses the font of the editor.
+<b>Colors...</b> gives each part of the text a color of its own, apart for the
+light and the dark colors.
+<p>
+<img src="utr12/colors.png"><br>
+Figure 8: the colors of the text
+<p>
+<b>Save Options</b> keeps the settings and the place of the window in the file
+<code>.uirc</code> of the user's home directory (<code>_uirc</code> on
+Windows). The file has a line for each setting, such as these:
+
+<pre>
+   width=1250
+   height=850
+   font=mono,14
+   keys=standard
+   colours=light
+   colour.light.com=007A1F
+   indent=3
+</pre>
+
+<h3><a name="keys">11. Keys</a></h3>
+
+The menus show the key of each command that has one. These are the most used
+ones; on macOS, the Command key takes the place of Ctrl.
+<p>
+<table cellpadding="3">
+<tr><td>Ctrl+P</td><td>Go to File</td><td width="30"></td><td>Ctrl+B</td><td>Build</td></tr>
+<tr><td>Ctrl+F, F3</td><td>Find, Find Next</td><td></td><td>Ctrl+F5</td><td>Run</td></tr>
+<tr><td>Ctrl+Shift+F</td><td>Search in Files</td><td></td><td>F5</td><td>Start Debugging, Continue</td></tr>
+<tr><td>Ctrl+/</td><td>Toggle Comment</td><td></td><td>F9</td><td>Toggle Breakpoint</td></tr>
+<tr><td>Ctrl+Space</td><td>Complete</td><td></td><td>F10, F11</td><td>Step Over, Step Into</td></tr>
+<tr><td>Ctrl+]</td><td>Go to Matching Bracket</td><td></td><td>Ctrl+E</td><td>Try Selection</td></tr>
+<tr><td>F12, Alt+Left</td><td>Go to Definition, Back</td><td></td><td>F8</td><td>Next Problem</td></tr>
+<tr><td>F1, Shift+F1</td><td>Describe Name, Language Reference</td><td></td><td>Ctrl+1, Ctrl+2</td><td>Side Pane, Bottom Pane</td></tr>
+<tr><td>F2</td><td>Rename</td><td></td><td>Ctrl+`</td><td>Terminal</td></tr>
+</table>
+<p>
+
+<h3><a name="history">12. History and Related Work</a></h3>
+
+<blockquote>
+Many Bothan spies died to bring us this information. -- Mon Mothma
+</blockquote
+
+Integrated development environments were pioneered at Xerox for Lisp and
+SmallTalk, and popularized on PC's by Borland.  This section will not
+recite these important seminal contributions, but instead limit its
+scope to the long history of related work on integrated development environments
+for Icon and Unicon.
+<p>
+
+In the early 1990's, a prominent member of the Icon community (Bob Goldberg,
+if I recall correctly) did a rough prototype IDE for Icon on Windows,
+which whetted our appetite for this category of tool. An M.S. student at
+UTSA, Steve Schiavo, did a second prototype IDE in Borland Delphi.  These
+efforts featured basic editing, compiling, and executing but were not
+feature complete and never released.
+<p>
+
+Clint Jeffery ported Icon's graphics facilities to Windows at UTSA,
+as part of his agreed contribution for the book "Graphics Programming in
+Icon"[3]. An IDE (along with a setup.exe installer) was considered essential
+for the Windows Icon distribution. In order to minimize external language-
+and compiler-dependencies, and in order to test and demonstrate the
+functionality of Windows Icon, Jeffery implemented an IDE similar to Steve
+Schiavo's in Icon as a program called Wi (Windows icon).
+In order to provide an attractive, native-looking GUI, Windows95 native
+dialogs (the Win* functions) were added to the language specifically for
+use in Wi. The Wi program was modified slightly to form
+Wu (Windows unicon) when that language was invented.
+<p>
+
+Although the Wu program was nice, it was limited to only run on Windows,
+and made extensive use of Windows-only native GUI functions. Even on
+Windows it had some nasty limitations, such as a 32kb file size limit
+imposed by the classic native windows text editor widget. After Robert
+Parlett contributed his wonderful GUI class library, which supported fonts
+and colors, it became ever more desirable to build a Unicon IDE that would
+run on all Unicon platforms.
+Bryan Ross's RUDE (Ross' Unicon Development Environment) was an attempt
+to address the multi-platform requirement in prototype form.
+
+<p>
+
+Finally, the Ui program was developed by Clint Jeffery, using Parlett's
+IVIB interface builder and adapting code from Wu. Its toolbar
+was added by Nolan Clayton, who also made various improvements to its
+visual appearance. Syntax coloring was added by Luis Alvidrez.
+Hani bani Salameh ported it to version 2 of the GUI classes.
+The help on a name was added by Serendel Macphereson and Shea Newton.
+Jafar Al-Gharaibeh added the support for the language server and the debugger,
+search in folders and the Try tab, and rebuilt the editor and the window.
+It is the work of several people, and continues to evolve.
+
+
+<h3><a name="implementation">13. Implementation Notes</a></h3>
+
+The source is in <code>uni/ide</code>. The window is built from Unicon's GUI
+classes[5]. These are the files to start from:
+<ul>
+<li> <code>ui.icn</code>: the main program and the layout of the window
+<li> <code>mainbar.icn</code>: the menus and what their items do
+<li> <code>commands.icn</code>: the commands and their keys
+<li> <code>ide.icn</code>: files, tabs and the tool bar
+<li> <code>buffertextlist.icn</code>: the editor
+<li> <code>idelsp.icn</code>: the client of the language server <em>ulsp</em>,
+which uses the Language Server Protocol
+<li> <code>idedebug.icn</code>: the client of the debugger <em>udb</em>, which
+uses the Debug Adapter Protocol
+<li> <code>termpane.icn</code> and <code>termscreen.icn</code>: the terminal,
+and the screen that it keeps
+<li> <code>project.icn</code> and <code>uproject.icn</code>: projects
+</ul>
+A command is added with a method of the class Mainbar, a line in the table of
+<code>commands.icn</code> if it has a key, and a call of
+<code>menu_item()</code> in the method <code>Menubar()</code>. The parts that
+draw nothing are tested by the programs in <code>tests/ide</code>.
+
+<h3><a name="references">References</a></h3>
+
+1.  Clinton Jeffery, Shamim Mohamed, Ray Pereda, and Robert Parlett,
+Programming with Unicon, http://unicon.org/ub/ub.pdf, 2005.
+
+<p>
+
+2. Clinton Jeffery, Version 11 of Unicon for Microsoft Windows,
+http://unicon.org/utr/utr7.html, 2006.
+
+<p>
+
+3.  Gregg M. Townsend, Ralph E. Griswold, and Clinton L. Jeffery, Graphics
+Facilities for the Unicon Programming Language Version 9.3, The Univ. of
+Arizona Icon Project Document IPD281, 1996.
+
+<p>
+
+4. Clinton Jeffery et al., Unicon Language Reference,
+http://unicon.org/utr/utr8.html.
+
+<p>
+
+5. Clinton Jeffery et al., An IVIB Primer, http://unicon.org/utr/utr6.html.
+
+</body></html>

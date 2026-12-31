@@ -1,0 +1,2891 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Operators and Built-in Functions - Unicon Language Reference</title>
+<link rel="stylesheet" href="../uhelp.css"></head><body>
+<nav class="uhelp-bar"><a class="home" href="../index.html">Unicon Help</a> <a href="../langref/index.html">Language</a> <a href="../builtins.html">Functions</a><form action="/search" method="get"><input type="search" name="q" placeholder="Search"></form></nav>
+<main>
+<p class="crumbs"><a href="index.html">Language Reference</a> | <a href="control-structures.html">&larr; Control Structures and Reserved Words</a> | <a href="preprocessor.html">Preprocessor &rarr;</a></p>
+<h1>Operators and Built-in Functions</h1>
+<p>Icon&rsquo;s built-ins operators and functions utilize
+automatic type conversion to provide flexibility and ease of
+programming. Automatic type
+conversions are limited to
+integer, real, string, and cset data types. Conversions to a "number" will
+convert to either an integer or a real, depending whether the value to
+be converted has a decimal. Conversions between numeric types and csets
+go through an intermediate conversion to a string value and are not
+generally useful.
+</p>
+<p>Indexes start at 1. Index 0 is the position after the last element of a
+string or list. Negative indexes are positions
+relative to the end. Subscripting operators and string analysis
+functions can take two indices to specify a section of the string or
+list. When two indices are supplied, they select the same string
+section whether they are in ascending or descending order.</p>
+<h2 id="operators">Operators</h2>
+<p>The result types of operators are the same as the
+operand types except as noted.</p>
+<h2 id="unary-operators">Unary operators</h2>
+<div class="entry" id="op-1">
+<h3><span class="sig">! x : any*</span><span class="what">generate elements</span></h3>
+<p>The generate
+operator produces the elements of <code>x</code>. If
+<code>x</code> is a string variable or refers to a structure value, the
+generated elements are variables that may be assigned. <code>!i</code> is
+equivalent to <code>(1 to i)</code> for integer <code>i</code>. List, record,
+string, and file elements are generated in order, with string elements
+consisting of one-letter substrings. Set and table elements are
+generated in an undefined order. If <code>x</code> is a messaging
+connection to a POP server, <code>!x</code> produces complete messages as
+strings. Other types of files, including network connections, produce
+elements consisting of text lines. Cryptographic handles and SSH
+sessions with no channel are not line streams; <code>!x</code> fails.
+Care should be taken <span class="nts" title="not thread-safe">&#9888;</span>&nbsp;when generating the elements
+of a variable that might change during the generation.</p>
+</div>
+<div class="entry" id="op-2">
+<h3><span class="sig">/ x</span><span class="what">null test</span></h3>
+<h3><span class="sig">\ x</span><span class="what">nonnull test</span></h3>
+<p>The null and nonnull tests succeed
+and produce their operand if it satisfies the test.</p>
+</div>
+<div class="entry" id="op-3">
+<h3><span class="sig">- number</span><span class="what">negate</span></h3>
+<h3><span class="sig">+ number</span><span class="what">numeric identity</span></h3>
+<p>Negation reverses the sign of its operand. Numeric identity does not
+change its operand&rsquo;s value other than to convert to a
+required numeric type.</p>
+</div>
+<div class="entry" id="op-4">
+<h3><span class="sig">= pattern</span><span class="what">anchored pattern match</span></h3>
+<h3><span class="sig">= string</span><span class="what">tab/match</span></h3>
+<p>The unary equals operator
+performs a pattern match on its operand in the current string scanning
+environment and advances the position beyond the matched string
+if successful.
+When the operand is a string, this is
+equivalent to calling <code>tab(match(s))</code> on its operand.</p>
+</div>
+<div class="entry" id="op-5">
+<h3><span class="sig">* x : integer?</span><span class="what">size</span></h3>
+<p>The size operator returns the number of elements in
+string, cset, thread message queue or structure <code>x</code>.
+Other types are converted to a string and the size of the string is returned.
+Runtime error 112 occurs if the conversion to a string fails.</p>
+</div>
+<div class="entry" id="op-6">
+<h3><span class="sig">. x : x</span><span class="what">dereference</span></h3>
+<p>The dereference operator returns the value
+<code>x</code>.</p>
+</div>
+<div class="entry" id="op-7">
+<h3><span class="sig">? x : any</span><span class="what">random element</span></h3>
+<p>The random operator produces a random element
+from <code>x</code>. If <code>x</code> is a string, <code>?x</code> produces a
+random one-letter substring. The result is a variable that may be
+assigned. If <code>x</code> is a positive integer, <code>?x</code> produces a
+random integer between 1 and x.  <code>?0</code> returns a real in the
+range from 0.0-1.0.</p>
+</div>
+<div class="entry" id="op-8">
+<h3><span class="sig">| x : x*</span><span class="what">repeated alternation</span></h3>
+<p>The repeated alternation operator generates
+results from evaluating its operand over and over again in an infinite
+loop.</p>
+</div>
+<div class="entry" id="op-9">
+<h3><span class="sig">~ cset</span><span class="what">cset complement</span></h3>
+<p>The complement operator returns a cset
+consisting of all characters not in its operand.</p>
+</div>
+<div class="entry" id="op-10">
+<h3><span class="sig">^ co-expression</span><span class="what">refresh co-expression</span></h3>
+<p>The refresh operator restarts a
+co-expression so the next time it is activated it will begin with its
+first result.</p>
+</div>
+<h2 id="binary-operators">Binary operators</h2>
+<p>Most binary operators may be augmented with an
+assignment
+&mdash; see page  for the full list.
+If such an operator is followed
+by a <code>:=</code> the left operand must be a variable, and the
+expression <code>x </code><code><i>op</i></code><code>:= y</code> is equivalent
+to <code>x := x </code><code><i>op</i></code><code> y</code>. For example,
+<code>x +:= 5</code> is equivalent but faster than the expression
+&nbsp;<code>x := x+5.</code>
+In general, augmented operators are not thread-safe. <span class="nts" title="not thread-safe">&#9888;</span> 
+They are only safe if applied to a local (non static) variable that
+has an atomic type. For example, sets are mutable (not safe anywhere)
+whereas csets are atomic (unsafe if global or static; safe if local).</p>
+<div class="entry" id="op-11">
+<h3><span class="sig"><i>number1</i> ^ <i>number2</i></span><span class="what">power</span></h3>
+<h3><span class="sig"><i>number1</i> * <i>number2</i></span><span class="what">multiply</span></h3>
+<h3><span class="sig"><i>number1</i> / <i>number2</i></span><span class="what">divide</span></h3>
+<h3><span class="sig"><i>number1</i> % <i>number2</i></span><span class="what">modulo</span></h3>
+<h3><span class="sig"><i>number1</i> + <i>number2</i></span><span class="what">add</span></h3>
+<h3><span class="sig"><i>number1</i> - <i>number2</i></span><span class="what">subtract</span></h3>
+<p>The arithmetic operators may be augmented.</p>
+</div>
+<div class="entry" id="op-12">
+<h3><span class="sig">set1 ** set2</span><span class="what">intersection</span></h3>
+<h3><span class="sig">set1 ++ set2</span><span class="what">union</span></h3>
+<h3><span class="sig">set1 -- set2</span><span class="what">difference</span></h3>
+<p>The set operators work on sets, csets, or tables (via their keys).
+They may be augmented. In table union and intersection, the result
+table values are those of the left operand if available.</p>
+</div>
+<div class="entry" id="op-13">
+<h3><span class="sig">x . name</span><span class="what">field</span></h3>
+<h3><span class="sig"><i>object</i> . name (params)</span><span class="what">method invocation</span></h3>
+<h3><span class="sig"><i>object</i> $ superclass .name (params)</span><span class="what">superclass method invocation</span></h3>
+<p>The field operator selects field name out of a record,
+object, or package. For objects, <i>name</i> may be a method, in
+which case the field operator is being used as part of a method
+invocation. Superclass method invocation consists of a dollar sign and
+superclass name prior to the field operator.</p>
+</div>
+<div class="entry" id="op-14">
+<h3><span class="sig">number1 = number2</span><span class="what">equal</span></h3>
+<h3><span class="sig">number1 ~= number2</span><span class="what">not equal</span></h3>
+<h3><span class="sig">number1 &lt; number2</span><span class="what">less than</span></h3>
+<h3><span class="sig">number1 &lt;= number2</span><span class="what">less or equal</span></h3>
+<h3><span class="sig">number1 &gt; number2</span><span class="what">greater than</span></h3>
+<h3><span class="sig">number1 &gt;= number2</span><span class="what">greater or equal</span></h3>
+<h3><span class="sig">string1 == string2</span><span class="what">string equal</span></h3>
+<h3><span class="sig">string1 ~== string2</span><span class="what">string not equal</span></h3>
+<h3><span class="sig">string1 &lt;&lt; string2</span><span class="what">string less than</span></h3>
+<h3><span class="sig">string1 &lt;&lt;= string2</span><span class="what">string less or equal</span></h3>
+<h3><span class="sig">string1 &gt;&gt; string2</span><span class="what">string greater than</span></h3>
+<h3><span class="sig">string1 &gt;&gt;= string2</span><span class="what">string greater or equal</span></h3>
+<h3><span class="sig">x1 === x2</span><span class="what">equivalence</span></h3>
+<h3><span class="sig">x1 ~=== x2</span><span class="what">non equivalence</span></h3>
+<p>Relational operators produce their right operand if they succeed. They
+may be augmented.</p>
+</div>
+<div class="entry" id="op-15">
+<h3><span class="sig">var := expr</span><span class="what">assign</span></h3>
+<h3><span class="sig">var1 :=: var2</span><span class="nts" title="not thread-safe">&#9888;</span><span class="what">swap</span></h3>
+<h3><span class="sig">var &lt;- expr</span><span class="what">reversible assignment</span></h3>
+<h3><span class="sig">var1 &lt;-&gt; var2</span><span class="nts" title="not thread-safe">&#9888;</span><span class="what">reversible swap</span></h3>
+<p>The several assignment
+operators all require variables for their left operands, and swap
+operators also require variables for their right operands.
+</p>
+<p>Assignment operators are usually thread safe <span class="nts" title="concurrency issue">&#8649;</span>
+but there are some situations where they are not. 
+See the discussion of thread safe assignment without a mutex (on page
+) for details. If in doubt, protect the
+global variable with a mutex.</p>
+</div>
+<div class="entry" id="op-16">
+<h3><span class="sig">string ? expr</span><span class="what">scan string</span></h3>
+<p>String scanning evaluates <i>expr</i>
+with <code>&amp;subject</code> equal to string and <code>&amp;pos</code> starting at
+1. It may be augmented.</p>
+</div>
+<div class="entry" id="op-17">
+<h3><span class="sig">string ?? pattern</span><span class="what">pattern match</span></h3>
+<p>Pattern matching produces the substring(s) where
+<i>pattern</i> occurs within a string. It is conducted within a new
+string scanning environment as per string scanning above. It may be augmented.</p>
+</div>
+<div class="entry" id="op-18">
+<h3><span class="sig">x ! y</span><span class="what">apply</span></h3>
+<p>The binary bang (exclamation) operator calls x,
+using y as its parameters.  x may be a procedure, or the string name of
+a procedure.  y is a list or record.</p>
+</div>
+<div class="entry" id="op-19">
+<h3><span class="sig">[x] @ co-expression</span><span class="what">activate co-expression</span></h3>
+<p>The activate operator transfers execution
+control from the current co-expression to its right operand
+co-expression. The transmitted value is <code>x</code>, or <code>&amp;null</code>
+if no left operand is supplied. Activation may be augmented.</p>
+</div>
+<div class="entry" id="op-20">
+<h3><span class="sig">[x] @<i>&gt;</i> [y]</span><span class="what">send message</span></h3>
+<h3><span class="sig">[x] @<i>&gt;&gt;</i> [y]</span><span class="what">blocking send message</span></h3>
+<p>The send operator places a message in another thread&rsquo;s public
+inbox, or in the current thread&rsquo;s public outbox. The normal version fails
+if the box is full; the blocking version waits for space to become
+available, unless the receiving thread has terminated, in which case it
+does not wait.</p>
+</div>
+<div class="entry" id="op-21">
+<h3><span class="sig">[x] <i>&lt;</i>@ [y]</span><span class="what">receive message</span></h3>
+<h3><span class="sig">[x] <i>&lt;&lt;</i>@ [y]</span><span class="what">blocking receive message</span></h3>
+<p>The receive operator obtains a message from another thread&rsquo;s public
+outbox, or the current thread&rsquo;s public inbox. The normal version fails
+if the box is empty; the blocking version waits for a message to become
+available. Once the sending thread has terminated, a blocking receive
+from it fails when its outbox is empty.</p>
+</div>
+<div class="entry" id="op-22">
+<h3><span class="sig">string1 || string2</span><span class="what">concatenation</span></h3>
+<h3><span class="sig">pattern1 || pattern2</span><span class="what">pattern concatenation</span></h3>
+<h3><span class="sig">list1 ||| list2</span><span class="what">list concatenation</span></h3>
+<p>The concatenation operators produce new values
+(or patterns that will match values)
+consisting of the left operand followed by the right
+operand. They may be augmented.</p>
+</div>
+<div class="entry" id="op-23">
+<h3><span class="sig">x1 &amp; x2</span><span class="what">conjunction</span></h3>
+<h3><span class="sig">expr1 | expr2</span><span class="what">alternation</span></h3>
+<h3><span class="sig">pattern1 .| pattern2</span><span class="what">pattern alternation</span></h3>
+<p>The conjunction operator produces <code>x2</code> if
+<code>x1</code> succeeds. Conjunction may be augmented.
+The 
+alternation operator produces the results of <code>expr1</code> followed
+by the results of <code>expr2</code>; it is a generator.
+The 
+pattern alternation operator produces a pattern that will match
+the results of <code>pattern1</code> followed
+by the results of <code>pattern2</code>.</p>
+</div>
+<div class="entry" id="op-24">
+<h3><span class="sig">p -<i>&gt;</i> v</span><span class="what">conditional assignment</span></h3>
+<h3><span class="sig">p =<i>&gt;</i> v</span><span class="what">immediate assignment</span></h3>
+<h3><span class="sig">.<i>&gt;</i> v</span><span class="what">cursor position assignment</span></h3>
+<p>The  conditional assignment operator
+assigns the substring matched by its left operand (a pattern) to a
+variable (its right operand) at the end of matching, if the whole
+pattern match succeeds.
+The  immediate assignment operator assigns
+the substring matched by its left operand (a pattern) to a variable
+(its right operand) at the point during the match that the pattern
+match of the left operand occurs, whether or not the whole match succeeds.
+The cursor position assignment operator
+assigns the cursor position at a point during a pattern match to a
+variable (its operand).</p>
+</div>
+<div class="entry" id="op-25">
+<h3><span class="sig">x1 \ integer</span><span class="what">limitation</span></h3>
+<p>The limitation operator fails if it
+is resumed after its left operand has produced a number of results
+equal to its right operand.</p>
+</div>
+<div class="entry" id="op-26">
+<h3><span class="sig">( expr [, expr]* )</span><span class="what">mutual evaluation</span></h3>
+<h3><span class="sig">p ( expr [, expr]* )</span><span class="what">invocation</span></h3>
+<p>By themselves, parentheses are used
+to override operator precedence in surrounding expressions. A
+comma-separated list of expressions is evaluated left to right, and
+fails if any operand fails. Its value is the right of the rightmost
+operand.
+</p>
+<p>When preceded by an operand, parentheses form an
+invocation. The operand may be a procedure,
+a method, a string that is converted to a procedure name, or an integer
+that selects the parameter to use as the result of the entire expression.</p>
+</div>
+<div class="entry" id="op-27">
+<h3><span class="sig"><b>[</b> <b>]</b></span><span class="what">empty list creation</span></h3>
+<h3><span class="sig"><b>[</b> expr [, expr]* <b>]</b></span><span class="what">list creation</span></h3>
+<h3><span class="sig"><b>[:</b> expr <b>:]</b></span><span class="what">list comprehension</span></h3>
+<h3><span class="sig"><b>[</b> expr : expr [; expr : expr ]* <b>]</b></span><span class="what">initialized table creation</span></h3>
+<h3><span class="sig">expr1 <b>[</b> expr2 [, expr]* <b>]</b></span><span class="what">subscript</span></h3>
+<h3><span class="sig">expr1 <b>[</b> expr2 : expr3 <b>]</b></span><span class="nts" title="not thread-safe">&#9888;</span><span class="what">subsection</span></h3>
+<h3><span class="sig">expr1 <b>[</b> expr2 +: expr3 <b>]</b></span><span class="what">forward relative subsection</span></h3>
+<h3><span class="sig">expr1 <b>[</b> expr2 -: expr3 <b>]</b></span><span class="what">backward relative subsection</span></h3>
+<p>With no preceding operand, square brackets create and initialize lists.
+Initializer values are comma-separated, except in list comprehension
+where the expression&rsquo;s values (obtained as if by <b>every</b>) are used
+to provide the initial list elements.
+When preceded by an operand, square brackets form a subscript or
+subsection. Multiple comma-separated subscript operands are equivalent
+to separate subscript operations with repeating square brackets, so
+<code>x[y,z]</code> is equivalent to <code>x[y][z]</code>.
+</p>
+<p>Subscripting selects an element from a structure and allows that element
+to be assigned or for its value to be used. Lists and strings are
+subscripted using 1-based integer indices, tables are subscripted using
+arbitrary keys, and records may be subscripted by either string
+fieldname or 1-based integer index. Message connections may be
+subscripted by string header to obtain server responses; POP
+connections may also be subscripted by 1-based integer message numbers.
+Cryptographic handles, SSH files, TLS sockets, and network sockets may
+be subscripted by a status field name for a non-destructive peek
+(<code>h["type"]</code>, <code>c["exitstatus"]</code>, <code>f["ttl"]</code>,
+<code>conn["cipher"]</code>); an unknown name is a runtime error
+(1302 crypto, 1326 TLS, 1331 SSH, 1310 sockets) and an
+unpopulated field fails. Boolean peeks succeed with <code>"yes"</code> or
+<code>&amp;null</code>. <code>f["*"]</code> is a table snapshot of the answerable
+fields. Peeking a closed handle is error 174.
+<code>key(f)</code> that has not yet produced a name also raises 174 if the
+handle is already closed; after the first suspend, <code>close()</code>
+makes the generator fail instead of raising.
+<code>f["groups"]</code>, <code>s["authmethods"]</code>, <code>h["san"]</code>, and
+<code>conn["certchain"]</code> produce a list (a single item is still a
+list of length 1); other peeks are a string, integer, or <code>&amp;null</code>.
+<code>key(f)</code> generates the answerable field names, matching
+<code>key()</code> on a messaging connection.
+</p>
+<p>Subsectioning works on strings and lists. For strings, the subsection is
+a variable if the string was a variable, and
+assignment to the subsection makes the
+
+variable hold the new, modified string constructed by replacing the subsection.
+For lists, a subsection is a new
+list that contains a copy of the elements from the original list.</p>
+</div>
+<div class="entry" id="op-28">
+<h3><span class="sig">expr1 ; expr2</span><span class="what">bound expression</span></h3>
+<p>A semicolon bounds <code>expr1</code>. Once <code>expr2</code> is entered,
+<code>expr1</code> cannot be resumed for more results. The result of
+<code>expr2</code> is the result of the entire expression.
+Semicolons are automatically
+inserted at ends of lines wherever it is syntactically
+allowable to do so. This results in many <i>implicitly</i> 
+<i>bounded</i> expressions.</p>
+</div>
+<div class="entry" id="op-29">
+<h3><span class="sig">{ expr [; expr]* }</span><span class="what">compound expression</span></h3>
+<h3><span class="sig">p { expr [, expr]* }</span><span class="what">programmer defined control structure</span></h3>
+<p>Curly brackets typically cause a sequence
+of bounded expressions to be treated as a single expression. Preceded
+by a procedure value, curly brackets introduce a programmer defined
+control structure in which a co-expression is created for each
+argument; the procedure is called with these co-expressions as its
+parameters, and can determine for itself whether, and in what order, to
+activate its parameters to obtain values.</p>
+</div>
+<h2 id="built-in-functions">Built-in functions</h2>
+<p>Unicon&rsquo;s built-in functions
+are a key element of its ease of learning and use. They provide
+substantial functionality in a consistent and easily memorized manner.
+</p>
+<p>In addition to automatic type conversion, built-in functions make
+extensive use of optional parameters with default values. Default
+values are indicated in the function descriptions, with the exception
+of string scanning functions.
+String scanning
+functions end with three parameters that
+default to the string <code>&amp;subject</code>, the integer <code>&amp;pos</code>,
+and the end of string (0) respectively. The position argument defaults
+to 1 when the string argument is supplied rather than defaulted.</p>
+<div class="entry" id="abs">
+<h3><span class="sig">abs(N) : number</span><span class="what">absolute value</span></h3>
+<p><code>abs(N)</code> produces the maximum of
+<code>N</code> or <code>-N</code>.</p>
+</div>
+<div class="entry" id="acos">
+<h3><span class="sig">acos(r) : real</span><span class="what">arc cosine</span></h3>
+<p><code>acos(r)</code> produces the arc cosine of
+<code>r</code>. The argument is given in radians.</p>
+</div>
+<div class="entry" id="any">
+<h3><span class="sig">any(c, s, i, i) : integer?</span><span class="what">cset membership</span></h3>
+<p>String scanning function
+<code>any(c,s,i1,i2)</code> produces <code>min(i1,i2)+1</code> if <code>s[min(i1,i2)]</code>
+is in cset <code>c</code>, but fails otherwise.</p>
+</div>
+<div class="entry" id="args">
+<h3><span class="sig">args(x,i) : any</span><span class="what">number of arguments</span></h3>
+<p><code>args(p)</code> produces the number of arguments
+expected by procedure <code>p</code>. If <code>p</code> takes a variable number
+of arguments, <code>args(p)</code> returns a negative number to indicate
+that the final argument is a list conversion of an arbitrary number of
+arguments. For example, <code>args(p)</code> for a procedure <code>p</code>
+with formal parameters <code>(x, y, z[ ])</code> returns a <code>-3</code>.
+<code>args(C)</code> produces the number of arguments in the current
+operation in co-expression <code>C</code>, and <code>args(C,i)</code> produces
+argument number <code>i</code> within co-expression <code>C</code>.</p>
+</div>
+<div class="entry" id="array">
+<h3><span class="sig">array(i, x, s:&amp;null) : list</span><span class="what">create array</span></h3>
+<p><code>array(i,x)</code> creates a list of <code>i</code>
+copies of the integer or real <code>x</code>, stored as one block of words
+or of doubles. It works like a list until a value of another type is
+stored in it or it changes size, when it turns into an ordinary list.
+<code>array(i,x,s)</code> gives the elements the C type named by the
+string <code>s</code>, such as <code>"uint8_t"</code>, <code>"int16_t"</code>,
+<code>"unsigned short"</code>, <code>"float"</code> or <code>"double"</code>: each
+element takes that type&rsquo;s size, reads as an integer or real, and a
+value that is not a number of that type or does not fit in it is
+run-time error 101 (102 for <code>float</code> and <code>double</code>). Such an
+array never turns into a list: <code>put()</code>, <code>push()</code> and the
+other functions that change its size are error 220. Its sections and
+copies keep its type; <code>|||</code>, <code>repl()</code>, <code>sort()</code> and
+the like give ordinary lists. A type that is not a C number type is
+error 205. Arrays go to C functions bound by <code>loadfunc()</code> in
+place when their element type matches the parameter&rsquo;s. Every array
+that <code>array()</code> makes is kept outside the block region from the
+start and never moves, so C code may keep a pointer to its elements;
+arrays made by <code>list(n, 0)</code> and other ways stay in the block
+region and are copied when C gets them.</p>
+</div>
+<div class="entry" id="asin">
+<h3><span class="sig">asin(real) : real</span><span class="what">arc sine</span></h3>
+<p><code>asin(r1)</code> produces the arc sine of <code>r1</code>.
+The argument is given in radians.</p>
+</div>
+<div class="entry" id="atan">
+<h3><span class="sig">atan(r, r:1.0) : real</span><span class="what">arc tangent</span></h3>
+<p><code>atan(r1)</code> produces the arc tangent of
+<code>r1</code>. <code>atan(r1,r2)</code> produces the arc tangent of
+<code>r1</code> and <code>r2</code>. Arguments are given in radians.</p>
+</div>
+<div class="entry" id="atanh">
+<h3><span class="sig">atanh(r) : real</span><span class="what">inverse hyperbolic tangent</span></h3>
+<p><code>atanh(r)</code> produces the inverse
+hyperbolic tangent of <code>r</code>. Arguments are given in radians.</p>
+</div>
+<div class="entry" id="Attrib">
+<h3><span class="sig">Attrib(x, ...) : x*</span><span class="what">set attributes</span></h3>
+<p><code>Attrib()</code> sets attributes of its first argument.
+For a network socket file, trailing <code>"<i>name</i>=<i>value</i>"</code>
+strings set options (including <code>join</code>/<code>leave</code> for multicast
+memberships), using the same names as <code>open()</code> socket attributes
+and <code>WAttrib()</code>. A bare name produces the field&rsquo;s value, as
+<code>f["<i>name</i>"]</code> does; on a TLS socket that includes the TLS
+fields.
+Boolean values are <code>yes</code>/<code>no</code>; numeric values are
+integers. Socket attributes do not require the Concurrent build
+feature.
+SSH status (<code>exitstatus</code>, <code>stderr</code>, <code>eof</code>, and
+session fields such as <code>fingerprint</code>) is peeked with
+<code>c["<i>name</i>"]</code>; <code>Attrib()</code> has no SSH setters.
+For a cryptographic handle, assignments such as <code>op=</code>, <code>alg=</code>,
+<code>cipher=</code>, <code>iv=</code>, and <code>sig=</code> are allowed only in
+the idle window between operations. As for sockets, <code>Attrib()</code> produces
+each value it assigned, and fails with <code>&amp;errortext</code> set if one
+is refused. Status including <code>type</code>
+(material role), <code>op</code> (operation), certificate identity, and a
+non-destructive hash <code>hash</code> peek uses <code>h["<i>name</i>"]</code>.
+For a co-expression or list, integer attribute codes from
+<code>threadh.icn</code> query thread inbox/outbox sizes and query or set
+their limits and channel limits (see Chapter&nbsp;8; requires Concurrent).
+Sizes are read-only; several limits may be set in one call.
+For a file, pipe, socket or messaging connection that is already open,
+<code>"unicode=yes"</code> and <code>"unicode=no"</code> turn the tagging of
+later reads as Unicode text on or off, as <code>open()</code> mode
+<code>"i"</code> does; the standard files are switched this way. For any
+other kind of file, or a closed one, <code>unicode=</code> is run-time
+error 174. The attribute is available when <code>&amp;features</code>
+includes <code>"Unicode"</code> (see UTR 25).</p>
+</div>
+<div class="entry" id="bal">
+<h3><span class="sig">bal(cs:&amp;cset, cs:'(', cs:')', s, i, i) : integer*</span><span class="what">balance string</span></h3>
+<p>String scanning function
+<code>bal(c1,c2,c3,s,i1,i2)</code> generates the integer positions in
+<code>s</code> at which a member of <code>c1</code> in <code>s[i1:i2]</code> is
+balanced with respect to characters in <code>c2</code> and <code>c3</code>.</p>
+</div>
+<div class="entry" id="bytes">
+<h3><span class="sig">bytes(x) : string | cset</span><span class="what">byte view</span></h3>
+<p><code>bytes(s)</code> produces the byte view of
+<code>s</code>: the same bytes without the Unicode tag, so that <code>*</code>
+and subscripting count bytes. <code>s</code> is converted as
+<code>string()</code> converts it and is not changed. <code>bytes(c)</code>
+produces the byte view of cset <code>c</code>, and is run-time error 205
+if <code>c</code> has a member above 255. <code>bytes()</code> exists in every
+build; where <code>&amp;features</code> does not include <code>"Unicode"</code>
+it produces its argument converted to a string, or the cset.
+See also <code>unicode()</code>.</p>
+</div>
+<div class="entry" id="center">
+<h3><span class="sig">center(s, i:1, s:" ") : string</span><span class="what">center string</span></h3>
+<p><code>center(s1,i,s2)</code> produces a
+string of <code>i</code> characters. If <code>i &gt; *s1</code> then
+<code>s1</code> is padded equally on the left and right with <code>s2</code> to
+length <code>i</code>. If <code>i &lt; *s1</code> then the center
+<code>i</code> characters of <code>s1</code> are produced.</p>
+</div>
+<div class="entry" id="channel">
+<h3><span class="sig">channel(TH) : list</span><span class="what">communications channel</span></h3>
+<p><code>channel(TH)</code> creates a communications channel
+between the current thread and thread <i>T</i>H.</p>
+</div>
+<div class="entry" id="char">
+<h3><span class="sig">char(i) : string</span><span class="what">encode character</span></h3>
+<p><code>char(i)</code> produces a string consisting of the
+character encoded by integer <code>i</code>, from 0 to 255. The result is
+a single byte in every build; <code>uchar(i)</code> produces the character
+of a Unicode codepoint.</p>
+</div>
+<div class="entry" id="chdir">
+<h3><span class="sig">chdir(s) : string</span><span class="nts" title="not thread-safe">&#9888;</span><span class="what">change directory</span></h3>
+<p><code>chdir(s)</code> changes the current
+working directory to <code>s</code>. <code>chdir()</code> returns the current
+working directory, which is shared between threads.</p>
+</div>
+<div class="entry" id="chmod">
+<h3><span class="sig">chmod(f, m) : ?</span><span class="what">file permissions</span></h3>
+<p><code>chmod(f, m)</code>
+sets the access permissions ("mode") of
+a string filename (or on UNIX systems, an open file) <code>f</code> to a
+string or integer mode <code>m</code>. The mode indicates the change to be
+performed. The string is of the form
+</p>
+<pre>      [ugoa]*[+-=][rwxRWXstugo]*</pre>
+<p>The first group describes the set of mode bits to be changed: <code>u</code>
+is the owner set, <code>g</code> is the group and <code>o</code> is the set of
+all others. The character <code>a</code> designates all the fields. The
+operator (<code>+-=</code>) describes the operation to be performed:
+<code>+</code> adds a permission, <code>-</code> removes a permission, and
+<code>=</code> sets a permission. The permissions themselves are: 
+</p>
+<p>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<code>r</code> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;read<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>w</code> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;write<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>x</code> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;execute<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>R</code> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;read if any other set already has
+r<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>W</code> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;write if any other set already has
+w<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>X</code> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;execute if any other set already has
+x<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>s</code> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;setuid (if the first part contains u
+and/or setgid if the first part contains g<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>t</code> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;sticky if the first part has
+o<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>u</code> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;the u bits on the same file<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>g</code> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;the g bits on the same file<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>o</code> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;the o bits on the same file
+</p>
+<p>If the first group is missing, then it is treated as
+"all" except that any bits in the
+user&rsquo;s umask will not be modified in the mode. Not all
+platforms make use of all mode bits described here; the mode bits that
+are used is a property of the filesystem on which the file resides.</p>
+</div>
+<div class="entry" id="classname">
+<h3><span class="sig">classname(r) : string</span><span class="what">class name</span></h3>
+<p><code>classname(r)</code> produces the name of <code>r</code>&rsquo;s
+class.</p>
+</div>
+<div class="entry" id="close">
+<h3><span class="sig">close(f) : file | integer</span><span class="what">close file</span></h3>
+<p><code>close(f)</code> closes file, pipe,
+window, network or message connection, or database <code>f</code>
+and returns any resources associated with it to the operating system.
+If <code>f</code> was a window, <code>close(f)</code> causes it to disappear,
+but the window can still be written to and copied from until all open
+bindings are closed. If <code>f</code> was a pipe or network connection,
+<code>close()</code> returns the integer exit
+status of the connection, otherwise it returns the closed file.</p>
+</div>
+<div class="entry" id="cofail">
+<h3><span class="sig">cofail(CE) : any</span><span class="what">transmit co-expression failure</span></h3>
+<p><code>cofail(ce)</code> activates
+co-expression <code>ce</code>, transmitting failure instead of a result.</p>
+</div>
+<div class="entry" id="collect">
+<h3><span class="sig">collect(i:0, i:0) : null</span><span class="what">collect garbage</span></h3>
+<p><code>collect(i1,i2)</code> calls the
+garbage collector to ensure that <code>i2</code> bytes
+are free in region <code>i1</code>. <code>i1</code> can be 0 (no region in particular)
+1 (static region) 2 (string region) or 3 (block region).</p>
+</div>
+<div class="entry" id="condvar">
+<h3><span class="sig">condvar() : condition variable</span><span class="what">create condition variable</span></h3>
+<p><code>condvar()</code> creates
+a new condition variable.</p>
+</div>
+<div class="entry" id="constructor">
+<h3><span class="sig">constructor(s, ...) : procedure</span><span class="what">record constructor</span></h3>
+<p><code>constructor(label, field, field, ...)</code>
+creates a new record type named <code>label</code> with fields named by its
+subsequent arguments, and returns a constructor procedure for this
+record type.</p>
+</div>
+<div class="entry" id="copy">
+<h3><span class="sig">copy(any) : any</span><span class="nts" title="not thread-safe">&#9888;</span><span class="what">copy value</span></h3>
+<p><code>copy(x)</code> produces a copy of <code>x</code>. For immutable
+types (numbers, strings, csets, procedures) this is a no-op. For mutable
+types (lists, tables, sets, records, objects) a one-level deep copy of
+the object is made.</p>
+</div>
+<div class="entry" id="cos">
+<h3><span class="sig">cos(r) : real</span><span class="what">cosine</span></h3>
+<p><code>cos(r)</code> produces the cosine of <code>r</code>. The argument
+is given in radians.</p>
+</div>
+<div class="entry" id="cset">
+<h3><span class="sig">cset(any) : cset?</span><span class="what">convert to cset</span></h3>
+<p><code>cset(x)</code> converts <code>x</code> to a cset,
+or fails if the conversion cannot be performed.</p>
+</div>
+<div class="entry" id="ctime">
+<h3><span class="sig">ctime(i) : string</span><span class="what">format a time value into local time</span></h3>
+<p><code>ctime(i)</code> converts an integer time
+given in seconds since the epoch, Jan 1, 1970 00:00:00 into a string in
+the local timezone. See also keywords &amp;clock and &amp;dateline.</p>
+</div>
+<div class="entry" id="dbcolumns">
+<h3><span class="sig">dbcolumns(D,s) : list</span><span class="what">ODBC column information</span></h3>
+<p><code>dbcolumns(db, tablename)</code> produces a list
+of record entries with fields:
+<code>catalog</code>, <code>schema</code>, <code>tablename</code>,
+<code>colname</code>, <code>datatype</code>, <code>typename</code>, <code>colsize</code>,
+<code>buflen</code>, <code>decdigits</code>, <code>numprecradix</code>,
+<code>nullable</code>, and <code>remarks</code>.The fields
+<code>datatype</code> and <code>typename</code> are SQL-dependent and data
+source dependent, respectively. Field <code>colsize</code> gives the
+maximum length in characters for SQL_CHAR or SQL_VARCHAR columns..
+Field <code>decdigits</code> gives the number of significant digits right
+of the decimal. Field <code>numprecradix</code> specifies whether
+<code>colsize</code> and <code>decdigits</code> are specified in bits or
+decimal digits. Field <code>nullable</code> is 0 if the column does not
+accept null values, 1 if it does accept null values, and 2 if it is not
+known whether the column accepts null values.</p>
+</div>
+<div class="entry" id="dbdriver">
+<h3><span class="sig">dbdriver(D) : record</span><span class="what">ODBC driver information</span></h3>
+<p><code>dbdriver(db)</code> produces a record with fields
+<code>name</code>, <code>ver</code>, <code>odbcver</code>, <code>connections</code>,
+<code>statements</code>, and <code>dsn</code> that describes the details of
+the ODBC driver used to connect to database <code>db</code>.
+Fields <code>connections</code> and <code>statements</code> are the maximums
+the driver can support. Fields
+<code>ver</code> and <code>odbcver</code> are the driver and ODBC version
+numbers. Fields <code>name</code> and <code>dsn</code> are the driver filename
+and Windows Data Source Name associated with the connection.</p>
+</div>
+<div class="entry" id="dbkeys">
+<h3><span class="sig">dbkeys(D,string) : list</span><span class="what">ODBC key information</span></h3>
+<p><code>dbkeys(db,tablename)</code> produces a list of records
+with fields <code>columnname</code>, and <code>sequencenumber</code>
+containing information about the primary keys in <code>tablename</code>.</p>
+</div>
+<div class="entry" id="dblimits">
+<h3><span class="sig">dblimits(D) : record</span><span class="what">ODBC operation limits</span></h3>
+<p><code>dblimits(db)</code> produces a record with fields <code>maxbinlitlen</code>,
+<code>maxcharlitlen, maxcolnamelen, maxgroupbycols, maxorderbycols</code>,
+<code>maxindexcols, maxselectcols, maxtblcols, maxcursnamelen, maxindexsize</code>,
+<code>maxrownamelen, maxprocnamelen, maxqualnamelen, maxrowsize</code>,
+<code>maxrowsizelong, maxstmtlen, maxtblnamelen, maxselecttbls</code>, and
+<code>maxusernamelen</code> that contains the upper bounds of the database
+for many parameters.</p>
+</div>
+<div class="entry" id="dbproduct">
+<h3><span class="sig">dbproduct(D) : record</span><span class="what">database name</span></h3>
+<p><code>dbproduct(db)</code> produces a record with fields <code>name</code>
+and <code>ver</code> that gives the name and the
+version of the DBMS product containing <code>db</code>.</p>
+</div>
+<div class="entry" id="dbtables">
+<h3><span class="sig">dbtables(D) : list</span><span class="what">ODBC table information</span></h3>
+<p><code>dbtables(db)</code> returns a list of records with fields
+<code>qualifier</code>, <code>owner</code>, <code>name</code>, <code>type</code>, and
+<code>remarks</code> that describe all of the tables in the database
+associated with db.</p>
+</div>
+<div class="entry" id="delay">
+<h3><span class="sig">delay(i) : null</span><span class="what">delay for i milliseconds</span></h3>
+<p><code>delay(i)</code> pauses the current thread for at least
+<code>i</code> milliseconds. Runtime error 101 occurs if <code>i</code>
+is a large integer.</p>
+</div>
+<div class="entry" id="delete">
+<h3><span class="sig">delete(x1, x2, ...) : x1</span><span class="nts" title="not thread-safe">&#9888;</span><span class="what">delete element</span></h3>
+<p><code>delete(x1, x2)</code> deletes elements denoted by the
+2<sup>nd</sup> and following parameters from set, table, list,
+DBM database, or POP connection <code>x1</code> if it is there. In any case, it
+returns <code>x1</code>. If <code>x1</code> is a table or set, elements
+<code>x<sub>i</sub></code> denote
+keys of arbitrary type. If <code>x1</code> is a DBM database, indices must be
+strings. If <code>x1</code> is a list or a POP messaging connection,
+the elements <code>x<sub>i</sub></code> are
+integer indices of elements to be deleted. POP messages are actually
+deleted when the <code>close()</code> operation closes that connection.</p>
+</div>
+<div class="entry" id="detab">
+<h3><span class="sig">detab(string, integer:9,...) : string</span><span class="what">replace tabs</span></h3>
+<p><code>detab(s,i,...)</code> replaces tabs with spaces, with stops at columns
+indicated by the second and following parameters, which must all be
+integers. Tab stops are extended infinitely using the interval between
+the last two specified tab stops.</p>
+</div>
+<div class="entry" id="display">
+<h3><span class="sig">display(i:&amp;level, f:&amp;errout, CE:&amp;current) : null</span><span class="what">write variables</span></h3>
+<p><code>display(i,f)</code> writes the local variables
+of <code>i</code> most recent procedure activations, plus global
+variables, to file <code>f</code>.</p>
+</div>
+<div class="entry" id="dtor">
+<h3><span class="sig">dtor(r) : real</span><span class="what">convert degrees to radians</span></h3>
+<p><code>dtor(r)</code>
+produces the equivalent of <code>r</code> degrees, expressed in radians.</p>
+</div>
+<div class="entry" id="entab">
+<h3><span class="sig">entab(s, i:9,...) : string</span><span class="what">replace spaces</span></h3>
+<p><code>entab(s,i,...)</code> replaces spaces with tabs, with stops at columns
+indicated. Tab stops are extended infinitely using the interval between
+the last two specified tab stops.</p>
+</div>
+<div class="entry" id="errorclear">
+<h3><span class="sig">errorclear() : null</span><span class="what">clear error condition</span></h3>
+<p><code>errorclear()</code> resets keywords
+<code>&amp;errornumber</code>, <code>&amp;errortext</code>, and
+<code>&amp;errorvalue</code> to indicate that no error is present.</p>
+</div>
+<div class="entry" id="eventmask">
+<h3><span class="sig">eventmask(CE, cset) : cset | null</span><span class="what">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; get/set event mask</span></h3>
+<p><code>eventmask(ce)</code> returns the event mask associated
+with the program that created <code>ce</code>, or <code>&amp;null</code> if there
+is no event mask. <code>eventmask(ce,cs)</code> sets that program&rsquo;s event
+mask to <code>cs</code>.</p>
+</div>
+<div class="entry" id="EvGet">
+<h3><span class="sig">EvGet(c, flag) : string</span><span class="what">get event from monitored program</span></h3>
+<p><code>EvGet(c,flag)</code> activates a program being monitored until an event
+in cset mask <code>c</code> occurs. Under normal circumstances this is a
+one-character string event code.</p>
+</div>
+<div class="entry" id="EvSend">
+<h3><span class="sig">EvSend(i, x, CE) : any</span><span class="what">transmit event</span></h3>
+<p><code>EvSend(x, y, C)</code> transmits an event with event
+code <code>x</code> and event value <code>y</code> to a monitoring
+co-expression <code>C</code>.</p>
+</div>
+<div class="entry" id="exit">
+<h3><span class="sig">exit(i:normalexit)</span><span class="what">exit process</span></h3>
+<p><code>exit(i)</code> terminates the current program execution,
+returning status code <code>i</code>. The default is the platform-dependent exit
+code that indicates normal termination (0 on most systems).
+Runtime error 101 occurs if <code>i</code> is a large integer.</p>
+</div>
+<div class="entry" id="exp">
+<h3><span class="sig">exp(r) : real</span><span class="what">exponential</span></h3>
+<p><code>exp(r)</code> produces the result of
+<code>&amp;e ^ r</code>.</p>
+</div>
+<div class="entry" id="fetch">
+<h3><span class="sig">fetch(D, s?) : string | row?</span><span class="what">fetch database value</span></h3>
+<p><code>fetch(d, k)</code> fetches the value
+corresponding to key <code>k</code> from a DBM or
+SQL database <code>d</code>. The result is
+a string (for DBM databases) or a row (for SQL databases). For SQL
+databases, when the string <code>k</code> is omitted,
+<code>fetch(d)</code> produces the next row <span class="nts" title="not thread-safe">&#9888;</span>
+in the current selection, and advances the cursor to the next row. A
+row is a record whose field names and types are determined by the
+columns specified in the current query; an SQL NULL column is
+<code>&amp;null</code> in the row. <code>fetch(d)</code> fails if there are no
+more rows to return from the current query. Typically a call to
+<code>dbselect()</code> will be followed by a while-loop that calls
+<code>fetch()</code> repeatedly until it fails.</p>
+</div>
+<div class="entry" id="fieldnames">
+<h3><span class="sig">fieldnames(R) : string*</span><span class="what">get field names</span></h3>
+<p><code>fieldnames(r)</code> produces the names of the fields in
+record <code>r</code>.</p>
+</div>
+<div class="entry" id="find">
+<h3><span class="sig">find(s, s, i, i) : integer*</span><span class="what">find string</span></h3>
+<p>String scanning function <code>find(s1,s2,i1,i2)</code> generates
+the positions in <code>s2</code> at which <code>s1</code> occurs as a
+substring in <code>s2[i1:i2]</code>.</p>
+</div>
+<div class="entry" id="flock">
+<h3><span class="sig">flock(f, s) : ?</span><span class="nts" title="not thread-safe">&#9888;</span><span class="what">apply or remove file lock</span></h3>
+<p><code>flock(f,s)</code> applies an advisory
+lock to the file. Advisory locks enable processes to
+cooperate when accessing a shared file, but do not enforce exclusive
+access. The following characters can be used to make up the operation
+string: 
+</p>
+<p>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;s &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;shared lock<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;x &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;exclusive lock<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;b &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;don&rsquo;t block when
+locking<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;u &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;unlock 
+</p>
+<p>Locks cannot be applied to windows, directories or database files. A
+file may not simultaneously have shared and exclusive locks.</p>
+</div>
+<div class="entry" id="flush">
+<h3><span class="sig">flush(f) : file</span><span class="what">flush file</span></h3>
+<p><code>flush(f)</code> flushes all pending or buffered output
+to file <code>f</code>.</p>
+</div>
+<div class="entry" id="function">
+<h3><span class="sig">function() : string*</span><span class="what">name the functions</span></h3>
+<p><code>function()</code> generates the names of the built-in functions.</p>
+</div>
+<div class="entry" id="get">
+<h3><span class="sig">get(L,i:1) : any?</span><span class="nts" title="not thread-safe">&#9888;</span><span class="what">get element from queue</span></h3>
+<p><code>get(L)</code> returns an element which is removed from the head of the
+queue <code>L</code>. <code>get(L, i)</code> removes <code>i</code>
+elements, returning the last one removed.</p>
+</div>
+<div class="entry" id="getch">
+<h3><span class="sig">getch() : string?</span><span class="what">get character from console</span></h3>
+<p><code>getch()</code> waits for (if necessary) and returns a character typed
+at the keyboard, even if standard input was redirected.
+The character is not displayed.</p>
+</div>
+<div class="entry" id="getche">
+<h3><span class="sig">getche() : string?</span><span class="what">get and echo character from console</span></h3>
+<p><code>getche()</code> waits for (if necessary) and returns a character typed
+at the console keyboard, even if standard input was redirected. The
+character is echoed to the screen.</p>
+</div>
+<div class="entry" id="getenv">
+<h3><span class="sig">getenv(s) : string?</span><span class="what">get environment variable</span></h3>
+<p><code>getenv(s)</code> returns the value of
+environment variable <code>s</code>
+from the operating system.</p>
+</div>
+<div class="entry" id="gettimeofday">
+<h3><span class="sig">gettimeofday() : record</span><span class="what">time of day</span></h3>
+<p>Returns the current time in seconds and microseconds
+since the epoch, Jan 1, 1970 00:00:00. The <code>sec</code> value may be
+converted to a date string with ctime or gtime. See also keywords
+<code>&amp;now</code>, <code>&amp;clock</code>, and <code>&amp;dateline</code>. Return
+value: <code>record posix_timeval(sec, usec)</code></p>
+</div>
+<div class="entry" id="globalnames">
+<h3><span class="sig">globalnames(CE) : string*</span><span class="what">name the global variables</span></h3>
+<p><code>globalnames(ce)</code> generates the names of the global
+variables in the program that created co-expression <code>ce</code>.</p>
+</div>
+<div class="entry" id="gtime">
+<h3><span class="sig">gtime(i) : string</span><span class="what">format a time value into UTC</span></h3>
+<p>Converts an integer time in seconds since the epoch, Jan 1, 1970
+00:00:00 into a string in Coordinated Universal Time (UTC).</p>
+</div>
+<div class="entry" id="iand">
+<h3><span class="sig">iand(i, i) : integer</span><span class="what">bitwise and</span></h3>
+<p><code>iand(i1, i2)</code> produces the bitwise AND of
+<code>i1</code> and <code>i2</code>.</p>
+</div>
+<div class="entry" id="icom">
+<h3><span class="sig">icom(i) : integer</span><span class="what">bitwise complement</span></h3>
+<p><code>icom(i)</code> produces the bitwise complement (one&rsquo;s
+complement) of <code>i</code>.</p>
+</div>
+<div class="entry" id="image">
+<h3><span class="sig">image(any) : string</span><span class="what">string image</span></h3>
+<p><code>image(x)</code> returns the string image of the value
+<code>x</code>.</p>
+</div>
+<div class="entry" id="insert">
+<h3><span class="sig">insert(x1, x2, x3:&amp;null) : x1</span><span class="nts" title="not thread-safe">&#9888;</span><span class="what">insert element</span></h3>
+<p><code>insert(x1, x2, x3)</code> inserts element <code>x2</code> into set, table,
+or list or DBM database <code>x1</code> if not already there. Unless
+<code>x1</code> is a set, the assigned value for element <code>x2</code> is
+<code>x3</code>. For lists, <code>x2</code> is an integer index; for other
+types, it is a key. <code>insert()</code> always succeeds
+and returns <code>x1</code>.</p>
+</div>
+<div class="entry" id="integer">
+<h3><span class="sig">integer(any) : integer?</span><span class="what">convert to integer</span></h3>
+<p><code>integer(x)</code> converts value <code>x</code>
+to an integer, or fails if the conversion cannot be performed.</p>
+</div>
+<div class="entry" id="ior">
+<h3><span class="sig">ior(i, i) : integer</span><span class="what">bitwise or</span></h3>
+<p><code>ior(i1, i2)</code> produces the bitwise OR of
+<code>i1</code> and <code>i2</code>.</p>
+</div>
+<div class="entry" id="ishift">
+<h3><span class="sig">ishift(i, i) : integer</span><span class="what">bitwise shift</span></h3>
+<p><code>ishift(i, j)</code> produces the value obtained by
+shifting <code>i</code> by <code>j</code> bit positions.
+If <code>j</code> is positive, the shift is to the left, and vacated bit
+positions are filled with zeros.
+If <code>j</code> is negative, the shift is to the right with sign extension.</p>
+</div>
+<div class="entry" id="istate">
+<h3><span class="sig">istate(CE, s) : integer</span><span class="what">interpreter state</span></h3>
+<p><code>istate(ce, attrib)</code> reports selected virtual machine interpreter
+state information. <code>attrib</code> must be one of:
+<code>&ldquo;count&rdquo;</code>,
+<code>&ldquo;ilevel&rdquo;</code>,
+<code>&ldquo;ipc&rdquo;</code>,
+<code>&ldquo;ipc_offset&rdquo;</code>,
+<code>&ldquo;sp&rdquo;</code>,
+<code>&ldquo;efp&rdquo;</code>,
+<code>&ldquo;gfp&rdquo;</code>. Used by monitors.</p>
+</div>
+<div class="entry" id="ixor">
+<h3><span class="sig">ixor(i, i) : integer</span><span class="what">bitwise xor</span></h3>
+<p><code>ixor(i1, i2)</code> produces the bitwise exclusive
+or of <code>i1</code> and <code>i2</code>.</p>
+</div>
+<div class="entry" id="kbhit">
+<h3><span class="sig">kbhit() : ?</span><span class="what">check for console input</span></h3>
+<p><code>kbhit()</code> checks to see if there is a
+keyboard character waiting to be read.</p>
+</div>
+<div class="entry" id="key">
+<h3><span class="sig">key(x) : any*</span><span class="nts" title="not thread-safe">&#9888;</span><span class="what">table keys</span></h3>
+<p><code>key(T)</code> generates the key (entry) values from
+table <code>T</code>. <code>key(L)</code> generates the indices from 1 to
+<code>*L</code> in list <code>L</code>. <code>key(R)</code> generates the string
+field names of record <code>R</code>.
+<code>key(D)</code> generates the string key values of a DBM database <code>D</code>.
+<code>key(M)</code> generates header names on a messaging connection
+<code>M</code> (including <code>Status-Code</code> and <code>Reason-Phrase</code>).
+<code>key(f)</code> generates answerable status-field names on a cryptographic
+handle, SSH file, TLS socket, or network socket; <code>f[k]</code> peeks
+the corresponding value.</p>
+</div>
+<div class="entry" id="keyword">
+<h3><span class="sig">keyword(s,CE:&amp;current,i:0) : any*</span><span class="what">produce keyword value</span></h3>
+<p><code>keyword(s,ce,i)</code> produces the value of keyword
+<code>s</code> in the context of <code>ce</code>&rsquo;s execution,
+<code>i</code> levels up in the stack from the current point of execution.
+Used in execution monitors.</p>
+</div>
+<div class="entry" id="left">
+<h3><span class="sig">left(s, i:1, s:" ") : string</span><span class="what">left format string</span></h3>
+<p><code>left(s1,i,s2)</code> formats <code>s1</code> to be a string
+of length <code>i</code>. If <code>s1</code> is more than <code>i</code>
+characters, it is truncated. If <code>s1</code> is fewer than <code>i</code>
+characters it is padded on the right with as many copies of <code>s2</code>
+as needed to increase it to length <code>i</code>.</p>
+</div>
+<div class="entry" id="list">
+<h3><span class="sig">list(integer:0, any:&amp;null) : list</span><span class="what">create list</span></h3>
+<p><code>list(i, x)</code> creates a list of size <code>i</code>,
+in which all elements have the initial value <code>x</code>. If <code>x</code>
+is a mutable value such as a list, all elements refer to the
+<i>same</i> value, not a separate copy of the value for each element.</p>
+</div>
+<div class="entry" id="load">
+<h3><span class="sig">load(s,L,f:&amp;input,f:&amp;output,f:&amp;errout,i,i,i) : co-expression</span><span class="what">load Unicon program</span></h3>
+<p><code>load(s,arglist,input,output,error,blocksize,stringsize,stacksize)</code>
+loads the icode file named <code>s</code> and returns that
+program&rsquo;s execution as a co-expression ready to start
+its <code>main()</code> procedure with parameter <code>arglist</code> as its
+command line arguments. The three file parameters are used as that
+program&rsquo;s <code>&amp;input</code>, <code>&amp;output</code>, and
+<code>&amp;errout</code>. The three integers are used as its initial memory
+region sizes.</p>
+</div>
+<div class="entry" id="loadfunc">
+<h3><span class="sig">loadfunc(s, s, s:&amp;null) : procedure</span><span class="what">load C function</span></h3>
+<p><code>loadfunc(filename,funcname)</code> dynamically
+loads a compiled C function from the object library file given by
+<code>filename</code>. <code>funcname</code> must be a specially written
+interface function that handles Icon data representations and calling
+conventions. While it runs, other threads cannot collect garbage, unless
+it brackets a stretch that uses no Unicon value, such as a long wait,
+with the <code>icall.h</code> macros <code>LeaveRuntime()</code> and
+<code>EnterRuntime()</code>. A <code>filename</code> with no directory is also looked for
+in the directory of the running program. A bare name, with no
+directory and no suffix, names a system library: <code>"m"</code> finds
+<code>libm.so</code> or else the newest <code>libm.so.</code><i>N</i> in
+the library directories, <code>libm.dylib</code> or the newest
+<code>libm.</code><i>N</i><code>.dylib</code> on macOS (Homebrew&rsquo;s and
+MacPorts&rsquo; directories included), or <code>m.dll</code>,
+<code>libm.dll</code> or the newest <code>libm-</code><i>N</i><code>.dll</code>
+or <code>m</code><i>N</i><code>.dll</code> along the <code>PATH</code> on
+Windows, where <code>"z"</code> is also <code>zlib1.dll</code> and
+<code>"c"</code> and <code>"m"</code> are the C runtime. On Haiku
+<code>"c"</code>, <code>"m"</code> and <code>"pthread"</code> find
+<code>libroot.so</code>. A bare name may have dots, as in
+<code>"glib-2.0"</code>.
+</p>
+<p><code>loadfunc(filename,funcname,prototype)</code>
+loads any C function, given its C <code>prototype</code>, such as
+<code>"double hypot(double, double)"</code>, and returns a procedure that
+converts its arguments to C, calls the function through libffi and
+converts the result back. Parameter names and the function&rsquo;s own name
+in the prototype are optional. Integer types of any width convert to
+and from integers (error 101 out of range; <code>_Bool</code> takes 0 and
+1); <code>float</code> and <code>double</code> to and from reals (error 102 for
+a value too big for a <code>float</code>); <code>char *</code> to and from strings
+(a NULL result fails); a pointer to a numeric type, or an array of one,
+takes a list or an array, which is passed in place where the element type
+matches and copied in and back otherwise (<code>const</code> skips the
+copy back); any other pointer is an external value tagged with its
+type, and &amp;null passes NULL (a NULL result fails). Missing arguments
+are &amp;null and extra ones are ignored. A prototype that cannot be used
+is error 205, and &amp;errortext says why. After each call, &amp;errno is
+what the function left in C&rsquo;s <code>errno</code>, or 0 if it left none. Other threads
+run and collect garbage during the call; arrays outside the block
+region (see <code>array()</code>) are passed in place and cannot become
+lists until the call returns, and other arrays get a copy. A prototype
+may end with <code>...</code>, as in <code>"int printf(const char *,
+...)"</code>; each argument after the parameters gets its C type from its
+value: an integer is an <code>int</code> if it fits and a <code>long
+long</code> otherwise, a real a <code>double</code>, a string a <code>char *</code>,
+and &amp;null or an external value a pointer (anything else is error
+123). A list <code>[type, value]</code> passes the value as the C type it
+names instead, as in <code>["long", 5]</code>, <code>["float", 0.5]</code>,
+<code>["struct tm *", p]</code> or <code>["int *", A]</code>, with C&rsquo;s own
+promotions: a <code>float</code> goes as a <code>double</code>, and an integer
+narrower than <code>int</code> as an <code>int</code>. The type may be a number
+type, <code>char *</code>, a pointer, or a pointer to numbers, which takes
+an array or a list as such a parameter does; any other is error 205.
+A structure, or a pointer to one, is a record when the prototype
+is followed by the structure&rsquo;s layout, as in <code>"double norm(struct
+point); struct point = 16 8 {double x 0 8, double y 8 8}"</code>: its size
+and alignment, then each field&rsquo;s type, name, offset and size. A $C
+block writes the layout from the C header (see $C). The argument is a
+record named for the structure, or for the name after <code>as</code> in
+<code>struct point as pt = ...</code> (error 107 otherwise); fields are
+matched by name, &amp;null fields and fields the layout leaves out are 0,
+and a pointer argument is copied back after the call unless it is
+<code>const</code>. A structure result, or a pointer result (a NULL result
+fails), is a new record of the program&rsquo;s record type of that name, or
+one made for it. A structure passed by value must list every field. A
+parameter that is a pointer to a function, as in <code>"void
+qsort(int[], size_t, size_t, int (*cmp)(const int *, const int
+*))"</code>, takes a procedure (or &amp;null, or an external value; error 106
+otherwise), which C may call until the call returns, on the calling
+thread only: C&rsquo;s arguments convert as results do, a pointer to a
+number is that number, a structure pointer is a record whose fields are
+written back, and the procedure&rsquo;s result converts as an argument; a
+procedure that fails where C wants a result, or that C calls from
+another thread, is error 205 when the call returns. A prototype cannot
+take a pointer to a pointer filled in by C; a little C in a $C block
+can wrap such a function. A <code>char *</code> result is copied up to its first NUL
+byte and the pointer is forgotten. A function whose result the caller
+must free is declared to return <code>void *</code>; a C function
+<code>char *cstr(void *p) { return p; }</code> in a $C block reads its
+text, and the library&rsquo;s <code>free()</code> releases it. This form is
+available when <code>&amp;features</code> includes
+<code>"foreign function interface"</code>.</p>
+</div>
+<div class="entry" id="localnames">
+<h3><span class="sig">localnames(CE, i:0) : string*</span><span class="what">local variable names</span></h3>
+<p><code>localnames(ce,i)</code> generates the
+names of local variables in co-expression <code>ce</code>, <code>i</code>
+levels up from the current procedure invocation. The default <code>i</code> of 0
+generates names in the currently active procedure in <code>ce</code>.</p>
+</div>
+<div class="entry" id="lock">
+<h3><span class="sig">lock(x) : x</span><span class="what">lock mutex</span></h3>
+<p><code>lock(x)</code> locks the mutex <code>x</code> or the mutex
+associated with thread-safe object <code>x</code>.
+Mutexes are recursive (i.e. they may be locked again by the same co-expression
+or thread without blocking) but must be unlocked as many times as they are
+locked. It is an error to unlock a mutex more times than it has been locked
+(run-time error 186).</p>
+</div>
+<div class="entry" id="log">
+<h3><span class="sig">log(r, r:&amp;e) : real</span><span class="what">logarithm</span></h3>
+<p><code>log(r1,r2)</code> produces the logarithm of
+<code>r1</code> to base <code>r2</code>.</p>
+</div>
+<div class="entry" id="many">
+<h3><span class="sig">many(c, s, i, i) : integer?</span><span class="what">many characters</span></h3>
+<p>String scanning function <code>many(c,s,i1,i2)</code> produces
+the position in <code>s</code> after the longest initial sequence of
+members of <code>c</code> within <code>s[i1:i2]</code>.</p>
+</div>
+<div class="entry" id="map">
+<h3><span class="sig">map(s, s:&amp;ucase, s:&amp;lcase) : string</span><span class="what">map string</span></h3>
+<p><code>map(s1,s2,s3)</code> maps <code>s1</code>, using
+<code>s2</code> and <code>s3</code>. The resulting string will be a copy of
+<code>s1</code>, with the exception that any of
+<code>s1</code>&rsquo;s characters that appear in <code>s2</code>
+are replaced by characters at the same position in <code>s3</code>.</p>
+</div>
+<div class="entry" id="match">
+<h3><span class="sig">match(s, s:&amp;subject, i:&amp;pos, i:0) : integer?</span><span class="what">match string</span></h3>
+<p>String scanning function <code>match(s1,s2,i1,i2)</code>
+produces <code>i1+*s1</code> if <code>s1==s2[i1+:*s1]</code>, but fails
+otherwise.</p>
+</div>
+<div class="entry" id="max">
+<h3><span class="sig">max(n, ...) : number</span><span class="what">largest value</span></h3>
+<p><code>max(x, ...)</code> returns the largest value among its
+arguments, which must be numeric.</p>
+</div>
+<div class="entry" id="member">
+<h3><span class="sig">member(x, ...) : x?</span><span class="what">test membership</span></h3>
+<p><code>member(x, ...)</code> returns <code>x</code> if its second
+and subsequent arguments are all members of set, cset, list, table or record
+<code>x</code> but fails otherwise. If <code>x</code> is a cset, all of the
+characters in subsequent string arguments must be present in <code>x</code>
+in order to succeed.</p>
+</div>
+<div class="entry" id="membernames">
+<h3><span class="sig">membernames(x) : list</span><span class="what">class member names</span></h3>
+<p><code>membernames(x)</code> produces a list containing the string names of
+the fields of <code>x</code>, where <code>x</code> is either an object or a
+string name of a class.</p>
+</div>
+<div class="entry" id="methodnames">
+<h3><span class="sig">methodnames(x) : list</span><span class="what">class method names</span></h3>
+<p><code>methodnames(x)</code> produces a list containing the string names of
+the methods of class <code>x</code>, including the methods it inherits,
+where <code>x</code> is either an object or a string name of a class.
+Inherited methods are listed once the class has been initialized, that
+is, once an instance of it has been created; before then, a string
+name gives only the methods defined in the class itself.</p>
+</div>
+<div class="entry" id="methods">
+<h3><span class="sig">methods(x) : list</span><span class="what">class method list</span></h3>
+<p><code>methods(x)</code> produces a list containing the procedure values of
+the methods of <code>x</code>, where <code>x</code> is either an object or a
+string name of a class.</p>
+</div>
+<div class="entry" id="min">
+<h3><span class="sig">min(n, ...) : number</span><span class="what">smallest value</span></h3>
+<p><code>min(x, ...)</code> returns the smallest value among its
+arguments, which must be numeric.</p>
+</div>
+<div class="entry" id="mkdir">
+<h3><span class="sig">mkdir(s, s?) : ?</span><span class="what">create directory</span></h3>
+<p><code>mkdir(path,mode)</code> creates a new directory named <code>path</code> with
+mode <code>mode</code>. The optional <code>mode</code> parameter can be numeric or a
+string of the form accepted by <code>chmod()</code>. The function succeeds
+if a new directory is created.</p>
+</div>
+<div class="entry" id="move">
+<h3><span class="sig">move(i:1) : string</span><span class="what">move scanning position</span></h3>
+<p><code>move(i)</code> moves <code>&amp;pos</code> <code>i</code>
+characters from the current position and returns the substring of
+<code>&amp;subject</code> between the old and new positions. This function
+reverses its effects by resetting the position to its old value if it
+is resumed.</p>
+</div>
+<div class="entry" id="mutex">
+<h3><span class="sig">mutex(x,y) : x</span><span class="what">create a mutex</span></h3>
+<p><code>mutex()</code> creates a new mutex. For <code>mutex(x)</code>
+associates the new mutex with structure <code>x</code>.
+The call <code>m</code>utex(x,y) associates an existing mutex <code>y</code> (or
+mutex associated with protected object <code>y</code>) with
+structure <code>x</code>.</p>
+</div>
+<div class="entry" id="name">
+<h3><span class="sig">name(v, CE:&amp;current) : string</span><span class="what">variable name</span></h3>
+<p><code>name(v)</code> returns the name of variable <code>v</code>
+within the program that created co-expression <code>c</code>. Keyword
+variables are recognized and named correctly. <code>name()</code> returns
+the base type and subscript or field information for variables that are
+elements within other values, but does not produce the source code
+variable name for such variables.</p>
+</div>
+<div class="entry" id="numeric">
+<h3><span class="sig">numeric(any) : number</span><span class="what">convert to number</span></h3>
+<p><code>numeric(x)</code> produces an integer or real
+number resulting from the type conversion of <code>x</code>, but fails if
+the conversion is not possible.</p>
+</div>
+<div class="entry" id="open">
+<h3><span class="sig">open(s, s:"rt", ...) : file?</span><span class="what">open file</span></h3>
+<p><code>open(s1, s2, ...)</code> opens a file named
+<code>s1</code> with mode <code>s2</code> and attributes given in trailing
+arguments. The modes recognized by <code>open()</code> are: 
+</p>
+<p>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<code>"a"&nbsp;&nbsp;&nbsp;&nbsp;</code>append; write
+after current contents<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>"b"&nbsp;&nbsp;&nbsp;&nbsp;</code>open for both
+reading and writing (b does not mean binary mode!)<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>"c"&nbsp;&nbsp;&nbsp;&nbsp;</code>create a new
+file and open it<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>"d"&nbsp;&nbsp;&nbsp;&nbsp;</code>open a
+[NG]DBM database<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>"g"&nbsp;&nbsp;&nbsp;&nbsp;</code>create a 2D
+graphics window<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>"gl"&nbsp;&nbsp;&nbsp;&nbsp;</code>create a 3D
+graphics window<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>"n"&nbsp;&nbsp;&nbsp;&nbsp;</code>connect to a
+remote TCP network socket<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>"na"&nbsp;&nbsp;&nbsp;&nbsp;</code>accept a
+connection from a TCP network socket <br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>"nau"&nbsp;&nbsp;</code>accept a
+connection from a UDP network socket<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>"nl"&nbsp;&nbsp;&nbsp;&nbsp;</code>listen on a
+TCP network socket <br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>"nu"&nbsp;&nbsp;&nbsp;&nbsp;</code>connect to a
+UDP network socket<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>"nr"&nbsp;&nbsp;&nbsp;&nbsp;</code>open a raw
+IP socket (<code>SOCK_RAW</code>; requires <code>proto=</code>)<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>"e"&nbsp;&nbsp;&nbsp;&nbsp;</code> use SSL/TLS protocol to
+encrypt the network socket; alone or as
+<code>"er"</code>/<code>"eh"</code>, also open cryptographic
+handles (hash/HMAC/sign/encrypt; see Chapter&nbsp;6).
+With a file read/write mode, <code>"re"</code>&nbsp;/&nbsp;<code>"we"</code> open a
+file-transform crypto handle. With UDP
+(<code>"nue"</code>&nbsp;/&nbsp;<code>"naue"</code>), encrypt means DTLS.<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>"h"&nbsp;&nbsp;&nbsp;&nbsp;</code> open an SSH client
+session (requires <code>libssh</code>; see Chapter&nbsp;6)<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>"i"&nbsp;&nbsp;&nbsp;&nbsp;</code>tag what is read
+as Unicode text (requires the Unicode feature; see UTR 25)<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>"m"&nbsp;&nbsp;&nbsp;&nbsp;</code>connect to a
+messaging server (HTTP, HTTPS, SMTP, POP, ...)<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>"o"&nbsp;&nbsp;&nbsp;&nbsp;</code>open an
+ODBC connection to a (typically SQL)
+database<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>"p"&nbsp;&nbsp;&nbsp;&nbsp;</code>execute a
+program given by command line s1 and open a pipe to it<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>"r"&nbsp;&nbsp;&nbsp;&nbsp;</code>read<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>"t"&nbsp;&nbsp;&nbsp;&nbsp;</code>use text mode,
+with newlines translated<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>"u"&nbsp;&nbsp;&nbsp;&nbsp;</code>use a binary
+untranslated mode<br>
+
+ &nbsp;&nbsp;&nbsp;&nbsp;<code>"w"&nbsp;&nbsp;&nbsp;&nbsp;</code>write
+</p>
+<p>Mode <code>"i"</code> combines with the modes of files, compressed files,
+directories, pipes, sockets and messaging connections. A string read
+from such a file is tagged as Unicode text when it holds a multi-byte
+UTF-8 character, so that <code>*</code> and subscripting count characters;
+output is not affected. With a pseudo-terminal, a DBM database, an
+SSH session or a cryptographic handle <code>"i"</code> is run-time error
+209.
+</p>
+<p>Directories may only be opened for reading, and produce the names of all
+files, one per line. Pipes may be opened for reading or writing, but
+not both. <code>open()</code> fails if the pipe is open for reading and
+the command line given by <code>s1</code> produces no output:
+<code>&amp;errornumber</code> may be used to distinguish between a successful
+command that produces no output and a command that returns a non zero
+(unsuccessful) exit code.
+</p>
+<p>When opening a network socket: the first argument <code>s1</code> is the
+name of the socket to connect. If <code>s1</code> is of the form
+<code>"s:i"</code>, it is an Internet domain socket on
+host <code>s</code> and port <code>i</code>; otherwise, it is the name of a Unix
+domain socket. If the host name is null, it represents the current
+host. Mode <code>"n"</code> allows an optional third parameter,
+an integer timeout (in milliseconds) after which <code>open()</code> fails
+if no connection has been established by that time. With
+<code>"e"</code> the same limit applies to the TLS handshake, and in mode
+<code>"nae"</code> the handshake with the client that was accepted is
+limited to 30 seconds, or to a leading integer when one is given
+(0 or less means no limit); a handshake that runs out of time fails with
+error 1327.
+Trailing arguments may also be <code>"<i>name</i>=<i>value</i>"</code>
+socket attributes (<code>join</code>, <code>leave</code>, <code>source</code>,
+<code>iface</code>, <code>ttl</code>, <code>mcastloop</code>,
+<code>reuseaddr</code>, <code>reuseport</code>, <code>broadcast</code>,
+<code>rcvbuf</code>, <code>sndbuf</code>, <code>proto</code>, <code>hdrincl</code>);
+boolean values are <code>yes</code> or <code>no</code>. <code>iface</code>
+accepts an IPv4 address, a numeric interface index, or (on UNIX) an
+interface name; when omitted, a multicast join covers every UP IPv4
+interface and a multicast send uses the first non-loopback IPv4
+address (else loopback). <code>ttl</code> sets unicast and multicast hop
+limits; reading it gives the multicast one on a socket that joined a
+group or sends to one, and the unicast one otherwise; <code>mcastloop</code> controls delivery of the host&rsquo;s own
+multicasts (default on); <code>rcvbuf</code>/<code>sndbuf</code> take a byte
+size. Listeners default to <code>reuseaddr=yes</code>; multicast receivers
+(a group bind or <code>join=</code>) also get <code>reuseport=yes</code> where
+available, so another server on a busy unicast port fails. Where
+there is no <code>SO_REUSEPORT</code> (Windows), <code>reuseport=no</code>
+does nothing and <code>reuseport=yes</code> fails. Mode
+<code>"na"</code> keeps its listener, so opening the same port again
+accepts the next connection on it; attributes given to that later
+<code>open()</code> apply to the accepted connection. Binding a UDP socket
+to a multicast group joins that group; <code>source@group:port</code> or
+<code>source=</code> performs a source-specific join instead (IPv4 and
+IPv6; for IPv6 SSM prefer an explicit <code>iface=</code>). Sending to
+<code>255.255.255.255</code> enables broadcast.
+Mode <code>"nr"</code> opens a raw IP socket and requires
+<code>proto=<i>name|n</i></code> (for example <code>icmp</code>,
+<code>igmp</code>, or 0&ndash;255); the host argument is a bare address with
+no port. Optional <code>hdrincl=yes</code> sets <code>IP_HDRINCL</code>.
+Packet bytes are built by the application (see package <code>net</code>
+/ <code>PacketSpec</code> in Chapter&nbsp;5). The same attributes can be
+changed after <code>open()</code> with <code>Attrib()</code> (except
+<code>proto</code>, which is fixed at <code>socket()</code> time); status is
+peeked with <code>f["<i>name</i>"]</code> (see
+Chapter&nbsp;5 for examples).
+</p>
+<p>For a UDP socket, there is not really a connection, but any writes to
+that file will send a datagram to that address, so that the address
+doesn&rsquo;t have to be specified each time. Also,
+<code>read()</code> or <code>reads()</code> cannot be performed on a plain UDP
+socket; use receive. Encrypted UDP (DTLS, modes <code>"nue"</code>&nbsp;/&nbsp;<code>"naue"</code>)
+uses <code>write</code>/<code>read</code> through the SSL layer like TLS.
+UDP sockets must be in the INET domain; the
+address must have a colon. 
+</p>
+<p>For a DBM database, <code>"d"</code> opens for reading and writing and
+<code>"dr"</code> opens read-only. The database file is locked. As for a
+socket, the optional integer third argument is a timeout in
+milliseconds: 0, or omitting it, waits until the lock is free, and a
+positive value makes <code>open()</code> fail if the lock is still busy
+then. <code>lock=no</code> opens without a lock; <code>lock=yes</code> is the
+default.  For an ODBC database, following the mode
+letter <code>"o"</code> comes an optional string default table name used
+by functions such as <code>dbcolumns()</code>, followed by two generally
+required strings giving the username and password authentication for the
+connection.
+</p>
+<p>The filename argument is a Uniform Resource Indicator (URI) when opening
+a messaging connection. Mode <code>"m-"</code> may be given to skip the
+validation of an encryption certificate for HTTPS connections.
+Arguments after the mode "m" are sent as headers. An argument
+<code>method=</code><i>verb</i> instead chooses the HTTP request method,
+one of <code>GET</code>, <code>HEAD</code>, <code>POST</code> or <code>PUT</code>, in
+upper or lower case; another verb is run-time error 1207. Without it the method is
+<code>GET</code>, or <code>POST</code> when a Content-Type header names a form,
+or <code>PUT</code> for any other Content-Type. A request body is written
+to the file after <code>open()</code> with <code>writes()</code>; its
+Content-Length header must be given and count every byte written.
+Requests use HTTP/1.1 with the header Connection: close unless another
+Connection header is given. A reply body ends at its Content-Length, at
+its last chunk if it is sent in chunks, or when the server closes the
+connection; a reply to <code>HEAD</code> has no body. Headers that do not
+fit in 8192 bytes are run-time error 1207. The HTTP
+User-Agent header defaults to "Unicon
+Messaging/13.0" and Host defaults to the host and port
+indicated in the URI. The SMTP From: header obtains its default from a
+UNICON_USERADDRESS environment variable if it is present.
+</p>
+<p>For 2D and 3D windows, attribute values may be specified in the
+following arguments to <code>open()</code>. <code>open()</code> fails if a
+window cannot be opened or an attribute cannot be set to a requested
+value.
+</p>
+<p>When opening an SSH session (mode <code>"h"</code>), the first argument is a
+host or <code>user@host</code>, optionally with <code>:port</code> (same form as
+socket addresses; IPv6 uses <code>[addr]:port</code>). Trailing attributes
+include <code>user=</code>, <code>key=</code>, <code>keypass=</code>,
+<code>password=</code>, <code>hostkeyfile=</code>, <code>cmd=</code> (requires mode
+<code>"hc"</code>), <code>env=NAME=VALUE</code> (channel environment; repeatable),
+<code>term=</code>/<code>cols=</code>/<code>rows=</code> (interactive PTY), and
+<code>channel=</code> (<code>yes</code>/<code>no</code>; <code>channel=no</code> is a
+transport-only session), and <code>verifyPeer=</code> (<code>yes</code>/<code>no</code>/<code>accept-new</code>).
+Mode <code>"h-"</code> or <code>verifyPeer=no</code> skips host-key verification;
+<code>verifyPeer=accept-new</code> trusts a host with no key on file and adds
+its key to the known_hosts file, but still fails on a changed key.
+<code>open(s, "hc", ...)</code> on an existing SSH file opens another channel on
+the same session; <code>open(s, "hs", "path=<i>path</i>", ...)</code>
+opens a remote file or directory over SFTP. See Chapter&nbsp;6.
+</p>
+<p>When opening a cryptographic handle (modes <code>"e"</code>, <code>"er"</code>,
+or <code>"eh"</code>, without a network <code>"n"</code>), the first argument is
+a digest name (<code>"eh"</code>), a key/certificate path, a raw key string
+(<code>"er"</code>), or another crypto handle that supplies material.
+Trailing attributes include <code>op=</code> (<code>hash</code>, <code>hmac</code>,
+<code>sign</code>, <code>verify</code>, <code>encrypt</code>, <code>decrypt</code>),
+<code>alg=</code>, <code>cipher=</code>, <code>iv=</code>, <code>sig=</code>, and
+<code>keypass=</code> (key-file passphrase). <code>image()</code> names a
+handle by its role or operation, such as <code>file(sha256)</code> or <code>file(symkey)</code>.
+Defaults are <code>sha256</code> and <code>aes-256-gcm</code>.
+Modes <code>"re"</code> and <code>"we"</code> take a data-file path as the
+target and obtain key material from <code>key=</code> or a handle attribute.
+Encrypted sockets (<code>"ne"</code>, <code>"nue"</code>, &hellip;) also accept
+crypto material handles as attributes so identity can be reused across
+connections. A verifying client also checks that the server&rsquo;s certificate names
+the host it dialed (error 1322 if not).
+Mode <code>"ne-"</code> or <code>verifyPeer=no</code> skips peer
+certificate verification and the name check; <code>keypass=</code> unlocks an encrypted
+private key. See Chapter&nbsp;6.
+</p>
+<p>The table below lists the attributes <code>open()</code> takes on network,
+TLS and SSH handles.
+</p>
+<table class="tex">
+<tr><td><b>Kind</b></td><td><b>Attributes</b></td></tr>
+<tr><td>socket (<code>"n"</code>, <code>"nu"</code>, <code>"nl"</code>, &hellip;)</td><td><code>timeout=</code>, <code>reuseaddr=</code>, <code>reuseport=</code>,
+<code>broadcast=</code>, <code>rcvbuf=</code>, <code>sndbuf=</code>, <code>join=</code>,
+<code>leave=</code>, <code>source=</code>, <code>ttl=</code>, <code>mcastloop=</code>,
+<code>iface=</code>, <code>proto=</code>, <code>hdrincl=</code>, <code>pktinfo=</code></td></tr>
+<tr><td>TLS (<code>"ne"</code>, <code>"nue"</code>, <code>"nae"</code>, &hellip;)</td><td>the socket attributes and <code>cert=</code>, <code>key=</code>,
+<code>keypass=</code>, <code>ca=</code>, <code>caDir=</code>, <code>caStore=</code>,
+<code>ciphers=</code>, <code>ciphers1.3=</code>, <code>minProto=</code>,
+<code>maxProto=</code>, <code>verifyPeer=</code>, and crypto handles</td></tr>
+<tr><td>SSH (<code>"h"</code>, <code>"hc"</code>, <code>"hs"</code>)</td><td><code>timeout=</code>, <code>user=</code>, <code>key=</code>, <code>keypass=</code>,
+<code>password=</code>, <code>hostkeyfile=</code>, <code>verifyPeer=</code>,
+<code>cmd=</code>, <code>env=</code>, <code>term=</code>, <code>cols=</code>,
+<code>rows=</code>, <code>channel=</code>, <code>path=</code> (<code>"hs"</code>)</td></tr>
+<tr><td>crypto (<code>"e"</code>, <code>"er"</code>, <code>"eh"</code>, <code>"re"</code>,
+<code>"we"</code>)</td><td><code>op=</code>, <code>alg=</code>, <code>cipher=</code>, <code>iv=</code>,
+<code>sig=</code>, <code>key=</code>, <code>keypass=</code>, <code>type=</code></td></tr>
+</table>
+<p>These rules hold for all of them:</p>
+<ul>
+<li>Attribute names match in any case: <code>RcvBuf=</code> and
+  <code>rcvbuf=</code> are the same attribute.
+</li>
+<li>A mode letter that means nothing for the kind of file is
+  run-time error 209. An attribute that is unknown, means nothing for
+  the kind of file or has a bad value makes <code>open()</code> fail and
+  sets <code>&amp;errornumber</code>: 1310 for a socket attribute, 1302 for
+  a TLS or crypto attribute, 1331 for an SSH attribute. The same
+  mistakes in <code>Attrib()</code> are run-time errors with these
+  numbers.
+</li>
+<li><code>timeout=<i>ms</i></code> is the named form of a leading
+  integer; given both, <code>timeout=</code> is used. A bad value is
+  1310. On a client socket it limits the connect; on a TLS or DTLS
+  socket it also limits the handshake, which otherwise waits 30
+  seconds (error 1327 when the limit passes). On a TLS or DTLS server
+  it limits the handshake of the accepted connection; a listener and
+  a plain accept take no <code>timeout=</code> (1310). On an SSH session
+  it limits the connect.
+</li>
+<li><code>f["<i>name</i>"]</code> reads a field of an open handle, and
+  <code>Attrib(f, "<i>name</i>")</code> with no value reads the same
+  field on a socket. A TLS socket answers its TLS fields and the
+  socket fields. Reading a field of a closed handle is error 174.
+</li>
+<li><code>f["kind"]</code> produces <code>"socket"</code>, <code>"tls"</code>,
+  <code>"crypto"</code>, <code>"ssh"</code> or <code>"sftp"</code>.
+</li>
+<li><code>open(s, "e", &hellip;)</code> on a connected TCP socket starts
+  TLS on it as the client, and <code>open(s, "ea", &hellip;)</code> as the
+  server. They take the TLS attributes above, and the new file takes
+  the connection over from <code>s</code>.
+</li>
+<li>A server sends the whole chain in its <code>cert=</code> file;
+  <code>caStore=</code> names an OpenSSL store URI (OpenSSL 1.1.1 or later).
+</li>
+<li>An SSH <code>key=</code> may be a crypto handle that holds a private
+  key. <code>Attrib(s, "cols=<i>n</i>", "rows=<i>n</i>")</code>
+  resizes the PTY of an interactive channel. <code>close()</code> of a
+  channel produces the remote command&rsquo;s exit status, or <i>-1</i> if the
+  server sends none. <code>read()</code> on a session opened with
+  <code>channel=no</code> is error 212.
+</li>
+<li><code>open("<i>host</i>", "hs", "path=<i>path</i>", &hellip;)</code>
+  opens a remote file over a new SSH session in one call;
+  <code>seek()</code> and <code>where()</code> work on SFTP files.
+</li>
+</ul>
+</div>
+<div class="entry" id="opmask">
+<h3><span class="sig">opmask(CE, c) : cset</span><span class="what">opcode mask</span></h3>
+<p><code>opmask(ce)</code> gets <code>ce</code>&rsquo;s
+program&rsquo;s opcode mask. The function returns
+<code>&amp;null</code> if there is no opcode mask. <code>opmask(ce,cs)</code> sets
+<code>ce</code>&rsquo;s program&rsquo;s opcode mask
+to <code>cs</code>. This function is part of the execution monitoring
+facilities.</p>
+</div>
+<div class="entry" id="oprec">
+<h3><span class="sig">oprec(x) : record</span><span class="what">get methods vector</span></h3>
+<p><code>oprec(r)</code> produces a variable reference for
+<code>r</code>&rsquo;s class&rsquo; methods vector.</p>
+</div>
+<div class="entry" id="ord">
+<h3><span class="sig">ord(s) : integer</span><span class="what">ordinal value</span></h3>
+<p><code>ord(s)</code> produces the integer ordinal
+(value) of <code>s</code>, which must be of size 1. <code>s</code> must be a
+single byte in every build; <code>uord(s)</code> produces the codepoint of
+a Unicode character.</p>
+</div>
+<div class="entry" id="paramnames">
+<h3><span class="sig">paramnames(CE, i:0) : string*</span><span class="what">parameter names</span></h3>
+<p><code>paramnames(ce,i)</code> produces the names of
+the parameters in the procedure activation <code>i</code> levels above the
+current activation in <code>ce</code>.</p>
+</div>
+<div class="entry" id="parent">
+<h3><span class="sig">parent(CE) : co-expression</span><span class="what">parent program</span></h3>
+<p><code>parent(ce)</code> returns <code>&amp;main</code> for ce&rsquo;s
+parent program. This is interesting only when programs are dynamically
+loaded using the <code>load()</code> function.</p>
+</div>
+<div class="entry" id="pipe">
+<h3><span class="sig">pipe() : list</span><span class="what">create pipe</span></h3>
+<p><code>pipe()</code> creates a pipe and returns a list of two
+file objects. The first is for reading, the second is for writing. See
+also function <code>filepair()</code>.</p>
+</div>
+<div class="entry" id="PlayAudio">
+<h3><span class="sig">PlayAudio([w,] x, s, ...) : integer?</span><span class="what">play sound</span></h3>
+<p><code>PlayAudio(x, s, ...)</code> plays a sound and returns its number. <code>x</code>
+is the name of a WAV, Opus, Ogg Vorbis or MIDI file, or a list of samples from -1 to 1.
+The attributes are <code>loop=on</code> to play it over and over,
+<code>volume=</code> from 0 to 1, <code>pitch=</code> for how many times as fast
+it plays, <code>at=x,y,z</code> for its place in the scene of 3D window <code>w</code>,
+<code>reach=</code> for the distance at which it is half as loud, 8 by default, and
+<code>rate=</code> for the samples a second of a list, 44100 by default. The function
+fails if the sound cannot be played, with the reason in <code>&amp;errortext</code>. Opus
+files need a Unicon whose <code>&amp;features</code> include <code>Opus audio</code>.</p>
+</div>
+<div class="entry" id="pop">
+<h3><span class="sig">pop(L | Message) : any?</span><span class="nts" title="not thread-safe">&#9888;</span><span class="what">pop from stack</span></h3>
+<p><code>pop(L)</code> removes an element from the top of the
+stack (<code>L[1]</code>) and returns it. <code>pop(M)</code>
+removes and returns the first message in POP mailbox connection <code>M</code>;
+the actual deletion occurs when the messaging connection is closed.</p>
+</div>
+<div class="entry" id="pos">
+<h3><span class="sig">pos(i) : integer?</span><span class="what">test scanning position</span></h3>
+<p><code>pos(i)</code> tests whether <code>&amp;pos</code> is at
+position <code>i</code> in <code>&amp;subject</code>.</p>
+</div>
+<div class="entry" id="proc">
+<h3><span class="sig">proc(any, i:1, C) : procedure?</span><span class="what">convert to procedure</span></h3>
+<p><code>proc(s,i)</code> converts <code>s</code> to a procedure
+if that is possible. Parameter <code>i</code> is used to resolve ambiguous
+string names; it must be either 0, 1, 2, or 3. If <code>i</code> is 0, a
+built-in function is returned if it is available, even if the global
+identifier by that name has been assigned differently. If <code>i</code> is
+1, 2, or 3, the procedure for an operator with that number of operands
+is produced. For example,
+<code>proc("-",2)</code> produces the procedure
+for subtraction, while
+&nbsp;&nbsp;<code>proc("-")</code> produces the
+procedure for unary negation. <code>proc(C,i)</code> returns the procedure
+activated <code>i</code> levels up with <code>C</code>. <code>proc(p, i, C)</code>
+returns procedure <code>p</code> if it belongs to the program which created
+co-expression <code>C</code>.</p>
+</div>
+<div class="entry" id="pull">
+<h3><span class="sig">pull(L,i:1) : any?</span><span class="nts" title="not thread-safe">&#9888;</span><span class="what">remove from list end</span></h3>
+<p><code>pull(L)</code> removes and produces an element from the
+end of a nonempty list <code>L.</code> <code>pull(L, i)</code> removes
+<code>i</code> elements, producing the last one removed.</p>
+</div>
+<div class="entry" id="push">
+<h3><span class="sig">push(L, any, ...) : list</span><span class="nts" title="not thread-safe">&#9888;</span><span class="what">push on to stack</span></h3>
+<p><code>push(L, x1, ..., xN)</code> pushes elements onto the beginning of list
+<code>L</code>. The order of the elements added to the list is the reverse
+of the order they are supplied as parameters to the call to
+<code>push()</code>. <code>push()</code> returns the list that is
+passed as its first parameter, with the new elements added.</p>
+</div>
+<div class="entry" id="put">
+<h3><span class="sig">put(L, x1, ..., xN) : list</span><span class="nts" title="not thread-safe">&#9888;</span><span class="what">add to list end</span></h3>
+<p><code>put(L, x1, ..., xN)</code> puts elements onto the end of
+list <code>L</code>.</p>
+</div>
+<div class="entry" id="read">
+<h3><span class="sig">read(f:&amp;input) : string?</span><span class="what">read line</span></h3>
+<p><code>read(f)</code> reads a line from file <code>f</code>. The
+end of line marker is discarded.</p>
+</div>
+<div class="entry" id="reads">
+<h3><span class="sig">reads(f:&amp;input, i:1) : string?</span><span class="what">read characters</span></h3>
+<p><code>reads(f,i)</code> reads up to <code>i</code> characters
+from file <code>f</code>. It fails on end of file. If <code>f</code> is a
+network connection, <code>reads()</code> waits until <code>i</code>
+characters have arrived or the connection closes, and then produces
+what arrived; <code>ready()</code> returns at once with whatever input is
+available. If
+<code>i</code> is -1, <code>reads()</code> reads and produces the entire file
+as a string. Care should be exercised when using this feature to read
+very large files. On a random engine, <code>i</code> must be positive.</p>
+</div>
+<div class="entry" id="ready">
+<h3><span class="sig">ready(f:&amp;input, i:0) : string?</span><span class="what">non-blocking read</span></h3>
+<p><code>ready(f,i)</code> reads up to <code>i</code> characters
+from file <code>f</code>. If <code>i</code> is positive it returns immediately with available data or
+fails if no data is available. If <code>i</code> is 0, <code>ready()</code>
+returns all available input or an empty string if no data is available.
+It is not currently implemented for window values.</p>
+</div>
+<div class="entry" id="real">
+<h3><span class="sig">real(any) : real?</span><span class="what">convert to real</span></h3>
+<p><code>real(x)</code> converts <code>x</code> to a real,
+or fails if the conversion cannot be performed.</p>
+</div>
+<div class="entry" id="receive">
+<h3><span class="sig">receive(x, i) : any</span><span class="what">receive message</span></h3>
+<p><code>receive(x, i)</code> produces the next message
+from <code>x</code>, waiting at most <code>i</code> milliseconds for one.
+<code>i</code>&nbsp;=&nbsp;0 does not wait and a negative <code>i</code> waits without a
+limit, as for <code>i&nbsp;&lt;&lt;@&nbsp;x</code>. When <code>i</code> is omitted, a receive
+from a thread does not wait and a receive from a file waits for the
+next message. <code>receive()</code> fails if no message arrives in time;
+for a file, <code>&amp;errno</code> is then <code>ETIMEDOUT</code>.
+</p>
+<p>For a thread <code>T</code>, <code>receive(T)</code> takes a value from
+<code>T</code>&rsquo;s outbox and <code>receive()</code> takes one from the current
+thread&rsquo;s inbox, like <code>&lt;@T</code> and <code>&lt;@</code>.
+</p>
+<p>For a socket or an SSH channel, <code>receive(f)</code> produces a record
+<code>posix_message(addr, msg, saddr, daddr, ttl, proto, sport, dport, type)</code>.
+Every such record has <code>type</code>, what kind of message it is, and
+<code>msg</code>, its payload; fields that do not apply are null. Dispatch
+with <code>case m.type of</code>: <code>type(m)</code> is
+<code>"posix_message"</code> for every message, and <code>f["type"]</code> is
+the kind of file, not of message.
+</p>
+<p>For a datagram (UDP, multicast, raw) <code>type</code> is <code>"data"</code>
+and <code>addr</code> is the sender as a numeric <code>ip:port</code>.
+<code>saddr</code> and <code>sport</code> are the sender. On an IPv4 raw
+datagram that includes a header, <code>saddr</code>, <code>daddr</code>,
+<code>ttl</code>, and <code>proto</code> come from that header. On UDP,
+<code>daddr</code>, <code>dport</code> and <code>ttl</code> are null unless the
+socket was opened or set with <code>pktinfo=yes</code>, which asks the
+kernel to report them: fields that cost nothing are always filled,
+<code>pktinfo</code> adds the rest.
+</p>
+<p>For an SSH channel, <code>receive(c)</code> produces the next channel
+event in arrival order: <code>type</code> is <code>"stdout"</code>,
+<code>"stderr"</code>, or <code>"exitstatus"</code>, and <code>msg</code> holds the
+data (the exit status as a string, as <code>c["exitstatus"]</code> names
+it). It fails once the channel is exhausted.</p>
+</div>
+<div class="entry" id="remove">
+<h3><span class="sig">remove(s) : ?</span><span class="what">remove file</span></h3>
+<p><code>remove(s)</code> removes the
+file named <code>s</code>. <code>remove(s, path)</code> removes a remote path
+over SFTP when <code>s</code> is an SSH session file.</p>
+</div>
+<div class="entry" id="rename">
+<h3><span class="sig">rename(s, s) : ?</span><span class="what">rename file</span></h3>
+<p><code>rename(s1,s2)</code> renames the file named
+<code>s1</code> to have the name <code>s2</code>. <code>rename(s, from, to)</code>
+renames a remote path over SFTP when <code>s</code> is an SSH session file.</p>
+</div>
+<div class="entry" id="repl">
+<h3><span class="sig">repl(x, i) : x</span><span class="what">replicate</span></h3>
+<p><code>repl(x, i)</code> concatenates and returns
+<code>i</code> copies of string or list <code>x</code>.</p>
+</div>
+<div class="entry" id="reverse">
+<h3><span class="sig">reverse(x) : x</span><span class="what">reverse sequence</span></h3>
+<p><code>reverse(x)</code> returns a value that is the
+reverse of string or list <code>x</code>.</p>
+</div>
+<div class="entry" id="right">
+<h3><span class="sig">right(s, i:1, s:" ") : string</span><span class="what">right format string</span></h3>
+<p><code>right(s1,i,s2)</code> produces a string of length
+<code>i</code>. If <code>i&lt;*s1</code>, <code>s1</code> is truncated.
+Otherwise, the function pads <code>s1</code> on left with <code>s2</code> to
+length <code>i</code>.</p>
+</div>
+<div class="entry" id="rmdir">
+<h3><span class="sig">rmdir(s) : ?</span><span class="what">remove directory</span></h3>
+<p><code>rmdir(d)</code> removes the directory named
+<code>d</code>. <code>rmdir()</code> fails if <code>d</code> is not empty or does
+not exist.</p>
+</div>
+<div class="entry" id="rtod">
+<h3><span class="sig">rtod(r) : real</span><span class="what">convert radians to degrees</span></h3>
+<p><code>rtod(r)</code> produces the
+equivalent of <code>r</code> radians, expressed in degrees.</p>
+</div>
+<div class="entry" id="runerr">
+<h3><span class="sig">runerr(i, any)</span><span class="what">runtime error</span></h3>
+<p><code>runerr(i,x)</code> produces runtime error
+<code>i</code> with value <code>x</code>. Program execution is terminated.</p>
+</div>
+<div class="entry" id="seek">
+<h3><span class="sig">seek(f, any) : file?</span><span class="what">seek to file offset</span></h3>
+<p><code>seek(f,i)</code> seeks to offset <code>i</code> in file
+<code>f</code>, if it is possible. If <code>f</code> is a regular file,
+<code>i</code> must be an integer. If <code>f</code> is a database, <code>i</code>
+seeks a position within the current set of selected rows. The position
+is selected numerically if <code>i</code> is convertible to an integer;
+otherwise <code>i</code> must be convertible to a string and the position
+is selected associatively by the primary key. If <code>f</code> is a
+random engine (<code>open()</code> mode <code>"e?"</code>), <code>seek(f,i)</code>
+moves it <code>i</code> bytes forward, or <code>-i</code> bytes back where the
+engine can step back, and produces <code>f</code>.</p>
+</div>
+<div class="entry" id="select">
+<h3><span class="sig">select(x1, x2, ?) : list</span><span class="what">files with available input</span></h3>
+<p><code>select(files?, timeout)</code> waits for a input to become available
+on any of several files, typically network connections or windows. Its
+arguments may be files or lists of files, ending with an optional
+integer timeout value in milliseconds. It returns a list of those files
+among its arguments that have input waiting.
+</p>
+<p>If the final argument to <code>select()</code> is an
+integer, it is an upper bound on the time elapsed before select
+returns. A timeout of 0 causes <code>select()</code> to return immediately
+with a list of files on which input is currently pending. If no files
+are given, <code>select()</code> waits for its timeout to expire. If no
+timeout is given, <code>select()</code> waits forever for available input
+on one of its file arguments. Directories and databases cannot be
+arguments to <code>select()</code>.</p>
+</div>
+<div class="entry" id="send">
+<h3><span class="sig">send(s, s) : ?</span><span class="what">send datagram</span></h3>
+<p><code>send(s1, s2)</code> sends a UDP datagram to the
+address <code>s1</code> (in host:port format) with the contents
+<code>s2</code>.</p>
+</div>
+<div class="entry" id="seq">
+<h3><span class="sig">seq(i:1, i:1) : integer*</span><span class="what">generate sequence</span></h3>
+<p><code>seq(i, j)</code> generates the
+progression <code>i</code>, <code>i+j</code>, <code>i+2*j</code>, ... .
+<code>j</code> may not be 0.  Runtime error 101 occurs if either
+<code>i</code> or <code>j</code> is a large integer.  Runtime error 203
+occurs if the value to be generated is a large integer.</p>
+</div>
+<div class="entry" id="serial">
+<h3><span class="sig">serial(x) : integer?</span><span class="what">structure serial number</span></h3>
+<p><code>serial(x)</code> returns the serial number for
+structure <code>x</code>, if it has one. Serial numbers uniquely identify
+structure values. <code>serial()</code> returns the serial number of the
+current co-expression (or thread).</p>
+</div>
+<div class="entry" id="set">
+<h3><span class="sig">set(x, ...) : set</span><span class="what">create set</span></h3>
+<p><code>set()</code> creates a set. Arguments
+are inserted into the new set, with the exception of lists.
+<code>set(L)</code> creates a set whose members are the elements of list
+<code>L</code>.</p>
+</div>
+<div class="entry" id="setenv">
+<h3><span class="sig">setenv(s) : ?</span><span class="what">set environment variable</span></h3>
+<p><code>setenv()</code> sets an environment variable
+<code>s</code> in the operating system.</p>
+</div>
+<div class="entry" id="signal">
+<h3><span class="sig">signal(cv, i:1) : ??</span><span class="what">signal a conditional variable</span></h3>
+<p><code>signal(x, y)</code> signals the condition variable
+<code>x</code>. If <code>y</code> is supplied, the condition variable is
+signaled <code>y</code> times. If <code>y</code> is 0, a &ldquo;broadcast&rdquo;
+signal is sent waking up all threads waiting on <code>x</code>.
+Condition variables have no memory: signalling a condition variable
+that has no threads waiting on it has no effect.</p>
+</div>
+<div class="entry" id="sin">
+<h3><span class="sig">sin(r) : real</span><span class="what">sine</span></h3>
+<p><code>sin(r)</code> produces the sine of
+<code>r</code>. The argument is given in radians.</p>
+</div>
+<div class="entry" id="sort">
+<h3><span class="sig">sort(x, i:1) : list</span><span class="what">sort structure</span></h3>
+<p><code>sort(x, i)</code> sorts structure <code>x</code> in
+ascending order. If
+<code>x</code> is a table, parameter <code>i</code> is the sort method. If
+<code>i</code> is 1 or 2, the table is sorted into a list of lists of the
+form [key, value]. If <code>i</code> is 3 or 4, the table is sorted into a
+list of alternating keys and values. Sorting is by keys for odd-values
+of <code>i</code>, and by table element values for even-values of
+<code>i</code>.</p>
+</div>
+<div class="entry" id="sortf">
+<h3><span class="sig">sortf(x, i:1) : list</span><span class="what">sort by field</span></h3>
+<p><code>sortf(x,i)</code> sorts a list, record, or set
+<code>x</code> using field <code>i</code> of each element that has one.
+Elements that don&rsquo;t have an
+<code>i</code>&rsquo;th field are sorted in standard order and
+come before those that do have an <code>i</code>&rsquo;th field.</p>
+</div>
+<div class="entry" id="spawn">
+<h3><span class="sig">spawn(CE, i, i, i) : thread</span><span class="what">launch asynchronous thread</span></h3>
+<p><code>spawn(ce)</code> launches co-expression <code>ce</code> as an
+asynchronous thread that will execute concurrently with the current
+co-expression. The three optional integers specify the memory in bytes
+allocated for the thread&rsquo;s block and string regions and stack size.
+The defaults are 10% of the corresponding sizes for the main thread.</p>
+</div>
+<div class="entry" id="sql">
+<h3><span class="sig">sql(D, s1, s2?) : integer | file</span><span class="what">execute SQL statement</span></h3>
+<p><code>sql(db, query)</code> executes arbitrary SQL code on
+<code>db</code>. This function allows the program to do vendor-specific SQL
+and many SQL statements that cannot be expressed otherwise using the
+Unicon database facilities. <code>sql()</code> can leave the database in an
+arbitrary state and should be used with care.
+</p>
+<p>A connection has one cursor, so a second <code>sql(db, query)</code>
+discards the rows of the first.  <code>sql(db, query, "s")</code> instead
+runs the query on a new statement and returns it as a file with a
+cursor of its own: <code>fetch()</code> reads its rows, <code>*</code> counts
+the rows it changed, and <code>close()</code> frees it.  Several statements
+on one connection can be read at once, also from different threads,
+which take turns with the driver.  A connection that is closed stays
+connected until its last statement is closed, so a statement that is
+never closed keeps it open until the program ends.  <code>sql()</code> fails if
+the query fails.</p>
+</div>
+<div class="entry" id="sqrt">
+<h3><span class="sig">sqrt(r) : real</span><span class="what">square root</span></h3>
+<p><code>sqrt(r)</code> produces the square root of
+<code>r</code>.</p>
+</div>
+<div class="entry" id="stat">
+<h3><span class="sig">stat(f) : record?</span><span class="what">get file information</span></h3>
+<p><code>stat(f)</code> returns a record
+with information about the file <code>f</code> which may be a path or a
+file object. The return value is of type:
+<code>record posix_stat(dev, ino, mode, nlink, uid, gid, rdev</code>,
+<code>size, atime, mtime, ctime, blksize, blocks, symlink)</code>.
+Many of these fields are POSIX
+specific, but a number are supported across platforms, such as the
+file size in bytes (the <code>size</code> field), access
+permissions (the <code>mode</code> field), and the last modified time (the
+<code>mtime</code> field).
+</p>
+<p>The <code>atime</code>, <code>mtime</code>, and <code>ctime</code> fields are
+integers that may be formatted with the <code>ctime()</code> and
+<code>gtime()</code> functions. The mode is a string similar to the long
+listing option of the UNIX <code>ls(1)</code> command. For example,
+<code>"-rwxrwsr-x"</code> represents a plain
+file with a mode of 2775 (octal). <code>stat(f)</code> fails if filename or
+path <code>f</code> does not exist. <code>stat(c)</code> on an open SFTP file
+uses the remote file handle; <code>stat(s, path)</code> stats a remote path
+on SSH session <code>s</code> without opening it. Fields the SFTP server
+did not send are null rather than zero.</p>
+</div>
+<div class="entry" id="staticnames">
+<h3><span class="sig">staticnames(CE:&amp;current, i:0) : string*</span><span class="what">static variable names</span></h3>
+<p><code>staticnames(ce,i)</code> generates the names of static
+variables in the procedure <code>i</code> levels above the current
+activation in <code>ce</code>.</p>
+</div>
+<div class="entry" id="stop">
+<h3><span class="sig">stop(s|f, ...) :</span><span class="what">stop execution</span></h3>
+<p><code>stop(args)</code> halts execution after
+writing out its string arguments, followed by a newline, to
+<code>&amp;errout</code>. If any argument is a file, subsequent string
+arguments are written to that file instead of <code>&amp;errout</code>. The
+program exit status indicates that an error has occurred.</p>
+</div>
+<div class="entry" id="StopAudio">
+<h3><span class="sig">StopAudio(i) : integer?</span><span class="what">stop sound</span></h3>
+<p><code>StopAudio(i)</code> stops sound <code>i</code>, a number that <code>PlayAudio()</code>
+returned, and fails if it has ended. <code>StopAudio()</code> stops all sounds that
+loop.</p>
+</div>
+<div class="entry" id="string">
+<h3><span class="sig">string(x) : string?</span><span class="what">convert to string</span></h3>
+<p><code>string(x)</code> converts
+<code>x</code> to a string and returns the result, or fails if the value
+cannot be converted.</p>
+</div>
+<div class="entry" id="system">
+<h3><span class="sig">system(x, f:&amp;input, f:&amp;output, f:&amp;errout, s) : integer</span><span class="what">execute system command</span></h3>
+<p><code>system(x, f1, f2, f3, waitflag)</code> launches
+execution of a program in a separate process. <code>x</code> can be either
+a string or a list of strings. In the former case, whitespace is used
+to separate the arguments and the command is processed by the
+platform&rsquo;s command interpreter. In the second case,
+each member of the list is an argument and the second and subsequent
+list elements are passed unmodified to the program named in the first
+element of the list.
+</p>
+<p>The three file arguments are files that will be used for the new
+process&rsquo; standard input, standard output and standard
+error. The return value is the exit status from the process. If the
+<code>waitflag</code> argument is
+<code>"nowait"</code>, <code>system()</code>
+returns immediately after spawning the new process, and the return
+value is then the process id of the new process.
+</p>
+<p>If <code>x</code> is a string that is an address, the
+system opens it in the application that is for it:
+<code>system("https://unicon.org")</code> shows a page in the web browser,
+<code>system("mailto:someone@example.com")</code> starts a message in the mail
+program, and <code>system("file:photo.jpg")</code> shows a picture in the user&rsquo;s
+viewer. An address begins with a scheme, which is a name of two characters or
+more, and a colon, and holds no white space. <code>file:</code> is followed by a
+file name of any kind, as for <code>open()</code>, or by <code>//</code> and the rest
+of a complete address. The return value is 0 if the address was given to an
+application, and another number if not. <code>system()</code> does not wait for
+the application, and with <code>"nowait"</code> the return value is always 0. On
+UNIX the program that opens addresses is <code>xdg-open</code>, or
+<code>open</code> on macOS, and the files are its standard files. Windows opens
+addresses by itself, and writes nothing to the files. A list always names a
+program.</p>
+</div>
+<div class="entry" id="tab">
+<h3><span class="sig">tab(i:0) : string?</span><span class="what">set scanning position</span></h3>
+<p><code>tab(i)</code> sets <code>&amp;pos</code> to <code>i</code> and
+returns the substring of <code>&amp;subject</code> spanned by the former and
+new positions. <code>tab(0)</code> moves the position to the end of the
+string. This function reverses its effects by resetting the position to
+its old value if it is resumed.</p>
+</div>
+<div class="entry" id="table">
+<h3><span class="sig">table(k,v, ..., x) : table</span><span class="what">create table</span></h3>
+<p><code>table(x)</code> creates a table with default value
+<code>x</code>. If <code>x</code> is a mutable value such as a list, all
+references to the default value refer to the <i>same</i> value, not a
+separate copy for each key. Given more than one argument,
+<code>table(k,v,...x)</code> takes alternating keys and values and
+populates the table with these initial contents.</p>
+</div>
+<div class="entry" id="tan">
+<h3><span class="sig">tan(r) : real</span><span class="what">tangent</span></h3>
+<p><code>tan(r)</code> produces the tangent of <code>r</code> in
+radians.</p>
+</div>
+<div class="entry" id="trap">
+<h3><span class="sig">trap(s, p) : procedure</span><span class="what">trap or untrap signal</span></h3>
+<p><code>trap(s, proc)</code> sets up a signal handler for
+the signal <code>s</code> (the name of the signal). The old handler (if
+any) is returned. If <code>proc</code> is null, the signal is reset to its
+default value. Procedure <code>proc</code> will be called with a single parameter,
+which is the string name of the signal received. Unicon knows about 40
+names; most folks will care mainly about
+<code>"SIGINT"</code> and <code>"SIGPIPE"</code>.
+</p>
+<p>Caveat: This is not supported by the optimizing
+compiler (the -C command line option, which invokes iconc).</p>
+</div>
+<div class="entry" id="trim">
+<h3><span class="sig">trim(s, c:' ', i:-1) : string</span><span class="what">trim string</span></h3>
+<p><code>trim(s,c,i)</code> removes characters in <code>c</code>
+from <code>s</code> at the back (<code>i</code>=-1, the default), at the front
+(<code>i</code>=1), or at both ends (<code>i</code>=0).</p>
+</div>
+<div class="entry" id="truncate">
+<h3><span class="sig">truncate(f, i) : ?</span><span class="what">truncate file</span></h3>
+<p><code>truncate(f, len)</code> changes the file
+<code>f</code> (which may be a string filename, or an open file) to be no
+longer than length <code>len</code>. <code>truncate()</code> does not work on
+windows, network connections, pipes, or databases.</p>
+</div>
+<div class="entry" id="trylock">
+<h3><span class="sig">trylock(x) : x?</span><span class="what">try locking mutex</span></h3>
+<p><code>trylock(x)</code> attempts to lock the mutex <i>x</i> or the
+mutex associated with thread-safe object <code>x</code>. <code>trylock</code> fails
+if <code>x</code> is locked by a different thread or co-expression. If <code>x</code>
+is already locked by the calling thread or co-expression, <code>trylock</code>
+will lock it again.</p>
+</div>
+<div class="entry" id="type">
+<h3><span class="sig">type(x) : string</span><span class="what">type of value</span></h3>
+<p><code>type(x)</code> returns a string that indicates the type
+of <code>x</code>.</p>
+</div>
+<div class="entry" id="uchar">
+<h3><span class="sig">uchar(i) : string</span><span class="what">encode Unicode character</span></h3>
+<p><code>uchar(i)</code> produces the one-character
+string of Unicode codepoint <code>i</code>, encoded as UTF-8. <code>i</code>
+is from 0 to 16r10FFFF and not a surrogate (16rD800 to 16rDFFF); any
+other value is run-time error 205. The result is tagged as Unicode
+text when <code>i</code> is above 127. <code>uchar()</code> is available when
+<code>&amp;features</code> includes <code>"Unicode"</code> (see UTR 25).</p>
+</div>
+<div class="entry" id="unicode">
+<h3><span class="sig">unicode(x) : string | cset</span><span class="what">text view</span></h3>
+<p><code>unicode(s)</code> produces the text view
+of <code>s</code>: the same bytes, tagged as Unicode text when they hold a
+multi-byte UTF-8 character, so that <code>*</code>, subscripting, string
+scanning and the string functions count characters (codepoints).
+<code>s</code> is converted as <code>string()</code> converts it and is not
+changed; an ASCII string is produced as it is. <code>unicode(c)</code>
+produces the text view of cset <code>c</code>, whose members are
+codepoints and whose complement extends to 16r10FFFF.
+<code>bytes()</code> is the inverse. <code>unicode()</code> is available when
+<code>&amp;features</code> includes <code>"Unicode"</code> (see UTR 25).</p>
+</div>
+<div class="entry" id="unlock">
+<h3><span class="sig">unlock(x) : x</span><span class="what">unlock mutex</span></h3>
+<p><code>unlock(x)</code> unlocks the mutex <code>x</code> or the mutex
+associated with thread-safe object <code>x</code>. Unlocking a mutex that the
+current thread does not hold is run-time error 186.</p>
+</div>
+<div class="entry" id="uord">
+<h3><span class="sig">uord(s) : integer</span><span class="what">Unicode codepoint</span></h3>
+<p><code>uord(s)</code> produces the codepoint of
+<code>s</code>, which must be exactly one well-formed UTF-8 character,
+tagged or not; any other string is run-time error 205.
+<code>uord(uchar(i))</code> is <code>i</code>. <code>uord()</code> is available
+when <code>&amp;features</code> includes <code>"Unicode"</code> (see UTR 25).</p>
+</div>
+<div class="entry" id="upto">
+<h3><span class="sig">upto(c, s, i, i) : integer*</span><span class="what">find characters in set</span></h3>
+<p>String scanning function <code>upto(c,s,i1,i2)</code>
+generates the sequence of integer positions in <code>s</code> up to a
+character in <code>c</code> in <code>s[i1:i2]</code>, but fails if there is no
+such position.</p>
+</div>
+<div class="entry" id="utime">
+<h3><span class="sig">utime(s, i, i) : null</span><span class="what">file access/modification times</span></h3>
+<p><code>utime(f, atime, mtime)</code> sets the access
+time for a file named <code>f</code> to <code>atime</code> and the modification
+time to <code>mtime</code>. The <code>ctime</code> is set to the current time.
+The effects of this function are platform specific. Some file systems
+support only a subset of these times.</p>
+</div>
+<div class="entry" id="variable">
+<h3><span class="sig">variable(s, CE:&amp;current, i:0) : any?</span><span class="what">get variable</span></h3>
+<p><code>variable(s, c, i)</code> finds the variable
+with name <code>s</code> and returns a variable descriptor that refers to
+its value. The name <code>s</code> is searched for within co-expression
+<code>c</code>, starting with local variables <code>i</code> levels above the
+current procedure frame, and then among the global variables in the
+program that created <code>c</code>.</p>
+</div>
+<div class="entry" id="VAttrib">
+<h3><span class="sig">VAttrib(i, s, ...) : any?</span><span class="what">attributes of a sound</span></h3>
+<p><code>VAttrib(i, s, ...)</code> sets attributes of sound <code>i</code>, a number that
+<code>PlayAudio()</code> returned, or returns the value of the last one that is given
+by name alone: <code>loop</code>, <code>volume</code>, <code>pitch</code>, <code>at</code> or
+<code>reach</code>. It fails if the sound has ended, so <code>VAttrib(i)</code> tells
+whether it is playing.</p>
+</div>
+<div class="entry" id="wait">
+<h3><span class="sig">wait(x) : ?</span><span class="what">wait for thread or condition variable</span></h3>
+<p><code>wait(x)</code> waits for <code>x</code>. If <code>x</code> is
+a thread, <code>wait()</code> waits for it to finish. A thread is waited for
+once: <code>wait()</code> fails if the thread never ran or has already been
+waited for, also by a concurrent <code>wait()</code>. If <code>x</code> is
+a condition variable <code>wait()</code> waits until that variable is
+subsequently signaled by another thread. The condition variable&rsquo;s mutex
+must be locked by the calling thread (run-time error 186 otherwise), and
+locked only once: waiting releases one level of a recursive lock, so a
+mutex locked twice stays held and the signaling thread can never acquire it.</p>
+</div>
+<div class="entry" id="where">
+<h3><span class="sig">where(f) : integer?</span><span class="what">file position</span></h3>
+<p><code>where(f)</code> returns the
+current offset position in file <code>f</code>. It fails on windows and
+networks. The beginning of the file is offset 1.</p>
+</div>
+<div class="entry" id="write">
+<h3><span class="sig">write(s|f, ...) : string|file</span><span class="what">write text line</span></h3>
+<p><code>write(args)</code> outputs strings, followed by a newline, to a file
+or files. Strings are written in order to their nearest preceding file,
+defaulting to <code>&amp;output</code>. A newline is output to the preceding
+file after the last argument, as well as whenever a non-initial file
+argument directs output to a different file.
+<code>write()</code> returns its last argument.</p>
+</div>
+<div class="entry" id="writes">
+<h3><span class="sig">writes(s|f, ...) : string|file</span><span class="what">write strings</span></h3>
+<p><code>writes(args)</code> outputs strings to one or more files. Each string
+argument is written to the nearest preceding file argument, defaulting
+to <code>&amp;output</code>. <code>writes()</code> returns its
+last argument.</p>
+</div>
+<h2 id="graphics-functions">Graphics functions</h2>
+<p>The names of built-in graphics functions begin with upper case. The built-in
+graphics functions are listed here. These functions are more thoroughly
+described in [Griswold98]. Extensive procedure and class libraries for graphics
+are described in [Griswold98] and in Appendix B.  In 2D, arguments named
+<code>x</code> and <code>y</code> are pixel locations in zero-based integer
+coordinates. In 3D windows coordinates are given using real numbers, and
+functions by default take three coordinates (<code>x,y,z</code>) per
+vertex. Attribute <code>dim</code> can be set to 2 or 4, changing most 3D functions
+to take vertices in a (<code>x,y</code>) or (<code>x,y,z,w</code>) format. Arguments
+named <code>row</code> and <code>col</code> are cursor locations in one-based integer
+text coordinates. Most functions&rsquo; first parameter named
+<code>w</code> defaults to <code>&amp;window</code> and the window argument can be omitted
+in the default case. Most 3D functions are not thread-safe. <span class="nts" title="not thread-safe">&#9888;</span></p>
+<div class="entry" id="Active">
+<h3><span class="sig">Active() : window</span><span class="what">produce active window</span></h3>
+<p><code>Active()</code> returns a window that has one or more events pending.
+If no window has an event pending, <code>Active()</code> blocks and waits
+for an event to occur. <code>Active()</code> starts with a different
+window on each call in order to avoid window
+"starvation". <code>Active()</code> fails if
+no windows are open.</p>
+</div>
+<div class="entry" id="Alert">
+<h3><span class="sig">Alert() : window</span><span class="what">alert the user</span></h3>
+<p><code>Alert()</code> produces a visual flash or audible beep that signifies
+to the user the occurrence of some notable event in the application.</p>
+</div>
+<div class="entry" id="Bg">
+<h3><span class="sig">Bg(w,s) : string</span><span class="what">background color</span></h3>
+<p><code>Bg(w)</code> retrieves the background color. <code>Bg(w,s)</code> sets the
+background color by name, rgb, or mutable color value. <code>Bg()</code>
+fails if the background cannot be set to the requested color.</p>
+</div>
+<div class="entry" id="BonePlace">
+<h3><span class="sig">BonePlace(model, s, x, y, z) : list?</span><span class="what">place of a model&rsquo;s bone</span></h3>
+<p><code>BonePlace(model, s, x, y, z)</code> returns a list of three reals, where in
+the scene the bone named <code>s</code> is of a model that <code>DrawModel()</code>
+returned, as it was last drawn. With <code>x, y, z</code>, which are 0 by default,
+it is the place of that point beside the bone. <code>BonePlace()</code> fails if
+the model has not been drawn.</p>
+</div>
+<div class="entry" id="Clip">
+<h3><span class="sig">Clip(w,x:0,y:0,width:0,height:0) : window</span><span class="what">clip to rectangle</span></h3>
+<p><code>Clip(w,x,y,width,height)</code> clips output to a rectangular area
+within the window. If <code>width</code> is 0, the clip region extends
+from <code>x</code> to the right side of the window. If <code>height</code>
+is 0, the clip region extends from <code>y</code> to the bottom of the
+window.</p>
+</div>
+<div class="entry" id="Clone">
+<h3><span class="sig">Clone(w,s,...) : window</span><span class="what">clone context</span></h3>
+<p><code>Clone(w)</code> produces a new window binding in which a new graphics
+context is copied from <code>w</code> and bound to
+<code>w</code>&rsquo;s canvas. Additional string arguments
+specify attributes of the new binding, as in <code>WAttrib()</code>. If the
+first string argument is
+<code>&ldquo;g&rdquo;</code> or
+<code>&ldquo;gl&rdquo;</code>, <code>Clone()</code>
+binds the new context to a subwindow with separate canvas and input
+queue inside of and relative to <code>w</code>. <code>Clone()</code> fails if
+an attribute cannot be set to a requested value.</p>
+</div>
+<div class="entry" id="Color">
+<h3><span class="sig">Color(w, i, s,...) : window</span><span class="what">set mutable color</span></h3>
+<p><code>Color(w,i)</code> produces the current setting of mutable color
+<code>i</code>. <code>Color(w,i,s,...)</code> sets the color map entries
+identified by <code>i[j]</code> to the corresponding colors <code>s[j]</code>.
+&nbsp;See [Griswold98].</p>
+</div>
+<div class="entry" id="ColorValue">
+<h3><span class="sig">ColorValue(w, s) : string</span><span class="what">convert color name to rgb</span></h3>
+<p><code>ColorValue(w,s)</code> converts the string color <code>s</code> into a
+string with three comma-separated 16-bit integer values denoting the
+color&rsquo;s RGB components. <code>ColorValue()</code> fails if
+string <code>s</code> is not a valid name or recognized decimal or hex
+encoding of a color.</p>
+</div>
+<div class="entry" id="Colors">
+<h3><span class="sig">Colors(w, s, ...) : list?</span><span class="what">set colors of vertices</span></h3>
+<p><code>Colors(w, s1, ..., sn)</code> gives a color of its own to each vertex of the
+polygons, lines and points drawn from then on in 3D window <code>w</code>, in place
+of the diffuse color. The colors, given as for <code>Fg()</code>, can also be one
+list. A shape with more vertices than there are colors is not drawn.
+<code>Colors(w)</code> turns them off. The display list element is returned.</p>
+</div>
+<div class="entry" id="CopyArea">
+<h3><span class="sig">CopyArea(w1, w2,x:0,y:0,width:0,height:0,x2:0,y2:0) : window</span><span class="what">copy area</span></h3>
+<p><code>CopyArea(w1,w2,x,y,width,height,x2,y2)</code> copies a rectangular
+region within <code>w1</code> defined by
+<code>x</code>,<code>y</code>,<code>width</code>,<code>height</code> to window
+<code>w2</code> at offset <code>x2</code>,<code>y2</code>. <code>CopyArea()</code>
+returns <code>w1</code>. <code>&amp;window</code> is not a default for this
+function. The default copies all of <code>w1</code>.</p>
+</div>
+<div class="entry" id="Couple">
+<h3><span class="sig">Couple(w1, w2) : window</span><span class="what">couple window to context</span></h3>
+<p><code>Couple(w1,w2)</code> produces a new value that binds the window
+associated with <code>w1</code> to the graphics context associated with
+<code>w2</code>.</p>
+</div>
+<div class="entry" id="DrawArc">
+<h3><span class="sig">DrawArc(w, x, y, width, height:width, a1:0.0, a2:2*&amp;pi, ...) : window</span><span class="what">draw arc</span></h3>
+<p><code>DrawArc(w,x,y,width,height,a1,a2,...)</code> draws arcs or ellipses.
+&nbsp;Each is defined by six integer coordinates. <code>x</code>, <code>y</code>,
+<code>width</code> and <code>height</code> define a bounding rectangle around
+the arc; the center of the arc is the point
+<code>(x+(width)/2,y+(height)/2)</code>. Angles are specified in radians.
+&nbsp;Angle <code>a1</code> is the starting position of the arc, where 0.0 is
+the 3 o&rsquo;clock position and the positive direction is
+counter-clockwise. Angle <code>a2</code> is not the end position, but
+rather specifies the direction and extent of the arc.</p>
+</div>
+<div class="entry" id="DrawCircle">
+<h3><span class="sig">DrawCircle(w, x, y, radius, a1:0.0, a2:2*&amp;pi, ...) : window</span><span class="what">draw circle</span></h3>
+<p><code>DrawCircle()</code> draws a circle or arc, centered at
+(<code>x</code>,<code>y</code>) and otherwise similar to <code>DrawArc()</code>
+with <code>width=height</code>.</p>
+</div>
+<div class="entry" id="DrawCube">
+<h3><span class="sig">DrawCube(w, x, y, z, len ...) : record</span><span class="what">draw cube</span></h3>
+<p><code>DrawCube(w, x, y, z, len&hellip;)</code> draws a cube with sides of
+length <code>len</code> at the position (<code>x</code>, <code>y</code>,
+<code>z</code>) on the 3D window <code>w</code>. The display list element is
+returned. This procedure fails if the context attribute <code>dim</code> is
+set to 2.</p>
+</div>
+<div class="entry" id="DrawCurve">
+<h3><span class="sig">DrawCurve(w, x1, y1, ...) : window</span><span class="what">draw curve</span></h3>
+<p><code>DrawCurve(w,x1,y1,...,xn,yn)</code> draws a smooth curve connecting
+each <code>x,y</code> pair in the argument list. If the first and last
+point are the same, the curve is smooth and closed through that point.
+If there is no window argument, and &amp;window is not set, DrawCurve()
+returns the points as alternating x, y values in a single list.</p>
+</div>
+<div class="entry" id="DrawCylinder">
+<h3><span class="sig">DrawCylinder(w, x, y, z, h, r1, r2, ...) : record</span><span class="what">draw cylinder</span></h3>
+<p><code>DrawCylinder(w, x, y, z, h, r1, r2, &hellip;)</code> draws a cylinder
+with a top of radius <code>r1</code>, a bottom with radius <code>r2</code>, and
+a height <code>h</code> on 3D window <code>w</code>. The disk is centered at
+the point (<code>x</code>, <code>y</code>, <code>z</code>). The display list
+element is returned. This procedure fails if the context attribute
+<code>dim</code> is set to 2.</p>
+</div>
+<div class="entry" id="DrawDisk">
+<h3><span class="sig">DrawDisk(w, x, y, z, r1, r2, a1, a2, ...) : record</span><span class="what">draw disk</span></h3>
+<p><code>DrawDisk(W, x, y, z, r1, r2, a1, a2, &hellip;)</code><code> </code>draws a
+disk or partial disk centered at (<code>x</code>, <code>y</code>, <code>z</code>)
+on 3D window <code>w</code>. The inner circle has radius <code>r1</code> and
+the outer circle has radius <code>r2</code>. The parameters <code>a1</code> and
+<code>a2</code> are optional. If they are specified, a partial disk is
+drawn with a starting angle <code>a1</code> and sweeping angle <code>a2</code>.
+The display list element is returned.</p>
+</div>
+<div class="entry" id="DrawImage">
+<h3><span class="sig">DrawImage(w, x, y, s) : window</span><span class="what">draw bitmapped figure</span></h3>
+<p><code>DrawImage(w,x,y, s)</code> draws an image specified in string
+<code>s</code> at location <code>x,y</code>.</p>
+</div>
+<div class="entry" id="DrawLine">
+<h3><span class="sig">DrawLine(w, x1, y1, z1 ...) : window [list]</span><span class="what">draw line</span></h3>
+<p><code>DrawLine(w,x1,y1,...,xn,yn)</code> draws lines between each adjacent
+<code>x,y</code> pair of arguments. In 3D, <code>DrawLine()</code> takes from
+2-4 coordinates per vertex and returns the list that represents the
+lines on the display list for refresh purposes.</p>
+</div>
+<div class="entry" id="DrawModel">
+<h3><span class="sig">DrawModel(w, x, y, z, s1, s2) : record?</span><span class="what">draw animated model</span></h3>
+<p><code>DrawModel(w, x, y, z, s1, s2)</code> draws the model in file <code>s1</code>, a
+DirectX <code>.x</code> text file or a glTF 2.0 file (<code>.gltf</code> or
+<code>.glb</code>), at the point (<code>x, y, z</code>) on 3D window <code>w</code>, in its
+animation <code>s2</code>. The record that is returned has the names and lengths of
+the animations in its field <code>animations</code> and the names of the bones in
+<code>bones</code>. The field <code>parts</code> is a table of the names of its
+materials; a color, a <code>Texture()</code> record or <code>"hidden"</code> assigned
+to one of them changes how that part is drawn. Other fields select the
+animation, set its frame, speed and looping, and mix a second one in.
+<code>DrawModel()</code> fails if the file cannot be read or has no such
+animation.</p>
+</div>
+<div class="entry" id="DrawParticles">
+<h3><span class="sig">DrawParticles(w, x, y, z, s) : record?</span><span class="what">draw particles</span></h3>
+<p><code>DrawParticles(w, x, y, z, s)</code> puts a source of particles at the point
+(<code>x, y, z</code>) on 3D window <code>w</code>. The kind <code>s</code> is
+<code>"smoke"</code>, <code>"flame"</code>, <code>"spark"</code>, <code>"dust"</code>,
+<code>"steam"</code>, <code>"rain"</code> or <code>"snow"</code>. The fields of the record
+that is returned set the rate, the life, the size, the speed, the direction and
+the color of the particles; those that are null have the values of the kind.
+The particles move whenever the window is redrawn.
+An unknown kind or a value of the wrong type is a run-time error.</p>
+</div>
+<div class="entry" id="DrawPoint">
+<h3><span class="sig">DrawPoint(w, x1, y1, ...) : window [list]</span><span class="what">draw point</span></h3>
+<p><code>DrawPoint(w,x1,y1,...,xn,yn)</code> draws points. In 3D,
+<code>DrawPoint()</code> takes from 2-4 coordinates per vertex and returns
+the list that represents the points on the display list for refresh
+purposes.</p>
+</div>
+<div class="entry" id="DrawPolygon">
+<h3><span class="sig">DrawPolygon(w, x1, y1, [z1,] ...) : window [list]</span><span class="what">draw polygon</span></h3>
+<p><code>DrawPolygon(w,x1,y1,...,xn,yn)</code> draws a polygon. In 3D,
+<code>DrawPolygon()</code> takes from 2-4 coordinates per vertex and returns the
+list that represents the polygon on the display list for refresh
+purposes.</p>
+</div>
+<div class="entry" id="DrawRectangle">
+<h3><span class="sig">DrawRectangle(w, x1, y1, width1, height1 ...) : window</span><span class="what">draw rectangle</span></h3>
+<p><code>DrawRectangle(w,x1,y1,width1,height1,...)</code> draws rectangles.
+Arguments <code>width</code> and <code>height</code> define the perceived size
+of the rectangle; the actual rectangle drawn is <code>width+1</code> pixels
+wide and <code>height+1</code> pixels high.</p>
+</div>
+<div class="entry" id="DrawSection">
+<h3><span class="sig">DrawSection(w, x, y, z, R) : record</span><span class="what">draw a copy of a section</span></h3>
+<p><code>DrawSection(w, x, y, z, R)</code> draws a copy of section <code>R</code>, a record
+that <code>WSection()</code> returned, moved by (<code>x, y, z</code>) on 3D window
+<code>w</code>. The copy follows the section when that changes. Setting the field
+<code>skip</code> of the section to 1 hides the section itself and leaves its
+copies. The display list element is returned.</p>
+</div>
+<div class="entry" id="DrawSegment">
+<h3><span class="sig">DrawSegment(w, x1, y1, [z1,] ...) : window [list]</span><span class="what">draw line segment</span></h3>
+<p><code>DrawSegment(w,x1,y1,...,xn,yn)</code> draws lines between alternating
+<code>x,y</code> pairs in the argument list. In 3D, <code>DrawSegment()</code>
+takes from 2-4 coordinates per vertex and returns the list that
+represents the segments on the display list for refresh purposes.</p>
+</div>
+<div class="entry" id="DrawSphere">
+<h3><span class="sig">DrawSphere(w, x, y, z, r, ...) : record</span><span class="what">draw sphere</span></h3>
+<p><code>DrawSphere(w, x, y, z, r,&hellip;)</code> draws a sphere with radius
+r centered at (x, y, z) on 3D window w. The display list element is
+returned. This procedure fails if the context attribute <code>dim</code> is
+set to 2.</p>
+</div>
+<div class="entry" id="DrawString">
+<h3><span class="sig">DrawString(w, x1, y1, s1, ...) : window|record</span><span class="what">draw text</span></h3>
+<p><code>DrawString(w,x,y,s)</code> draws text <code>s</code> at coordinates (x,
+y). This function does not draw any background; only the
+characters&rsquo; actual pixels are drawn. It is possible to
+use <code>"drawop=reverse"</code> with this
+function to draw erasable text. <code>DrawString()</code> does not affect
+the text cursor position. Newlines present in <code>s</code> cause
+subsequent characters to be drawn starting at
+(<code>x, current_y + leading</code>), where <code>x</code> is the
+<code>x</code> supplied to the function,
+<code>current_y</code> is the <code>y</code> coordinate the newline would have
+been drawn on, and leading is the current leading associated with the
+binding.
+</p>
+<p>On a 3D window <code>DrawString(w,x,y,z,s)</code> draws text <code>s</code>
+from (x, y, z) along the x axis, and the display list element is
+returned. These coordinates are multiples of 64 units of the scene:
+<code>DrawString(w,x/64.0,y/64.0,z/64.0,s)</code> starts the text at the
+point that the other 3D functions call (x, y, z). The size of the
+font is in units of the scene.</p>
+</div>
+<div class="entry" id="DrawTorus">
+<h3><span class="sig">DrawTorus(w, x, y, z, r1, r2, ...) : record</span><span class="what">draw torus</span></h3>
+<p><code>DrawTorus(w, x, y, z, r1, r2,&hellip;)</code> draws a torus with
+inner radius <code>r1</code>, outside radius <code>r2</code>, and centered at
+(<code>x,y,z</code>) on 3D window <code>w</code>. The display list element is
+returned. This procedure fails if the context attribute <code>dim</code> is
+set to 2.</p>
+</div>
+<div class="entry" id="EraseArea">
+<h3><span class="sig">EraseArea(w, x:0, y:0, width:0, height:0. ...) : window</span><span class="what">erase rectangular area</span></h3>
+<p><code>EraseArea(w,x,y,width,height,...)</code> erases rectangular areas
+within the window to the background color. If <code>width</code> is 0,
+the region cleared extends from <code>x</code> to the right side of the
+window. If <code>height</code> is 0, the region erased extends from
+<code>y</code> to the bottom of the window. In 3D, <code>EraseArea(W)</code>
+clears the contents of the entire window.</p>
+</div>
+<div class="entry" id="Effect">
+<h3><span class="sig">Effect(w, s, r, color, T) : record?</span><span class="what">add an effect to the frame</span></h3>
+<p><code>Effect(w, s, r, color, T)</code> adds a pass over the whole frame of 3D window
+<code>w</code> after the scene is drawn. The kind <code>s</code> is <code>"bloom"</code>,
+<code>"outline"</code>, <code>"blur"</code>, <code>"grade"</code> or
+<code>"vignette"</code>, and <code>r</code> is its strength. The kind can also be the
+source of an OpenGL shader, whose settings are in table <code>T</code>. Several
+effects are applied in order; <code>Effect(w)</code> takes them away. The display
+list element is returned.
+An unknown color or a negative strength makes the call fail; an unknown kind
+or a value of the wrong type is a run-time error.</p>
+</div>
+<div class="entry" id="Event">
+<h3><span class="sig">Event(w, i:infinity) : string|integer</span><span class="what">read event on window</span></h3>
+<p><code>Event(w, i)</code> retrieves the next event available for window
+<code>w</code>. If no events are available, <code>Event()</code> waits for
+<code>i</code> milliseconds. Keystrokes are encoded as strings, in UTF-8 for
+a letter outside of Latin-1, while mouse
+events are encoded as integers. The retrieval of an event is
+accompanied by assignments to the keywords <code>&amp;x</code>, <code>&amp;y</code>,
+<code>&amp;row</code>, <code>&amp;col</code>, <code>&amp;interval</code>,
+<code>&amp;control</code>, <code>&amp;shift</code>, <code>&amp;meta</code>, and if 3D
+attribute <code>&ldquo;pick=on&rdquo;</code>,
+<code>&amp;pick</code>. <code>Event()</code> fails if the timeout expires before
+an event occurs.</p>
+</div>
+<div class="entry" id="Fg">
+<h3><span class="sig">Fg(w, s) : string</span><span class="what">foreground color</span></h3>
+<p><code>Fg(w)</code> retrieves the current foreground color. <code>Fg(w,s)</code>
+sets the foreground by name or value. <code>Fg()</code> fails if the
+foreground cannot be set to the requested color. In 3D,
+<code>Fg(w, s)</code> changes the material properties of subsequently drawn objects
+to the material properties specified by <code>s</code>. The string <code>s</code>
+must be one or more semi-colon separated material properties. A
+material property is of the form 
+</p>
+<p>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[diffuse | ambient | specular
+| emission] <i>color name</i> or
+&ldquo;shininess n&rdquo;, 0 &lt;= n
+&lt;= 128.
+</p>
+<p>If string <code>s</code> is omitted, the current values of the material
+properties will be returned.</p>
+</div>
+<div class="entry" id="FillArc">
+<h3><span class="sig">FillArc(w, x, y, width, height, a1, a2, ...) : window</span><span class="what">draw filled arc</span></h3>
+<p><code>FillArc(w,x,y,width,height,a1,a2,...)</code> draws filled arcs,
+ellipses, and/or circles. Coordinates are as in <code>DrawArc()</code>.</p>
+</div>
+<div class="entry" id="FillCircle">
+<h3><span class="sig">FillCircle(w, x, y, radius, a1, a2, ...) : window</span><span class="what">draw filled circle</span></h3>
+<p><code>FillCircle(w,x,y, radius,a1,a2,...)</code> draws filled circles.
+&nbsp;Coordinates are as in <code>DrawCircle()</code>.</p>
+</div>
+<div class="entry" id="FillPolygon">
+<h3><span class="sig">FillPolygon(w, x1, y1, [z1,] ...) : window</span><span class="what">draw filled polygon</span></h3>
+<p><code>FillPolygon(w,x1,y1,...,xn,yn)</code> draws a filled polygon. The
+beginning and ending points are connected if they are not the same. In
+3D<code>, FillPolygon()</code> takes from 2-4 coordinates per vertex and
+returns the list that represents the polygon on the display list for
+refresh purposes.</p>
+</div>
+<div class="entry" id="FillRectangle">
+<h3><span class="sig">FillRectangle(w, x:0, y:0, width:0, height:0, ...) : window</span><span class="what">draw filled rectangle</span></h3>
+<p><code>FillRectangle(w,x,y,width,height,...)</code> draws filled rectangles.</p>
+</div>
+<div class="entry" id="Fog">
+<h3><span class="sig">Fog(w, color, r1, r2) : record?</span><span class="what">fade into the distance</span></h3>
+<p><code>Fog(w, color, r1, r2)</code> fades what is drawn from then on in 3D window
+<code>w</code> into <code>color</code>, from distance <code>r1</code>, where it begins, to
+<code>r2</code>, where nothing else is seen. <code>Fog(w)</code> turns fog off. The
+display list element is returned.
+An unknown color, or an <code>r2</code> that is not beyond <code>r1</code>, makes the
+call fail; a value of the wrong type is a run-time error.</p>
+</div>
+<div class="entry" id="Font">
+<h3><span class="sig">Font(w, s) : string</span><span class="what">font</span></h3>
+<p><code>Font(w)</code> produces the name of the current font.
+<code>Font(w,s)</code> sets the window context&rsquo;s font to
+<code>s</code> and produces its name or fails if the font name is invalid.
+&nbsp;The valid font names are largely system-dependent but follow the
+format <code>family[,styles],size</code>, where styles optionally add bold
+or italic or both. Four font names are portable: <code>serif</code> (Times
+or similar), <code>sans</code> (Helvetica or similar), <code>mono</code> (a
+mono spaced sans serif font) and <code>typewriter</code> (Courier or
+similar). <code>Font()</code> fails if the requested font name does not
+exist.
+On X11 builds that list <code>Xft</code> in <code>unicon -features</code>,
+a 2D window renders these names with antialiased scalable fonts via
+Xft/fontconfig/FreeType when its <code>aa</code> attribute is <code>on</code>
+(<code>WOpen("aa=on")</code> or <code>WAttrib("aa=on")</code>). The default
+is off unless <code>UNICON_XFT=on</code>. With <code>aa</code> on,
+<code>Font(w)</code> returns the font string last requested, so that value
+can be passed back to <code>Font(w,s)</code>. A raw fontconfig pattern
+uses an <code>fc:</code> prefix
+(<code>font=fc:Arial:pixelsize=18</code>), and <code>Font(w)</code> keeps
+that prefix. Without Xft in the build, core X fonts are used.
+On the OpenGL graphics path, FreeType may load a TrueType or OpenType
+font <i>file</i> as the family field (for example
+<code>mymono.ttf,18</code>); see Chapter&nbsp;7 and UTR&nbsp;22.</p>
+</div>
+<div class="entry" id="FreeColor">
+<h3><span class="sig">FreeColor(w, s, ...) : window</span><span class="what">release colors</span></h3>
+<p><code>FreeColor(w,s1,...,sn)</code> allows the window system to re-use the
+corresponding color map entries. Whether this call has an effect is
+dependent upon the particular implementation. If a freed color is
+still in use at the time it is freed, unpredictable results will occur.</p>
+</div>
+<div class="entry" id="GotoRC">
+<h3><span class="sig">GotoRC(w, row:1, col:1) : window</span><span class="what">go to row,column</span></h3>
+<p><code>GotoRC(w,row,col)</code> moves the text cursor to a particular row and
+column, given in numbers of characters; the upper-left corner is
+coordinate (1,1). The column calculation used by <code>GotoRC()</code>
+assigns to each column the pixel width of the widest character in the
+current font. If the current font is of fixed width, this yields the
+usual interpretation.</p>
+</div>
+<div class="entry" id="GotoXY">
+<h3><span class="sig">GotoXY(w, x:0, y:0) : window</span><span class="what">go to pixel</span></h3>
+<p><code>GotoXY(w,x,y)</code> moves the text cursor to a specific cursor
+location in pixels.</p>
+</div>
+<div class="entry" id="IdentityMatrix">
+<h3><span class="sig">IdentityMatrix(w) : record</span><span class="what">load the identity matrix</span></h3>
+<p><code>IdentityMatrix(w)</code> changes the current matrix to the identity
+matrix on 3D window <code>w</code>. The display list element is returned.</p>
+</div>
+<div class="entry" id="Lower">
+<h3><span class="sig">Lower(w) : window</span><span class="what">lower window</span></h3>
+<p><code>Lower(w)</code> moves window <code>w</code> to the bottom of the window
+stack.</p>
+</div>
+<div class="entry" id="MatrixMode">
+<h3><span class="sig">MatrixMode(w, s) : record</span><span class="what">set matrix mode</span></h3>
+<p><code>MatrixMode(w, s)</code> changes the matrix mode to <code>s</code> on 3D
+window <code>w</code>. The string <code>s</code> must be either
+<code>&ldquo;projection&rdquo;</code> or
+<code>&ldquo;modelview&rdquo;</code>; otherwise
+this procedure fails. The display list element is returned.</p>
+</div>
+<div class="entry" id="MultMatrix">
+<h3><span class="sig">MultMatrix(w, L) : record</span><span class="what">multiply transformation matrix</span></h3>
+<h3><span class="sig">MultMatrix(w, model, s) : list</span><span class="what">go to a model&rsquo;s bone</span></h3>
+<p><code>MultMatrix(w, L)</code> multiplies the current transformation matrix
+used in 3D window w by the 4x4 matrix represented as a list of 16
+values L. <code>MultMatrix(w, model, s)</code> goes to the place of the bone
+named <code>s</code> of a model that <code>DrawModel()</code> returned; what is
+drawn next moves with the bone.</p>
+</div>
+<div class="entry" id="NewColor">
+<h3><span class="sig">NewColor(w, s) : integer</span><span class="what">allocate mutable color</span></h3>
+<p><code>NewColor(w,s)</code> allocates an entry in the color map and returns a
+small negative integer for this entry, usable in calls to routines that
+take a color specification, such as <code>Fg()</code>. If <code>s</code> is
+specified, the entry is initialized to the given color.
+<code>NewColor()</code> fails if it cannot allocate an entry.</p>
+</div>
+<div class="entry" id="PaletteChars">
+<h3><span class="sig">PaletteChars(w, s) : string</span><span class="what">pallete characters</span></h3>
+<p><code>PaletteChars(w,s)</code> produces a string containing each of the
+letters in palette <code>s</code>. The palletes
+&ldquo;c1&rdquo; through
+&ldquo;c6&rdquo; define different color
+encodings of images represented as string data; see [Griswold98].</p>
+</div>
+<div class="entry" id="PaletteColor">
+<h3><span class="sig">PaletteColor(w, p, s) : string</span><span class="what">pallete color</span></h3>
+<p><code>PaletteColor(w,s)</code> returns the color of key <code>s</code> in
+palette <code>p</code> in
+<code>&ldquo;</code><code><i>r</i></code><code>,</code><code><i>g</i></code><code>,</code><code><i>b</i></code><code>&rdquo;</code>
+format.</p>
+</div>
+<div class="entry" id="PaletteKey">
+<h3><span class="sig">PaletteKey(w, p, s) : integer</span><span class="what">pallete key</span></h3>
+<p><code>PaletteKey(w,s)</code> returns the key of closest color to <code>s</code>
+in palette <code>p</code>.</p>
+</div>
+<div class="entry" id="Pattern">
+<h3><span class="sig">Pattern(w, s) : w</span><span class="what">define stipple pattern</span></h3>
+<p><code>Pattern(w,s)</code> selects stipple pattern <code>s</code> for use during
+draw and fill operations. <code>s</code> may be either the name of a
+system-dependent pattern or a literal of the form
+<i>width</i>,<i>bits</i>. Patterns are only used when the
+<code>fillstyle</code> attribute is <code>stippled</code> or
+<code>opaquestippled</code>. <code>Pattern()</code> fails if a named pattern
+is not defined. An error occurs if <code>Pattern()</code> is given a
+malformed literal.</p>
+</div>
+<div class="entry" id="Pending">
+<h3><span class="sig">Pending(w, x, ...) : L</span><span class="what">produce event queue</span></h3>
+<p><code>Pending(w)</code> produces the list of events waiting to be read from
+window <code>w</code>. If no events are available, the list is empty (its
+size is 0). <code>Pending(w,x1,...,xn)</code> adds <code>x1</code> through
+<code>xn</code> to the end of <code>w</code>&rsquo;s pending list in
+guaranteed consecutive order.</p>
+</div>
+<div class="entry" id="Pixel">
+<h3><span class="sig">Pixel(w, x:0, y:0, width:0, height:0) : i1...in</span><span class="what">generate window pixels</span></h3>
+<p><code>Pixel(w,x,y,width,height)</code> generates pixel contents from a
+rectangular area within window <code>w</code>. <code>width * height</code>
+results are generated starting from the upper-left corner and advancing
+down to the bottom of each column before the next one is visited.
+&nbsp;Pixels are returned in integer values; ordinary colors are encoded
+nonnegative integers, while mutable colors are negative integers that
+were previously returned by <code>NewColor()</code>. Ordinary colors are
+encoded with the most significant eight bits all zero, the next eight
+bits contain the red component, the next eight bits the green
+component, and the least significant eight bits contain the blue
+component. <code>Pixel()</code> fails if part of the requested rectangle
+extends beyond the canvas.</p>
+</div>
+<div class="entry" id="PopMatrix">
+<h3><span class="sig">PopMatrix(w) : record</span><span class="what">pop the matrix stack</span></h3>
+<p><code>PopMatrix(w)</code> pops the top matrix from either the projection or
+modelview matrix stack on 3D window <code>w</code>, depending on the
+current matrix mode<code>.</code> This procedure fails if there is only one
+matrix on the matrix stack. The display list element is returned.</p>
+</div>
+<div class="entry" id="PushMatrix">
+<h3><span class="sig">PushMatrix(w) : record</span><span class="what">push the matrix stack</span></h3>
+<p><code>PushMatrix(w)</code> pushes a copy of the current matrix onto the
+matrix stack on 3D window <code>w</code>. The current matrix mode
+determines on what stack is pushed. This procedure fails if the stack
+is full. The <code>&ldquo;projection&rdquo;</code>
+stack is of size two; the
+<code>&ldquo;modelview&rdquo;</code> stack is of
+size thirty two. The display list element is returned.</p>
+</div>
+<div class="entry" id="PushRotate">
+<h3><span class="sig">PushRotate(w, a, x, y, z) : record</span><span class="what">push and rotate</span></h3>
+<p><code>PushRotate()</code> is equivalent to <code>PushMatrix()</code> followed by
+<code>Rotate()</code>.</p>
+</div>
+<div class="entry" id="PushScale">
+<h3><span class="sig">PushScale(w, x, y, z) : record</span><span class="what">push and scale</span></h3>
+<p><code>PushScale()</code> is equivalent to <code>PushMatrix()</code> followed
+by <code>Scale()</code>.</p>
+</div>
+<div class="entry" id="PushTranslate">
+<h3><span class="sig">PushTranslate(w, x, y, z) : record</span><span class="what">push and translate</span></h3>
+<p><code>PushTranslate()</code> is equivalent to <code>PushMatrix()</code> followed
+by <code>Translate()</code>.</p>
+</div>
+<div class="entry" id="QueryPointer">
+<h3><span class="sig">QueryPointer(w) : x, y</span><span class="what">produce mouse position</span></h3>
+<p><code>QueryPointer(w)</code> generates the <code>x</code> and <code>y</code>
+coordinates of the mouse relative to window <code>w</code>. If <code>w</code>
+is omitted, <code>QueryPointer()</code> generates the coordinates relative
+to the upper-left corner of the entire screen.</p>
+</div>
+<div class="entry" id="Raise">
+<h3><span class="sig">Raise(w) : window</span><span class="what">raise window</span></h3>
+<p><code>Raise(w)</code> moves window <code>w</code> to the top of the window
+stack, making it entirely visible and possibly obscuring other windows.</p>
+</div>
+<div class="entry" id="ReadImage">
+<h3><span class="sig">ReadImage(w, s, x:0, y:0) : integer</span><span class="what">load image file</span></h3>
+<p><code>ReadImage(w,s,x,y)</code> loads an image from the file named by s into
+window (or texture) w at offset <code>x,y</code>. <code>&nbsp;x</code> and <code>y</code> are
+optional and default to 0,0. GIF, JPG, PNG, and BMP formats are supported,
+along with platform-specific formats. If <code>ReadImage()</code> reads the
+image into <code>w</code>, it returns either an integer 0 indicating no
+errors occurred or a nonzero integer indicating that one or more colors
+required by the image could not be obtained from the window system.
+&nbsp;<code>ReadImage()</code> fails if file <code>s</code> cannot be opened for
+reading or is an invalid file format.</p>
+</div>
+<div class="entry" id="Refresh">
+<h3><span class="sig">Refresh(w) : window</span><span class="what">redraw the window</span></h3>
+<p><code>Refresh(w) </code>redraws the contents of window <code>w</code>. It is
+used mainly when objects have been moved in a 3D scene. The window
+<code>w</code> is returned.</p>
+</div>
+<div class="entry" id="Rotate">
+<h3><span class="sig">Rotate(w, a, x, y, z) : record</span><span class="what">rotate objects</span></h3>
+<p><code>Rotate(w, a, x, y, z,&hellip;)</code> rotates subsequent objects drawn
+on 3D window <code>w</code> by angle <code>a</code> degrees, in the direction
+(<code>x,y,z</code>). The display list element is returned.</p>
+</div>
+<div class="entry" id="Scale">
+<h3><span class="sig">Scale(w, x, y, z) : record</span><span class="what">scale objects</span></h3>
+<p><code>Scale(w, x, y, z,&hellip;)</code> scales subsequent objects drawn on 3D
+window <code>w</code> according to the given coordinates. The display list
+element is returned.</p>
+</div>
+<div class="entry" id="Shading">
+<h3><span class="sig">Shading(w, s, r, color, T) : record?</span><span class="what">set the look of surfaces</span></h3>
+<p><code>Shading(w, s, r, color, T)</code> draws what follows in 3D window <code>w</code>
+with the look <code>s</code>: <code>"default"</code>, <code>"flat"</code>,
+<code>"toon"</code> or <code>"rim"</code>, whose strength is <code>r</code>. The look can also
+be the source of an OpenGL shader, whose settings are in table <code>T</code>. A
+shader that does not compile is run-time error 205, with the message of the
+compiler in <code>&amp;errortext</code>. The display list element is returned.
+An unknown color or a strength out of range makes the call fail; an unknown
+look or a value of the wrong type is a run-time error.</p>
+</div>
+<div class="entry" id="Shadows">
+<h3><span class="sig">Shadows(w, r1:0.7, r2, i) : record?</span><span class="what">cast shadows</span></h3>
+<p><code>Shadows(w, r1, r2, i)</code> lets light <code>i</code> of 3D window <code>w</code>, by
+default the first that can, cast shadows as dark as <code>r1</code> says, from 0 to
+1. With <code>r2</code> only what is within that distance of the point where the
+eye looks casts them. <code>i</code> can be a list of up to four lights. The display list element is returned.
+A number out of range makes the call fail; a value of the wrong type is a
+run-time error.</p>
+</div>
+<div class="entry" id="Skybox">
+<h3><span class="sig">Skybox(w, s1, s2, s3) : record?</span><span class="what">draw a sky</span></h3>
+<p><code>Skybox(w, s1, s2, s3)</code> draws a sky behind all else in 3D window
+<code>w</code>, with color <code>s1</code> overhead, <code>s2</code> at the horizon and
+<code>s3</code> below. With one argument that is the name of an image file or a
+record of <code>Texture()</code>, the picture is drawn all around the scene. The
+display list element is returned.
+An unknown color or an image that cannot be read makes the call fail; a value
+of the wrong type is a run-time error.</p>
+</div>
+<div class="entry" id="Texcoord">
+<h3><span class="sig">Texcoord(w, x, y, ...) : list</span><span class="what">define texture coordinates</span></h3>
+<p><code>Texcoord(W, x<sub>1</sub>,y<sub>1</sub>,</code>
+<code>&hellip;, x<sub>n</sub>, y<sub>n</sub>)</code>
+sets the texture coordinates to
+<code>x<sub>1</sub>, y<sub>1</sub>, &hellip;,</code>
+<code>x<sub>n</sub>, y<sub>n</sub></code> in
+3D window w. Each x, y, pair forms one texture coordinate.
+<code>Texcoord(W, L)</code> sets the texture coordinates to those specified
+in the list <code>L</code>. <code>Texcoord(W, s) </code>sets the texture
+coordinates to those specified by <code>s</code>. The string <code>s</code>
+must be <code>&ldquo;auto&rdquo;</code> otherwise
+the procedure will fail. In all cases the display list element is
+returned.</p>
+</div>
+<div class="entry" id="TextWidth">
+<h3><span class="sig">TextWidth(w, s) : integer</span><span class="what">pixel width of text</span></h3>
+<p><code>TextWidth(w,s)</code> computes the pixel width of string <code>s</code> in
+the font currently defined for window <code>w</code>.</p>
+</div>
+<div class="entry" id="Texture">
+<h3><span class="sig">Texture(w, s) : record</span><span class="what">apply texture</span></h3>
+<p><code>Texture(w, s) </code>specifies a texture image that is applied to
+subsequent objects drawn on 3D window <code>w</code>. The string <code>s</code>
+specifies the texture image as a filename, a string of the form
+<code>width,pallet,data</code> or <code>width,#,data</code>, where pallet is a
+pallet from the Unicon 2D graphics facilities and data is the
+hexadecimal representation of an image. <code>Texture(w1, w2)</code>
+specifies that the contents of 2D or 3D window <code>w2</code> be used as
+a texture image that is applied to subsequent objects on the window
+<code>w1</code>. The display list element is returned.</p>
+</div>
+<div class="entry" id="Translate">
+<h3><span class="sig">Translate(w, x, y, z, ...) : record</span><span class="what">translate object positions</span></h3>
+<p><code>Translate(w, x, y, z,&hellip;)</code> moves objects drawn subsequently
+on 3D window w in the direction (<code>x,y,z</code>). The display list
+element is returned.</p>
+</div>
+<div class="entry" id="Uncouple">
+<h3><span class="sig">Uncouple(w) : window</span><span class="what">release binding</span></h3>
+<p><code>Uncouple(w)</code> releases the binding associated with file
+<code>w</code>. <code>Uncouple()</code> closes the window only if all other
+bindings associated with that window are also closed.</p>
+</div>
+<div class="entry" id="WAttrib">
+<h3><span class="sig">WAttrib(w, s1, ...) : x, ...</span><span class="what">generate or set attributes</span></h3>
+<p><code>WAttrib(w, s1, ...)</code> retrieves and/or sets window and context
+attributes. If called with exactly one attribute, integers are produced
+for integer-value attributes; all other values are represented by
+strings. If called with more than one attribute argument,
+<code>WAttrib()</code> produces one string result per argument, prefixing
+each value by the attribute name and an equals sign (=). If
+<code>xi</code> is a window, subsequent attributes apply to <code>xi</code>.
+&nbsp;<code>WAttrib()</code> fails if an attempt is made to set the attribute
+<code>font</code>, <code>fg</code>, <code>bg</code>, or <code>pattern</code> to a value
+that is not supported. A run-time error occurs for an invalid attribute
+name or invalid value.</p>
+</div>
+<div class="entry" id="WDefault">
+<h3><span class="sig">WDefault(w, program, option) : string</span><span class="what">query user preference</span></h3>
+<p><code>WDefault(w,program,option)</code> returns the value of option for
+program as registered with the X resource manager. In typical use this
+supplies the program with a default value for window attribute option
+from a program.option entry in an .XDefaults file.
+&nbsp;<code>WDefault()</code> fails if no user preference for the specified
+option is available.</p>
+</div>
+<div class="entry" id="WFlush">
+<h3><span class="sig">WFlush(w) : window</span><span class="what">flush window output</span></h3>
+<p><code>WFlush(w)</code> flushes window output on window systems that buffer
+text and graphics output. Window output is automatically flushed
+whenever the program blocks on window input. When this behavior is
+not adequate, a call to <code>WFlush()</code> sends all window output
+immediately, but does not wait for all commands to be received and
+acted upon. <code>WFlush()</code> is a no-op on window systems that do not
+buffer output.</p>
+</div>
+<div class="entry" id="WindowContents">
+<h3><span class="sig">WindowContents(w) : list</span><span class="what">window display list</span></h3>
+<p><code>WindowContents(w)</code> returns a list of display elements, which are
+records or lists. Each element has a function name followed by the
+parameters of the function, or an attribute followed by its value.</p>
+</div>
+<div class="entry" id="WriteImage">
+<h3><span class="sig">WriteImage(w, s, x:0, y:0, width:0, height:0) : window</span><span class="what">save image file</span></h3>
+<p><code>WriteImage(w,s,x,y,width,height)</code> saves an image of dimensions
+width, height from window w at offset <code>x,y</code> to a file named
+<code>s</code>. The default is to write the entire window. The file
+is written according to the filename extension, in either GIF, JPG,
+BMP, PNG, or a platform specific format such as XBM or XPM.
+&nbsp;<code>WriteImage()</code> fails if <code>s</code> cannot be opened for
+writing.</p>
+</div>
+<div class="entry" id="WSection">
+<h3><span class="sig">WSection(w, s) : record</span><span class="what">define window section</span></h3>
+<p><code>WSection(w,s)</code> starts a new window section named <code>s</code> on
+3D window <code>w</code> and returns a display list section marker record.
+During window refreshes if the section marker&rsquo;s
+<code>skip</code> field is 1, the section is skipped. The section name
+<code>s</code> is produced by <code>&amp;pick</code> if a primitive in the block
+is clicked on while attribute
+<code>&ldquo;pick=on&rdquo;</code>.
+<code>WSection(w)</code> marks the end of a preceding section.
+<code>WSection()</code> blocks may be nested.</p>
+</div>
+<div class="entry" id="WSync">
+<h3><span class="sig">WSync(w, s) : w</span><span class="what">synchronize with window system server</span></h3>
+<p><code>WSync(w,s)</code> synchronizes the program with the server attached to
+window <code>w</code> on those window systems that employ a client-server
+model. Output to the window is flushed, and <code>WSync()</code> waits
+for a reply from the server indicating all output has been processed.
+If <code>s</code> is <code>"yes"</code>, all
+events pending on <code>w</code> are discarded. <code>WSync()</code> is a no-op
+on window systems that do not use a client-server model.</p>
+</div>
+<h2 id="pattern-functions">Pattern functions</h2>
+<div class="entry" id="Abort">
+<h3><span class="sig">Abort()</span><span class="what">pattern cancel</span></h3>
+<p><code>Abort()</code> causes an immediate failure of the entire pattern match.<br>
+</p>
+</div>
+<div class="entry" id="Any">
+<h3><span class="sig">Any(c)</span><span class="what">match any</span></h3>
+<p><code>Any(c)</code> matches any single character contained in c appearing
+in the subject string.<br>
+</p>
+</div>
+<div class="entry" id="Arb">
+<h3><span class="sig">Arb()</span><span class="what">arbitrary pattern</span></h3>
+<p><code>Arb()</code> matches zero or more characters in the subject string.<br>
+</p>
+</div>
+<div class="entry" id="Arbno">
+<h3><span class="sig">Arbno(p)</span><span class="what">repetitive arbitrary pattern</span></h3>
+<p><code>Arbno(p)</code> matches repetitive sequences of p in the subject string.<br>
+</p>
+</div>
+<div class="entry" id="Bal">
+<h3><span class="sig">Bal()</span><span class="what">balanced parentheses</span></h3>
+<p><code>Bal()</code> matches the shortest non-null string which parentheses
+are balanced in the subject string.<br>
+</p>
+</div>
+<div class="entry" id="Break">
+<h3><span class="sig">Break(c)</span><span class="what">pattern break</span></h3>
+<p><code>Break(c)</code> matches any characters in the subject string up to
+but not including any of the characters in cset c.<br>
+</p>
+</div>
+<div class="entry" id="Breakx">
+<h3><span class="sig">Breakx(c)</span><span class="what">extended pattern break</span></h3>
+<p><code>Breakx(c)</code> matches any characters up to any of the subject
+characters in c, and 
+will search beyond the break position for a possible larger match.<br>
+</p>
+</div>
+<div class="entry" id="Fail">
+<h3><span class="sig">Fail()</span><span class="what">pattern back</span></h3>
+<p><code>Fail()</code> signals a failure in the current portion of the
+pattern match and sends 
+an instruction to go back and try a different alternative.<br>
+</p>
+</div>
+<div class="entry" id="Fence">
+<h3><span class="sig">Fence()</span><span class="what">pattern fence</span></h3>
+<p><code>Fence()</code> signals a failure in the current portion of the pattern match
+if it is trying to backing up to try other alternatives.<br>
+</p>
+</div>
+<div class="entry" id="Len">
+<h3><span class="sig">Len(i)</span><span class="what">match fixed-length string</span></h3>
+<p><code>Len(i)</code> matches a string of a length of <code>i</code> characters
+in the subject string.
+It fails if <code>i</code> is greater than the number of characters remaining
+in the subject string.<br>
+</p>
+</div>
+<div class="entry" id="NotAny">
+<h3><span class="sig">NotAny(c)</span><span class="what">match anything but</span></h3>
+<p><code>NotAny(c)</code> matches any single character not contained in
+character set <code>c</code> appearing in the subject string.<br>
+</p>
+</div>
+<div class="entry" id="Nspan">
+<h3><span class="sig">Nspan(c)</span><span class="what">optional pattern span</span></h3>
+<p><code>Nspan()</code> matches the longest available sequence of zero or
+more characters from the subject string that are contained in <code>c</code>.  <br>
+</p>
+</div>
+<div class="entry" id="Pos">
+<h3><span class="sig">Pos(i)</span><span class="what">cursor position</span></h3>
+<p><code>Pos(i)</code> sets the cursor or index position of the subject string to
+the position <code>i</code> according the Unicon index system shown below:</p>
+<pre>                   -6  -5  -4  -3  -2  -1  0
+                   | U | n | i | c | o | n |
+                   1   2   3   4   5   6   7</pre>
+</div>
+<div class="entry" id="Rem">
+<h3><span class="sig">Rem()</span><span class="what">remainder pattern</span></h3>
+<p><code>Rem()</code> matches the remainder of the subject string.<br>
+</p>
+</div>
+<div class="entry" id="Span">
+<h3><span class="sig">Span(c)</span><span class="what">pattern span</span></h3>
+<p><code>Span(c)</code> matches one or more characters from the subject string that
+are contained in <code>c</code>.  It must match at least one character.<br>
+</p>
+</div>
+<div class="entry" id="Succeed">
+<h3><span class="sig">Succeed()</span><span class="what">pattern succeeds</span></h3>
+<p><code>Succeed()</code> produces a pattern that, when matched, will cause
+the surrounding pattern match to succeed without further scrutiny.<br>
+</p>
+</div>
+<div class="entry" id="Tab">
+<h3><span class="sig">Tab(n)</span><span class="what">pattern tab</span></h3>
+<p><code>Tab(n)</code> matches any characters from the current cursor or
+index position up to
+the specified position of the subject string.  <code>Tab()</code> uses the
+Unicon index system shown in <code>Pos()</code> and position <code>n</code> must
+be to the right of the current position.<br>
+</p>
+</div>
+<div class="entry" id="Rpos">
+<h3><span class="sig">Rpos(n)</span><span class="what">reverse cursor position</span></h3>
+<p><code>Rpos(n)</code> sets the cursor or index position of the subject string to
+the position <code>n</code> back from the end of the string, equivalent to
+using Unicon&rsquo;s negative indices in <code>Pos()</code>.</p>
+<pre>                   6   5   4   3   2   1   0
+                   | S | N | O | B | O | L |</pre>
+</div>
+<div class="entry" id="Rtab">
+<h3><span class="sig">Rtab(i)</span><span class="what">pattern reverse tab</span></h3>
+<p><code>Rtab(i)</code> matches any characters from the current cursor or
+index position up to 
+the specified position (back from the end) of the subject string,
+equivalent to using a negative index in <code>Tab()</code>.
+Position <code>n</code> must be to the right of the current position.<br>
+</p>
+</div>
+
+</main></body></html>

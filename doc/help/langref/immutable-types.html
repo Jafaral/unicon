@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Immutable Types: Numbers, Strings, Csets, Patterns - Unicon Language Reference</title>
+<link rel="stylesheet" href="../uhelp.css"></head><body>
+<nav class="uhelp-bar"><a class="home" href="../index.html">Unicon Help</a> <a href="../langref/index.html">Language</a> <a href="../builtins.html">Functions</a><form action="/search" method="get"><input type="search" name="q" placeholder="Search"></form></nav>
+<main>
+<p class="crumbs"><a href="index.html">Language Reference</a> | <a href="mutable-types.html">Mutable Types: Containers and Files &rarr;</a></p>
+<h1>Immutable Types: Numbers, Strings, Csets, Patterns</h1>
+<p>Unicon&rsquo;s immutable types are integers, real numbers,
+strings, and csets. Values of these types cannot change. Operators and
+functions on immutable types produce new values rather than modify
+existing ones. The simplest expressions are literal values, which occur
+only for immutable types. A literal value evaluates to itself.</p>
+<h2 id="integer">Integer</h2>
+<p>Integers may have an arbitrary magnitude. Decimal integer
+literals are contiguous sequences of the digits 0 through 9, optionally
+preceded by a + or - sign.  Suffixes K, M, G, T, or P multiply
+a literal by 1024, 1024^2, 1024^3, 1024^4, and
+1024^5, respectively.
+</p>
+<p>Radix integer literals use the format
+<i>radix</i>R<i>digits</i>, where <i>radix</i> is a base in the
+range 2 through 36, and <i>digits</i> consists of one or more
+numerals in the supplied radix. After values 0-9, the letters A-Z are
+used for values 10-35. Radix literals are case insensitive, unlike the
+rest of the language, so the R may be upper or lower case, as may the
+following alphabetic digits.</p>
+<h2 id="large-integers">Large Integers</h2>
+<p>Unicon automatically converts an integer value into a &ldquo;large
+integer&rdquo; value when its magnitude exceeds the limits of the
+underlying hardware&rsquo;s native integer representation. Large integers
+are interchangeable with native integers in most circumstances, but
+there are a few places where only a native integer (here denoted by
+<code>i</code>, <code>j</code> and <code>k</code>) is acceptable.</p>
+<dl>
+<dt>&ndash;</dt><dd> <code>i to j by k</code> and, by implication, <code>!i</code>
+</dd>
+<dt>&ndash;</dt><dd> <code>seq(i,j)</code>
+</dd>
+<dt>&ndash;</dt><dd> Assignment to integer valued keywords
+</dd>
+<dt>&ndash;</dt><dd> <i>expr</i>&nbsp;<code>\</code>&nbsp;<code>i</code>
+</dd>
+<dt>&ndash;</dt><dd> <code>exit(i)</code><br>
+
+  A number of other standard functions will cause a runtime error &mdash;
+  or fail, depending on the value of <code>&amp;error</code> &mdash; if given a
+  large integer as a parameter (for example, <code>delay</code> or the
+  second parameter of <code>get</code>), but it is difficult to envisage a
+  situation where a large integer value makes sense in most of these
+  contexts. Perhaps, as the capabilities of computers increase, this
+  view will come to be seen as a failure of imagination.
+</dd>
+</dl>
+<p>The penalty paid for supporting large integers if they are not used is
+very small so, although the support for large integers can be removed
+via a build option, almost all implementations provide it (and it is
+enabled by default).
+</p>
+<p>Note that large integer literals in a program are converted to actual
+large integers when evaluated during program execution. Consequently,
+such literals should not be placed in loops or other places in which
+they are evaluated frequently.  Arithmetic operations on native
+integers are considerably faster than using large integers so, if they
+can avoided without major effort, it is probably worth doing so.</p>
+<h2 id="real">Real</h2>
+<p>Reals are double-precision floating-point values.
+Real decimal literals are contiguous sequences of the digits 0 through
+9, with a decimal point (a period) somewhere within or at either end of
+the digits. Real exponent literals use the format
+<i>number</i>E<i>integer</i>; E may be upper or lower case.
+Note that the integer must be a decimal integer (including the optional
++ or - sign); Radix integer literals are not supported in an exponent.</p>
+<h2 id="string">String</h2>
+<p>Strings are sequences of 0 or more characters, where a
+character is a value with a platform-dependent size and symbolic
+representation. On platforms with multi-byte character sets, multiple
+Icon characters represent a single symbol using a platform-dependent
+encoding.
+String literals consist of 0 or more characters enclosed in double
+quotes. A string literal may include escape sequences that use multiple
+characters to encode special characters. The escape sequences are given
+in Table A-1. Incomplete string literals may
+be continued on the next line if the last character on a line is an
+underscore (_). In that case, the underscore, the newline, and any
+whitespace at the beginning of the next line are not part of the string
+literal.</p>
+<div class="center"><p>Table A-1
+</p>
+<p>Escape Codes and Characters</p>
+</div>
+<div class="center"><table class="tex">
+<tr><td>Code</td><td>Character</td><td>Code</td><td>Character</td><td>Code</td><td>Character</td><td>Code</td><td>Character</td></tr>
+<tr><td>&nbsp;&nbsp;\b</td><td>backspace</td><td>&nbsp;&nbsp;\d</td><td>delete</td><td>&nbsp;&nbsp;\e</td><td>escape</td><td>&nbsp;&nbsp;\f</td><td>form feed</td></tr>
+<tr><td>&nbsp;&nbsp;\l</td><td>line feed</td><td>&nbsp;&nbsp;\n</td><td>newline</td><td>&nbsp;&nbsp;\r</td><td>carriage return</td><td>&nbsp;&nbsp;\t</td><td>tab</td></tr>
+<tr><td>&nbsp;&nbsp;\v</td><td>vertical tab</td><td>&nbsp;\&rsquo;</td><td>quote</td><td>&nbsp;&nbsp;\"</td><td>double quote</td><td>&nbsp;&nbsp;\\</td><td>backslash</td></tr>
+<tr><td>&nbsp;\<i>ooo</i></td><td>octal</td><td>&nbsp;\x<i>hh</i></td><td>hexadecimal</td><td>&nbsp;\^<i>x</i></td><td>Control-<i>x</i></td><td>&nbsp;</td><td>&nbsp;</td></tr>
+</table>
+</div>
+<h2 id="cset">Cset</h2>
+<p>Csets are sets of 0 or more characters. Cset literals
+consist of 0 or more characters enclosed in single quotes. As with
+strings, a cset literal may include escape
+sequences that use multiple characters to encode special characters.</p>
+<h2 id="pattern">Pattern</h2>
+<p>Patterns are an immutable structure type used in
+matching, parsing or categorizing strings.  Pattern literals consist
+of regular expressions enclosed in less than (<i>&lt;</i>) and greater than
+(<i>&gt;</i>) symbols. Within such marks, operators and reserved words do not
+have their normal meaning; instead concatenation becomes the implicit
+operator and a few characters have special interpretations, including
+asterisk, plus, question mark, curly braces, square brackets, and the
+period character.  In addition to pattern literals, patterns may be
+composed using a number of pattern constructor operators and functions.</p>
+
+</main></body></html>
