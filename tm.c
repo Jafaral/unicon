@@ -20,11 +20,15 @@ int main(int argc, char **argv)
    PROCESS_MEMORY_COUNTERS pmc;
    LARGE_INTEGER a, b, f;
    DWORD st = 0;
-   char cmd[8192] = "";
+   char cmd[8192] = "", *p;
    int i;
 
    if (argc < 4)
       return 2;
+   /* Unicon finds its program only by a path with backslashes */
+   for (p = argv[3]; *p; p++)
+      if (*p == '/')
+         *p = '\\';
    for (i = 3; i < argc; i++) {
       if (strlen(cmd) + strlen(argv[i]) + 4 > sizeof cmd)
          return 2;
