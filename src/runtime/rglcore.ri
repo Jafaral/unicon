@@ -346,6 +346,7 @@ struct u3db_program {                   /* that lights and colors a draw */
    };
 
 #define U3DB_NSTREAMS 64                /* buffers for one draw each */
+#define U3DB_NHELD 8                    /* and for many draws each */
 
 struct u3db_context {
    struct u3db_program main;            /* the runtime's own */
@@ -385,6 +386,10 @@ struct u3db_context {
    GLuint stream[U3DB_NSTREAMS];        /* in place of it, */
    int apart, nstream;                  /* if set, and the last one used */
    GLuint streamed;                     /* what u3db_stream() wrote to */
+   GLuint heldbuf[U3DB_NHELD];          /* what u3db_hold() writes to, */
+   int nheld;                           /*    and the last one used */
+   char *held;                          /* the vertices there, or NULL */
+   long heldsize;                       /*    in bytes */
    GLuint blanktex;                     /* u3db_blank(), in its share group */
    };
 
@@ -1612,6 +1617,7 @@ void u3db_freecontext(void *bp)
          glDeleteTextures(1, &b->bonetex);
       gl_DeleteBuffers(1, &b->vbo);
       gl_DeleteBuffers(U3DB_NSTREAMS, b->stream);
+      gl_DeleteBuffers(U3DB_NHELD, b->heldbuf);
       if (b->blanktex != 0)
          glDeleteTextures(1, &b->blanktex);
       }
@@ -2291,7 +2297,7 @@ void u3db_drawmesh(void *bp, struct u3d_mesh *m, struct u3d_draw *d)
  * it.  Drivers for the GPUs of phones may handle all of a buffer whenever
  * a part of it is written, which takes them milliseconds.  There each copy
  * is the whole of a small buffer, the one that was used longest ago
- * (b->apart).
+ * (b->apart).  What u3db_hold() has copied is not copied again.
  */
 static long u3db_stream(struct u3db_context *b, void *v, long bytes)
 {
@@ -2300,6 +2306,12 @@ static long u3db_stream(struct u3db_context *b, void *v, long bytes)
 #endif                                  /* MacOS */
    long pos;
 
+   if (b->held != NULL && (char *)v >= b->held &&
+       (char *)v < b->held + b->heldsize) {
+      b->streamed = b->heldbuf[b->nheld];
+      gl_BindBuffer(GL_ARRAY_BUFFER, b->streamed);
+      return (long)((char *)v - b->held);
+      }
    if (b->apart) {
       b->nstream = (b->nstream + 1) % U3DB_NSTREAMS;
       if (b->stream[b->nstream] == 0)
@@ -2344,6 +2356,31 @@ static void u3db_apart(struct u3db_context *b)
 
    b->apart = (e != NULL && strcmp(e, "one") == 0) ? 0 :
               (e != NULL && strcmp(e, "apart") == 0) ? 1 : (U3DB_ES != 0);
+}
+
+/*
+ * u3db_hold() - copy the n vertices v into a buffer at once, for the draws
+ * that follow, each of some of them.  v has to stay where it is, unchanged,
+ * until there are no more of those, which n 0 says: u3db_stream() knows the
+ * vertices by their address.
+ * Each copy takes some drivers for phones as long as a draw does or longer,
+ * and an overlay may have hundreds of small draws in a frame.
+ */
+void u3db_hold(void *bp, struct u3d_vertex *v, long n)
+{
+   struct u3db_context *b = bp;
+
+   b->held = NULL;
+   if (n < 1)
+      return;
+   b->nheld = (b->nheld + 1) % U3DB_NHELD;
+   if (b->heldbuf[b->nheld] == 0)
+      gl_GenBuffers(1, &b->heldbuf[b->nheld]);
+   gl_BindBuffer(GL_ARRAY_BUFFER, b->heldbuf[b->nheld]);
+   gl_BufferData(GL_ARRAY_BUFFER, (ptrdiff_t)n * sizeof(struct u3d_vertex),
+                 v, GL_STREAM_DRAW);
+   b->held = (char *)v;
+   b->heldsize = n * sizeof(struct u3d_vertex);
 }
 
 /*

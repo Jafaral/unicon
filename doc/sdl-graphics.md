@@ -116,7 +116,9 @@ makes its OpenGL contexts with EGL. What is drawn is the same;
 With OpenGL ES the vertices of each draw go into a small buffer of their
 own, as some drivers for phones take milliseconds for each write to a large
 one. Elsewhere all draws share one buffer. `UNICON_3DSTREAM=apart` or `one`
-in the environment chooses the way for the frames drawn from then on.
+in the environment chooses the way for the frames drawn from then on. Either
+way the vertices of a frame's see-through draws are written together, into a
+buffer of their own, and so are those of its overlay.
 
 ## Linux
 
