@@ -1,0 +1,264 @@
+# Time Unicon of November 1, 2026 against master of December 31, 2026 on
+# every platform.  A job builds both on one machine and lets them take
+# turns, so only the ratio of the two times is of use: the machines of two
+# jobs differ.
+name: Speed since November 1
+
+on:
+  push:
+    branches: [speed-ci]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: speed-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  OLD: f04ff11dbb1d1c6a5845436226abd99e2a1c50a4
+  NEW: 43265261038397db5402f3cea76d16e321802686
+  RTT_JOBS: "8"
+
+jobs:
+  Unix:
+    name: ${{ matrix.cfg.name }}
+    runs-on: ${{ matrix.cfg.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        cfg:
+        -  { os: ubuntu-24.04,     name: Linux x86-64 gcc,   cc: gcc }
+        -  { os: ubuntu-24.04,     name: Linux x86-64 clang, cc: clang }
+        -  { os: ubuntu-24.04-arm, name: Linux arm64 gcc,    cc: gcc }
+        -  { os: macos-15-intel,   name: macOS Intel,        cc: clang }
+        -  { os: macos-latest,     name: macOS arm64,        cc: clang }
+    env:
+      CC: ${{ matrix.cfg.cc }}
+    steps:
+    - uses: actions/checkout@v6
+    - uses: actions/checkout@v6
+      with: { repository: uniconproject/unicon, ref: '${{ env.OLD }}', path: old }
+    - uses: actions/checkout@v6
+      with: { repository: uniconproject/unicon, ref: '${{ env.NEW }}', path: new }
+    - name: Build November 1
+      run: sh build.sh old
+    - name: Build master
+      run: sh build.sh new
+    - name: Time them
+      run: sh run.sh old new results
+    - uses: actions/upload-artifact@v6
+      if: always()
+      with:
+        name: speed ${{ matrix.cfg.name }}
+        path: results/*.txt
+
+  Windows:
+    name: Windows x86-64
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      CC: gcc
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+    - uses: msys2/setup-msys2@v2
+      with:
+        msystem: UCRT64
+        update: true
+        install: >-
+          mingw-w64-ucrt-x86_64-gcc
+          mingw-w64-ucrt-x86_64-diffutils
+          mingw-w64-ucrt-x86_64-openssl
+          make
+          git
+    - run: git config --global core.autocrlf input
+      shell: bash
+    - uses: actions/checkout@v6
+    - uses: actions/checkout@v6
+      with: { repository: uniconproject/unicon, ref: '${{ env.OLD }}', path: old }
+    - uses: actions/checkout@v6
+      with: { repository: uniconproject/unicon, ref: '${{ env.NEW }}', path: new }
+    - name: Build November 1
+      run: sh build.sh old
+    - name: Build master
+      run: sh build.sh new
+    - name: Time them
+      run: sh run.sh old new results
+    - uses: actions/upload-artifact@v6
+      if: always()
+      with:
+        name: speed Windows x86-64
+        path: results/*.txt
+
+  # Alpine has musl, and x86 is the one 32-bit platform that runs on the
+  # processor itself.
+  Alpine:
+    name: Alpine ${{ matrix.arch }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86, x86_64]
+    steps:
+    - uses: jirutka/setup-alpine@ae3b3ddba35054804fc4a3507b519fa7e8152050
+      with:
+        arch: ${{ matrix.arch }}
+        branch: v3.20
+        packages: build-base diffutils openssl-dev
+    - uses: actions/checkout@v6
+    - uses: actions/checkout@v6
+      with: { repository: uniconproject/unicon, ref: '${{ env.OLD }}', path: old }
+    - uses: actions/checkout@v6
+      with: { repository: uniconproject/unicon, ref: '${{ env.NEW }}', path: new }
+    - name: Build November 1
+      shell: alpine.sh {0}
+      run: sh build.sh old
+    - name: Build master
+      shell: alpine.sh {0}
+      run: sh build.sh new
+    - name: Time them
+      shell: alpine.sh {0}
+      run: sh run.sh old new results
+    - uses: actions/upload-artifact@v6
+      if: always()
+      with:
+        name: speed Alpine ${{ matrix.arch }}
+        path: results/*.txt
+
+  # Termux on Android's C library, without an Android device.
+  Android:
+    name: Android ${{ matrix.cfg.arch }}
+    runs-on: ${{ matrix.cfg.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        cfg:
+        -  { arch: x86_64,  os: ubuntu-24.04,     docker_opt: '' }
+        # ARM containers may need personality(), which Docker's default
+        # seccomp profile refuses.
+        -  { arch: aarch64, os: ubuntu-24.04-arm, docker_opt: '--privileged' }
+    steps:
+    - uses: actions/checkout@v6
+    - uses: actions/checkout@v6
+      with: { repository: uniconproject/unicon, ref: '${{ env.OLD }}', path: old }
+    - uses: actions/checkout@v6
+      with: { repository: uniconproject/unicon, ref: '${{ env.NEW }}', path: new }
+    - name: Start Termux
+      run: |
+        chmod -R a+rwX "$GITHUB_WORKSPACE"
+        docker run -d --name termux ${{ matrix.cfg.docker_opt }} \
+          -v "$GITHUB_WORKSPACE:/work" \
+          termux/termux-docker:${{ matrix.cfg.arch }} sleep infinity
+        echo 'termux() { docker exec -u system termux login -c "umask 022; cd /work && $*"; }' > "$RUNNER_TEMP/termux.sh"
+        . "$RUNNER_TEMP/termux.sh"
+        termux 'export DEBIAN_FRONTEND=noninteractive;
+          apt-get update &&
+          apt-get -y -o Dpkg::Options::=--force-confnew full-upgrade &&
+          apt-get -y install clang make diffutils git zlib openssl libandroid-glob &&
+          git config --global --add safe.directory "*"'
+    - name: Build November 1
+      run: |
+        . "$RUNNER_TEMP/termux.sh"
+        termux "CC=clang sh build.sh old"
+    - name: Build master
+      run: |
+        . "$RUNNER_TEMP/termux.sh"
+        termux "CC=clang sh build.sh new"
+    - name: Time them
+      run: |
+        . "$RUNNER_TEMP/termux.sh"
+        termux "CC=clang sh run.sh old new results"
+    - uses: actions/upload-artifact@v6
+      if: always()
+      with:
+        name: speed Android ${{ matrix.cfg.arch }}
+        path: results/*.txt
+
+  FreeBSD:
+    name: FreeBSD x86-64
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+    - uses: actions/checkout@v6
+    - uses: actions/checkout@v6
+      with: { repository: uniconproject/unicon, ref: '${{ env.OLD }}', path: old }
+    - uses: actions/checkout@v6
+      with: { repository: uniconproject/unicon, ref: '${{ env.NEW }}', path: new }
+    - uses: vmactions/freebsd-vm@v1.6.0
+      with:
+        release: "15.1"
+        usesh: true
+        prepare: pkg install -y -f autoconf gmake git openssl
+    - name: Build November 1
+      shell: freebsd {0}
+      run: |
+        set -e
+        cd $GITHUB_WORKSPACE
+        git config --global --add safe.directory "*"
+        CC=clang MAKE=gmake sh build.sh old
+    - name: Build master
+      shell: freebsd {0}
+      run: |
+        set -e
+        cd $GITHUB_WORKSPACE
+        git config --global --add safe.directory "*"
+        CC=clang MAKE=gmake sh build.sh new
+    - name: Time them
+      shell: freebsd {0}
+      run: |
+        set -e
+        cd $GITHUB_WORKSPACE
+        git config --global --add safe.directory "*"
+        CC=clang MAKE=gmake sh run.sh old new results
+
+  Haiku:
+    name: Haiku x86-64
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+    - uses: actions/checkout@v6
+    - uses: actions/checkout@v6
+      with: { repository: uniconproject/unicon, ref: '${{ env.OLD }}', path: old }
+    - uses: actions/checkout@v6
+      with: { repository: uniconproject/unicon, ref: '${{ env.NEW }}', path: new }
+    - uses: vmactions/haiku-vm@v1.1.6
+      with:
+        release: r1beta6
+        prepare: |
+          pkgman refresh
+          pkgman install -y cmd:gcc cmd:make cmd:autoconf cmd:git cmd:diff cmd:awk devel:libz devel:libssl devel:libcrypto
+    - name: Build November 1
+      shell: haiku {0}
+      run: |
+        set -e
+        # GITHUB_WORKSPACE is not set in the Haiku shell.
+        root=$HOME/work
+        [ -d "$root" ] || root=/boot/home/runner/work
+        cd "$(dirname "$(ls "$root"/*/*/build.sh)")"
+        git config --global --add safe.directory "*"
+        CC=gcc sh build.sh old
+    - name: Build master
+      shell: haiku {0}
+      run: |
+        set -e
+        # GITHUB_WORKSPACE is not set in the Haiku shell.
+        root=$HOME/work
+        [ -d "$root" ] || root=/boot/home/runner/work
+        cd "$(dirname "$(ls "$root"/*/*/build.sh)")"
+        git config --global --add safe.directory "*"
+        CC=gcc sh build.sh new
+    - name: Time them
+      shell: haiku {0}
+      run: |
+        set -e
+        # GITHUB_WORKSPACE is not set in the Haiku shell.
+        root=$HOME/work
+        [ -d "$root" ] || root=/boot/home/runner/work
+        cd "$(dirname "$(ls "$root"/*/*/build.sh)")"
+        git config --global --add safe.directory "*"
+        CC=gcc sh run.sh old new results

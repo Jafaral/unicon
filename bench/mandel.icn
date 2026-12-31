@@ -1,0 +1,25 @@
+# mandel: floating point arithmetic (Mandelbrot set membership)
+procedure main(args)
+   local size, maxit, inside, total, x, y, cr, ci, zr, zi, t, it
+   size := integer(args[1]) | 300
+   maxit := 50
+   inside := 0
+   total := 0
+   every y := 0 to size - 1 do {
+      ci := 2.0 * y / size - 1.0
+      every x := 0 to size - 1 do {
+         cr := 2.0 * x / size - 1.5
+         zr := zi := 0.0
+         it := 0
+         while it < maxit & zr * zr + zi * zi <= 4.0 do {
+            t := zr * zr - zi * zi + cr
+            zi := 2.0 * zr * zi + ci
+            zr := t
+            it +:= 1
+            }
+         total +:= it
+         if it = maxit then inside +:= 1
+         }
+      }
+   write("inside: ", inside, " iterations: ", total)
+end

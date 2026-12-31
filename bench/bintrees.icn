@@ -1,0 +1,27 @@
+# bintrees: allocation and garbage collection with records
+# (after the "binary-trees" benchmark)
+record node(left, right)
+
+procedure make(d)
+   if d = 0 then return node()
+   return node(make(d - 1), make(d - 1))
+end
+
+procedure check(t)
+   if /t.left then return 1
+   return 1 + check(t.left) + check(t.right)
+end
+
+procedure main(args)
+   local maxd, long, d, iters, c, i
+   maxd := integer(args[1]) | 15
+   write("stretch tree of depth ", maxd + 1, " check: ", check(make(maxd + 1)))
+   long := make(maxd)
+   every d := 4 to maxd by 2 do {
+      iters := 2 ^ (maxd - d + 4)
+      c := 0
+      every 1 to iters do c +:= check(make(d))
+      write(iters, " trees of depth ", d, " check: ", c)
+      }
+   write("long lived tree of depth ", maxd, " check: ", check(long))
+end

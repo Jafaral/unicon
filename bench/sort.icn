@@ -1,0 +1,33 @@
+# sort: sorting lists of integers and strings, and sortf on records
+record pt(x, y)
+global seed
+
+procedure rand()
+   seed := (seed * 1103515245 + 12345) % 2147483648
+   return seed
+end
+
+procedure main(args)
+   local n, L, S, R, i, c
+   n := integer(args[1]) | 500000
+   seed := 99
+
+   L := []
+   every 1 to n do put(L, rand() % 1000000)
+   L := sort(L)
+   c := 0
+   every i := 1 to *L by 1000 do c +:= L[i]
+   write("int sort sample sum: ", c)
+
+   S := []
+   every 1 to n / 2 do put(S, "k" || (rand() % 1000000))
+   S := sort(S)
+   write("string sort first: ", S[1], " last: ", S[-1])
+
+   R := []
+   every 1 to n / 2 do put(R, pt(rand() % 1000, rand() % 1000))
+   R := sortf(R, 2)
+   c := 0
+   every i := 1 to *R by 1000 do c +:= R[i].y
+   write("sortf sample sum: ", c)
+end
