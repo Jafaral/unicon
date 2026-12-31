@@ -465,9 +465,6 @@ sides of the view before they are drawn. The vertices of each
 draw that is not cached go into a small buffer of their own, as
 some drivers for phones take long for each write to a large one;
 ``UNICON_3DSTREAM=one`` or ``apart`` in the environment chooses.
-With either, the vertices of a frame's see-through draws are
-copied at once into a buffer of their own, and so are those of
-its overlay.
 The pixels of a canvas go to and from the GPU in the formats that OpenGL
 ES has (:ref:`section 8.2 <sec-sdl>`). And the values that the
 declarations of a program's shader give its uniforms are set by
@@ -476,8 +473,10 @@ the backend (:ref:`section 7.16 <sec-shaders>`).
 Each context gets a shader program for what is lit and
 textured, and once they are used one each for particles, the sky
 and effects; one stream
-buffer for vertices that are drawn once, and the vertex buffers
-of its cached meshes. A core profile draws nothing without a
+buffer for vertices that are drawn once; a few that take turns, a
+frame each, for those of the overlay and of see-through polygons,
+lines and points, which are copied all together; and the vertex
+buffers of its cached meshes. A core profile draws nothing without a
 vertex array object, and vertex array objects are never shared
 between OpenGL contexts. So each OpenGL context binds one
 vertex array object for good, and the vertex layout is given at
@@ -1506,9 +1505,9 @@ perspective from where the spot is, along its direction, a
 little wider than its cone. Before the frame is drawn, the
 display list is walked once more for each map, as seen from its
 light, drawing only depths into the map; the frame then looks
-up, at every pixel and for each of those lights, whether the map
-holds something nearer the light, over the 3 by 3 texels around
-it for softer edges. The lights' views take in a box around
+up, at every pixel and for each of those lights, how much of a
+square of 3 by 3 texels around it the light reaches, so that the
+edges are soft. The lights' views take in a box around
 everything the last redraw drew, kept in scene coordinates so
 that moving the eye does not change it, with a little room for
 what moves, or around the point the eye looks at if ``size`` is
