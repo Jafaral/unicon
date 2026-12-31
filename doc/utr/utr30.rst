@@ -465,9 +465,6 @@ sides of the view before they are drawn. The vertices of each
 draw that is not cached go into a small buffer of their own, as
 some drivers for phones take long for each write to a large one;
 ``UNICON_3DSTREAM=one`` or ``apart`` in the environment chooses.
-With either, the vertices of a frame's see-through draws are
-copied at once into a buffer of their own, and so are those of
-its overlay.
 The pixels of a canvas go to and from the GPU in the formats that OpenGL
 ES has (:ref:`section 8.2 <sec-sdl>`). And the values that the
 declarations of a program's shader give its uniforms are set by
