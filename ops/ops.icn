@@ -112,6 +112,18 @@ procedure sockping(n)
 end
 procedure delay1(n); every 1 to n do delay(1); return; end
 procedure udps(n); local f; f := open("127.0.0.1:29999", "nu") | fail; every 1 to n do writes(f, "x"); close(f); return; end
+procedure udpo(n); every 1 to n do close(open("127.0.0.1:29999", "nu")); return; end
+procedure tcpl(n); every 1 to n do close(open("127.0.0.1:" || 20000 + ?10000, "nl")); return; end
+procedure tcpo(n)
+   local l, t, port
+   port := 20000 + ?10000
+   l := open("127.0.0.1:" || port, "nl") | fail
+   every 1 to n do close(open("127.0.0.1:" || port, "n", 5000) | break)
+   close(l)
+   return
+end
+procedure wlineb(n); local f; f := open(scratch, "wu") | fail; every 1 to n do write(f, "hello, world"); close(f); return; end
+procedure wblockb(n); local f, s; s := repl("x", 65536); f := open(scratch, "wu") | fail; every 1 to n do { writes(f, s); if ?100 = 1 then seek(f, 1) }; close(f); return; end
 procedure img(n); local L; L := [1, "a", 2.5]; every 1 to n do image(L); return; end
 
 procedure main(av)
@@ -145,7 +157,10 @@ procedure main(av)
    bench("thread", thr); bench("threads4", thr4); bench("lock", lockun)
    bench("critical", crit); bench("mutexlist", mutlist); bench("condvar", cvping)
    bench("coswitch", coact); bench("cocreate", cocreate)
-   bench("socket", sockping); bench("udpsend", udps); bench("delay1", delay1)
+   bench("socket", sockping, 2000); bench("udpsend", udps, 5000)
+   bench("udpopen", udpo); bench("tcplisten", tcpl); bench("tcpopen", tcpo, 50)
+   bench("write64kbin", wblockb); bench("writelinebin", wlineb)
+   bench("delay1", delay1)
    # the same again in a program that has had threads
    every i := 1 to 2 do wait(thread nothing())
    bench("t.loop", loop); bench("t.call", call); bench("t.clock", clock)
