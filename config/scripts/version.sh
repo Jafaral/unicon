@@ -1,7 +1,7 @@
 #!/bin/sh
 
-UNICON_VERSION=13.3
-UNICON_VERSION_DATE="December 22, 2020"
+UNICON_VERSION=14.0
+UNICON_VERSION_DATE="January 1, 2027"
 
 # Interested in version only
 if [ "x$1" = "xversion"  ]; then

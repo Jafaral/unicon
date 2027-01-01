@@ -17,8 +17,8 @@
 # make rpmbin. The two packages conflict.
 #
 # CI sets UNICON_PKG_REV (run number, dot, short sha). pkg versions sort
-# "pre" below the release and compare every component, so 13.3~prerelease
-# becomes 13.3.pre and the run number is appended: 13.3.pre.1234. The
+# "pre" below the release and compare every component, so 14.0~prerelease
+# becomes 14.0.pre and the run number is appended: 14.0.pre.1234. The
 # sha does not go in the version (pkg would compare its letters); it is
 # kept as the repo_rev annotation.
 #
@@ -78,7 +78,7 @@ mkvar() {
   printf 'print-%%:\n\t@echo $($*)\n' | gmake -s -f Makefile -f - "print-$1"
 }
 
-# 13.3 + ~prerelease -> 13.3.pre; ~rc1 -> 13.3.rc1; no suffix -> 13.3.
+# 14.0 + ~prerelease -> 14.0.pre; ~rc1 -> 14.0.rc1; no suffix -> 14.0.
 version=$(mkvar VV)
 suffix=$(mkvar VSUFFIX)
 suffix=${suffix#\~}

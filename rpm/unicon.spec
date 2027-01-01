@@ -1,9 +1,9 @@
 # make rpmbin passes --define "ver <version>" and --define "tarball <filename>".
-# ver defaults to the same 13.3~prerelease string the Debian changelog and
+# ver defaults to the same 14.0~prerelease string the Debian changelog and
 # Makefile VSUFFIX use. CI appends +git<run>.<sha> so each master build sorts
 # newer than the last. The dist tarball name does not include that suffix;
 # tarball names the file make dist copied into SOURCES.
-%{!?ver: %define ver 13.3~prerelease}
+%{!?ver: %define ver 14.0~prerelease}
 %{!?tarball: %define tarball unicon_%{ver}.tar.gz}
 # make rpmbin sets with_graphics to 0 for a --disable-graphics build.
 %{!?with_graphics: %define with_graphics 1}

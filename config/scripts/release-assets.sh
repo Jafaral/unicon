@@ -8,7 +8,7 @@
 # directory per downloaded package artifact (deb-*, rpm-*, arch-*, win-*,
 # freebsd-*), as actions/download-artifact writes them; it may be empty.
 #
-# The tarball keeps its make dist name, with "~" (as in 13.3~rc1) turned
+# The tarball keeps its make dist name, with "~" (as in 14.0~rc1) turned
 # into "-": GitHub rewrites unusual characters in asset names. Next to it
 # goes <tarball>.sha256, the file a port or recipe pins.
 #

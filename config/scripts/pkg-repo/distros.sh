@@ -13,13 +13,13 @@ source_arch_preference="amd64 arm64"
 #   dev     master snapshots
 #   rc      release candidates
 #   stable  latest official release
-#   13.3    the minor release we publish. Older minors are not built.
-# There is no major-only component (no "13").
+#   14.0    the minor release we publish. Older minors are not built.
+# There is no major-only component (no "14").
 # "release" is not itself a component. Publishing a release copies the
-# packages into every name in release_components (13.3 and stable).
+# packages into every name in release_components (14.0 and stable).
 # Add the next minor here when it exists, then re-run init-local-repos.sh.
-channels="dev rc stable 13.3"
-release_components="13.3 stable"
+channels="dev rc stable 14.0"
+release_components="14.0 stable"
 
 # Public ids of the key already used by "make debin" (SIGNKEYID in the Makefile).
 signkey="A90FC36D9429409798E9C2D874DEED43AB194DBF"

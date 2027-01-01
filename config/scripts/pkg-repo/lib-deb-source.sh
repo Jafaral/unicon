@@ -3,7 +3,7 @@
 # Each CI job runs "make dist" on its own runner, so the orig tarball bytes
 # differ (timestamps) even when the tree is the same commit. reprepro stores
 # one pool path per upstream version, for example
-# pool/.../unicon_13.3~prerelease+git1.abc.orig.tar.gz. Publishing a second
+# pool/.../unicon_14.0~prerelease+git1.abc.orig.tar.gz. Publishing a second
 # suite then fails with "Already existing files ... md5 expected ... got ...".
 #
 # The debian revision is per suite (1~deb13u1, 1~ubuntu24.04.1, ...), so each

@@ -2,7 +2,7 @@
 # Publish Unicon rpms into the local createrepo trees.
 #
 # Layout (graphics; nographics is the same under unicon-nographics/):
-#   rpm.unicon.org/unicon/<dev|rc|stable|13.3>/<fedora|rocky>/<version>/<arch>/
+#   rpm.unicon.org/unicon/<dev|rc|stable|14.0>/<fedora|rocky>/<version>/<arch>/
 #   rpm.unicon.org/unicon/<channel>/<family>/<version>/SRPMS/
 #
 # rpm --addsign signs the packages. createrepo_c rebuilds the index, then
@@ -160,7 +160,7 @@ commands:
    push [sync]           rsync rpm.unicon.org to RPM_REMOTE (default: dry-run)
    pull [sync]
 
-channel is dev, rc, stable, 13.3, or release.
+channel is dev, rc, stable, 14.0, or release.
 "release" publishes into the series and stable. See unicon_debrepo.sh.
 
 examples:

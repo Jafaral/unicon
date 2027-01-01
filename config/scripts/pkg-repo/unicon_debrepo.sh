@@ -3,8 +3,8 @@
 #
 # Graphics and the --disable-graphics build are separate repositories so apt
 # does not treat the nographics package as a newer unicon. Components follow
-# Components: dev, rc, stable, and 13.3. Older minors are not built.
-# "release" publishes into release_components (13.3 and stable).
+# Components: dev, rc, stable, and 14.0. Older minors are not built.
+# "release" publishes into release_components (14.0 and stable).
 #
 #   dev      master snapshots (Binary Packages on master)
 #   rc       release-candidate tags
@@ -257,7 +257,7 @@ commands:
    push [sync]           rsync deb.unicon.org to DEB_REMOTE (default: dry-run)
    pull [sync]           rsync DEB_REMOTE down (default: dry-run)
 
-channel is dev, rc, stable, 13.3, or release.
+channel is dev, rc, stable, 14.0, or release.
 "release" publishes into: ${release_components}
 Omit it on rsp/publish/sign to use the channel file from CI
 (master -> dev, tags containing rc -> rc, other tags -> release).
@@ -272,10 +272,10 @@ the graphics build of the same commit, so they must not share a component.
 examples:
    $0 rsp dev
    $0 rsp release
-   $0 publish 13.3
-   $0 list bookworm 13.3
-   $0 remove dev 13.3~prerelease+git12
-   $0 remove dev 13.3~prerelease+git12 do
+   $0 publish 14.0
+   $0 list bookworm 14.0
+   $0 remove dev 14.0~prerelease+git12
+   $0 remove dev 14.0~prerelease+git12 do
    $0 push
    $0 push sync
    $0 check

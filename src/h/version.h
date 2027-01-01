@@ -19,12 +19,12 @@
 #ifdef UNICON_VERSION
    #define VersionNumber UNICON_VERSION
 #else
-   #define VersionNumber "13.2"
+   #define VersionNumber "14.0"
 #endif
 #ifdef UNICON_VERSION_DATE
    #define VersionDate UNICON_VERSION_DATE
 #else
-   #define VersionDate "October 15, 2020"
+   #define VersionDate "January 1, 2027"
 #endif
 
 /*

@@ -16,7 +16,7 @@
 # Only the dev component is published, and nothing is signed. apt is
 # expected to use Trusted: yes, dnf gpgcheck=0, pacman SigLevel = Never,
 # pkg signature_type: "none".
-# Signed rc/stable/13.3 repositories are a separate, later step.
+# Signed rc/stable/14.0 repositories are a separate, later step.
 
 set -euo pipefail
 

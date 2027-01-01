@@ -21,7 +21,7 @@ DEB_REPO_NOGRAPHICS="$DEB_BASE/unicon-nographics"
 PKGS_DIR="$UNIC_ROOT/pkgs"
 GH_REPO="${GH_REPO:-uniconproject/unicon}"
 
-# dev, rc, stable, a minor series such as 13.3, or "release".
+# dev, rc, stable, a minor series such as 14.0, or "release".
 # "release" expands to $release_components; it is not a repo component.
 is_channel() {
    case "$1" in
@@ -34,7 +34,7 @@ channel_ok() {
    if is_channel "${1:-}"; then
       return 0
    fi
-   echo "channel must be dev, rc, stable, release, or a minor series like 13.3 (got ${1:-empty})" >&2
+   echo "channel must be dev, rc, stable, release, or a minor series like 14.0 (got ${1:-empty})" >&2
    return 1
 }
 
