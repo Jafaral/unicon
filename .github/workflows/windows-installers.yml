@@ -1,0 +1,97 @@
+# The Windows job of packages.yml alone.
+name: Windows installers
+
+on:
+  push:
+    branches: [windows-installers-ci]
+
+permissions:
+  contents: read
+
+env:
+  RTT_JOBS: "16"
+
+jobs:
+  Windows:
+    runs-on: ${{ matrix.cfg.os }}
+    name: ${{ matrix.cfg.name }}
+    timeout-minutes: 120
+    strategy:
+      matrix:
+        cfg:
+        -  { os: windows-2022,  name: 'Windows_64-bit',  opt: '' }
+        #-  { os: windows-latest,  name: 'Windows_32-bit', opt: '--build=i686-w64-mingw32 --host=i686-w64-mingw32' }
+
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+    - uses: msys2/setup-msys2@v2
+      with:
+        msystem: UCRT64
+        update: true
+        install: >-
+          mingw-w64-ucrt-x86_64-gcc
+          mingw-w64-ucrt-x86_64-diffutils
+          mingw-w64-ucrt-x86_64-openssl
+          mingw-w64-ucrt-x86_64-libssh
+          mingw-w64-ucrt-x86_64-libpng
+          mingw-w64-ucrt-x86_64-libjpeg-turbo
+          mingw-w64-ucrt-x86_64-libffi
+          mingw-w64-ucrt-x86_64-pkgconf
+          mingw-w64-ucrt-x86_64-sdl3
+          mingw-w64-ucrt-x86_64-opus
+          make
+          git
+
+    - run: git config --global core.autocrlf input
+      shell: bash
+
+    - name: Checkout
+      uses: actions/checkout@v6
+
+    # Two full installers, graphics and no-graphics. Each one is a single
+    # setup program; the deb/rpm package split is not applied here.
+    # msys2 setup is shared. The second configure is a clean rebuild so
+    # --disable-graphics is not mixed with objects from the graphics build.
+    - name: Graphics installer
+      run: |
+        set -e
+        sh configure --enable-uniconx ${{ matrix.cfg.opt }}
+        make -j8
+        make WinInstaller
+        mkdir -p win-pkg
+        cp Output/setup-unicon*.exe win-pkg/
+
+    - name: Check the graphics installer
+      run: sh config/scripts/ci-check-win-installer.sh win-pkg/setup-unicon*.exe graphics
+
+    - name: Publish
+      uses: actions/upload-artifact@v6
+      with:
+        name: win-${{ matrix.cfg.name }}
+        path: win-pkg/setup-unicon*.exe
+        if-no-files-found: warn
+
+    - name: No-graphics installer
+      run: |
+        set -e
+        make distclean
+        rm -f Output/setup-unicon*.exe
+        sh configure --disable-graphics --disable-audio --enable-uniconx ${{ matrix.cfg.opt }}
+        make -j8
+        make WinInstaller
+        mkdir -p win-pkg-nographics
+        cp Output/setup-unicon*.exe win-pkg-nographics/
+
+    - name: Check the no-graphics installer
+      run: sh config/scripts/ci-check-win-installer.sh win-pkg-nographics/setup-unicon*.exe nographics
+
+    - name: Publish no-graphics
+      uses: actions/upload-artifact@v6
+      with:
+        name: win-${{ matrix.cfg.name }}-nographics
+        path: win-pkg-nographics/setup-unicon*.exe
+        if-no-files-found: warn
+
