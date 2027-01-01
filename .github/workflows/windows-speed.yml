@@ -24,8 +24,7 @@ jobs:
       fail-fast: false
       matrix:
         cfg:
-        -  { name: profile-guided,   patches: windows-pgo }
-        -  { name: all three,        patches: windows-file-reads windows-coexpr-create windows-pgo }
+        -  { name: 'profile-guided, short training', patches: windows-pgo }
     env:
       CC: gcc
     defaults:
@@ -61,10 +60,28 @@ jobs:
     - name: Build master
       run: cd old && ./configure --disable-sdl-graphics --enable-ffi && make -j4
     - name: Build the change
-      run: cd new && ./configure --disable-sdl-graphics --enable-ffi --enable-pgo && make -j4
-    - name: The training
-      if: ${{ !cancelled() }}
-      run: ls new/pgo-profile | head -4; ls new/pgo-profile | wc -l; grep -A24 "^Test Suite" new/pgo-profile/train.log || tail -30 new/pgo-profile/train.log
+      run: cd new && ./configure --disable-sdl-graphics --enable-ffi --enable-pgo && make -j4 PGO=
+    - name: Build it instrumented
+      run: |
+        cd new
+        d=$PWD/pgo-profile; mkdir -p $d
+        make -C src/runtime pgo-clean
+        make -C src/runtime interp_all PGO_CFLAGS="-fprofile-generate -fprofile-update=atomic -fprofile-dir=$d" PGO_LDFLAGS=-fprofile-generate
+    - name: Train it
+      run: |
+        cd new
+        for d in general coexpr pattern lib unicon; do
+           s=$(date +%s)
+           timeout 900 make -j1 -C tests/$d Test TEST_JOBS=1 > train.$d.log 2>&1
+           echo "$d: $(grep -c pass train.$d.log) pass, $(grep -c FAIL train.$d.log) fail, $(( $(date +%s) - s )) s"
+           grep FAIL train.$d.log | head -5
+        done
+        ls pgo-profile | head -4; ls pgo-profile | wc -l
+    - name: Build it with the profile
+      run: |
+        cd new
+        make -C src/runtime pgo-clean
+        make -C src/runtime interp_all PGO_CFLAGS="-fprofile-use -fprofile-correction -Wno-missing-profile -fprofile-dir=$PWD/pgo-profile"
     - name: Time them
       run: sh run.sh old new results
     - name: Test the change
