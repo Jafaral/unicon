@@ -1,0 +1,159 @@
+#
+# ops.icn: the time of single operations of the run-time system, in
+# nanoseconds each: the best of several runs of about 1/20 second.
+#
+# usage: ops [name ...]
+#
+global scratch, self, sink, nul, prog
+
+procedure now()
+   local t
+   t := gettimeofday()
+   return t.sec * 1000000 + t.usec
+end
+
+# run p(n) with n big enough, and write the best time of one operation
+procedure bench(name, p, least)
+   local n, t, best, r
+   if *nul > 0 & not member(nul, name) then return
+   n := \least | 1
+   repeat {
+      t := now(); p(n) | { write(name, "\tfails"); return }
+      t := now() - t
+      if t >= 20000 then break
+      n := if t < 2000 then n * 10 else n * 30000 / t + 1
+      }
+   best := real(t) / n
+   every r := 1 to 7 do {
+      t := now(); p(n); t := now() - t
+      best >:= real(t) / n
+      }
+   write(left(name, 16), "\t", best * 1000.0, "\t", n)
+   flush(&output)
+end
+
+procedure loop(n); local i; every i := 1 to n do &null; return; end
+procedure nothing(); return; end
+procedure call(n); every 1 to n do nothing(); return; end
+procedure clock(n); every 1 to n do &clock; return; end
+procedure cputime(n); every 1 to n do &time; return; end
+procedure tod(n); every 1 to n do gettimeofday(); return; end
+procedure mklist(n); every 1 to n do [1, 2, 3]; return; end
+procedure concat(n); local s, i; s := ""; every i := 1 to n do { s ||:= "ab"; if *s > 10000 then s := "" }; return; end
+procedure tab_ins(n); local t, i; t := table(0); every i := 1 to n do t[i] +:= 1; return; end
+procedure r2s(n); local i; every i := 1 to n do string(i + 0.37); return; end
+procedure s2r(n); local i; every i := 1 to n do real("3.1415926"); return; end
+procedure i2s(n); local i; every i := 1 to n do string(i); return; end
+procedure sincos(n); local i; every i := 1 to n do sin(0.001 * i) + exp(0.5); return; end
+procedure power(n); local i; every i := 1 to n do 1.0001 ^ 1.5; return; end
+procedure rand(n); every 1 to n do ?100; return; end
+procedure biglist(n); every 1 to n do list(100000, 0); return; end
+procedure bigstr(n); every 1 to n do repl("a", 1000000); return; end
+procedure coll(n); every 1 to n do collect(); return; end
+procedure sorts(n); local L, i; L := []; every i := 1 to 1000 do put(L, (i * 7919) % 10007); every 1 to n do sort(L); return; end
+procedure bigint(n); local i; every i := 1 to n do (2 ^ 200) * (3 ^ 100); return; end
+
+procedure wline(n); local f; f := open(scratch, "w") | fail; every 1 to n do write(f, "hello, world"); close(f); return; end
+procedure wchar(n); local f; f := open(scratch, "w") | fail; every 1 to n do writes(f, "h"); close(f); return; end
+procedure wblock(n); local f, s; s := repl("x", 65536); f := open(scratch, "w") | fail; every 1 to n do { writes(f, s); if ?100 = 1 then seek(f, 1) }; close(f); return; end
+procedure wpair(n); local f; f := open(scratch, "w") | fail; every 1 to n do write(f, "a", 12, "b", 3); close(f); return; end
+procedure wnul(n); every 1 to n do write(sink, "hello, world"); return; end
+procedure rline(n); local f, i; i := 0; while i < n do { f := open(scratch || "r") | fail; while read(f) do i +:= 1; close(f) }; return; end
+procedure rblock(n); local f, i; i := 0; while i < n do { f := open(scratch || "r") | fail; while reads(f, 4096) do i +:= 1; close(f) }; return; end
+procedure seeks(n); local f, i; f := open(scratch || "r") | fail; every i := 1 to n do { seek(f, i % 1000 + 1); reads(f, 1) }; close(f); return; end
+
+procedure openf(n); every 1 to n do close(open(scratch || "r")); return; end
+procedure openbad(n); every 1 to n do open("no/such/file") & fail; return; end
+procedure stats(n); every 1 to n do stat(scratch || "r"); return; end
+procedure creat(n); every 1 to n do { close(open(scratch || "c", "w")); remove(scratch || "c") }; return; end
+procedure renam(n); local i; close(open(scratch || "0", "w")); every i := 1 to n do rename(scratch || (i - 1) % 2, scratch || i % 2); remove(scratch || ("0" | "1")); return; end
+procedure dir(n); local d; every 1 to n do { d := open(".") | fail; while read(d); close(d) }; return; end
+procedure env(n); every 1 to n do getenv("PATH"); return; end
+procedure cwd(n); every 1 to n do chdir(); return; end
+
+procedure run_(n); every 1 to n do system(trim(self || " " || prog) || " -quit", , sink); return; end
+procedure pope(n); local p; every 1 to n do { p := open(trim(self || " " || prog) || " -quit", "pr") | fail; while read(p); close(p) }; return; end
+
+procedure thr(n); every 1 to n do wait(thread nothing()); return; end
+procedure thr4(n); local T; every 1 to n / 4 + 1 do { T := [thread nothing(), thread nothing(), thread nothing(), thread nothing()]; every wait(!T) }; return; end
+procedure lockun(n); local m; m := mutex(); every 1 to n do { lock(m); unlock(m) }; return; end
+procedure crit(n); local m; m := mutex(); every 1 to n do critical m: &null; return; end
+procedure mutlist(n); local L; L := mutex([]); every 1 to n do { put(L, 1); get(L) }; return; end
+procedure pong(c, m, box, n)
+   every 1 to n do
+      critical m: { while box[1] = 0 do wait(c); box[1] := 0; signal(c) }
+end
+procedure cvping(n)
+   local m, c, box, t
+   m := mutex(); c := condvar(m); box := [0]
+   t := thread pong(c, m, box, n)
+   every 1 to n do
+      critical m: { box[1] := 1; signal(c); while box[1] = 1 do wait(c) }
+   wait(t)
+   return
+end
+procedure coact(n); local c; c := create repeat 1 @ &source; every 1 to n do @c; return; end
+procedure cocreate(n); every 1 to n do @create 1; return; end
+
+procedure server(l, n)
+   local s, f
+   f := open(l, "na") | fail
+   while s := reads(f, 1) do writes(f, s)
+   close(f)
+end
+procedure sockping(n)
+   local port, t, f
+   port := 20000 + ?10000
+   t := thread server("127.0.0.1:" || port)
+   every 1 to 100 do { if f := open("127.0.0.1:" || port, "n") then break; delay(5) }
+   every 1 to n do { writes(\f, "x") | fail; reads(f, 1) }
+   close(f); wait(t)
+   return
+end
+procedure delay1(n); every 1 to n do delay(1); return; end
+procedure udps(n); local f; f := open("127.0.0.1:29999", "nu") | fail; every 1 to n do writes(f, "x"); close(f); return; end
+procedure img(n); local L; L := [1, "a", 2.5]; every 1 to n do image(L); return; end
+
+procedure main(av)
+   local f, i
+   if av[1] == "-quit" then return write("done")
+   nul := set()
+   while i := get(av) do
+      case i of {
+         "-self": { self := get(av); prog := get(av) }
+         default: insert(nul, i)
+         }
+   scratch := "ops.tmp"
+   f := open(scratch || "r", "w")
+   every i := 1 to 20000 do write(f, "line number ", i)
+   close(f)
+   sink := open("/dev/null" | "NUL", "w")
+   bench("loop", loop); bench("call", call); bench("clock", clock)
+   bench("cputime", cputime); bench("timeofday", tod); bench("mklist", mklist)
+   bench("concat", concat); bench("tableinc", tab_ins); bench("real2str", r2s)
+   bench("str2real", s2r); bench("int2str", i2s); bench("sincos", sincos)
+   bench("power", power); bench("random", rand); bench("biglist", biglist)
+   bench("bigstring", bigstr); bench("collect", coll); bench("sort1000", sorts)
+   bench("bigint", bigint); bench("image", img)
+   bench("writeline", wline); bench("writechar", wchar); bench("write64k", wblock)
+   bench("writeargs", wpair); bench("writenul", wnul)
+   bench("readline", rline); bench("read4k", rblock); bench("seekread", seeks)
+   bench("open", openf); bench("openfail", openbad); bench("stat", stats)
+   bench("create", creat); bench("rename", renam); bench("dir", dir)
+   bench("getenv", env); bench("getcwd", cwd)
+   if \self then { bench("system", run_); bench("popen", pope) }
+   bench("thread", thr); bench("threads4", thr4); bench("lock", lockun)
+   bench("critical", crit); bench("mutexlist", mutlist); bench("condvar", cvping)
+   bench("coswitch", coact); bench("cocreate", cocreate)
+   bench("socket", sockping); bench("udpsend", udps); bench("delay1", delay1)
+   # the same again in a program that has had threads
+   every i := 1 to 2 do wait(thread nothing())
+   bench("t.loop", loop); bench("t.call", call); bench("t.clock", clock)
+   bench("t.mklist", mklist); bench("t.concat", concat)
+   bench("t.tableinc", tab_ins); bench("t.real2str", r2s)
+   bench("t.sort1000", sorts); bench("t.image", img); bench("t.random", rand)
+   bench("t.writeline", wline); bench("t.readline", rline)
+   bench("t.coswitch", coact); bench("t.cocreate", cocreate)
+   bench("t.collect", coll)
+   remove(scratch || ("" | "r"))
+end

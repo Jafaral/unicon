@@ -1,0 +1,1872 @@
+diff --git a/configure b/configure
+index 6415ef79..542feb09 100755
+--- a/configure
++++ b/configure
+@@ -9889,9 +9889,6 @@ if test x"$pgo" = x"yes" ; then
+   if test x"$cross_compiling" = x"yes" ; then
+     as_fn_error $? "--enable-pgo runs the test suite with the iconx it builds, so it cannot be used when cross-compiling" "$LINENO" 5
+   fi
+-  if test x"$unicon_os" = x"windows" ; then
+-    as_fn_error $? "--enable-pgo is not supported on Windows yet" "$LINENO" 5
+-  fi
+   { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking whether $CC is gcc and not clang" >&5
+ printf %s "checking whether $CC is gcc and not clang... " >&6; }
+   cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+diff --git a/configure.ac b/configure.ac
+index 702be325..116cd90b 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -781,9 +781,6 @@ if test x"$pgo" = x"yes" ; then
+   if test x"$cross_compiling" = x"yes" ; then
+     AC_MSG_ERROR([--enable-pgo runs the test suite with the iconx it builds, so it cannot be used when cross-compiling])
+   fi
+-  if test x"$unicon_os" = x"windows" ; then
+-    AC_MSG_ERROR([--enable-pgo is not supported on Windows yet])
+-  fi
+   AC_MSG_CHECKING([[whether $CC is gcc and not clang]])
+   AC_COMPILE_IFELSE(
+ 	[AC_LANG_PROGRAM([[
+diff --git a/src/h/rproto.h b/src/h/rproto.h
+index 0c14113f..dd4dc47a 100644
+--- a/src/h/rproto.h
++++ b/src/h/rproto.h
+@@ -361,7 +361,11 @@ int             Klcase          (dptr cargp);
+ int             Kletters        (dptr cargp);
+ int             Kucase          (dptr cargp);
+ int             lexcmp          (dptr dp1,dptr dp2);
+-word            longread        (char *s,int width, word len,FILE *fname);
++word            longread        (char *s,int width, word len,FILE *fname,
++                                 int trans);
++#if NT
++void            nt_read_binary  (FILE *fd);
++#endif                                  /* NT */
+ #if HAVE_LIBZ
+ word            gzlongread      (char *s,int width, word len,FILE *fd);
+ #endif                                  /* HAVE_LIBZ */
+@@ -406,9 +410,9 @@ int ptlongread(char *buffer, const int nelem, struct ptstruct *ptStruct);
+ int ptputstr(struct ptstruct *ptStruct, char *buffer, int bufsize);
+ int pt_write(struct ptstruct *ptStruct, char *buffer, word n);
+ int ptflush(struct ptstruct *ptStruct);
+-#ifdef MSWindows
++#if NT
+ struct b_list *findactivepty(struct b_list *lps);
+-#endif                                  /* MSWindows */
++#endif                                  /* NT */
+ 
+ /*
+  * System pty prototypes missing from standard includes due to XOPEN_SOURCE
+@@ -586,6 +590,9 @@ int checkOpenConsole( FILE *w, char *s );
+    wbp  alc_wbinding    (void);
+    void winrsc_lock     (void);
+    void winrsc_unlock   (void);
++#ifndef SDLGraphics
++   void unbind_window   (wsp ws, wcp wc);
++#endif                                  /* SDLGraphics */
+    wsp  alc_winstate    (void);
+    int  atobool         (char *s);
+    void c_push          (dptr l,dptr val);  /* in fstruct.r */
+@@ -1417,6 +1424,8 @@ void free_margv                 (char **v);
+ void dup_fds                    (dptr d_stdin, dptr d_stdout, dptr d_stderr);
+ int set_if_selectable           (struct descrip *f, fd_set *fdsp, int *n);
+ void post_if_ready              (dptr ldp, dptr f, fd_set *fdsp);
++struct b_list *findactive       (struct b_list *lws, struct b_list *lps,
++                                 struct b_list *lcs);
+ #if NT
+ int win_crt_selectable          (unsigned int status);
+ int win_crt_pending             (struct b_file *fp);
+diff --git a/src/runtime/Makefile b/src/runtime/Makefile
+index 2f66cc3b..818b7f10 100644
+--- a/src/runtime/Makefile
++++ b/src/runtime/Makefile
+@@ -94,7 +94,7 @@ $(UNICONX) $(ICONXEXE): ../../rt/lib/libucommon.a ../../rt/lib/libuconsole.a ../
+ 
+ .PHONY: $(UNICONX)-relink
+ $(UNICONX)-relink: $(OBJS)
+-	$(CC) $(LDFLAGS) $(WSUBSYS) $(WSTKLDFLAG) $(RLINK) -o $(UNICONX)  $(OBJS) $(XLIBS) $(RLIBS) $(XL) $(LIBSTDCPP) $(WGLIBS) -luconsole
++	$(CC) $(LDFLAGS) $(PGO_LDFLAGS) $(WSUBSYS) $(WSTKLDFLAG) $(RLINK) -o $(UNICONX)  $(OBJS) $(XLIBS) $(RLIBS) $(XL) $(LIBSTDCPP) $(WGLIBS) -luconsole
+ 	$(CP) $(UNICONX)$(EXE) ../../bin
+ 	$(STRIP) ../../bin/$(UNICONX)$(EXE);
+ 
+@@ -181,10 +181,11 @@ compiler-rtl-stamp: $(RTL_BATCH_DEPS)
+ # also remove compiler-rtl-stamp (or run clean) so urtt runs again.
+ $(RTL_COBJS): compiler-rtl-stamp ;
+ 
+-# Remove the iconx objects so that the pgo target of the top-level Makefile
+-# can rebuild them with other flags.
++# Remove iconx and its objects so that the pgo target of the top-level
++# Makefile can rebuild them with other flags.  On Windows iconx does not
++# depend on the objects, and would be up to date without them.
+ pgo-clean:
+-	$(RM) $(XOBJS)
++	$(RM) $(XOBJS) $(UNICONX)$(EXE)
+ 
+ Pure Clean clean:
+ 	$(RM) *.$(O) compiler-rtl-stamp rtt_pch.h rtt_pch.h.gch rtt_pch.log
+diff --git a/src/runtime/fmisc.r b/src/runtime/fmisc.r
+index ceb7fe86..d6c9394e 100644
+--- a/src/runtime/fmisc.r
++++ b/src/runtime/fmisc.r
+@@ -4319,6 +4319,9 @@ function{*} Attrib(argv[argc])
+                         set_syserrortext(errno);
+                         fail;
+                         }
++                     if (!(BlkD(argv[0], File)->status &
++                           (Fs_Write | Fs_Pipe | Fs_Unbuf)))
++                        nt_read_binary(fp);
+ #endif                                  /* NT */
+                      if (bin)
+                         BlkD(argv[0], File)->status |= Fs_Untrans;
+diff --git a/src/runtime/fsys.r b/src/runtime/fsys.r
+index 3f7d106d..705c4833 100644
+--- a/src/runtime/fsys.r
++++ b/src/runtime/fsys.r
+@@ -1364,6 +1364,8 @@ Deliberate Syntax Error
+          mode[1] = '+';
+          mode[2] = ((status & Fs_Untrans) != 0) ? 'b' : 't';
+          }
++      else if ((status & (Fs_Read|Fs_Write|Fs_Pipe|Fs_Unbuf)) == Fs_Read)
++         mode[1] = 'b';                 /* as nt_read_binary() does */
+       else mode[1] = ((status & Fs_Untrans) != 0) ? 'b' : 't';
+ #endif                                  /* MSDOS */
+ 
+@@ -3763,7 +3765,8 @@ function{0,1} reads(f,i)
+                runerr(0);
+             for (;;) {
+                DEC_NARTHREADS;
+-               got = longread(rbuf + rlen, sizeof(char), rcap - rlen, fp);
++               got = longread(rbuf + rlen, sizeof(char), rcap - rlen, fp,
++                              !(status & Fs_Untrans));
+                INC_NARTHREADS_CONTROLLED;
+                if (got == 0)
+                   break;
+@@ -3933,7 +3936,7 @@ function{0,1} reads(f,i)
+       else {
+ #endif                                  /* Graphics */
+       DEC_NARTHREADS;
+-      tally = longread(StrLoc(s),sizeof(char),i,fp);
++      tally = longread(StrLoc(s),sizeof(char),i,fp, !(status & Fs_Untrans));
+       INC_NARTHREADS_CONTROLLED;
+ #ifdef Graphics
+       }
+diff --git a/src/runtime/fxposix.ri b/src/runtime/fxposix.ri
+index 35bde5f4..01af6797 100644
+--- a/src/runtime/fxposix.ri
++++ b/src/runtime/fxposix.ri
+@@ -2655,7 +2655,7 @@ int set_if_selectable(struct descrip *f, fd_set *fdsp, int *n)
+          }
+       else
+ #endif                                  /* Graphics */
+-#if defined(PseudoPty) && defined(MSWindows)
++#if defined(PseudoPty) && NT
+       /*
+        * windows pty's are handled separately from sockets in select()
+        */
+@@ -2663,7 +2663,7 @@ int set_if_selectable(struct descrip *f, fd_set *fdsp, int *n)
+          return 0;
+          }
+       else
+-#endif                                  /* PseudoPty && MSWindows */
++#endif                                  /* PseudoPty && NT */
+ #if NT
+       /*
+        * CRT-backed files (&input, pipes, regular files) cannot go through
+@@ -2782,6 +2782,33 @@ void post_if_ready(dptr ldp, dptr f, fd_set *fdsp)
+ }
+ 
+ 
++/*
++ * Return a list of the files that select() has to poll and that are
++ * ready: windows in lws, or else ptys in lps or C files in lcs.  The last
++ * two are MS Windows only.  NULL if none is ready.
++ */
++struct b_list *findactive(struct b_list *lws, struct b_list *lps,
++                          struct b_list *lcs)
++{
++   tended struct b_list *ptys = lps, *cfiles = lcs;
++   struct b_list *lp = NULL;
++
++#ifdef Graphics
++   if ((lws != NULL) && (lws->size > 0))
++      lp = findactivewindow(lws);
++#endif                                  /* Graphics */
++#if NT
++#ifdef PseudoPty
++   if (lp == NULL)
++      lp = findactivepty(ptys);
++#endif                                  /* PseudoPty */
++   if (lp == NULL)
++      lp = findactivecrt(cfiles);
++#endif                                  /* NT */
++   return lp;
++}
++
++
+ "select() - wait for i/o to be available on files."
+ 
+ function{0,1} select(files[nargs])
+@@ -2798,23 +2825,22 @@ function{0,1} select(files[nargs])
+        * on Haiku a select() with a timeout and nothing to read never
+        * returned.
+        */
+-      long long base_time = sock_now_ms(), waited = 0;
++      long long base_time = sock_now_ms(), waited = 0, left;
+       fd_set fds;
+-      struct timeval tv, *ptv = &tv;
++      struct timeval tv, *ptv;
++      int polled = 0;                   /* some files have to be polled */
+       tended struct b_list *lp = NULL;
+       tended union block *ep;
+       tended struct descrip d = nulldesc;
+       tended struct descrip d2 = nulldesc;
+-      tended struct descrip d3 = nulldesc;
+ #if NT
++      tended struct descrip d3 = nulldesc;
+       tended struct descrip d4 = nulldesc;
+ #endif                                  /* NT */
+       tended struct descrip f;
+       tended struct b_list *lws = NULL;
+       tended struct b_list *lps = NULL;
+-#if NT
+       tended struct b_list *lcs = NULL;
+-#endif                                  /* NT */
+       struct hgstate state;
+ 
+ #ifdef Graphics
+@@ -2824,18 +2850,9 @@ function{0,1} select(files[nargs])
+       if ((lws = alclist(0, MinListSlots)) == NULL) runerr(307);
+       d2.dword = D_List;
+       BlkLoc(d2) = (union block *)lws;
+-#if defined(PseudoPty) && defined(MSWindows)
+-      if ((lps = alclist(0, MinListSlots)) == NULL) runerr(307);
+-      d3.dword = D_List;
+-      BlkLoc(d3) = (union block *)lps;
+-#endif                                  /* PseudoPty */
+       for (k=0; k<nargs; k++) {
+          if (is:file(files[k]) && (BlkD(files[k],File)->status & Fs_Window))
+             c_put(&d2, files+k);
+-#if defined(PseudoPty) && defined(MSWindows)
+-         else if (is:file(files[k]) && (BlkD(files[k],File)->status & Fs_Pty))
+-            c_put(&d3, files+k);
+-#endif                                  /* PseudoPty */
+          else if (is:list(files[k])) {
+             for (ep = BlkD(files[k],List)->listhead;
+                  BlkType(ep) == T_Lelem; ep = Blk(ep,Lelem)->listnext) {
+@@ -2846,10 +2863,6 @@ function{0,1} select(files[nargs])
+                   f = ep->Lelem.lslots[j];
+                   if (is:file(f) && BlkD(f,File)->status & Fs_Window)
+                      c_put(&d2, &f);
+-#if defined(PseudoPty) && defined(MSWindows)
+-                  else if (is:file(f) && BlkD(f,File)->status & Fs_Pty)
+-                     c_put(&d3, &f);
+-#endif                                  /* PseudoPty */
+                   }
+                }
+             }
+@@ -2859,28 +2872,36 @@ function{0,1} select(files[nargs])
+              f = ep->Selem.setmem;
+              if (is:file(f) && BlkD(f,File)->status & Fs_Window)
+                c_put(&d2, &f);
+-#if defined(PseudoPty) && defined(MSWindows)
+-             else if (is:file(f) && BlkD(f,File)->status & Fs_Pty)
+-               c_put(&d3, &f);
+-#endif                                  /* PseudoPty */
+              }
+            }
+          }
++      if (lws->size > 0)
++         polled = 1;
+ #endif                                  /* Graphics */
+ 
+ #if NT
+       /*
+-       * prepass: CRT-backed files for Win32 readiness polling
++       * prepass: CRT-backed files and ptys for Win32 readiness polling
+        */
+       if ((lcs = alclist(0, MinListSlots)) == NULL) runerr(307);
+       d4.dword = D_List;
+       BlkLoc(d4) = (union block *)lcs;
++#ifdef PseudoPty
++      if ((lps = alclist(0, MinListSlots)) == NULL) runerr(307);
++      d3.dword = D_List;
++      BlkLoc(d3) = (union block *)lps;
++#endif                                  /* PseudoPty */
+       for (k = 0; k < nargs; k++) {
+          if ((k + 1 == nargs) && is:integer(files[k]))
+             continue;
+          if (is:file(files[k]) &&
+              win_crt_selectable(BlkD(files[k], File)->status))
+             c_put(&d4, files+k);
++#ifdef PseudoPty
++         else if (is:file(files[k]) &&
++                  (BlkD(files[k], File)->status & Fs_Pty))
++            c_put(&d3, files+k);
++#endif                                  /* PseudoPty */
+          else if (is:list(files[k])) {
+             for (ep = BlkD(files[k], List)->listhead;
+                  BlkType(ep) == T_Lelem; ep = Blk(ep, Lelem)->listnext) {
+@@ -2891,6 +2912,10 @@ function{0,1} select(files[nargs])
+                   f = ep->Lelem.lslots[j];
+                   if (is:file(f) && win_crt_selectable(BlkD(f, File)->status))
+                      c_put(&d4, &f);
++#ifdef PseudoPty
++                  else if (is:file(f) && (BlkD(f, File)->status & Fs_Pty))
++                     c_put(&d3, &f);
++#endif                                  /* PseudoPty */
+                   }
+                }
+             }
+@@ -2900,9 +2925,19 @@ function{0,1} select(files[nargs])
+                f = ep->Selem.setmem;
+                if (is:file(f) && win_crt_selectable(BlkD(f, File)->status))
+                   c_put(&d4, &f);
++#ifdef PseudoPty
++               else if (is:file(f) && (BlkD(f, File)->status & Fs_Pty))
++                  c_put(&d3, &f);
++#endif                                  /* PseudoPty */
+                }
+             }
+          }
++      if (lcs->size > 0)
++         polled = 1;
++#ifdef PseudoPty
++      if (lps->size > 0)
++         polled = 1;
++#endif                                  /* PseudoPty */
+ #endif                                  /* NT */
+ 
+       /*
+@@ -2992,76 +3027,25 @@ function{0,1} select(files[nargs])
+             timeout = 0;
+          }
+ 
+-      /* Set the tv struct */
+-      if (timeout < 0) {
+-#ifdef Graphics
+-         /*
+-          * if there are any windows, then even if we said to go forever
+-          * timeout periodically to check for window events.
+-          */
+-         if (lws->size > 0) {
+-            tv.tv_sec = 0;
+-            tv.tv_usec = 50000;
+-            }
+-         else
+-#endif                                  /* Graphics */
+-#if defined(PseudoPty) && defined(MSWindows)
+-         /*
+-          * if there are any ptys, then even if we said to go forever
+-          * timeout periodically to check for pty readiness.
+-          */
+-         if (lps->size > 0) {
+-            tv.tv_sec = 0;
+-            tv.tv_usec = 50000;
+-            }
+-         else
+-#endif                                  /* PseudoPty && MSWindows */
+-#if NT
+-         /*
+-          * CRT files (&input, etc.): poll periodically; Winsock cannot
+-          * wait on them.
+-          */
+-         if (lcs->size > 0) {
+-            tv.tv_sec = 0;
+-            tv.tv_usec = 50000;
+-            }
+-         else
+-#endif                                  /* NT */
+-            ptv = 0;
+-         }
+-      else {
+-         /* wait only for what is left of the timeout */
+-         long long left = timeout - waited;
+-         if (left < 0) left = 0;
+-         tv.tv_sec = left/1000;
+-         tv.tv_usec = (left%1000)*1000;
+-         }
++      /*
++       * Set the tv struct: wait for what is left of the timeout, or
++       * forever.  Files that are polled are looked at every 50 ms.
++       */
++      ptv = ((timeout < 0) && !polled) ? NULL : &tv;
++      left = (timeout < 0) ? 50 : timeout - waited;
++      if (left < 0)
++         left = 0;
++      if (polled && (left > 50))
++         left = 50;
++      tv.tv_sec = left / 1000;
++      tv.tv_usec = (left % 1000) * 1000;
+ 
+       errno = 0;
+       IntVal(amperErrno) = 0;
+ 
+-#ifdef Graphics
+-      if ((lws->size > 0) && ((lp = findactivewindow(lws)) != NULL)) {
+-         d.dword = D_List;
+-         BlkLoc(d) = (union block *) lp;
+-         tv.tv_sec = tv.tv_usec = 0;
+-         }
+-#if defined(PseudoPty) && defined(MSWindows)
+-      else if ((lps->size > 0) && ((lp = findactivepty(lps)) != NULL)) {
+-         d.dword = D_List;
+-         BlkLoc(d) = (union block *) lp;
+-         tv.tv_sec = tv.tv_usec = 0;
+-         }
+-#endif                                  /* PseudoPty && MSWindows */
+-#endif                                  /* Graphics */
+-#if NT
+-      if ((lp == NULL) && (lcs->size > 0) &&
+-          ((lp = findactivecrt(lcs)) != NULL)) {
+-         d.dword = D_List;
+-         BlkLoc(d) = (union block *) lp;
++      lp = polled ? findactive(lws, lps, lcs) : NULL;
++      if (lp != NULL)
+          tv.tv_sec = tv.tv_usec = 0;
+-         }
+-#endif                                  /* NT */
+ 
+       if (n) {
+         DEC_NARTHREADS;
+@@ -3088,45 +3072,16 @@ function{0,1} select(files[nargs])
+         } else {
+           INC_NARTHREADS_CONTROLLED;
+         }
+-
+ #ifdef Graphics
+-         pollevent();
+-
+-         /*
+-          * if our select() could have taken any time, try windows again
+-          */
+-         if ((lp == NULL) && ((lp = findactivewindow(lws)) != NULL)) {
+-            d.dword = D_List;
+-            BlkLoc(d) = (union block *) lp;
+-            }
+-#if defined(PseudoPty) && defined(MSWindows)
+-         /*
+-          * if our select() could have taken any time, try ptys again
+-          */
+-         if ((lp == NULL) && ((lp = findactivepty(lps)) != NULL)) {
+-            d.dword = D_List;
+-            BlkLoc(d) = (union block *) lp;
+-            }
+-#endif                                  /* PseudoPty */
++        pollevent();
+ #endif                                  /* Graphics */
+-#if NT
+-         if ((lp == NULL) && (lcs->size > 0) &&
+-             ((lp = findactivecrt(lcs)) != NULL)) {
+-            d.dword = D_List;
+-            BlkLoc(d) = (union block *) lp;
+-            }
+-#endif                                  /* NT */
+-         }
+-      else if (ptv && (ptv->tv_sec || ptv->tv_usec)) {
++        }
++      else if (ptv && (ptv->tv_sec || ptv->tv_usec))
+          idelay(ptv->tv_sec * 1000 + ptv->tv_usec / 1000);
+-#if NT
+-         if ((lp == NULL) && (lcs->size > 0) &&
+-             ((lp = findactivecrt(lcs)) != NULL)) {
+-            d.dword = D_List;
+-            BlkLoc(d) = (union block *) lp;
+-            }
+-#endif                                  /* NT */
+-         }
++
++      /* look at the polled files again, since the wait took time */
++      if (polled && (lp == NULL))
++         lp = findactive(lws, lps, lcs);
+ 
+       if (lp == NULL) {
+          if ((lp = alclist(0, MinListSlots)) == NULL) runerr(307);
+diff --git a/src/runtime/init.r b/src/runtime/init.r
+index 3653f2de..f092cdf3 100644
+--- a/src/runtime/init.r
++++ b/src/runtime/init.r
+@@ -2540,6 +2540,9 @@ void datainit()
+ #endif                                  /* MSWindows */
+    if (k_input.fd.fp == NULL)
+       k_input.fd.fp = stdin;
++#if NT
++   nt_read_binary(k_input.fd.fp);
++#endif                                  /* NT */
+    MakeStr("&input", 6, &k_input.fname);
+ #ifdef ConsoleWindow
+    if (!(ConsoleFlags & StdInRedirect))
+diff --git a/src/runtime/ralc.r b/src/runtime/ralc.r
+index 42d8d775..31e2a07c 100644
+--- a/src/runtime/ralc.r
++++ b/src/runtime/ralc.r
+@@ -30,6 +30,25 @@ static struct region *findgap   (struct region *curr, word nbytes);
+ #endif                                  /* Concurrent */
+ 
+ extern word alcnum;
++#if NT && defined(NativeCoswitch)
++extern struct b_coexpr *stkspare;
++
++/*
++ * newstack - a stack for a co-expression, one that the last collection
++ *  freed if there is any.  The caller holds MTX_ALCNUM.
++ */
++static struct b_coexpr *newstack(void)
++   {
++   struct b_coexpr *ep = stkspare;
++
++   if (ep == NULL)
++      return (struct b_coexpr *)malloc((msize)stksize);
++   stkspare = ep->nextstk;
++   return ep;
++   }
++#else                                   /* NT && NativeCoswitch */
++#define newstack() (struct b_coexpr *)malloc((msize)stksize)
++#endif                                  /* NT && NativeCoswitch */
+ extern word alcmax;
+ #ifdef Concurrent
+ extern unsigned long long coexp_avail;
+@@ -324,14 +343,14 @@ struct b_coexpr *alccoexp()
+ 
+    if (alcnum > alcmax) DO_COLLECT(Static);
+ 
+-   ep = (struct b_coexpr *)malloc((msize)stksize);
++   ep = newstack();
+ 
+    /*
+     * If malloc failed, attempt to free some co-expression blocks and retry.
+     */
+    if (ep == NULL) {
+       DO_COLLECT(Static);
+-      ep = (struct b_coexpr *)malloc((msize)stksize);
++      ep = newstack();
+       }
+ 
+    if (ep == NULL){
+@@ -445,7 +464,7 @@ MUTEX_LOCKID_CONTROLLED(MTX_ALCNUM);
+       }
+    else
+ #endif                                  /* MultiProgram */
+-     ep = (struct b_coexpr *)malloc((msize)stksize);
++     ep = newstack();
+ 
+    /*
+     * If malloc failed, attempt to free some co-expression blocks and retry.
+@@ -461,7 +480,7 @@ MUTEX_LOCKID_CONTROLLED(MTX_ALCNUM);
+          }
+       else
+ #endif                                  /* MultiProgram */
+-         ep = (struct b_coexpr *)malloc((msize)stksize);
++         ep = newstack();
+       }
+    if (ep == NULL){
+       MUTEX_UNLOCKID(MTX_ALCNUM);
+diff --git a/src/runtime/rmemmgt.r b/src/runtime/rmemmgt.r
+index a2bc236a..9f74653d 100644
+--- a/src/runtime/rmemmgt.r
++++ b/src/runtime/rmemmgt.r
+@@ -95,6 +95,9 @@ static AtomicWord gcthreads = 1;        /* threads at the last collection */
+ #endif                                  /* Concurrent */
+ static AtomicWord livebytes = 0; /* in all regions after the last collection */
+ word alcnum = 0;                /* co-expressions allocated since g.c. */
++#if NT && defined(NativeCoswitch)
++struct b_coexpr *stkspare = NULL;       /* stacks freed by the last g.c. */
++#endif                                  /* NT && NativeCoswitch */
+ word alcmax = AlcMax;           /* co-expressions allowed before a g.c. */
+ #ifdef Concurrent
+ unsigned long long coexp_avail = 0;  /* available memory, read since last g.c. */
+@@ -2146,6 +2149,15 @@ static void cofree()
+     *  The list is traversed and each stack that was not marked
+     *  is freed.
+     */
++#if NT && defined(NativeCoswitch)
++   /*
++    * Give up the spare stacks that nothing took since the last collection.
++    */
++   while ((xep = stkspare) != NULL) {
++      stkspare = xep->nextstk;
++      free((pointer)xep);
++      }
++#endif                                  /* NT && NativeCoswitch */
+    ep = &stklist;
+    while (*ep != NULL) {
+ 
+@@ -2173,6 +2185,22 @@ static void cofree()
+             coclean(xep);
+          #endif                         /* CoClean */
+ 
++#if NT && defined(NativeCoswitch)
++         /*
++          * Windows takes a freed block of this size back at once, and a
++          * new one costs a page fault for every page touched.  Keep the
++          * stack for alccoexp(), unless it is the block of a program.
++          */
++#ifdef MultiProgram
++         if (xep + 1 != (struct b_coexpr *)xep->program)
++#endif                                  /* MultiProgram */
++            {
++            xep->nextstk = stkspare;
++            stkspare = xep;
++            continue;
++            }
++#endif                                  /* NT && NativeCoswitch */
++
+ #ifdef MultiProgram
+          if (xep + 1 == (struct b_coexpr *)xep->program)
+             endprogram(xep->program);
+diff --git a/src/runtime/rmswin.ri b/src/runtime/rmswin.ri
+index d5aebdd1..2bdbbfff 100644
+--- a/src/runtime/rmswin.ri
++++ b/src/runtime/rmswin.ri
+@@ -718,11 +718,15 @@ LRESULT_CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+    /*
+     * find a binding associated with the given window.
+     */
++   winrsc_lock();                       /* other threads add and drop bindings */
+    for (wb = wbndngs; wb; wb=wb->next) {
+       ws = wb->window;
+ 
++      /* skip bindings still being opened, or whose parts are freed */
++      if (ws == NULL || wb->context == NULL) continue;
+       if ((ws->win == hwnd) || (ws->iconwin == hwnd)) break;
+       }
++   winrsc_unlock();
+    if (msg == WM_QUIT) {
+       wfreersc();
+ #ifdef ConsoleWindow
+@@ -3770,7 +3774,20 @@ LONG NumWindows = 0;
+  * for server resources that could be shared across canvases/contexts.  On
+  * Windows it serves the latter, shared resource role, notably for textures.
+  */
++static wdp alc_display_l(char *s);
++
+ wdp alc_display(char *s)
++   {
++   wdp wd;
++
++   winrsc_lock();
++   wd = alc_display_l(s);
++   winrsc_unlock();
++   return wd;
++   }
++
++/* alc_display(), with the lock held */
++static wdp alc_display_l(char *s)
+    {
+    int i;
+    double g;
+@@ -3822,7 +3839,6 @@ wbp w;
+    if (getenv_r("ICONFONT", fnt, 255 ) == 0)
+      icnfnt = fnt;
+ 
+-   wc->serial = ++context_serial;
+    wc->display = w->window->display;
+    wc->bkmode = OPAQUE;        /* at present, only used in line drawing */
+    wc->fg = RGB(0,0,0);
+@@ -3854,7 +3870,10 @@ wbp w;
+    wc->font->charwidth = 8; /* looks like a bug */
+    wc->leading = 16;
+ 
++   winrsc_lock();
++   wc->serial = ++context_serial;
+    GRFX_LINK(wc, wcntxts);
++   winrsc_unlock();
+    return wc;
+    }
+ 
+@@ -3876,8 +3895,6 @@ wbp w;
+    if (getenv_r("ICONFONT", fnt, 255 ) == 0)
+      icnfnt=fnt;
+ 
+-   wc->serial = ++context_serial;
+-
+    tmp.window = ws;
+    tmp.context = wc;
+    /*
+@@ -3937,7 +3954,10 @@ wbp w;
+    wc->a3d = wc2->a3d;
+ #endif                                  /* Graphics3D */
+ 
++   winrsc_lock();
++   wc->serial = ++context_serial;
+    GRFX_LINK(wc, wcntxts);
++   winrsc_unlock();
+    return wc;
+    }
+ 
+@@ -3951,7 +3971,6 @@ wsp alc_winstate()
+    CURTSTATE();
+ 
+    GRFX_ALLOC(ws, _wstate);
+-   ws->serial = ++canvas_serial;
+    ws->bits = 1024;                             /* echo ON; others OFF */
+    ws->filep = nulldesc;
+    ws->listp = nulldesc;
+@@ -3962,7 +3981,10 @@ wsp alc_winstate()
+    ws->type = REAL_WSTATE;
+    ws->texindex = -1;
+ #endif                                  /* Graphics3D */
++   winrsc_lock();
++   ws->serial = ++canvas_serial;
+    GRFX_LINK(ws, wstates);
++   winrsc_unlock();
+    return ws;
+    }
+ 
+@@ -3972,9 +3994,12 @@ wsp alc_winstate()
+ int free_window(ws)
+ wsp ws;
+    {
+-   int i;
+-   ws->refcount--;
+-   if(ws->refcount == 0) {
++   int i, last;
++
++   winrsc_lock();
++   last = (--ws->refcount == 0);
++   winrsc_unlock();
++   if (last) {
+ #ifdef Graphics3D
+       if (ws->is_3D)
+          free_3d_context(ws);
+@@ -4017,7 +4042,10 @@ wsp ws;
+          free(ws->child);
+          }
+       ws->child = 0;
++      winrsc_lock();
++      unbind_window(ws, NULL);
+       GRFX_UNLINK(ws, wstates);
++      winrsc_unlock();
+       }
+    return 0;
+    }
+@@ -4028,8 +4056,12 @@ wsp ws;
+ void free_context(wc)
+ wcp wc;
+    {
+-   wc->refcount--;
+-   if(wc->refcount == 0) {
++   int last;
++
++   winrsc_lock();
++   last = (--wc->refcount == 0);
++   winrsc_unlock();
++   if (last) {
+       if (wc->cliprgn)
+          DeleteObject(wc->cliprgn);
+       wc->cliprgn = 0;
+@@ -4053,7 +4085,10 @@ wcp wc;
+          free(wc->font);
+          }
+       wc->font = 0;
++      winrsc_lock();
++      unbind_window(NULL, wc);
+       GRFX_UNLINK(wc, wcntxts);
++      winrsc_unlock();
+       }
+    }
+ 
+@@ -5561,63 +5596,3 @@ int_PASCAL WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
+ }
+ #define main iconx
+ #endif                                  /* MSWindows */
+-
+-
+-#ifdef PosixFns
+-#if defined(PseudoPty) && defined(MSWindows)
+-/*
+- * Get a pty that has an event pending (queued).
+- */
+-struct b_list *findactivepty(struct b_list *lps)
+-{
+-   static LONG next = 0;
+-   LONG i, j;
+-   tended union block *ep;
+-   tended struct descrip d;
+-   extern FILE *ConsoleBinding;
+-   struct ptstruct *pt;
+-
+-   Blk((union block *)lps, List);
+-   if (lps->size == 0) return NULL;
+-   d = nulldesc;
+-   ep = (union block *)(lps->listhead);
+-   /*
+-    * go through listed ptys, looking for those with events pending
+-    */
+-   for ( ; BlkType(ep) == T_Lelem; ep = ep->Lelem.listnext) {
+-      for (i = 0; i < ep->Lelem.nused; i++) {
+-         union block *bp;
+-         int status;
+-         DWORD tb;
+-         j = ep->Lelem.first + i;
+-         if (j >= ep->Lelem.nslots)
+-            j -= ep->Lelem.nslots;
+-
+-         if (!(is:file(ep->Lelem.lslots[j])))
+-            syserr("internal error #1 calling findactivepty()");
+-         if (!(status = BlkLoc(ep->Lelem.lslots[j])->File.status))
+-            syserr("internal error #2 calling findactivepty()");
+-         if (! (status & Fs_Pty)) {
+-            syserr("internal error #3 calling findactivepty()");
+-            }
+-         if (!(status & Fs_Read)) {
+-            /* a closed window was found on the list, ignore it */
+-            continue;
+-            }
+-         bp = BlkLoc(ep->Lelem.lslots[j]);
+-         pt = bp->File.fd.pt;
+-         if ((PeekNamedPipe(pt->master_read, NULL, 0, NULL, &tb, NULL) != 0)
+-                && (tb>0)) {
+-            if (is:null(d)) {
+-               BlkLoc(d) = (union block *)alclist(0, MinListSlots);
+-               d.dword = D_List;
+-               }
+-            c_put(&d, &(ep->Lelem.lslots[j]));
+-            }
+-         }
+-      }
+-   if (is:null(d)) return NULL;
+-   return (struct b_list *)BlkLoc(d);
+-}
+-#endif                                  /* defined(PseudoPty) && defined(MSWindows) */
+-#endif PosixFns                         /* PosixFns */
+diff --git a/src/runtime/rsys.r b/src/runtime/rsys.r
+index dfc5c7f6..fc4f774b 100644
+--- a/src/runtime/rsys.r
++++ b/src/runtime/rsys.r
+@@ -225,13 +225,14 @@ int sock_getstrg(register char *buf, int maxi, dptr file)
+ #endif                                  /* NT */
+ 
+ #if NT
+-#define GetcLine(fd) fgetc(fd)
+-#define LockLine(fd)
+-#define UnlockLine(fd)
++#define GetcLine(fd) _fgetc_nolock(fd)
++#define LockLine(fd) _lock_file(fd)
++/* a pipe is not closed under its own lock */
++#define UnlockLine(fd, closed) { _unlock_file(fd); if (closed) pclose(fd); }
+ #else                                   /* NT */
+ #define GetcLine(fd) getc_unlocked(fd)
+ #define LockLine(fd) flockfile(fd)
+-#define UnlockLine(fd) funlockfile(fd)
++#define UnlockLine(fd, closed) funlockfile(fd)
+ #endif                                  /* NT */
+ 
+ /*
+@@ -342,7 +343,7 @@ int getstrg(register char *buf, int maxi, dptr file)
+     */
+    DEC_NARTHREADS;
+    /*
+-    * Lock the stream once for the line and read it with getc_unlocked,
++    * Lock the stream once for the line and read it with GetcLine(),
+     * rather than have fgetc take and release the lock for every
+     * character.  ungetc below takes the same (recursive) lock.  The lock
+     * is released before counting back in: counting in can wait out a
+@@ -351,6 +352,7 @@ int getstrg(register char *buf, int maxi, dptr file)
+     * then wait for in turn.
+     */
+    LockLine(fd);
++   errno = 0;                           /* looked at only after an EOF */
+ 
+    while (1) {
+ 
+@@ -361,14 +363,12 @@ int getstrg(register char *buf, int maxi, dptr file)
+ #if NT
+       if (ntpipe) {
+          if (feof(fd)) {
+-            pclose(fd);
+             pipeclosed = 1;
+             rv = (l>0) ? 1 : -1;
+             goto done;
+             }
+          }
+ #endif                                  /* NT */
+-      errno = 0;
+       if ((c = GetcLine(fd)) == '\n')   /* \n terminates line */
+          break;
+ 
+@@ -377,7 +377,6 @@ int getstrg(register char *buf, int maxi, dptr file)
+ #if NT
+    if (ntpipe) {
+       if (feof(fd)) {
+-         pclose(fd);
+          pipeclosed = 1;
+          rv = (l>0) ? 1 : -1;
+          goto done;
+@@ -392,6 +391,21 @@ int getstrg(register char *buf, int maxi, dptr file)
+             else
+                break;
+             } while (1);
++#if NT
++         if (c == '\r') {
++            /*
++             * "\r\n" written to a translated file is "\r\r\n" there, and
++             * one line end still.
++             */
++            if ((c = GetcLine(fd)) != '\n') {
++               if (c != EOF)
++                  ungetc(c, fd);
++               if (ungetc('\r', fd) == EOF)
++                  fseek(fd, -1L, SEEK_CUR);
++               }
++            break;
++            }
++#endif                                  /* NT */
+          if (c != '\n')
+              ungetc(c, fd);             /* (put back if not \n) */
+          break;
+@@ -399,7 +413,6 @@ int getstrg(register char *buf, int maxi, dptr file)
+ #if NT
+    if (ntpipe) {
+       if (feof(fd)) {
+-         pclose(fd);
+          pipeclosed = 1;
+          rv = (l>0) ? 1 : -1;
+          goto done;
+@@ -408,14 +421,13 @@ int getstrg(register char *buf, int maxi, dptr file)
+ #endif                                  /* NT */
+       if (c == EOF && errno == EINTR && ferror(fd)) {
+          clearerr(fd);                  /* a signal broke in: read again */
++         errno = 0;
+          continue;
+          }
+       if (c == EOF) {
+ #if NT
+-         if (ntpipe) {
+-            pclose(fd);
++         if (ntpipe)
+             pipeclosed = 1;
+-            }
+ #endif                                  /* NT */
+ 
+ #ifdef PosixFns
+@@ -467,7 +479,7 @@ int getstrg(register char *buf, int maxi, dptr file)
+    rv = l;
+ 
+ done:
+-   UnlockLine(fd);
++   UnlockLine(fd, pipeclosed);
+    INC_NARTHREADS_CONTROLLED;
+ #if NT
+    if (pipeclosed)
+@@ -514,49 +526,62 @@ void iconhost(char *hostname)
+ 
+ #if NT
+ /*
+- * True when fd is a regular file.  where() resyncs ftell() after a
+- * read by seeking, and that seek is only valid on a disk file.
+- * On a pipe ftell() and fseek() succeed, but fseek() discards the
+- * stdio buffer.  fread() of a large count fills that buffer past the
+- * bytes it has returned, so the seek drops them and a later read is
+- * short by however much was waiting in the pipe.
++ * Turn "\r\n" into "\n" in the n characters at s, which were just read
++ * from fd, and return how many are left.
+  */
+-static int nt_disk_file(FILE *fd)
++static word drop_cr(char *s, word n, FILE *fd)
+ {
+-   HANDLE h = (HANDLE)_get_osfhandle(_fileno(fd));
+-   DWORD t;
++   char *p, *q, *end = s + n;
++   int c;
+ 
+-   if (h == INVALID_HANDLE_VALUE || h == (HANDLE)-1)
+-      return 0;
+-   t = GetFileType(h) & ~FILE_TYPE_REMOTE;
+-   return t == FILE_TYPE_DISK;
++   if ((p = q = memchr(s, '\r', n)) == NULL)
++      return n;
++   for (; p < end; p++) {
++      if (*p == '\r') {
++         if (p + 1 < end) {
++            if (p[1] == '\n')
++               continue;
++            }
++         else if ((c = getc(fd)) == '\n') {     /* the next one in the file */
++            *q++ = '\n';
++            break;
++            }
++         else if (c != EOF)
++            ungetc(c, fd);
++         }
++      *q++ = *p;
++      }
++   return q - s;
++}
++
++/*
++ * If fd is a file on disk, have the C library read it untranslated.
++ * read() and reads() turn "\r\n" into "\n" themselves, and ftell() is
++ * right only for such a stream: it takes a "\n" of a translated one for
++ * two bytes, whatever the line ends of the file are.
++ */
++void nt_read_binary(FILE *fd)
++{
++   int n = _fileno(fd);
++   HANDLE h;
++
++   if (n < 0 || (h = (HANDLE)_get_osfhandle(n)) == INVALID_HANDLE_VALUE)
++      return;
++   if ((GetFileType(h) & ~FILE_TYPE_REMOTE) == FILE_TYPE_DISK)
++      _setmode(n, _O_BINARY);
+ }
+ #endif                                  /* NT */
+ 
+ /*
+  * Read a long string in shorter parts. (Standard read may not handle
+- *  long strings.)
++ *  long strings.)  On Windows, trans says to turn "\r\n" into "\n".
+  */
+-word longread(char *s, int width,  word len, FILE *fd)
++word longread(char *s, int width,  word len, FILE *fd, int trans)
+ {
+    tended char *ts = s;
+    word tally = 0;
+    word n = 0;
+ 
+-#if NT
+-   /*
+-    * Under NT, ftell() used in Icon where() returns bad answers
+-    * after fread().  Seeking to the spot just read puts a regular
+-    * file back where where() expects it.  See nt_disk_file().
+-    */
+-   word pos = 0;
+-   int sync_pos = 0;
+-   if (nt_disk_file(fd)) {
+-      sync_pos = 1;
+-      pos = ftell(fd);
+-      }
+-#endif                                  /* NT */
+-
+ #if defined(XWindows) || defined(SDLGraphics)
+    if (isatty(fileno(fd))) wflushall();
+ #endif                                  /* XWindows || SDLGraphics */
+@@ -573,21 +598,16 @@ word longread(char *s, int width,  word len, FILE *fd)
+          if (n <= 0)
+             continue;
+          }
+-      if (n <= 0) {
++      if (n <= 0)
++         return tally;
+ #if NT
+-         if (sync_pos)
+-            fseek(fd, pos + tally, SEEK_SET);
++      if (trans)
++         n = drop_cr(ts, n, fd);
+ #endif                                  /* NT */
+-         return tally;
+-         }
+       tally += n;
+       ts += n;
+       len -= n;
+       }
+-#if NT
+-   if (sync_pos)
+-      fseek(fd, pos + tally, SEEK_SET);
+-#endif                                  /* NT */
+    return tally;
+    }
+ 
+@@ -2206,6 +2226,49 @@ struct b_list *findactivecrt(struct b_list *lcs)
+    return (struct b_list *)BlkLoc(d);
+ }
+ 
++#ifdef PseudoPty
++/*
++ * Return a list of the ptys from lps that have input waiting, or NULL.
++ */
++struct b_list *findactivepty(struct b_list *lps)
++{
++   word i, j;
++   tended union block *ep;
++   tended struct descrip d;
++
++   if (lps == NULL || lps->size == 0)
++      return NULL;
++   d = nulldesc;
++   ep = (union block *)(lps->listhead);
++   for ( ; BlkType(ep) == T_Lelem; ep = ep->Lelem.listnext) {
++      for (i = 0; i < ep->Lelem.nused; i++) {
++         struct b_file *fp;
++         DWORD n;
++         j = ep->Lelem.first + i;
++         if (j >= ep->Lelem.nslots)
++            j -= ep->Lelem.nslots;
++         if (!is:file(ep->Lelem.lslots[j]))
++            continue;
++         fp = BlkD(ep->Lelem.lslots[j], File);
++         /* a pty that is closed has neither of these */
++         if ((fp->status & (Fs_Pty | Fs_Read)) != (Fs_Pty | Fs_Read))
++            continue;
++         if (PeekNamedPipe(fp->fd.pt->master_read, NULL, 0, NULL, &n, NULL) &&
++             n > 0) {
++            if (is:null(d)) {
++               BlkLoc(d) = (union block *)alclist(0, MinListSlots);
++               d.dword = D_List;
++               }
++            c_put(&d, &(ep->Lelem.lslots[j]));
++            }
++         }
++      }
++   if (is:null(d))
++      return NULL;
++   return (struct b_list *)BlkLoc(d);
++}
++#endif                                  /* PseudoPty */
++
+ /* the console modes from before the last "tty=raw", see tty_restore() */
+ static DWORD saved_in = 0, saved_out = 0;
+ static int have_saved = 0;
+diff --git a/src/runtime/rwindow.r b/src/runtime/rwindow.r
+index f64108a6..8ae7269b 100644
+--- a/src/runtime/rwindow.r
++++ b/src/runtime/rwindow.r
+@@ -302,22 +302,13 @@ int wgetche(wbp w, dptr res)
+ wsp getactivewindow()
+    {
+    static LONG next = 0;
+-   LONG i, j, nwindows = 0;
++   LONG i, j, nwindows;
+    wsp ptr, ws, stdws = NULL;
+    extern FILE *ConsoleBinding;
+    CURTSTATE();
+ 
+    if (wstates == NULL) return NULL;
+-   for(ws = wstates; ws; ws=ws->next) nwindows++;
+    if (ConsoleBinding) stdws = ((wbp)ConsoleBinding)->window;
+-   /*
+-    * make sure we are still in bounds
+-    */
+-   next %= nwindows;
+-   /*
+-    * position ptr on the next window to get events from
+-    */
+-   for (ptr = wstates, i = 0; i < next; i++, ptr = ptr->next);
+    /*
+     * Infinite loop, checking for an event somewhere, sleeping awhile
+     * each iteration.
+@@ -330,6 +321,18 @@ wsp getactivewindow()
+       case -1: ReturnErrNum(141, NULL);
+       case 0: return NULL;
+          }
++      /*
++       * position ptr on the next window to get events from; other threads
++       * add and drop windows
++       */
++      winrsc_lock();
++      for (nwindows = 0, ws = wstates; ws; ws = ws->next) nwindows++;
++      if (nwindows == 0) {
++         winrsc_unlock();
++         return NULL;
++         }
++      next %= nwindows;
++      for (ptr = wstates, i = 0; i < next; i++, ptr = ptr->next);
+       /*
+        * go through windows, looking for one with an event pending
+        */
+@@ -337,8 +340,10 @@ wsp getactivewindow()
+            (ws = (ws->next) ? ws->next : wstates), i++, j++)
+          if (ws != stdws && BlkD(ws->listp,List)->size > 0) {
+             next = j;
++            winrsc_unlock();
+             return ws;
+             }
++      winrsc_unlock();
+ #if UNIX || VMS
+       /*
+        * couldn't find a pending event - wait awhile
+diff --git a/src/runtime/rwinrsc.r b/src/runtime/rwinrsc.r
+index b9128838..61482e08 100644
+--- a/src/runtime/rwinrsc.r
++++ b/src/runtime/rwinrsc.r
+@@ -65,6 +65,24 @@ void bind_context(wbp w, wcp wc)
+    winrsc_unlock();
+    }
+ 
++#ifndef SDLGraphics
++/*
++ * clear the binding pointers to a window state or context about to be
++ * freed, so that the search for the window of an event skips the binding
++ * until free_binding() takes it off the list.  The caller holds
++ * winrsc_lock().
++ */
++void unbind_window(wsp ws, wcp wc)
++   {
++   wbp wb;
++
++   for (wb = wbndngs; wb; wb = wb->next) {
++      if (ws && wb->window == ws) wb->window = NULL;
++      if (wc && wb->context == wc) wb->context = NULL;
++      }
++   }
++#endif                                  /* SDLGraphics */
++
+ /*
+  * allocate a window binding structure
+  */
+diff --git a/src/runtime/rxrsc.ri b/src/runtime/rxrsc.ri
+index 88d81af4..09b53393 100644
+--- a/src/runtime/rxrsc.ri
++++ b/src/runtime/rxrsc.ri
+@@ -1406,21 +1406,6 @@ wsp alc_winstate()
+    return ws;
+    }
+ 
+-/*
+- * clear the binding pointers to a window state or context about to be
+- * freed, so that handle_misc() skips the binding until free_binding()
+- * takes it off the list.  The caller holds winrsc_lock().
+- */
+-static void unbind_window(wsp ws, wcp wc)
+-   {
+-   wbp wb;
+-
+-   for (wb = wbndngs; wb; wb = wb->next) {
+-      if (ws && wb->window == ws) wb->window = NULL;
+-      if (wc && wb->context == wc) wb->context = NULL;
+-      }
+-   }
+-
+ /*
+  * free a window state
+  */
+diff --git a/tests/graphics/Makefile b/tests/graphics/Makefile
+index c40da303..ba53a865 100644
+--- a/tests/graphics/Makefile
++++ b/tests/graphics/Makefile
+@@ -39,10 +39,11 @@ ifneq ($(findstring ;X Windows;,$(UCFEAT))$(findstring ;SDL graphics;,$(UCFEAT))
+ GFXTESTS += utf8text
+ endif
+ 
+-# graphics from several threads at once, where threads run at once; not
+-# on MS Windows graphics, whose window lists and labels have no lock yet
++# graphics from several threads at once, where threads run at once: with
++# windows of their own, and sharing windows
+ ifneq ($(findstring ;concurrent threads;,$(UCFEAT)),)
+-THRTESTS = gfxthreads
++OWNTESTS = gfxwindows
++THRTESTS = $(OWNTESTS) gfxthreads
+ endif
+ 
+ # Event(w, t) timing out
+@@ -92,9 +93,11 @@ endif
+ endif
+ endif
+ 
+-# MS Windows graphics draws on the desktop
++# MS Windows graphics draws on the desktop.  Only the thread that opened a
++# window there gets its events and can close it, so threads cannot share
++# windows as gfxthreads does.
+ ifneq ($(findstring ;MS Windows;,$(UCFEAT)),)
+-TARGETS = $(GFXTESTS) $(EVTESTS)
++TARGETS = $(GFXTESTS) $(EVTESTS) $(OWNTESTS)
+ TEST_ENV = $(TIMEOUT)
+ endif
+ 
+diff --git a/tests/graphics/gfxthreads.icn b/tests/graphics/gfxthreads.icn
+index 7c8e7194..7f41159a 100644
+--- a/tests/graphics/gfxthreads.icn
++++ b/tests/graphics/gfxthreads.icn
+@@ -1,11 +1,8 @@
+ #
+-# Graphics from several threads at once: opening the first windows,
+-# setting and reading one window's label, reading and writing GIF files,
+-# allocating colors on their own windows and on one they share, and
+-# opening, cloning, coupling and closing windows, hidden or on the
+-# screen, that other threads share or wait for events in, resizing
+-# one that others draw on, and taking the events that others put.  Each part used to crash, or give back
+-# garbage, on some runs.
++# Graphics from several threads at once, where they share windows: setting
++# and reading one window's label, setting colors on clones of one window,
++# cloning and closing windows that other threads use or wait for events in,
++# resizing one that others draw on, and taking the events that others put.
+ #
+ 
+ global W, problems, seen, erasing, stopping
+@@ -13,12 +10,8 @@ global W, problems, seen, erasing, stopping
+ procedure main()
+    problems := mutex([])
+    seen := 0
+-   firstwindows()
+    labels()
+-   gifs()
+-   colors()
+    sharedcolors()
+-   windows()
+    shared()
+    waiting()
+    resizing()
+@@ -33,25 +26,6 @@ procedure report(part, T)
+    seen := *problems
+ end
+ 
+-#
+-# Four threads open the program's first windows at once; one of them
+-# becomes the window that &x, &y, &row and &col refer to.
+-#
+-procedure firstwindows()
+-   local T, k, L
+-   L := mutex([])
+-   T := []
+-   every k := 1 to 4 do
+-      put(T, thread put(L, open("first" || k, "g", "canvas=hidden",
+-                                "size=40,30")))
+-   every wait(!T)
+-   *L = 4 | put(problems, "first windows: only " || *L || " opened")
+-   &x := 30
+-   integer(&col) > 0 | put(problems, "first windows: &col is " || image(&col))
+-   every close(!L)
+-   report("first windows", [])
+-end
+-
+ #
+ # Two threads set the label while two others read it back: every label
+ # read must be one that was set, whole.  (Labels stay under 256 bytes.)
+@@ -79,136 +53,6 @@ procedure getlabels(n)
+       }
+ end
+ 
+-#
+-# Four threads read the same GIF file, each into a window of its own, and
+-# write and read back GIF files of their own.  Each must get the picture
+-# that one thread alone gets.
+-#
+-procedure gifs()
+-   local r, want, T, k
+-   r := open("ref", "g", "canvas=hidden", "size=256,256") | stop("no window")
+-   ReadImage(r, test_srcdir() || "unicon.gif") | stop("cannot read unicon.gif")
+-   want := sample(r)
+-   close(r)
+-   T := []
+-   every k := 1 to 4 do
+-      put(T, thread gifworker(k, want, 25))
+-   report("gif", T)
+-end
+-
+-procedure gifworker(k, want, n)
+-   local w, fn
+-   # first, reads with little in between: a small window draws quickly
+-   w := open("gif" || k, "g", "canvas=hidden", "size=10,10") |
+-      return put(problems, "gif thread " || k || ": no window")
+-   every 1 to 4 * n do
+-      ReadImage(w, test_srcdir() || "unicon.gif") |
+-         return put(problems, "gif thread " || k || ": ReadImage failed")
+-   close(w)
+-   w := open("gif" || k, "g", "canvas=hidden", "size=256,256") |
+-      return put(problems, "gif thread " || k || ": no window")
+-   fn := "local/gfxthreads" || k || ".gif"
+-   every 1 to n do {
+-      EraseArea(w)
+-      ReadImage(w, test_srcdir() || "unicon.gif") |
+-         return put(problems, "gif thread " || k || ": ReadImage failed")
+-      sample(w) == want |
+-         return put(problems, "gif thread " || k || ": wrong picture read")
+-      WriteImage(w, fn) |
+-         return put(problems, "gif thread " || k || ": WriteImage failed")
+-      EraseArea(w)
+-      ReadImage(w, fn) |
+-         return put(problems, "gif thread " || k || ": cannot read " || fn)
+-      sample(w) == want |
+-         return put(problems, "gif thread " || k || ": wrong picture written")
+-      }
+-   close(w)
+-   remove(fn)
+-end
+-
+-#
+-# A few pixels along the diagonal and across the middle
+-#
+-procedure sample(w)
+-   local s, i
+-   s := ""
+-   every i := 8 to 248 by 16 do
+-      s ||:= Pixel(w, i, i, 1, 1) || ";" || Pixel(w, i, 128, 1, 1) || ";"
+-   return s
+-end
+-
+-#
+-# Each thread opens a window, clones it, couples the two and closes them,
+-# over and over: the window states, contexts and displays they share are
+-# counted by all of them.
+-#
+-procedure windows()
+-   local T, k
+-   T := []
+-   every k := 1 to 4 do
+-      put(T, thread winworker(k, 100, "canvas=hidden"))
+-   report("windows", T)
+-   # windows on the screen also wait for the window system, which may
+-   # hand one thread's events to another.  SDL graphics on macOS opens
+-   # them only from the main thread (AppKit allows no other), so there
+-   # this part has nothing to try.
+-   T := []
+-   if not (&features == "MacOS" & &features == "SDL graphics") then
+-      every k := 1 to 4 do
+-         put(T, thread winworker(k, 20, "canvas=normal"))
+-   report("visible windows", T)
+-end
+-
+-procedure winworker(k, n, canvas)
+-   local w, c, cp
+-   every 1 to n do {
+-      w := open("w" || k, "g", canvas, "size=40,30") |
+-         return put(problems, "window thread " || k || ": no window")
+-      c := Clone(w, "fg=red") |
+-         return put(problems, "window thread " || k || ": no clone")
+-      cp := Couple(w, c) |
+-         return put(problems, "window thread " || k || ": no couple")
+-      DrawLine(cp, 0, 0, 10, 10)
+-      close(cp)
+-      close(c)
+-      close(w)
+-      }
+-end
+-
+-#
+-# Four threads each draw in hundreds of colors no other thread uses, so
+-# the display's color table grows while the others use it.  Each pixel
+-# must come back in the color it was drawn in.
+-#
+-procedure colors()
+-   local T, k
+-   T := []
+-   every k := 1 to 4 do
+-      put(T, thread colorworker(k, 300))
+-   report("colors", T)
+-end
+-
+-procedure colorworker(k, n)
+-   local w, i, c
+-   w := open("c" || k, "g", "canvas=hidden", "size=20,20") |
+-      return put(problems, "color thread " || k || ": no window")
+-   every i := 1 to n do {
+-      c := ((64 * k - 1) * 257) || "," || (i % 256 * 257) || "," ||
+-           (i / 256 * 64 * 257)
+-      Fg(w, c) | {
+-         close(w)
+-         return put(problems, "color thread " || k || ": no color " || c)
+-         }
+-      DrawPoint(w, 3, 3)
+-      if ColorValue(w, Pixel(w, 3, 3, 1, 1)) ~== ColorValue(w, c) then {
+-         close(w)
+-         return put(problems, "color thread " || k || ": drew " || c ||
+-                    ", read back " || Pixel(w, 3, 3, 1, 1))
+-         }
+-      }
+-   close(w)
+-end
+-
+ #
+ # Three threads set colors on their own clones of one window while a
+ # fourth erases it, which frees the colors no context holds; a clone's
+@@ -318,11 +162,6 @@ procedure waiter(w, limit)
+       put(problems, "an event in a closed window")
+ end
+ 
+-# The directory of this test's files: TEST_SRCDIR in an out-of-tree build.
+-procedure test_srcdir()
+-   return (getenv("TEST_SRCDIR") || "/") | ""
+-end
+-
+ #
+ # Two threads draw, text too, on a window that another one keeps making
+ # bigger: the pixmap that they draw on must not go away meanwhile.
+diff --git a/tests/graphics/gfxwindows.icn b/tests/graphics/gfxwindows.icn
+new file mode 100644
+index 00000000..34a46760
+--- /dev/null
++++ b/tests/graphics/gfxwindows.icn
+@@ -0,0 +1,178 @@
++#
++# Graphics from several threads at once, where each thread uses windows of
++# its own: opening the first windows, reading and writing GIF files,
++# allocating colors, and opening, cloning, coupling and closing windows,
++# hidden or on the screen.  The runtime keeps lists of all windows.
++#
++
++global problems, seen
++
++procedure main()
++   problems := mutex([])
++   seen := 0
++   firstwindows()
++   gifs()
++   colors()
++   windows()
++   every write(!problems)
++end
++
++procedure report(part, T)
++   every wait(!T)
++   write(part, ": ", if *problems = seen then "ok" else "FAILED")
++   seen := *problems
++end
++
++#
++# Four threads open the program's first windows at once; one of them
++# becomes the window that &x, &y, &row and &col refer to.
++#
++procedure firstwindows()
++   local T, k, L
++   L := mutex([])
++   T := []
++   every k := 1 to 4 do
++      put(T, thread put(L, open("first" || k, "g", "canvas=hidden",
++                                "size=40,30")))
++   every wait(!T)
++   *L = 4 | put(problems, "first windows: only " || *L || " opened")
++   &x := 30
++   integer(&col) > 0 | put(problems, "first windows: &col is " || image(&col))
++   every close(!L)
++   report("first windows", [])
++end
++
++#
++# Four threads read the same GIF file, each into a window of its own, and
++# write and read back GIF files of their own.  Each must get the picture
++# that one thread alone gets.
++#
++procedure gifs()
++   local r, want, T, k
++   r := open("ref", "g", "canvas=hidden", "size=256,256") | stop("no window")
++   ReadImage(r, test_srcdir() || "unicon.gif") | stop("cannot read unicon.gif")
++   want := sample(r)
++   close(r)
++   T := []
++   every k := 1 to 4 do
++      put(T, thread gifworker(k, want, 25))
++   report("gif", T)
++end
++
++procedure gifworker(k, want, n)
++   local w, fn
++   # first, reads with little in between: a small window draws quickly
++   w := open("gif" || k, "g", "canvas=hidden", "size=10,10") |
++      return put(problems, "gif thread " || k || ": no window")
++   every 1 to 4 * n do
++      ReadImage(w, test_srcdir() || "unicon.gif") |
++         return put(problems, "gif thread " || k || ": ReadImage failed")
++   close(w)
++   w := open("gif" || k, "g", "canvas=hidden", "size=256,256") |
++      return put(problems, "gif thread " || k || ": no window")
++   fn := "local/gfxwindows" || k || ".gif"
++   every 1 to n do {
++      EraseArea(w)
++      ReadImage(w, test_srcdir() || "unicon.gif") |
++         return put(problems, "gif thread " || k || ": ReadImage failed")
++      sample(w) == want |
++         return put(problems, "gif thread " || k || ": wrong picture read")
++      WriteImage(w, fn) |
++         return put(problems, "gif thread " || k || ": WriteImage failed")
++      EraseArea(w)
++      ReadImage(w, fn) |
++         return put(problems, "gif thread " || k || ": cannot read " || fn)
++      sample(w) == want |
++         return put(problems, "gif thread " || k || ": wrong picture written")
++      }
++   close(w)
++   remove(fn)
++end
++
++#
++# A few pixels along the diagonal and across the middle
++#
++procedure sample(w)
++   local s, i
++   s := ""
++   every i := 8 to 248 by 16 do
++      s ||:= Pixel(w, i, i, 1, 1) || ";" || Pixel(w, i, 128, 1, 1) || ";"
++   return s
++end
++
++#
++# Each thread opens a window, clones it, couples the two and closes them,
++# over and over: the window states, contexts and displays they share are
++# counted by all of them.
++#
++procedure windows()
++   local T, k
++   T := []
++   every k := 1 to 4 do
++      put(T, thread winworker(k, 100, "canvas=hidden"))
++   report("windows", T)
++   # windows on the screen also wait for the window system, which may
++   # hand one thread's events to another.  SDL graphics on macOS opens
++   # them only from the main thread (AppKit allows no other), so there
++   # this part has nothing to try.
++   T := []
++   if not (&features == "MacOS" & &features == "SDL graphics") then
++      every k := 1 to 4 do
++         put(T, thread winworker(k, 20, "canvas=normal"))
++   report("visible windows", T)
++end
++
++procedure winworker(k, n, canvas)
++   local w, c, cp
++   every 1 to n do {
++      w := open("w" || k, "g", canvas, "size=40,30") |
++         return put(problems, "window thread " || k || ": no window")
++      c := Clone(w, "fg=red") |
++         return put(problems, "window thread " || k || ": no clone")
++      cp := Couple(w, c) |
++         return put(problems, "window thread " || k || ": no couple")
++      DrawLine(cp, 0, 0, 10, 10)
++      close(cp)
++      close(c)
++      close(w)
++      }
++end
++
++#
++# Four threads each draw in hundreds of colors no other thread uses, so
++# the display's color table grows while the others use it.  Each pixel
++# must come back in the color it was drawn in.
++#
++procedure colors()
++   local T, k
++   T := []
++   every k := 1 to 4 do
++      put(T, thread colorworker(k, 300))
++   report("colors", T)
++end
++
++procedure colorworker(k, n)
++   local w, i, c
++   w := open("c" || k, "g", "canvas=hidden", "size=20,20") |
++      return put(problems, "color thread " || k || ": no window")
++   every i := 1 to n do {
++      c := ((64 * k - 1) * 257) || "," || (i % 256 * 257) || "," ||
++           (i / 256 * 64 * 257)
++      Fg(w, c) | {
++         close(w)
++         return put(problems, "color thread " || k || ": no color " || c)
++         }
++      DrawPoint(w, 3, 3)
++      if ColorValue(w, Pixel(w, 3, 3, 1, 1)) ~== ColorValue(w, c) then {
++         close(w)
++         return put(problems, "color thread " || k || ": drew " || c ||
++                    ", read back " || Pixel(w, 3, 3, 1, 1))
++         }
++      }
++   close(w)
++end
++
++# The directory of this test's files: TEST_SRCDIR in an out-of-tree build.
++procedure test_srcdir()
++   return (getenv("TEST_SRCDIR") || "/") | ""
++end
+diff --git a/tests/graphics/stand/gfxthreads.std b/tests/graphics/stand/gfxthreads.std
+index e0b747e0..59707dbb 100644
+--- a/tests/graphics/stand/gfxthreads.std
++++ b/tests/graphics/stand/gfxthreads.std
+@@ -1,10 +1,5 @@
+-first windows: ok
+ labels: ok
+-gif: ok
+-colors: ok
+ shared colors: ok
+-windows: ok
+-visible windows: ok
+ shared window: ok
+ waiting: ok
+ resizing: ok
+diff --git a/tests/graphics/stand/gfxwindows.std b/tests/graphics/stand/gfxwindows.std
+new file mode 100644
+index 00000000..79fbc2b0
+--- /dev/null
++++ b/tests/graphics/stand/gfxwindows.std
+@@ -0,0 +1,5 @@
++first windows: ok
++gif: ok
++colors: ok
++windows: ok
++visible windows: ok
+diff --git a/tests/posix/Makefile b/tests/posix/Makefile
+index fabc2e17..85a9cfdb 100644
+--- a/tests/posix/Makefile
++++ b/tests/posix/Makefile
+@@ -9,7 +9,7 @@ SKIP=
+ UCFEAT := $(shell $(UC) -features 2>/dev/null)
+ ifneq ($(UCFEAT),)
+ ifeq ($(findstring pseudo terminals,$(UCFEAT)),)
+-SKIP += pty_uni ptyend ttyraw
++SKIP += pty_uni ptyend ttyraw selectcmd
+ else
+ ifeq ($(findstring multiple programs,$(UCFEAT)),)
+ SKIP += pty_uni
+diff --git a/tests/posix/binary.icn b/tests/posix/binary.icn
+index 0b0d08bb..74f435af 100644
+--- a/tests/posix/binary.icn
++++ b/tests/posix/binary.icn
+@@ -10,7 +10,7 @@ procedure main()
+    write("after binary=yes")
+    write("&output: ", Attrib(&output, "binary=no"))
+ 
+-   f := open("binary.tmp", "w") | stop("cannot write binary.tmp")
++   f := open("binary.tmp", "wu") | stop("cannot write binary.tmp")
+    writes(f, "one\r\ntwo\r\nthree\r\n")
+    close(f)
+    f := open("binary.tmp") | stop("cannot read binary.tmp")
+diff --git a/tests/posix/crlf.icn b/tests/posix/crlf.icn
+new file mode 100644
+index 00000000..e2c519c8
+--- /dev/null
++++ b/tests/posix/crlf.icn
+@@ -0,0 +1,106 @@
++#
++# crlf.icn - read(), reads(), seek() and where() on files with either line
++# end.  Windows turns "\r\n" into "\n" in a file that is not opened with "u",
++# and where() is the position in the file all the same.
++#
++procedure main()
++   local eol, mode
++
++   every eol := "\n" | "\r\n" do {
++      make(eol)
++      every mode := "r" | "ru" do
++         check(eol, mode)
++      }
++   ctrlz()
++   remove(name())
++   write("done")
++end
++
++procedure name()
++   return "crlf.tmp"
++end
++
++procedure make(eol)
++   local f
++   f := open(name(), "wu") | stop("cannot write ", name())
++   every writes(f, "line " || (1 to 2000) || eol)
++   close(f)
++end
++
++#
++# What the characters up to position p of the file read as.
++#
++procedure upto_pos(all, p, trans)
++   local s, t
++   s := all[1:p]
++   if /trans then
++      return s
++   t := ""
++   s ? {
++      while t ||:= tab(find("\r\n")) do
++         move(1)
++      t ||:= tab(0)
++      }
++   return t
++end
++
++procedure check(eol, mode)
++   local f, all, trans, want, got, p, q, n, what, line, again
++
++   what := image(eol) || " " || mode || ": "
++   f := open(name(), "ru") | stop("cannot read ", name())
++   all := reads(f, 1000000)
++   close(f)
++   if mode == "r" & &features == "MS Windows" then
++      trans := 1
++   want := upto_pos(all, 0, trans)
++
++   # reads() gives every character once, whatever the count is
++   every n := 1 | 4 | 7 | 4096 | 1000000 do {
++      f := open(name(), mode)
++      got := ""
++      while got ||:= reads(f, n) do
++         if n < 4096 & *got < 3000 then
++            upto_pos(all, where(f), trans) == got |
++               write(what, "reads ", n, ": where ", where(f), " after ", *got)
++      close(f)
++      got == want | write(what, "reads ", n, ": ", *got, " for ", *want)
++      }
++
++   # where() after read() is the start of the next line
++   f := open(name(), mode)
++   p := 1
++   while line := read(f) do {
++      p +:= *line + *eol
++      if mode == "ru" & eol == "\r\n" then
++         p -:= 1                                # read() left the "\r"
++      where(f) = p | {
++         write(what, "where ", where(f), " for ", p)
++         break
++         }
++      }
++
++   # back to a place that where() gave
++   seek(f, 1)
++   every 1 to 20 do read(f)
++   reads(f, 3)
++   q := where(f)
++   line := read(f) || reads(f, 11)
++   seek(f, q)
++   again := read(f) || reads(f, 11)
++   line == again | write(what, image(again), " for ", image(line))
++   close(f)
++end
++
++#
++# A control-Z is a character like others.
++#
++procedure ctrlz()
++   local f
++   f := open(name(), "wu")
++   writes(f, "a\^zb\nc\n")
++   close(f)
++   f := open(name())
++   write(image(read(f)), " ", image(read(f)))
++   close(f)
++end
+diff --git a/tests/posix/selectcmd.icn b/tests/posix/selectcmd.icn
+new file mode 100644
+index 00000000..663e89b4
+--- /dev/null
++++ b/tests/posix/selectcmd.icn
+@@ -0,0 +1,25 @@
++#
++# selectcmd.icn: select() waits for what a command writes, on a pipe and on
++# a pty, with and without a timeout, and returns as soon as it is there.
++#
++procedure main()
++   local cmd, mode
++   cmd := if &features == "MS Windows NT" then "cmd /c echo hello"
++          else "echo hello"
++   every mode := "pr" | "prw" do {
++      try(cmd, mode, "no timeout")
++      try(cmd, mode, "a timeout", 20000)
++      }
++   write("nothing to wait for: ", *select([], 50))
++end
++
++procedure try(cmd, mode, what, timeout)
++   local p, L, t
++   p := open(cmd, mode) | stop("can't open ", image(cmd), " with ", mode)
++   t := gettimeofday().sec
++   L := if \timeout then select([p], timeout) else select(p)
++   write(mode, ", ", what, ": ", *L, " ready",
++         if gettimeofday().sec - t > 15 then ", late" else "")
++   write(image(trim(read(p), '\r\n')) | "nothing to read")
++   close(p)
++end
+diff --git a/tests/posix/stand/crlf.std b/tests/posix/stand/crlf.std
+new file mode 100644
+index 00000000..4eeb11ab
+--- /dev/null
++++ b/tests/posix/stand/crlf.std
+@@ -0,0 +1,2 @@
++"a\x1ab" "c"
++done
+diff --git a/tests/posix/stand/selectcmd.std b/tests/posix/stand/selectcmd.std
+new file mode 100644
+index 00000000..76b582d0
+--- /dev/null
++++ b/tests/posix/stand/selectcmd.std
+@@ -0,0 +1,9 @@
++pr, no timeout: 1 ready
++"hello"
++pr, a timeout: 1 ready
++"hello"
++prw, no timeout: 1 ready
++"hello"
++prw, a timeout: 1 ready
++"hello"
++nothing to wait for: 0
