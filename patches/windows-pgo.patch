@@ -1,16 +1,17 @@
-From d55b9f3debacda7b6f34ce1c1edec165fc8dcea5 Mon Sep 17 00:00:00 2001
+From 1a68f1779f7e0f02624c3e4a33d649bb871909fb Mon Sep 17 00:00:00 2001
 From: Jafar Al-Gharaibeh <to.jafar@gmail.com>
 Date: Fri, 1 Jan 2027 11:29:53 -0600
 Subject: [PATCH] config: allow --enable-pgo on Windows
 
-Pass PGO_LDFLAGS to the link of iconx on Windows too.
+Pass PGO_LDFLAGS to the link of iconx on Windows too, and remove iconx
+with its objects, since make takes it for up to date there otherwise.
 
 Signed-off-by: Jafar Al-Gharaibeh <to.jafar@gmail.com>
 ---
  configure            | 3 ---
  configure.ac         | 3 ---
- src/runtime/Makefile | 2 +-
- 3 files changed, 1 insertion(+), 7 deletions(-)
+ src/runtime/Makefile | 9 +++++----
+ 3 files changed, 5 insertions(+), 10 deletions(-)
 
 diff --git a/configure b/configure
 index 6415ef79..542feb09 100755
@@ -41,7 +42,7 @@ index 702be325..116cd90b 100644
    AC_COMPILE_IFELSE(
  	[AC_LANG_PROGRAM([[
 diff --git a/src/runtime/Makefile b/src/runtime/Makefile
-index 2f66cc3b..e9482610 100644
+index 2f66cc3b..818b7f10 100644
 --- a/src/runtime/Makefile
 +++ b/src/runtime/Makefile
 @@ -94,7 +94,7 @@ $(UNICONX) $(ICONXEXE): ../../rt/lib/libucommon.a ../../rt/lib/libuconsole.a ../
@@ -53,6 +54,21 @@ index 2f66cc3b..e9482610 100644
  	$(CP) $(UNICONX)$(EXE) ../../bin
  	$(STRIP) ../../bin/$(UNICONX)$(EXE);
  
+@@ -181,10 +181,11 @@ compiler-rtl-stamp: $(RTL_BATCH_DEPS)
+ # also remove compiler-rtl-stamp (or run clean) so urtt runs again.
+ $(RTL_COBJS): compiler-rtl-stamp ;
+ 
+-# Remove the iconx objects so that the pgo target of the top-level Makefile
+-# can rebuild them with other flags.
++# Remove iconx and its objects so that the pgo target of the top-level
++# Makefile can rebuild them with other flags.  On Windows iconx does not
++# depend on the objects, and would be up to date without them.
+ pgo-clean:
+-	$(RM) $(XOBJS)
++	$(RM) $(XOBJS) $(UNICONX)$(EXE)
+ 
+ Pure Clean clean:
+ 	$(RM) *.$(O) compiler-rtl-stamp rtt_pch.h rtt_pch.h.gch rtt_pch.log
 -- 
 2.43.0
 

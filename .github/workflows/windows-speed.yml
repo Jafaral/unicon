@@ -25,6 +25,7 @@ jobs:
       matrix:
         cfg:
         -  { name: 'profile-guided, short training', patches: windows-pgo }
+        -  { name: 'all three, short training', patches: windows-file-reads windows-coexpr-create windows-pgo }
     env:
       CC: gcc
     defaults:
@@ -87,3 +88,43 @@ jobs:
     - name: Test the change
       if: ${{ !cancelled() }}
       run: sh test.sh new
+
+  # Training with the whole suite, as "make" does it.
+  Full:
+    name: profile-guided, full training
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      CC: gcc
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+    - uses: msys2/setup-msys2@v2
+      with:
+        msystem: UCRT64
+        update: true
+        install: >-
+          mingw-w64-ucrt-x86_64-gcc
+          mingw-w64-ucrt-x86_64-diffutils
+          mingw-w64-ucrt-x86_64-openssl
+          mingw-w64-ucrt-x86_64-libpng
+          mingw-w64-ucrt-x86_64-libjpeg-turbo
+          mingw-w64-ucrt-x86_64-libffi
+          mingw-w64-ucrt-x86_64-pkgconf
+          mingw-w64-ucrt-x86_64-freetype
+          make
+          git
+    - run: git config --global core.autocrlf input
+      shell: bash
+    - uses: actions/checkout@v6
+    - uses: actions/checkout@v6
+      with: { repository: uniconproject/unicon, ref: '${{ env.MASTER }}', path: new }
+    - run: git -C new apply -v ../patches/windows-pgo.patch
+    - run: cd new && ./configure --disable-sdl-graphics --enable-ffi --enable-pgo && make -j4 PGO=
+    - name: Train it
+      run: |
+        cd new
+        (sleep 3000; ps -efW | grep -v -i "windows.system32" | tail -60) > ps.txt 2>&1 &
+        date; timeout 3300 make -j4 pgo || true; date
+        cat pgo-profile/train.log | tail -60; cat ps.txt; ls pgo-profile | wc -l; ls -la tests/*/.suite_duration
