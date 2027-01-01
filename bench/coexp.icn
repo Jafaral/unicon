@@ -1,0 +1,19 @@
+# coexp: co-expression creation and switching (producer/consumer)
+procedure main(args)
+   local n, p, s, i, gens, k
+   n := integer(args[1]) | 100000
+
+   # one long-lived producer, many activations
+   p := create (1 to n) * 2
+   s := 0
+   while s +:= @p
+   write("producer sum: ", s)
+
+   # many short-lived co-expressions
+   k := 0
+   every i := 1 to n / 30 do {
+      gens := create !"abcdefghij"
+      while @gens do k +:= 1
+      }
+   write("short-lived activations: ", k)
+end

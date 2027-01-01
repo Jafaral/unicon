@@ -1,0 +1,58 @@
+From d55b9f3debacda7b6f34ce1c1edec165fc8dcea5 Mon Sep 17 00:00:00 2001
+From: Jafar Al-Gharaibeh <to.jafar@gmail.com>
+Date: Fri, 1 Jan 2027 11:29:53 -0600
+Subject: [PATCH] config: allow --enable-pgo on Windows
+
+Pass PGO_LDFLAGS to the link of iconx on Windows too.
+
+Signed-off-by: Jafar Al-Gharaibeh <to.jafar@gmail.com>
+---
+ configure            | 3 ---
+ configure.ac         | 3 ---
+ src/runtime/Makefile | 2 +-
+ 3 files changed, 1 insertion(+), 7 deletions(-)
+
+diff --git a/configure b/configure
+index 6415ef79..542feb09 100755
+--- a/configure
++++ b/configure
+@@ -9889,9 +9889,6 @@ if test x"$pgo" = x"yes" ; then
+   if test x"$cross_compiling" = x"yes" ; then
+     as_fn_error $? "--enable-pgo runs the test suite with the iconx it builds, so it cannot be used when cross-compiling" "$LINENO" 5
+   fi
+-  if test x"$unicon_os" = x"windows" ; then
+-    as_fn_error $? "--enable-pgo is not supported on Windows yet" "$LINENO" 5
+-  fi
+   { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking whether $CC is gcc and not clang" >&5
+ printf %s "checking whether $CC is gcc and not clang... " >&6; }
+   cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+diff --git a/configure.ac b/configure.ac
+index 702be325..116cd90b 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -781,9 +781,6 @@ if test x"$pgo" = x"yes" ; then
+   if test x"$cross_compiling" = x"yes" ; then
+     AC_MSG_ERROR([--enable-pgo runs the test suite with the iconx it builds, so it cannot be used when cross-compiling])
+   fi
+-  if test x"$unicon_os" = x"windows" ; then
+-    AC_MSG_ERROR([--enable-pgo is not supported on Windows yet])
+-  fi
+   AC_MSG_CHECKING([[whether $CC is gcc and not clang]])
+   AC_COMPILE_IFELSE(
+ 	[AC_LANG_PROGRAM([[
+diff --git a/src/runtime/Makefile b/src/runtime/Makefile
+index 2f66cc3b..e9482610 100644
+--- a/src/runtime/Makefile
++++ b/src/runtime/Makefile
+@@ -94,7 +94,7 @@ $(UNICONX) $(ICONXEXE): ../../rt/lib/libucommon.a ../../rt/lib/libuconsole.a ../
+ 
+ .PHONY: $(UNICONX)-relink
+ $(UNICONX)-relink: $(OBJS)
+-	$(CC) $(LDFLAGS) $(WSUBSYS) $(WSTKLDFLAG) $(RLINK) -o $(UNICONX)  $(OBJS) $(XLIBS) $(RLIBS) $(XL) $(LIBSTDCPP) $(WGLIBS) -luconsole
++	$(CC) $(LDFLAGS) $(PGO_LDFLAGS) $(WSUBSYS) $(WSTKLDFLAG) $(RLINK) -o $(UNICONX)  $(OBJS) $(XLIBS) $(RLIBS) $(XL) $(LIBSTDCPP) $(WGLIBS) -luconsole
+ 	$(CP) $(UNICONX)$(EXE) ../../bin
+ 	$(STRIP) ../../bin/$(UNICONX)$(EXE);
+ 
+-- 
+2.43.0
+

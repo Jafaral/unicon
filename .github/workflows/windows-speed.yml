@@ -1,0 +1,68 @@
+# Time each change in patches/ against master of December 31, 2026 on
+# Windows, and run the test suite with it.  A job builds both on one machine
+# and lets them take turns, so only the ratio of the two times is of use:
+# the machines of two jobs differ.
+name: Speed on Windows
+
+on:
+  push:
+    branches: [windows-speed-ci]
+
+permissions:
+  contents: read
+
+env:
+  MASTER: 43265261038397db5402f3cea76d16e321802686
+  RTT_JOBS: "8"
+
+jobs:
+  Windows:
+    name: ${{ matrix.cfg.name }}
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        cfg:
+        -  { name: file reads,       patches: windows-file-reads }
+        -  { name: co-expressions,   patches: windows-coexpr-create }
+        -  { name: profile-guided,   patches: windows-pgo, opts: --enable-pgo }
+        -  { name: all three,        patches: windows-file-reads windows-coexpr-create windows-pgo, opts: --enable-pgo }
+        -  { name: co-expressions as threads, patches: windows-coexpr-create, opts: --disable-native-coswitch, base: --disable-native-coswitch }
+    env:
+      CC: gcc
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+    - uses: msys2/setup-msys2@v2
+      with:
+        msystem: UCRT64
+        update: true
+        install: >-
+          mingw-w64-ucrt-x86_64-gcc
+          mingw-w64-ucrt-x86_64-diffutils
+          mingw-w64-ucrt-x86_64-openssl
+          make
+          git
+    - run: git config --global core.autocrlf input
+      shell: bash
+    - uses: actions/checkout@v6
+    - uses: actions/checkout@v6
+      with: { repository: uniconproject/unicon, ref: '${{ env.MASTER }}', path: old }
+    - uses: actions/checkout@v6
+      with: { repository: uniconproject/unicon, ref: '${{ env.MASTER }}', path: new }
+    - name: Apply the change
+      run: for p in ${{ matrix.cfg.patches }}; do git -C new apply -v ../patches/$p.patch || exit 1; done
+    - name: Build master
+      run: OPTS="${{ matrix.cfg.base }}" sh build.sh old
+    - name: Build the change
+      run: OPTS="${{ matrix.cfg.opts }}" sh build.sh new
+    - name: The profile's training
+      if: ${{ contains(matrix.cfg.opts, 'pgo') }}
+      run: ls new/pgo-profile | head; ls new/pgo-profile | wc -l; grep Result new/pgo-profile/train.log || tail -30 new/pgo-profile/train.log
+    - name: Time them
+      run: sh run.sh old new results
+    - name: Test the change
+      if: ${{ !cancelled() }}
+      run: sh test.sh new

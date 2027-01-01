@@ -1,0 +1,43 @@
+# tables: table insert/lookup/delete, sets, and list queue/stack operations
+global seed
+
+procedure rand()
+   seed := (seed * 1103515245 + 12345) % 2147483648
+   return seed
+end
+
+procedure main(args)
+   local n, t, i, hits, st, q, s, L, x
+   n := integer(args[1]) | 200000
+   seed := 7
+
+   # integer-keyed table
+   t := table()
+   every i := 1 to n do t[rand() % (4 * n)] := i
+   hits := 0
+   every 1 to n do if \t[rand() % (4 * n)] then hits +:= 1
+   every i := 0 to 4 * n by 2 do delete(t, i)
+   write("table size: ", *t, " hits: ", hits)
+
+   # string-keyed set
+   st := set()
+   every i := 1 to n do insert(st, string(rand() % n))
+   hits := 0
+   every i := 1 to n do if member(st, string(i)) then hits +:= 1
+   write("set size: ", *st, " hits: ", hits)
+
+   # list as queue and stack
+   q := []
+   s := 0
+   every i := 1 to n do {
+      put(q, i)
+      if i % 3 = 0 then s +:= get(q)
+      }
+   while s +:= pop(q)
+   L := []
+   every i := 1 to n do push(L, i)
+   every i := 1 to n / 2 do s +:= pull(L)
+   x := 0
+   every x +:= !L
+   write("queue/stack sum: ", s, " remaining sum: ", x)
+end

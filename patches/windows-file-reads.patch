@@ -1,0 +1,480 @@
+From ecaab700c514e8f8ce273c2068952cb3e817eb26 Mon Sep 17 00:00:00 2001
+From: Jafar Al-Gharaibeh <to.jafar@gmail.com>
+Date: Fri, 1 Jan 2027 11:29:53 -0600
+Subject: [PATCH] runtime: read files faster on Windows
+
+read() locks the stream once for a line instead of once for a character,
+as on Unix, and clears errno once.
+
+Unicon drops the "\r" of a line end itself and has the C library read a
+file on disk untranslated. ftell() is right then, so reads() no longer
+seeks after every read. That seek dropped the buffer, and in a file with
+"\r\n" line ends it went back too far, so characters were read twice.
+where() is now right after read() in a file with "\n" line ends.
+
+A control-Z in a file is a character like others, not the end.
+
+Signed-off-by: Jafar Al-Gharaibeh <to.jafar@gmail.com>
+---
+ src/h/rproto.h             |   6 +-
+ src/runtime/fmisc.r        |   3 +
+ src/runtime/fsys.r         |   7 ++-
+ src/runtime/init.r         |   3 +
+ src/runtime/rsys.r         | 122 +++++++++++++++++++++----------------
+ tests/posix/binary.icn     |   2 +-
+ tests/posix/crlf.icn       | 106 ++++++++++++++++++++++++++++++++
+ tests/posix/stand/crlf.std |   2 +
+ 8 files changed, 196 insertions(+), 55 deletions(-)
+ create mode 100644 tests/posix/crlf.icn
+ create mode 100644 tests/posix/stand/crlf.std
+
+diff --git a/src/h/rproto.h b/src/h/rproto.h
+index 0c14113f..0ad963f1 100644
+--- a/src/h/rproto.h
++++ b/src/h/rproto.h
+@@ -361,7 +361,11 @@ int             Klcase          (dptr cargp);
+ int             Kletters        (dptr cargp);
+ int             Kucase          (dptr cargp);
+ int             lexcmp          (dptr dp1,dptr dp2);
+-word            longread        (char *s,int width, word len,FILE *fname);
++word            longread        (char *s,int width, word len,FILE *fname,
++                                 int trans);
++#if NT
++void            nt_read_binary  (FILE *fd);
++#endif                                  /* NT */
+ #if HAVE_LIBZ
+ word            gzlongread      (char *s,int width, word len,FILE *fd);
+ #endif                                  /* HAVE_LIBZ */
+diff --git a/src/runtime/fmisc.r b/src/runtime/fmisc.r
+index ceb7fe86..d6c9394e 100644
+--- a/src/runtime/fmisc.r
++++ b/src/runtime/fmisc.r
+@@ -4319,6 +4319,9 @@ function{*} Attrib(argv[argc])
+                         set_syserrortext(errno);
+                         fail;
+                         }
++                     if (!(BlkD(argv[0], File)->status &
++                           (Fs_Write | Fs_Pipe | Fs_Unbuf)))
++                        nt_read_binary(fp);
+ #endif                                  /* NT */
+                      if (bin)
+                         BlkD(argv[0], File)->status |= Fs_Untrans;
+diff --git a/src/runtime/fsys.r b/src/runtime/fsys.r
+index 3f7d106d..705c4833 100644
+--- a/src/runtime/fsys.r
++++ b/src/runtime/fsys.r
+@@ -1364,6 +1364,8 @@ Deliberate Syntax Error
+          mode[1] = '+';
+          mode[2] = ((status & Fs_Untrans) != 0) ? 'b' : 't';
+          }
++      else if ((status & (Fs_Read|Fs_Write|Fs_Pipe|Fs_Unbuf)) == Fs_Read)
++         mode[1] = 'b';                 /* as nt_read_binary() does */
+       else mode[1] = ((status & Fs_Untrans) != 0) ? 'b' : 't';
+ #endif                                  /* MSDOS */
+ 
+@@ -3763,7 +3765,8 @@ function{0,1} reads(f,i)
+                runerr(0);
+             for (;;) {
+                DEC_NARTHREADS;
+-               got = longread(rbuf + rlen, sizeof(char), rcap - rlen, fp);
++               got = longread(rbuf + rlen, sizeof(char), rcap - rlen, fp,
++                              !(status & Fs_Untrans));
+                INC_NARTHREADS_CONTROLLED;
+                if (got == 0)
+                   break;
+@@ -3933,7 +3936,7 @@ function{0,1} reads(f,i)
+       else {
+ #endif                                  /* Graphics */
+       DEC_NARTHREADS;
+-      tally = longread(StrLoc(s),sizeof(char),i,fp);
++      tally = longread(StrLoc(s),sizeof(char),i,fp, !(status & Fs_Untrans));
+       INC_NARTHREADS_CONTROLLED;
+ #ifdef Graphics
+       }
+diff --git a/src/runtime/init.r b/src/runtime/init.r
+index 3653f2de..f092cdf3 100644
+--- a/src/runtime/init.r
++++ b/src/runtime/init.r
+@@ -2540,6 +2540,9 @@ void datainit()
+ #endif                                  /* MSWindows */
+    if (k_input.fd.fp == NULL)
+       k_input.fd.fp = stdin;
++#if NT
++   nt_read_binary(k_input.fd.fp);
++#endif                                  /* NT */
+    MakeStr("&input", 6, &k_input.fname);
+ #ifdef ConsoleWindow
+    if (!(ConsoleFlags & StdInRedirect))
+diff --git a/src/runtime/rsys.r b/src/runtime/rsys.r
+index dfc5c7f6..d20212d8 100644
+--- a/src/runtime/rsys.r
++++ b/src/runtime/rsys.r
+@@ -225,13 +225,14 @@ int sock_getstrg(register char *buf, int maxi, dptr file)
+ #endif                                  /* NT */
+ 
+ #if NT
+-#define GetcLine(fd) fgetc(fd)
+-#define LockLine(fd)
+-#define UnlockLine(fd)
++#define GetcLine(fd) _fgetc_nolock(fd)
++#define LockLine(fd) _lock_file(fd)
++/* a pipe is not closed under its own lock */
++#define UnlockLine(fd, closed) { _unlock_file(fd); if (closed) pclose(fd); }
+ #else                                   /* NT */
+ #define GetcLine(fd) getc_unlocked(fd)
+ #define LockLine(fd) flockfile(fd)
+-#define UnlockLine(fd) funlockfile(fd)
++#define UnlockLine(fd, closed) funlockfile(fd)
+ #endif                                  /* NT */
+ 
+ /*
+@@ -342,7 +343,7 @@ int getstrg(register char *buf, int maxi, dptr file)
+     */
+    DEC_NARTHREADS;
+    /*
+-    * Lock the stream once for the line and read it with getc_unlocked,
++    * Lock the stream once for the line and read it with GetcLine(),
+     * rather than have fgetc take and release the lock for every
+     * character.  ungetc below takes the same (recursive) lock.  The lock
+     * is released before counting back in: counting in can wait out a
+@@ -351,6 +352,7 @@ int getstrg(register char *buf, int maxi, dptr file)
+     * then wait for in turn.
+     */
+    LockLine(fd);
++   errno = 0;                           /* looked at only after an EOF */
+ 
+    while (1) {
+ 
+@@ -361,14 +363,12 @@ int getstrg(register char *buf, int maxi, dptr file)
+ #if NT
+       if (ntpipe) {
+          if (feof(fd)) {
+-            pclose(fd);
+             pipeclosed = 1;
+             rv = (l>0) ? 1 : -1;
+             goto done;
+             }
+          }
+ #endif                                  /* NT */
+-      errno = 0;
+       if ((c = GetcLine(fd)) == '\n')   /* \n terminates line */
+          break;
+ 
+@@ -377,7 +377,6 @@ int getstrg(register char *buf, int maxi, dptr file)
+ #if NT
+    if (ntpipe) {
+       if (feof(fd)) {
+-         pclose(fd);
+          pipeclosed = 1;
+          rv = (l>0) ? 1 : -1;
+          goto done;
+@@ -392,6 +391,21 @@ int getstrg(register char *buf, int maxi, dptr file)
+             else
+                break;
+             } while (1);
++#if NT
++         if (c == '\r') {
++            /*
++             * "\r\n" written to a translated file is "\r\r\n" there, and
++             * one line end still.
++             */
++            if ((c = GetcLine(fd)) != '\n') {
++               if (c != EOF)
++                  ungetc(c, fd);
++               if (ungetc('\r', fd) == EOF)
++                  fseek(fd, -1L, SEEK_CUR);
++               }
++            break;
++            }
++#endif                                  /* NT */
+          if (c != '\n')
+              ungetc(c, fd);             /* (put back if not \n) */
+          break;
+@@ -399,7 +413,6 @@ int getstrg(register char *buf, int maxi, dptr file)
+ #if NT
+    if (ntpipe) {
+       if (feof(fd)) {
+-         pclose(fd);
+          pipeclosed = 1;
+          rv = (l>0) ? 1 : -1;
+          goto done;
+@@ -408,14 +421,13 @@ int getstrg(register char *buf, int maxi, dptr file)
+ #endif                                  /* NT */
+       if (c == EOF && errno == EINTR && ferror(fd)) {
+          clearerr(fd);                  /* a signal broke in: read again */
++         errno = 0;
+          continue;
+          }
+       if (c == EOF) {
+ #if NT
+-         if (ntpipe) {
+-            pclose(fd);
++         if (ntpipe)
+             pipeclosed = 1;
+-            }
+ #endif                                  /* NT */
+ 
+ #ifdef PosixFns
+@@ -467,7 +479,7 @@ int getstrg(register char *buf, int maxi, dptr file)
+    rv = l;
+ 
+ done:
+-   UnlockLine(fd);
++   UnlockLine(fd, pipeclosed);
+    INC_NARTHREADS_CONTROLLED;
+ #if NT
+    if (pipeclosed)
+@@ -514,49 +526,62 @@ void iconhost(char *hostname)
+ 
+ #if NT
+ /*
+- * True when fd is a regular file.  where() resyncs ftell() after a
+- * read by seeking, and that seek is only valid on a disk file.
+- * On a pipe ftell() and fseek() succeed, but fseek() discards the
+- * stdio buffer.  fread() of a large count fills that buffer past the
+- * bytes it has returned, so the seek drops them and a later read is
+- * short by however much was waiting in the pipe.
++ * Turn "\r\n" into "\n" in the n characters at s, which were just read
++ * from fd, and return how many are left.
+  */
+-static int nt_disk_file(FILE *fd)
++static word drop_cr(char *s, word n, FILE *fd)
+ {
+-   HANDLE h = (HANDLE)_get_osfhandle(_fileno(fd));
+-   DWORD t;
++   char *p, *q, *end = s + n;
++   int c;
+ 
+-   if (h == INVALID_HANDLE_VALUE || h == (HANDLE)-1)
+-      return 0;
+-   t = GetFileType(h) & ~FILE_TYPE_REMOTE;
+-   return t == FILE_TYPE_DISK;
++   if ((p = q = memchr(s, '\r', n)) == NULL)
++      return n;
++   for (; p < end; p++) {
++      if (*p == '\r') {
++         if (p + 1 < end) {
++            if (p[1] == '\n')
++               continue;
++            }
++         else if ((c = getc(fd)) == '\n') {     /* the next one in the file */
++            *q++ = '\n';
++            break;
++            }
++         else if (c != EOF)
++            ungetc(c, fd);
++         }
++      *q++ = *p;
++      }
++   return q - s;
++}
++
++/*
++ * If fd is a file on disk, have the C library read it untranslated.
++ * read() and reads() turn "\r\n" into "\n" themselves, and ftell() is
++ * right only for such a stream: it takes a "\n" of a translated one for
++ * two bytes, whatever the line ends of the file are.
++ */
++void nt_read_binary(FILE *fd)
++{
++   int n = _fileno(fd);
++   HANDLE h;
++
++   if (n < 0 || (h = (HANDLE)_get_osfhandle(n)) == INVALID_HANDLE_VALUE)
++      return;
++   if ((GetFileType(h) & ~FILE_TYPE_REMOTE) == FILE_TYPE_DISK)
++      _setmode(n, _O_BINARY);
+ }
+ #endif                                  /* NT */
+ 
+ /*
+  * Read a long string in shorter parts. (Standard read may not handle
+- *  long strings.)
++ *  long strings.)  On Windows, trans says to turn "\r\n" into "\n".
+  */
+-word longread(char *s, int width,  word len, FILE *fd)
++word longread(char *s, int width,  word len, FILE *fd, int trans)
+ {
+    tended char *ts = s;
+    word tally = 0;
+    word n = 0;
+ 
+-#if NT
+-   /*
+-    * Under NT, ftell() used in Icon where() returns bad answers
+-    * after fread().  Seeking to the spot just read puts a regular
+-    * file back where where() expects it.  See nt_disk_file().
+-    */
+-   word pos = 0;
+-   int sync_pos = 0;
+-   if (nt_disk_file(fd)) {
+-      sync_pos = 1;
+-      pos = ftell(fd);
+-      }
+-#endif                                  /* NT */
+-
+ #if defined(XWindows) || defined(SDLGraphics)
+    if (isatty(fileno(fd))) wflushall();
+ #endif                                  /* XWindows || SDLGraphics */
+@@ -573,21 +598,16 @@ word longread(char *s, int width,  word len, FILE *fd)
+          if (n <= 0)
+             continue;
+          }
+-      if (n <= 0) {
++      if (n <= 0)
++         return tally;
+ #if NT
+-         if (sync_pos)
+-            fseek(fd, pos + tally, SEEK_SET);
++      if (trans)
++         n = drop_cr(ts, n, fd);
+ #endif                                  /* NT */
+-         return tally;
+-         }
+       tally += n;
+       ts += n;
+       len -= n;
+       }
+-#if NT
+-   if (sync_pos)
+-      fseek(fd, pos + tally, SEEK_SET);
+-#endif                                  /* NT */
+    return tally;
+    }
+ 
+diff --git a/tests/posix/binary.icn b/tests/posix/binary.icn
+index 0b0d08bb..74f435af 100644
+--- a/tests/posix/binary.icn
++++ b/tests/posix/binary.icn
+@@ -10,7 +10,7 @@ procedure main()
+    write("after binary=yes")
+    write("&output: ", Attrib(&output, "binary=no"))
+ 
+-   f := open("binary.tmp", "w") | stop("cannot write binary.tmp")
++   f := open("binary.tmp", "wu") | stop("cannot write binary.tmp")
+    writes(f, "one\r\ntwo\r\nthree\r\n")
+    close(f)
+    f := open("binary.tmp") | stop("cannot read binary.tmp")
+diff --git a/tests/posix/crlf.icn b/tests/posix/crlf.icn
+new file mode 100644
+index 00000000..e2c519c8
+--- /dev/null
++++ b/tests/posix/crlf.icn
+@@ -0,0 +1,106 @@
++#
++# crlf.icn - read(), reads(), seek() and where() on files with either line
++# end.  Windows turns "\r\n" into "\n" in a file that is not opened with "u",
++# and where() is the position in the file all the same.
++#
++procedure main()
++   local eol, mode
++
++   every eol := "\n" | "\r\n" do {
++      make(eol)
++      every mode := "r" | "ru" do
++         check(eol, mode)
++      }
++   ctrlz()
++   remove(name())
++   write("done")
++end
++
++procedure name()
++   return "crlf.tmp"
++end
++
++procedure make(eol)
++   local f
++   f := open(name(), "wu") | stop("cannot write ", name())
++   every writes(f, "line " || (1 to 2000) || eol)
++   close(f)
++end
++
++#
++# What the characters up to position p of the file read as.
++#
++procedure upto_pos(all, p, trans)
++   local s, t
++   s := all[1:p]
++   if /trans then
++      return s
++   t := ""
++   s ? {
++      while t ||:= tab(find("\r\n")) do
++         move(1)
++      t ||:= tab(0)
++      }
++   return t
++end
++
++procedure check(eol, mode)
++   local f, all, trans, want, got, p, q, n, what, line, again
++
++   what := image(eol) || " " || mode || ": "
++   f := open(name(), "ru") | stop("cannot read ", name())
++   all := reads(f, 1000000)
++   close(f)
++   if mode == "r" & &features == "MS Windows" then
++      trans := 1
++   want := upto_pos(all, 0, trans)
++
++   # reads() gives every character once, whatever the count is
++   every n := 1 | 4 | 7 | 4096 | 1000000 do {
++      f := open(name(), mode)
++      got := ""
++      while got ||:= reads(f, n) do
++         if n < 4096 & *got < 3000 then
++            upto_pos(all, where(f), trans) == got |
++               write(what, "reads ", n, ": where ", where(f), " after ", *got)
++      close(f)
++      got == want | write(what, "reads ", n, ": ", *got, " for ", *want)
++      }
++
++   # where() after read() is the start of the next line
++   f := open(name(), mode)
++   p := 1
++   while line := read(f) do {
++      p +:= *line + *eol
++      if mode == "ru" & eol == "\r\n" then
++         p -:= 1                                # read() left the "\r"
++      where(f) = p | {
++         write(what, "where ", where(f), " for ", p)
++         break
++         }
++      }
++
++   # back to a place that where() gave
++   seek(f, 1)
++   every 1 to 20 do read(f)
++   reads(f, 3)
++   q := where(f)
++   line := read(f) || reads(f, 11)
++   seek(f, q)
++   again := read(f) || reads(f, 11)
++   line == again | write(what, image(again), " for ", image(line))
++   close(f)
++end
++
++#
++# A control-Z is a character like others.
++#
++procedure ctrlz()
++   local f
++   f := open(name(), "wu")
++   writes(f, "a\^zb\nc\n")
++   close(f)
++   f := open(name())
++   write(image(read(f)), " ", image(read(f)))
++   close(f)
++end
+diff --git a/tests/posix/stand/crlf.std b/tests/posix/stand/crlf.std
+new file mode 100644
+index 00000000..4eeb11ab
+--- /dev/null
++++ b/tests/posix/stand/crlf.std
+@@ -0,0 +1,2 @@
++"a\x1ab" "c"
++done
+-- 
+2.43.0
+

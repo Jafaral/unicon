@@ -1,0 +1,24 @@
+# queens: count n-queens solutions with generators and goal-directed
+# backtracking (suspend inside every, chained comparisons)
+global n, rows, up, down
+
+procedure main(args)
+   local count
+   n := integer(args[1]) | 11
+   rows := list(n, 0)
+   up := list(2 * n - 1, 0)
+   down := list(2 * n - 1, 0)
+   count := 0
+   every q(1) do count +:= 1
+   write(n, " queens: ", count, " solutions")
+end
+
+procedure q(c)
+   local r
+   every 0 = rows[r := 1 to n] = up[n + r - c] = down[r + c - 1] do {
+      rows[r] := up[n + r - c] := down[r + c - 1] := 1
+      if c = n then suspend c
+      else suspend q(c + 1)
+      rows[r] := up[n + r - c] := down[r + c - 1] := 0
+      }
+end

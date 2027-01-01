@@ -1,0 +1,23 @@
+# fileio: write lines to a file, read them back and parse them
+procedure main(args)
+   local fname, n, f, i, line, total, cnt
+   fname := args[1] | "fileio.tmp"
+   n := integer(args[2]) | 300000
+   f := open(fname, "w") | stop("cannot open ", fname)
+   every i := 1 to n do
+      write(f, "record ", i, " value ", (i * 7919) % 100003, " end")
+   close(f)
+
+   every 1 to 3 do {
+      f := open(fname) | stop("cannot open ", fname)
+      total := cnt := 0
+      while line := read(f) do line ? {
+         tab(find("value ") + 6)
+         total +:= integer(tab(many(&digits)))
+         cnt +:= 1
+         }
+      close(f)
+      }
+   remove(fname)
+   write("lines: ", cnt, " total: ", total)
+end

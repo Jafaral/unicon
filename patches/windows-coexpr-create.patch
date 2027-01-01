@@ -1,0 +1,204 @@
+From 7e503a3e25df13cfb8ecea42a5eff1f2683c4391 Mon Sep 17 00:00:00 2001
+From: Jafar Al-Gharaibeh <to.jafar@gmail.com>
+Date: Fri, 1 Jan 2027 11:29:53 -0600
+Subject: [PATCH] runtime: create co-expressions faster on Windows
+
+Use a semaphore made of a lock and a condition variable. Each sem_t of
+winpthreads holds kernel objects, and every co-expression has one.
+
+Keep the stacks that a collection frees for the next co-expressions, and
+give back those that are still unused at the collection after it.
+
+Signed-off-by: Jafar Al-Gharaibeh <to.jafar@gmail.com>
+---
+ src/h/sys.h           | 54 +++++++++++++++++++++++++++++++++++++++++++
+ src/runtime/ralc.r    | 27 ++++++++++++++++++----
+ src/runtime/rmemmgt.r | 28 ++++++++++++++++++++++
+ 3 files changed, 105 insertions(+), 4 deletions(-)
+
+diff --git a/src/h/sys.h b/src/h/sys.h
+index 314ceb5b..d23190bc 100644
+--- a/src/h/sys.h
++++ b/src/h/sys.h
+@@ -219,6 +219,60 @@
+ #include <pthread.h>
+ #endif                                  /* PthreadCoswitch & ! Audio */
+ #include <semaphore.h>
++#if NT
++   #include <windows.h>
++   /*
++    * Every co-expression has a semaphore, though only one that runs in a
++    * thread of its own waits on it.  A sem_t of winpthreads holds kernel
++    * objects, which cost more to make and close than the rest of a
++    * co-expression.  This one is plain memory.
++    */
++   typedef struct nt_sem {
++      SRWLOCK lock;
++      CONDITION_VARIABLE posted;
++      long count;
++      } nt_sem_t;
++
++   static inline int nt_sem_init(nt_sem_t *s, int shared, unsigned int value)
++   {
++      (void)shared;
++      InitializeSRWLock(&s->lock);
++      InitializeConditionVariable(&s->posted);
++      s->count = value;
++      return 0;
++   }
++
++   static inline int nt_sem_post(nt_sem_t *s)
++   {
++      AcquireSRWLockExclusive(&s->lock);
++      s->count++;
++      WakeConditionVariable(&s->posted);
++      ReleaseSRWLockExclusive(&s->lock);
++      return 0;
++   }
++
++   static inline int nt_sem_wait(nt_sem_t *s)
++   {
++      AcquireSRWLockExclusive(&s->lock);
++      while (s->count == 0)
++         SleepConditionVariableSRW(&s->posted, &s->lock, INFINITE, 0);
++      s->count--;
++      ReleaseSRWLockExclusive(&s->lock);
++      return 0;
++   }
++
++   static inline int nt_sem_destroy(nt_sem_t *s)
++   {
++      (void)s;
++      return 0;
++   }
++
++   #define sem_t nt_sem_t
++   #define sem_init nt_sem_init
++   #define sem_post nt_sem_post
++   #define sem_wait nt_sem_wait
++   #define sem_destroy nt_sem_destroy
++#endif                                  /* NT */
+ #endif                                  /* HAVE_LIBPTHREAD */
+ 
+ #if VMS
+diff --git a/src/runtime/ralc.r b/src/runtime/ralc.r
+index 42d8d775..5b211265 100644
+--- a/src/runtime/ralc.r
++++ b/src/runtime/ralc.r
+@@ -30,6 +30,25 @@ static struct region *findgap   (struct region *curr, word nbytes);
+ #endif                                  /* Concurrent */
+ 
+ extern word alcnum;
++#if NT
++extern struct b_coexpr *stkspare;
++
++/*
++ * newstack - a stack for a co-expression, one that the last collection
++ *  freed if there is any.  The caller holds MTX_ALCNUM.
++ */
++static struct b_coexpr *newstack(void)
++   {
++   struct b_coexpr *ep = stkspare;
++
++   if (ep == NULL)
++      return (struct b_coexpr *)malloc((msize)stksize);
++   stkspare = ep->nextstk;
++   return ep;
++   }
++#else                                   /* NT */
++#define newstack() (struct b_coexpr *)malloc((msize)stksize)
++#endif                                  /* NT */
+ extern word alcmax;
+ #ifdef Concurrent
+ extern unsigned long long coexp_avail;
+@@ -324,14 +343,14 @@ struct b_coexpr *alccoexp()
+ 
+    if (alcnum > alcmax) DO_COLLECT(Static);
+ 
+-   ep = (struct b_coexpr *)malloc((msize)stksize);
++   ep = newstack();
+ 
+    /*
+     * If malloc failed, attempt to free some co-expression blocks and retry.
+     */
+    if (ep == NULL) {
+       DO_COLLECT(Static);
+-      ep = (struct b_coexpr *)malloc((msize)stksize);
++      ep = newstack();
+       }
+ 
+    if (ep == NULL){
+@@ -445,7 +464,7 @@ MUTEX_LOCKID_CONTROLLED(MTX_ALCNUM);
+       }
+    else
+ #endif                                  /* MultiProgram */
+-     ep = (struct b_coexpr *)malloc((msize)stksize);
++     ep = newstack();
+ 
+    /*
+     * If malloc failed, attempt to free some co-expression blocks and retry.
+@@ -461,7 +480,7 @@ MUTEX_LOCKID_CONTROLLED(MTX_ALCNUM);
+          }
+       else
+ #endif                                  /* MultiProgram */
+-         ep = (struct b_coexpr *)malloc((msize)stksize);
++         ep = newstack();
+       }
+    if (ep == NULL){
+       MUTEX_UNLOCKID(MTX_ALCNUM);
+diff --git a/src/runtime/rmemmgt.r b/src/runtime/rmemmgt.r
+index a2bc236a..24aaef38 100644
+--- a/src/runtime/rmemmgt.r
++++ b/src/runtime/rmemmgt.r
+@@ -95,6 +95,9 @@ static AtomicWord gcthreads = 1;        /* threads at the last collection */
+ #endif                                  /* Concurrent */
+ static AtomicWord livebytes = 0; /* in all regions after the last collection */
+ word alcnum = 0;                /* co-expressions allocated since g.c. */
++#if NT
++struct b_coexpr *stkspare = NULL;       /* stacks freed by the last g.c. */
++#endif                                  /* NT */
+ word alcmax = AlcMax;           /* co-expressions allowed before a g.c. */
+ #ifdef Concurrent
+ unsigned long long coexp_avail = 0;  /* available memory, read since last g.c. */
+@@ -2146,6 +2149,15 @@ static void cofree()
+     *  The list is traversed and each stack that was not marked
+     *  is freed.
+     */
++#if NT
++   /*
++    * Give up the spare stacks that nothing took since the last collection.
++    */
++   while ((xep = stkspare) != NULL) {
++      stkspare = xep->nextstk;
++      free((pointer)xep);
++      }
++#endif                                  /* NT */
+    ep = &stklist;
+    while (*ep != NULL) {
+ 
+@@ -2173,6 +2185,22 @@ static void cofree()
+             coclean(xep);
+          #endif                         /* CoClean */
+ 
++#if NT
++         /*
++          * Windows takes a freed block of this size back at once, and a
++          * new one costs a page fault for every page touched.  Keep the
++          * stack for alccoexp(), unless it is the block of a program.
++          */
++#ifdef MultiProgram
++         if (xep + 1 != (struct b_coexpr *)xep->program)
++#endif                                  /* MultiProgram */
++            {
++            xep->nextstk = stkspare;
++            stkspare = xep;
++            continue;
++            }
++#endif                                  /* NT */
++
+ #ifdef MultiProgram
+          if (xep + 1 == (struct b_coexpr *)xep->program)
+             endprogram(xep->program);
+-- 
+2.43.0
+
