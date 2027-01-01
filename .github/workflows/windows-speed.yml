@@ -72,9 +72,9 @@ jobs:
         cd new
         for d in general coexpr pattern lib unicon; do
            s=$(date +%s)
-           timeout 900 make -j1 -C tests/$d Test TEST_JOBS=1 > train.$d.log 2>&1
-           echo "$d: $(grep -c pass train.$d.log) pass, $(grep -c FAIL train.$d.log) fail, $(( $(date +%s) - s )) s"
-           grep FAIL train.$d.log | head -5
+           timeout 900 make -j1 -C tests/$d Test TEST_JOBS=1 > train.$d.log 2>&1 || true
+           echo "$d: $(grep -c pass train.$d.log || true) pass, $(grep -c FAIL train.$d.log || true) fail, $(( $(date +%s) - s )) s"
+           grep FAIL train.$d.log | head -5 || true
         done
         ls pgo-profile | head -4; ls pgo-profile | wc -l
     - name: Build it with the profile
