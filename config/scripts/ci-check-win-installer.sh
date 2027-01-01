@@ -36,9 +36,10 @@ fi
 echo "installed in $dir"
 
 win=$(cygpath -u "$SYSTEMROOT")
-# run a program with the installed Unicon and Windows alone on the PATH
+# run a program with the installed Unicon and Windows alone on the PATH;
+# Windows has another program called timeout
 run() {
-  PATH="$udir/bin:$win/System32:$win" timeout 120 "$@" < /dev/null
+  PATH="$udir/bin:$win/System32:$win" /usr/bin/timeout 120 "$@" < /dev/null
 }
 
 run "$udir/bin/unicon" -features | tr -d '\r' > "$log/features" ||
