@@ -508,7 +508,7 @@ distclean2: clean
 
 
 #MV=.0
-VSUFFIX?=~prerelease
+VSUFFIX?=~rc0
 VV=$(PKG_VERSION)$(MV)
 PKG_STRNAME=$(PKG_TARNAME)_$(VV)$(VSUFFIX)
 UTAR=$(PKG_STRNAME).tar.gz
