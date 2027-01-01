@@ -16,6 +16,17 @@ static unsigned __stdcall tf(void *p) { return 0; }
 static void *pf(void *p) { return p; }
 static void gai(const char *h, const char *s, int flags) { struct addrinfo hi, *r; memset(&hi, 0, sizeof hi); hi.ai_family = AF_UNSPEC; hi.ai_socktype = SOCK_DGRAM; hi.ai_flags = flags; if (getaddrinfo(h, s, &hi, &r) == 0) freeaddrinfo(r); }
 static char big[65536];
+#define N 2000
+static pthread_mutex_t pm = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t pc = PTHREAD_COND_INITIALIZER; static volatile int box;
+static void *ppong(void *p) { for (int i = 0; i < N; i++) { pthread_mutex_lock(&pm); while (!box) pthread_cond_wait(&pc, &pm); box = 0; pthread_cond_signal(&pc); pthread_mutex_unlock(&pm); } return NULL; }
+static void pping(void) { pthread_t t; pthread_create(&t, NULL, ppong, NULL); for (int i = 0; i < N; i++) { pthread_mutex_lock(&pm); box = 1; pthread_cond_signal(&pc); while (box) pthread_cond_wait(&pc, &pm); pthread_mutex_unlock(&pm); } pthread_join(t, NULL); }
+static SRWLOCK sl = SRWLOCK_INIT; static CONDITION_VARIABLE sc = CONDITION_VARIABLE_INIT;
+static void *spong(void *p) { for (int i = 0; i < N; i++) { AcquireSRWLockExclusive(&sl); while (!box) SleepConditionVariableSRW(&sc, &sl, INFINITE, 0); box = 0; WakeConditionVariable(&sc); ReleaseSRWLockExclusive(&sl); } return NULL; }
+static void sping(void) { pthread_t t; pthread_create(&t, NULL, spong, NULL); for (int i = 0; i < N; i++) { AcquireSRWLockExclusive(&sl); box = 1; WakeConditionVariable(&sc); while (box) SleepConditionVariableSRW(&sc, &sl, INFINITE, 0); ReleaseSRWLockExclusive(&sl); } pthread_join(t, NULL); }
+static sem_t s1, s2;
+static void *mpong(void *p) { for (int i = 0; i < N; i++) { sem_wait(&s1); sem_post(&s2); } return NULL; }
+static void mping(void) { pthread_t t; pthread_create(&t, NULL, mpong, NULL); for (int i = 0; i < N; i++) { sem_post(&s1); sem_wait(&s2); } pthread_join(t, NULL); }
+static void blk(size_t n, int pages) { char *p = malloc(n); for (int i = 0; i < pages; i++) p[i * 4096] = 1; free(p); }
 int main(void)
 {
    WSADATA w; pthread_attr_t a; sem_t s; HANDLE h; LARGE_INTEGER due; FILE *f; FILETIME ft; struct _stat64 st; char buf[300];
@@ -33,6 +44,13 @@ int main(void)
    T("the same, 1 MB stack", 200, pthread_t t; pthread_create(&t, &a, pf, NULL); pthread_join(t, NULL));
    T("sem_init, sem_destroy", 10000, sem_init(&s, 0, 0); sem_destroy(&s));
    sem_init(&s, 0, 0);
+   sem_init(&s1, 0, 0); sem_init(&s2, 0, 0);
+   T("2000 round trips, pthread_cond", 1, pping());
+   T("2000 round trips, CONDITION_VARIABLE", 1, sping());
+   T("2000 round trips, sem_t", 1, mping());
+   T("malloc, free of 3.2 MB", 200, blk(3272688, 0));
+   T("the same, 8 pages touched", 200, blk(3272688, 8));
+   T("the same, 32 pages touched", 200, blk(3272688, 32));
    T("sem_post, sem_wait", 100000, sem_post(&s); sem_wait(&s));
    T("getaddrinfo 127.0.0.1, flags 0", 50, gai("127.0.0.1", "29999", 0));
    T("getaddrinfo 127.0.0.1, numeric", 50, gai("127.0.0.1", "29999", AI_NUMERICHOST));
