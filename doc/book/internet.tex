@@ -668,7 +668,8 @@ takes the same attributes as a TLS socket and serves HTTPS:
 
 On a runtime with concurrent threads each connection gets a thread
 of its own and connections stay open for further requests;
-otherwise connections are served one at a time. Four threads wait for
+otherwise connections are served one at a time, each for one request,
+and a client that sends nothing for 2 seconds is dropped. Four threads wait for
 clients; \texttt{acceptors(n)} changes the number. \texttt{stop()},
 called from a handler or from another thread, makes \texttt{serve()}
 finish the requests it is answering, close the port and return.
@@ -687,7 +688,7 @@ be read in two ways, such as one with both \texttt{Content-Length} and
 \texttt{Transfer-Encoding} or with two different lengths, is refused
 with \texttt{400 Bad Request} and its connection closed, and so are
 header lines that are not a name, a colon and a value.
-\texttt{req.json()} fails for a body that is not JSON or that nests
+\texttt{req.json()} fails for a body that is not one JSON value or that nests
 more than 100 levels deep.
 
 \texttt{check(p)} has procedure \texttt{p} look at every request
