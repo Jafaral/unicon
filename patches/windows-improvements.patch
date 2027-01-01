@@ -1,8 +1,436 @@
+diff --git a/.github/workflows/packages.yml b/.github/workflows/packages.yml
+index 9f9e9b18..9d42e3d5 100644
+--- a/.github/workflows/packages.yml
++++ b/.github/workflows/packages.yml
+@@ -79,6 +79,9 @@ jobs:
+         mkdir -p win-pkg
+         cp Output/setup-unicon*.exe win-pkg/
+ 
++    - name: Check the graphics installer
++      run: sh config/scripts/ci-check-win-installer.sh win-pkg/setup-unicon*.exe graphics
++
+     - name: Publish
+       uses: actions/upload-artifact@v6
+       with:
+@@ -97,6 +100,9 @@ jobs:
+         mkdir -p win-pkg-nographics
+         cp Output/setup-unicon*.exe win-pkg-nographics/
+ 
++    - name: Check the no-graphics installer
++      run: sh config/scripts/ci-check-win-installer.sh win-pkg-nographics/setup-unicon*.exe nographics
++
+     - name: Publish no-graphics
+       uses: actions/upload-artifact@v6
+       with:
+diff --git a/.gitignore b/.gitignore
+index 5e40c39e..21a263bb 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -49,6 +49,7 @@ rt/**
+ config/win32/gcc/unicon_version.iss
+ src/runtime/icon.rc
+ src/runtime/unicon.ico
++src/runtime/opengl32.def
+ 
+ # misc
+ plugins/src/SHA/RFC6234/shatest
+diff --git a/Makedefs.in b/Makedefs.in
+index 8fcac6ba..6dcc01c5 100644
+--- a/Makedefs.in
++++ b/Makedefs.in
+@@ -151,6 +151,8 @@ EXE=@EXE@
+ NT=@NT@
+ DNT=@DNT@
+ WGLIBS=@WGLIBS@
++DLLTOOL=@DLLTOOL@
++NM=@NM@
+ WSUBSYS=@WSUBSYS@
+ WSTKLDFLAG=@WSTKLDFLAG@
+ #additional makefile targets for Windows 
+diff --git a/config/scripts/ci-check-win-installer.sh b/config/scripts/ci-check-win-installer.sh
+new file mode 100644
+index 00000000..4a0f3247
+--- /dev/null
++++ b/config/scripts/ci-check-win-installer.sh
+@@ -0,0 +1,103 @@
++#!/bin/sh
++# Install a Windows installer silently, run programs with the installed
++# Unicon, and uninstall it.  Run from the top source directory, in an
++# MSYS2 shell that may write to C:\.
++#
++# Usage: ci-check-win-installer.sh INSTALLER graphics|nographics
++#
++# The programs are tests from the source tree, compared with their expected
++# results.  They run in a directory of their own, with a PATH that has only
++# the installed Unicon and Windows itself, so a file or a DLL that the
++# installer left out is found missing.
++set -u
++setup=$1 kind=$2
++src=$PWD
++dir='C:\unicon-installer-test'
++udir=$(cygpath -u "$dir")
++log=$(mktemp -d)
++bad=0
++
++fail() {
++  echo "::error::$kind installer: $*"
++  bad=$((bad + 1))
++}
++
++[ ! -e "$udir" ] || { fail "$dir is there already"; exit 1; }
++
++# the options start with a slash, which MSYS2 would take for paths
++MSYS2_ARG_CONV_EXCL='*' timeout 900 "$setup" /VERYSILENT /SUPPRESSMSGBOXES \
++   /NORESTART /NOICONS "/DIR=$dir" "/LOG=$(cygpath -w "$log/install.log")"
++r=$?
++if [ $r -ne 0 ] || [ ! -f "$udir/bin/unicon.exe" ]; then
++  tail -40 "$log/install.log"
++  fail "the installation failed ($r)"
++  exit 1
++fi
++echo "installed in $dir"
++
++win=$(cygpath -u "$SYSTEMROOT")
++# run a program with the installed Unicon and Windows alone on the PATH;
++# Windows has another program called timeout
++run() {
++  PATH="$udir/bin:$win/System32:$win" /usr/bin/timeout 120 "$@" < /dev/null
++}
++
++run "$udir/bin/unicon" -features | tr -d '\r' > "$log/features" ||
++  fail "unicon -features"
++cat "$log/features"
++if grep -q '^graphics$' "$log/features"; then has=graphics; else has=nographics; fi
++[ $has = "$kind" ] || fail "it has $has"
++
++# check SUITE TEST [FILE]...: translate and run a test of the source tree,
++# with the other files that it links or reads
++check() {
++  suite=$1 t=$2
++  shift 2
++  w=$log/$t
++  mkdir -p "$w/local"
++  for f in $t.icn "$@"; do cp -r "$src/tests/$suite/$f" "$w/"; done
++  cd "$w" || exit 1
++  for f in "$@"; do
++    case $f in *.icn) run "$udir/bin/unicon" -s -c "$f"; esac
++  done
++  if ! run "$udir/bin/unicon" -s -o $t.exe $t.icn > compile.out 2>&1; then
++    cat compile.out
++    fail "$suite/$t does not translate"
++  else
++    run ./$t.exe > $t.out 2>&1
++    r=$?
++    tr -d '\r' < $t.out > out.txt
++    tr -d '\r' < "$src/tests/$suite/stand/$t.std" > std.txt
++    if diff std.txt out.txt; then
++      echo "$suite/$t: pass"
++    else
++      fail "$suite/$t gives another result (exit $r)"
++    fi
++  fi
++  cd "$src" || exit 1
++}
++
++check lib jsonparse
++check thread critical
++check posix selectcmd
++check crypto hash
++check crypto tlsproto tlsutil.icn data
++check crypto tlsverify tlsutil.icn data
++if [ "$kind" = graphics ]; then
++  check graphics gfxwindows unicon.gif
++  check graphics evtimeout
++fi
++
++MSYS2_ARG_CONV_EXCL='*' timeout 300 "$udir/unins000.exe" /VERYSILENT \
++   /SUPPRESSMSGBOXES /NORESTART || fail "the uninstaller failed"
++# it goes on in a copy of itself after it returns
++n=0
++while [ -e "$udir/bin/iconx.exe" ] && [ $n -lt 30 ]; do
++  sleep 1
++  n=$((n + 1))
++done
++[ ! -e "$udir/bin/iconx.exe" ] || fail "the uninstaller left iconx.exe"
++rm -rf "$udir"
++
++[ $bad -eq 0 ] || exit 1
++echo "The $kind installer works."
 diff --git a/configure b/configure
-index 6415ef79..542feb09 100755
+index 6415ef79..45c7e929 100755
 --- a/configure
 +++ b/configure
-@@ -9889,9 +9889,6 @@ if test x"$pgo" = x"yes" ; then
+@@ -721,10 +721,11 @@ UNICONWT
+ UNICONWX
+ UNICONT
+ UNICONX
+-NM
+ PGO_USE_CFLAGS
+ PGO_GEN_CFLAGS
+ PGO
++NM
++DLLTOOL
+ ALLOCA
+ AR
+ RANLIB
+@@ -9849,6 +9850,256 @@ case $unicon_host in
+         ;;
+ esac
+ 
++DLLTOOL=
++if test "x$NT" = "xNT" && test "x$ARCHBITS" = "x64"; then
++  if test -n "$ac_tool_prefix"; then
++  # Extract the first word of "${ac_tool_prefix}dlltool", so it can be a program name with args.
++set dummy ${ac_tool_prefix}dlltool; ac_word=$2
++{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for $ac_word" >&5
++printf %s "checking for $ac_word... " >&6; }
++if test ${ac_cv_prog_DLLTOOL+y}
++then :
++  printf %s "(cached) " >&6
++else $as_nop
++  if test -n "$DLLTOOL"; then
++  ac_cv_prog_DLLTOOL="$DLLTOOL" # Let the user override the test.
++else
++as_save_IFS=$IFS; IFS=$PATH_SEPARATOR
++for as_dir in $PATH
++do
++  IFS=$as_save_IFS
++  case $as_dir in #(((
++    '') as_dir=./ ;;
++    */) ;;
++    *) as_dir=$as_dir/ ;;
++  esac
++    for ac_exec_ext in '' $ac_executable_extensions; do
++  if as_fn_executable_p "$as_dir$ac_word$ac_exec_ext"; then
++    ac_cv_prog_DLLTOOL="${ac_tool_prefix}dlltool"
++    printf "%s\n" "$as_me:${as_lineno-$LINENO}: found $as_dir$ac_word$ac_exec_ext" >&5
++    break 2
++  fi
++done
++  done
++IFS=$as_save_IFS
++
++fi
++fi
++DLLTOOL=$ac_cv_prog_DLLTOOL
++if test -n "$DLLTOOL"; then
++  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: $DLLTOOL" >&5
++printf "%s\n" "$DLLTOOL" >&6; }
++else
++  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
++printf "%s\n" "no" >&6; }
++fi
++
++
++fi
++if test -z "$ac_cv_prog_DLLTOOL"; then
++  ac_ct_DLLTOOL=$DLLTOOL
++  # Extract the first word of "dlltool", so it can be a program name with args.
++set dummy dlltool; ac_word=$2
++{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for $ac_word" >&5
++printf %s "checking for $ac_word... " >&6; }
++if test ${ac_cv_prog_ac_ct_DLLTOOL+y}
++then :
++  printf %s "(cached) " >&6
++else $as_nop
++  if test -n "$ac_ct_DLLTOOL"; then
++  ac_cv_prog_ac_ct_DLLTOOL="$ac_ct_DLLTOOL" # Let the user override the test.
++else
++as_save_IFS=$IFS; IFS=$PATH_SEPARATOR
++for as_dir in $PATH
++do
++  IFS=$as_save_IFS
++  case $as_dir in #(((
++    '') as_dir=./ ;;
++    */) ;;
++    *) as_dir=$as_dir/ ;;
++  esac
++    for ac_exec_ext in '' $ac_executable_extensions; do
++  if as_fn_executable_p "$as_dir$ac_word$ac_exec_ext"; then
++    ac_cv_prog_ac_ct_DLLTOOL="dlltool"
++    printf "%s\n" "$as_me:${as_lineno-$LINENO}: found $as_dir$ac_word$ac_exec_ext" >&5
++    break 2
++  fi
++done
++  done
++IFS=$as_save_IFS
++
++fi
++fi
++ac_ct_DLLTOOL=$ac_cv_prog_ac_ct_DLLTOOL
++if test -n "$ac_ct_DLLTOOL"; then
++  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: $ac_ct_DLLTOOL" >&5
++printf "%s\n" "$ac_ct_DLLTOOL" >&6; }
++else
++  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
++printf "%s\n" "no" >&6; }
++fi
++
++  if test "x$ac_ct_DLLTOOL" = x; then
++    DLLTOOL=""
++  else
++    case $cross_compiling:$ac_tool_warned in
++yes:)
++{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: WARNING: using cross tools not prefixed with host triplet" >&5
++printf "%s\n" "$as_me: WARNING: using cross tools not prefixed with host triplet" >&2;}
++ac_tool_warned=yes ;;
++esac
++    DLLTOOL=$ac_ct_DLLTOOL
++  fi
++else
++  DLLTOOL="$ac_cv_prog_DLLTOOL"
++fi
++
++  if test -n "$ac_tool_prefix"; then
++  # Extract the first word of "${ac_tool_prefix}nm", so it can be a program name with args.
++set dummy ${ac_tool_prefix}nm; ac_word=$2
++{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for $ac_word" >&5
++printf %s "checking for $ac_word... " >&6; }
++if test ${ac_cv_prog_NM+y}
++then :
++  printf %s "(cached) " >&6
++else $as_nop
++  if test -n "$NM"; then
++  ac_cv_prog_NM="$NM" # Let the user override the test.
++else
++as_save_IFS=$IFS; IFS=$PATH_SEPARATOR
++for as_dir in $PATH
++do
++  IFS=$as_save_IFS
++  case $as_dir in #(((
++    '') as_dir=./ ;;
++    */) ;;
++    *) as_dir=$as_dir/ ;;
++  esac
++    for ac_exec_ext in '' $ac_executable_extensions; do
++  if as_fn_executable_p "$as_dir$ac_word$ac_exec_ext"; then
++    ac_cv_prog_NM="${ac_tool_prefix}nm"
++    printf "%s\n" "$as_me:${as_lineno-$LINENO}: found $as_dir$ac_word$ac_exec_ext" >&5
++    break 2
++  fi
++done
++  done
++IFS=$as_save_IFS
++
++fi
++fi
++NM=$ac_cv_prog_NM
++if test -n "$NM"; then
++  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: $NM" >&5
++printf "%s\n" "$NM" >&6; }
++else
++  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
++printf "%s\n" "no" >&6; }
++fi
++
++
++fi
++if test -z "$ac_cv_prog_NM"; then
++  ac_ct_NM=$NM
++  # Extract the first word of "nm", so it can be a program name with args.
++set dummy nm; ac_word=$2
++{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for $ac_word" >&5
++printf %s "checking for $ac_word... " >&6; }
++if test ${ac_cv_prog_ac_ct_NM+y}
++then :
++  printf %s "(cached) " >&6
++else $as_nop
++  if test -n "$ac_ct_NM"; then
++  ac_cv_prog_ac_ct_NM="$ac_ct_NM" # Let the user override the test.
++else
++as_save_IFS=$IFS; IFS=$PATH_SEPARATOR
++for as_dir in $PATH
++do
++  IFS=$as_save_IFS
++  case $as_dir in #(((
++    '') as_dir=./ ;;
++    */) ;;
++    *) as_dir=$as_dir/ ;;
++  esac
++    for ac_exec_ext in '' $ac_executable_extensions; do
++  if as_fn_executable_p "$as_dir$ac_word$ac_exec_ext"; then
++    ac_cv_prog_ac_ct_NM="nm"
++    printf "%s\n" "$as_me:${as_lineno-$LINENO}: found $as_dir$ac_word$ac_exec_ext" >&5
++    break 2
++  fi
++done
++  done
++IFS=$as_save_IFS
++
++fi
++fi
++ac_ct_NM=$ac_cv_prog_ac_ct_NM
++if test -n "$ac_ct_NM"; then
++  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: $ac_ct_NM" >&5
++printf "%s\n" "$ac_ct_NM" >&6; }
++else
++  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
++printf "%s\n" "no" >&6; }
++fi
++
++  if test "x$ac_ct_NM" = x; then
++    NM="nm"
++  else
++    case $cross_compiling:$ac_tool_warned in
++yes:)
++{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: WARNING: using cross tools not prefixed with host triplet" >&5
++printf "%s\n" "$as_me: WARNING: using cross tools not prefixed with host triplet" >&2;}
++ac_tool_warned=yes ;;
++esac
++    NM=$ac_ct_NM
++  fi
++else
++  NM="$ac_cv_prog_NM"
++fi
++
++  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for delay-loaded DLLs" >&5
++printf %s "checking for delay-loaded DLLs... " >&6; }
++if test ${ac_cv_delayload+y}
++then :
++  printf %s "(cached) " >&6
++else $as_nop
++
++    ac_cv_delayload=no
++    printf 'EXPORTS\nglFinish\n' > conftest.def
++    if test -n "$DLLTOOL" &&
++       $DLLTOOL -d conftest.def -D opengl32.dll -y libconftest.a 2>/dev/null; then
++      ac_save_LIBS=$LIBS
++      LIBS="libconftest.a $LIBS"
++      cat confdefs.h - <<_ACEOF >conftest.$ac_ext
++/* end confdefs.h.  */
++
++#include <windows.h>
++#include <GL/gl.h>
++
++int
++main (void)
++{
++glFinish();
++  ;
++  return 0;
++}
++_ACEOF
++if ac_fn_c_try_link "$LINENO"
++then :
++  ac_cv_delayload=yes
++fi
++rm -f core conftest.err conftest.$ac_objext conftest.beam \
++    conftest$ac_exeext conftest.$ac_ext
++      LIBS=$ac_save_LIBS
++    fi
++    rm -f conftest.def libconftest.a
++fi
++{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: $ac_cv_delayload" >&5
++printf "%s\n" "$ac_cv_delayload" >&6; }
++  if test "x$ac_cv_delayload" != "xyes"; then
++    DLLTOOL=
++  fi
++fi
++
+ if test x"$asan" = x"yes" ; then
+   CFDYN="$CFDYN -fsanitize=address"
+   LDDYN="$LDDYN -fsanitize=address"
+@@ -9889,9 +10140,6 @@ if test x"$pgo" = x"yes" ; then
    if test x"$cross_compiling" = x"yes" ; then
      as_fn_error $? "--enable-pgo runs the test suite with the iconx it builds, so it cannot be used when cross-compiling" "$LINENO" 5
    fi
@@ -12,11 +440,241 @@ index 6415ef79..542feb09 100755
    { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking whether $CC is gcc and not clang" >&5
  printf %s "checking whether $CC is gcc and not clang... " >&6; }
    cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+@@ -10319,6 +10567,7 @@ fi
+ 
+ 
+ 
++
+ 
+ 
+ if test "x$doc" = "xyes"; then
+@@ -11606,7 +11855,8 @@ fi
+ printf "%s\n" "$uni_cv_func_getpwent" >&6; }
+  if test "x$uni_cv_func_getpwent" = xyes
+ then :
+-  printf "%s\n" "#define HAVE_GETPWENT 1" >>confdefs.h
++
++printf "%s\n" "#define HAVE_GETPWENT 1" >>confdefs.h
+ 
+ fi
+ { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for setpwent in <pwd.h>" >&5
+@@ -11639,7 +11889,8 @@ fi
+ printf "%s\n" "$uni_cv_func_setpwent" >&6; }
+  if test "x$uni_cv_func_setpwent" = xyes
+ then :
+-  printf "%s\n" "#define HAVE_SETPWENT 1" >>confdefs.h
++
++printf "%s\n" "#define HAVE_SETPWENT 1" >>confdefs.h
+ 
+ fi
+ 
+@@ -11673,7 +11924,8 @@ fi
+ printf "%s\n" "$uni_cv_func_getgrent" >&6; }
+  if test "x$uni_cv_func_getgrent" = xyes
+ then :
+-  printf "%s\n" "#define HAVE_GETGRENT 1" >>confdefs.h
++
++printf "%s\n" "#define HAVE_GETGRENT 1" >>confdefs.h
+ 
+ fi
+ { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for setgrent in <grp.h>" >&5
+@@ -11706,7 +11958,8 @@ fi
+ printf "%s\n" "$uni_cv_func_setgrent" >&6; }
+  if test "x$uni_cv_func_setgrent" = xyes
+ then :
+-  printf "%s\n" "#define HAVE_SETGRENT 1" >>confdefs.h
++
++printf "%s\n" "#define HAVE_SETGRENT 1" >>confdefs.h
+ 
+ fi
+ 
+@@ -11740,7 +11993,8 @@ fi
+ printf "%s\n" "$uni_cv_func_sethostent" >&6; }
+  if test "x$uni_cv_func_sethostent" = xyes
+ then :
+-  printf "%s\n" "#define HAVE_SETHOSTENT 1" >>confdefs.h
++
++printf "%s\n" "#define HAVE_SETHOSTENT 1" >>confdefs.h
+ 
+ fi
+ 
+@@ -11774,7 +12028,8 @@ fi
+ printf "%s\n" "$uni_cv_func_getdomainname" >&6; }
+  if test "x$uni_cv_func_getdomainname" = xyes
+ then :
+-  printf "%s\n" "#define HAVE_GETDOMAINNAME 1" >>confdefs.h
++
++printf "%s\n" "#define HAVE_GETDOMAINNAME 1" >>confdefs.h
+ 
+ fi
+ 
+@@ -11829,6 +12084,7 @@ fi
+ if test "x$inlinegen" = "xyes"; then
+ 
+ printf "%s\n" "#define InlineGenerators 1" >>confdefs.h
++
+ fi
+ 
+ if test "x$unicode" = "xyes" || test "x$unicode" = "xon" ; then
+@@ -12817,6 +13073,7 @@ if test "x$SDL3_HOME" = "x" ; then
+   fi
+ fi
+ 
++
+ if test "x$SDL3_HOME" = "x" ; then
+   if test "x$unicon_os" = "xmacos" ; then
+     if test -f "/opt/homebrew/include/SDL3/SDL.h" ; then
+@@ -13501,15 +13758,19 @@ if test "x$freetype_HOME" = "x" ; then
+         FREETYPE_HOME=/usr
+       fi
+    fi
+-   if test "x$freetype_HOME" = "x" ; then
+-     if test "x$unicon_os" = "xmacos" ; then
+-       if test -f "/opt/homebrew/include/freetype2/freetype/freetype.h" ; then
+-         freetype_HOME=/opt/homebrew
+-       elif test -f "/usr/local/include/freetype2/freetype/freetype.h" ; then
+-         freetype_HOME=/usr/local
+-       fi
+-     fi
+-   fi
++   # The search above misses Homebrew on Apple Silicon, and on Intel it
++   # finds /usr/local without adding it to the link line.
++
++if test "x$freetype_HOME" = "x" ; then
++  if test "x$unicon_os" = "xmacos" ; then
++    if test -f "/opt/homebrew/include/freetype2/freetype/freetype.h" ; then
++      freetype_HOME=/opt/homebrew
++    elif test -f "/usr/local/include/freetype2/freetype/freetype.h" ; then
++      freetype_HOME=/usr/local
++    fi
++  fi
++fi
++
+    if test "x$freetype_HOME" != "x" ; then
+       FREETYPE_HOME=$freetype_HOME
+    fi
+@@ -14072,9 +14333,13 @@ if test "x$fontconfig_HOME" = "x" ; then
+   fi
+ fi
+ 
+-if test "x$freetype_HOME" != "x/opt/X11" && \
+-   test "x$freetype_HOME" != "x/usr/X11" && \
+-   test "x$freetype_HOME" != "x/usr/X11R6" ; then
++  # SDL calls this. Homebrew fontconfig matches Homebrew FreeType.
++  # Leave it alone when FreeType came from XQuartz, so Xft does not
++  # link a second FreeType.
++  if test "x$freetype_HOME" != "x/opt/X11" && \
++     test "x$freetype_HOME" != "x/usr/X11" && \
++     test "x$freetype_HOME" != "x/usr/X11R6" ; then
++
+ if test "x$fontconfig_HOME" = "x" ; then
+   if test "x$unicon_os" = "xmacos" ; then
+     if test -f "/opt/homebrew/include/fontconfig/fontconfig.h" ; then
+@@ -14084,8 +14349,8 @@ if test "x$fontconfig_HOME" = "x" ; then
+     fi
+   fi
+ fi
+-fi
+ 
++  fi
+ 
+ if test  x${fontconfig_HOME} != "x"
+ then
+@@ -15087,15 +15352,19 @@ if test "x$freetype_HOME" = "x" ; then
+         FREETYPE_HOME=/usr
+       fi
+    fi
+-   if test "x$freetype_HOME" = "x" ; then
+-     if test "x$unicon_os" = "xmacos" ; then
+-       if test -f "/opt/homebrew/include/freetype2/freetype/freetype.h" ; then
+-         freetype_HOME=/opt/homebrew
+-       elif test -f "/usr/local/include/freetype2/freetype/freetype.h" ; then
+-         freetype_HOME=/usr/local
+-       fi
+-     fi
+-   fi
++   # The search above misses Homebrew on Apple Silicon, and on Intel it
++   # finds /usr/local without adding it to the link line.
++
++if test "x$freetype_HOME" = "x" ; then
++  if test "x$unicon_os" = "xmacos" ; then
++    if test -f "/opt/homebrew/include/freetype2/freetype/freetype.h" ; then
++      freetype_HOME=/opt/homebrew
++    elif test -f "/usr/local/include/freetype2/freetype/freetype.h" ; then
++      freetype_HOME=/usr/local
++    fi
++  fi
++fi
++
+    if test "x$freetype_HOME" != "x" ; then
+       FREETYPE_HOME=$freetype_HOME
+    fi
+@@ -16142,6 +16411,7 @@ if test "x$jpeg_HOME" = "x" ; then
+   fi
+ fi
+ 
++
+ if test "x$jpeg_HOME" = "x" ; then
+   if test "x$unicon_os" = "xmacos" ; then
+     if test -f "/opt/homebrew/include/jpeglib.h" ; then
+@@ -16469,6 +16739,7 @@ if test "x$png_HOME" = "x" ; then
+   fi
+ fi
+ 
++
+ if test "x$png_HOME" = "x" ; then
+   if test "x$unicon_os" = "xmacos" ; then
+     if test -f "/opt/homebrew/include/png.h" ; then
+@@ -24159,7 +24430,7 @@ printf "%s\n" "#define HAVE_TZNAME 1" >>confdefs.h
+   fi
+ fi
+ 
+-     { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for timezone external" >&5
++           { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for timezone external" >&5
+ printf %s "checking for timezone external... " >&6; }
+ if test ${mb_cv_var_timezone+y}
+ then :
 diff --git a/configure.ac b/configure.ac
-index 702be325..116cd90b 100644
+index 702be325..78a3c815 100644
 --- a/configure.ac
 +++ b/configure.ac
-@@ -781,9 +781,6 @@ if test x"$pgo" = x"yes" ; then
+@@ -734,6 +734,35 @@ case $unicon_host in
+         ;;
+ esac
+ 
++dnl
++dnl With a dlltool that makes delay-import libraries, iconx loads
++dnl opengl32.dll at the first call of an OpenGL function: loading it takes
++dnl most of the time a program needs to start.  The makefile of the runtime
++dnl library keeps to -lopengl32 when DLLTOOL is empty.
++dnl
++DLLTOOL=
++if test "x$NT" = "xNT" && test "x$ARCHBITS" = "x64"; then
++  AC_CHECK_TOOL([DLLTOOL], [dlltool])
++  AC_CHECK_TOOL([NM], [nm], [nm])
++  AC_CACHE_CHECK([for delay-loaded DLLs], [ac_cv_delayload], [
++    ac_cv_delayload=no
++    printf 'EXPORTS\nglFinish\n' > conftest.def
++    if test -n "$DLLTOOL" &&
++       $DLLTOOL -d conftest.def -D opengl32.dll -y libconftest.a 2>/dev/null; then
++      ac_save_LIBS=$LIBS
++      LIBS="libconftest.a $LIBS"
++      AC_LINK_IFELSE([AC_LANG_PROGRAM([[
++#include <windows.h>
++#include <GL/gl.h>
++]], [[glFinish();]])], [ac_cv_delayload=yes])
++      LIBS=$ac_save_LIBS
++    fi
++    rm -f conftest.def libconftest.a])
++  if test "x$ac_cv_delayload" != "xyes"; then
++    DLLTOOL=
++  fi
++fi
++
+ if test x"$asan" = x"yes" ; then
+   CFDYN="$CFDYN -fsanitize=address"
+   LDDYN="$LDDYN -fsanitize=address"
+@@ -781,9 +810,6 @@ if test x"$pgo" = x"yes" ; then
    if test x"$cross_compiling" = x"yes" ; then
      AC_MSG_ERROR([--enable-pgo runs the test suite with the iconx it builds, so it cannot be used when cross-compiling])
    fi
@@ -26,6 +684,26 @@ index 702be325..116cd90b 100644
    AC_MSG_CHECKING([[whether $CC is gcc and not clang]])
    AC_COMPILE_IFELSE(
  	[AC_LANG_PROGRAM([[
+@@ -915,6 +941,7 @@ AC_SUBST(UNICONC)
+ AC_SUBST(EXE)
+ AC_SUBST(WSTKLDFLAG)
+ AC_SUBST(WGLIBS)
++AC_SUBST(DLLTOOL)
+ AC_SUBST(WSUBSYS)
+ AC_SUBST(NT)
+ AC_SUBST(DNT)
+diff --git a/src/h/grttin.h b/src/h/grttin.h
+index 7252cd91..48c9b9c3 100644
+--- a/src/h/grttin.h
++++ b/src/h/grttin.h
+@@ -317,6 +317,7 @@ typedef int jmp_buf;
+ 
+ #if NT
+ typedef int HMODULE, WSADATA, WORD, HANDLE, MEMORYSTATUS, DWORD, OVERLAPPED;
++typedef int LARGE_INTEGER;
+ typedef int WIN32_FIND_DATAA;
+ typedef int STARTUPINFO, PROCESS_INFORMATION, SECURITY_ATTRIBUTES;
+ typedef int LPSOCKADDR;
 diff --git a/src/h/rproto.h b/src/h/rproto.h
 index 0c14113f..dd4dc47a 100644
 --- a/src/h/rproto.h
@@ -75,19 +753,71 @@ index 0c14113f..dd4dc47a 100644
  int win_crt_selectable          (unsigned int status);
  int win_crt_pending             (struct b_file *fp);
 diff --git a/src/runtime/Makefile b/src/runtime/Makefile
-index 2f66cc3b..818b7f10 100644
+index 2f66cc3b..ec97bbbf 100644
 --- a/src/runtime/Makefile
 +++ b/src/runtime/Makefile
-@@ -94,7 +94,7 @@ $(UNICONX) $(ICONXEXE): ../../rt/lib/libucommon.a ../../rt/lib/libuconsole.a ../
+@@ -73,6 +73,24 @@ OBJS=	$(XOBJS) $(EXEICONTARGET)
+ PGO_CFLAGS=
+ PGO_LDFLAGS=
+ 
++# On Windows the OpenGL functions that the objects use come from a
++# delay-import library, when configure finds that the tools can make one:
++# opengl32.dll is loaded at the first call, as in a program's first 3D
++# window.  Loading it takes longer than the rest of a program's start-up.
++ifneq ($(DLLTOOL),)
++DELAYGL = libopengl32d.a
++IXWGLIBS = $(DELAYGL) $(filter-out -lopengl32,$(WGLIBS))
++
++$(DELAYGL): $(OBJS)
++	(echo EXPORTS; $(NM) -u $(OBJS) | \
++	   sed -n 's/^ *U \(__imp_\)\{0,1\}\(w\{0,1\}gl[A-Z][A-Za-z0-9]*\).*/\2/p' | \
++	   sort -u) > opengl32.def
++	$(DLLTOOL) -d opengl32.def -D opengl32.dll -y $@
++else
++DELAYGL =
++IXWGLIBS = $(WGLIBS)
++endif
++
+ interp_all: update_rev 
+ 	$(MAKE) $(UNICONX)
+ 
+@@ -93,8 +111,8 @@ $(UNICONX) $(ICONXEXE): ../../rt/lib/libucommon.a ../../rt/lib/libuconsole.a ../
+ 	$(MAKE) NTCONSOLE="-DNTConsole -DMSWindows" $(UNICONX)-relink
  
  .PHONY: $(UNICONX)-relink
- $(UNICONX)-relink: $(OBJS)
+-$(UNICONX)-relink: $(OBJS)
 -	$(CC) $(LDFLAGS) $(WSUBSYS) $(WSTKLDFLAG) $(RLINK) -o $(UNICONX)  $(OBJS) $(XLIBS) $(RLIBS) $(XL) $(LIBSTDCPP) $(WGLIBS) -luconsole
-+	$(CC) $(LDFLAGS) $(PGO_LDFLAGS) $(WSUBSYS) $(WSTKLDFLAG) $(RLINK) -o $(UNICONX)  $(OBJS) $(XLIBS) $(RLIBS) $(XL) $(LIBSTDCPP) $(WGLIBS) -luconsole
++$(UNICONX)-relink: $(OBJS) $(DELAYGL)
++	$(CC) $(LDFLAGS) $(PGO_LDFLAGS) $(WSUBSYS) $(WSTKLDFLAG) $(RLINK) -o $(UNICONX)  $(OBJS) $(XLIBS) $(RLIBS) $(XL) $(LIBSTDCPP) $(IXWGLIBS) -luconsole
  	$(CP) $(UNICONX)$(EXE) ../../bin
  	$(STRIP) ../../bin/$(UNICONX)$(EXE);
  
-@@ -181,10 +181,11 @@ compiler-rtl-stamp: $(RTL_BATCH_DEPS)
+@@ -103,20 +121,20 @@ $(UNICONWX) $(WICONEXE): $(UNICONX) ../../rt/lib/libucommon.a ../../rt/lib/libwu
+ 	$(MAKE) NTCONSOLE="-DMSWindows" $(UNICONWX)-relink
+ 
+ .PHONY: $(UNICONWX)-relink
+-$(UNICONWX)-relink: $(OBJS)
+-	$(CC) $(LDFLAGS) -Wl,--subsystem,windows $(WSTKLDFLAG) $(RLINK) -o $(UNICONWX)  $(OBJS) $(XLIBS) $(RLIBS) $(XL) $(LIBSTDCPP) $(WGLIBS) -lwuconsole
++$(UNICONWX)-relink: $(OBJS) $(DELAYGL)
++	$(CC) $(LDFLAGS) -Wl,--subsystem,windows $(WSTKLDFLAG) $(RLINK) -o $(UNICONWX)  $(OBJS) $(XLIBS) $(RLIBS) $(XL) $(LIBSTDCPP) $(IXWGLIBS) -lwuconsole
+ 	$(CP) $(UNICONWX)$(EXE) ../../bin
+ 	$(STRIP) ../../bin/$(UNICONWX)$(EXE);
+ 
+ else
+ # NTCONDEP is set to NTCON on windows only to add a dependency that sets NTCONSOLE
+ $(UNICONX) $(ICONXEXE): $(OBJS) ../../rt/lib/libucommon.a ../../rt/lib/libuconsole.a ../../rt/lib/libgdbm.a ../../rt/lib/libtp.a
+-	$(CC) $(LDFLAGS) $(PGO_LDFLAGS) $(WSUBSYS) $(WSTKLDFLAG) $(RLINK) -o $(UNICONX)  $(OBJS) $(XLIBS) $(RLIBS) $(XL) $(LIBSTDCPP) $(WGLIBS) -luconsole
++	$(CC) $(LDFLAGS) $(PGO_LDFLAGS) $(WSUBSYS) $(WSTKLDFLAG) $(RLINK) -o $(UNICONX)  $(OBJS) $(XLIBS) $(RLIBS) $(XL) $(LIBSTDCPP) $(IXWGLIBS) -luconsole
+ 	$(CP) $(UNICONX)$(EXE) ../../bin
+ 	$(STRIP) ../../bin/$(UNICONX)$(EXE);
+ 
+ $(UNICONWX) $(WICONEXE): $(OBJS) ../../rt/lib/libucommon.a ../../rt/lib/libwuconsole.a ../../rt/lib/libgdbm.a ../../rt/lib/libtp.a
+-	$(CC) $(LDFLAGS) -Wl,--subsystem,windows $(WSTKLDFLAG) $(RLINK) -o $(UNICONWX)  $(OBJS) $(XLIBS) $(RLIBS) $(XL) $(LIBSTDCPP) $(WGLIBS) -lwuconsole
++	$(CC) $(LDFLAGS) -Wl,--subsystem,windows $(WSTKLDFLAG) $(RLINK) -o $(UNICONWX)  $(OBJS) $(XLIBS) $(RLIBS) $(XL) $(LIBSTDCPP) $(IXWGLIBS) -lwuconsole
+ 	$(CP) $(UNICONWX)$(EXE) ../../bin
+ 	$(STRIP) ../../bin/$(UNICONWX)$(EXE);
+ endif
+@@ -181,10 +199,11 @@ compiler-rtl-stamp: $(RTL_BATCH_DEPS)
  # also remove compiler-rtl-stamp (or run clean) so urtt runs again.
  $(RTL_COBJS): compiler-rtl-stamp ;
  
@@ -101,7 +831,8 @@ index 2f66cc3b..818b7f10 100644
 +	$(RM) $(XOBJS) $(UNICONX)$(EXE)
  
  Pure Clean clean:
- 	$(RM) *.$(O) compiler-rtl-stamp rtt_pch.h rtt_pch.h.gch rtt_pch.log
+-	$(RM) *.$(O) compiler-rtl-stamp rtt_pch.h rtt_pch.h.gch rtt_pch.log
++	$(RM) *.$(O) $(DELAYGL) opengl32.def compiler-rtl-stamp rtt_pch.h rtt_pch.h.gch rtt_pch.log
 diff --git a/src/runtime/fmisc.r b/src/runtime/fmisc.r
 index ceb7fe86..d6c9394e 100644
 --- a/src/runtime/fmisc.r
@@ -828,7 +1559,7 @@ index d5aebdd1..2bdbbfff 100644
 -#endif                                  /* defined(PseudoPty) && defined(MSWindows) */
 -#endif PosixFns                         /* PosixFns */
 diff --git a/src/runtime/rsys.r b/src/runtime/rsys.r
-index dfc5c7f6..fc4f774b 100644
+index dfc5c7f6..f5bdfe70 100644
 --- a/src/runtime/rsys.r
 +++ b/src/runtime/rsys.r
 @@ -225,13 +225,14 @@ int sock_getstrg(register char *buf, int maxi, dptr file)
@@ -1064,7 +1795,51 @@ index dfc5c7f6..fc4f774b 100644
     return tally;
     }
  
-@@ -2206,6 +2226,49 @@ struct b_list *findactivecrt(struct b_list *lcs)
+@@ -700,6 +720,34 @@ int iselect(int fd, int t)
+ 
+    }
+ 
++#if NT
++#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
++#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
++#endif                                  /* CREATE_WAITABLE_TIMER_HIGH_RESOLUTION */
++
++/*
++ * nt_sleep(n) - wait for n milliseconds.  Sleep() wakes up at a tick of
++ * the system's clock, which is up to 16 ms late.  A high-resolution timer
++ * (Windows 10 version 1803 and later) is at most about half a millisecond
++ * late.
++ */
++static void nt_sleep(int n)
++   {
++   HANDLE t;
++   LARGE_INTEGER due;
++
++   t = CreateWaitableTimerExW(NULL, NULL,
++                              CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
++                              TIMER_ALL_ACCESS);
++   due.QuadPart = -(long long)n * 10000;  /* from now, in 100 ns */
++   if (t == NULL || !SetWaitableTimer(t, &due, 0, NULL, NULL, FALSE) ||
++       WaitForSingleObject(t, INFINITE) != WAIT_OBJECT_0)
++      Sleep(n);
++   if (t != NULL)
++      CloseHandle(t);
++   }
++#endif                                  /* NT */
++
+ /*
+  * idelay(n) - delay for n milliseconds
+  */
+@@ -746,7 +794,7 @@ int idelay(int n)
+ #if MSDOS
+ #if NT
+    DEC_NARTHREADS;
+-   Sleep(n);
++   nt_sleep(n);
+    INC_NARTHREADS_CONTROLLED;
+    return Succeeded;
+ #else                                   /* NT */
+@@ -2206,6 +2254,49 @@ struct b_list *findactivecrt(struct b_list *lcs)
     return (struct b_list *)BlkLoc(d);
  }
  
@@ -1228,7 +2003,7 @@ index 88d81af4..09b53393 100644
   * free a window state
   */
 diff --git a/tests/graphics/Makefile b/tests/graphics/Makefile
-index c40da303..ba53a865 100644
+index c40da303..99ff131e 100644
 --- a/tests/graphics/Makefile
 +++ b/tests/graphics/Makefile
 @@ -39,10 +39,11 @@ ifneq ($(findstring ;X Windows;,$(UCFEAT))$(findstring ;SDL graphics;,$(UCFEAT))
@@ -1246,16 +2021,18 @@ index c40da303..ba53a865 100644
  endif
  
  # Event(w, t) timing out
-@@ -92,9 +93,11 @@ endif
+@@ -92,9 +93,12 @@ endif
  endif
  endif
  
 -# MS Windows graphics draws on the desktop
-+# MS Windows graphics draws on the desktop.  Only the thread that opened a
+-ifneq ($(findstring ;MS Windows;,$(UCFEAT)),)
+-TARGETS = $(GFXTESTS) $(EVTESTS)
++# MS Windows graphics draws on the desktop.  "MS Windows" is a feature of a
++# build without graphics too.  Only the thread that opened a
 +# window there gets its events and can close it, so threads cannot share
 +# windows as gfxthreads does.
- ifneq ($(findstring ;MS Windows;,$(UCFEAT)),)
--TARGETS = $(GFXTESTS) $(EVTESTS)
++ifneq ($(and $(findstring ;MS Windows;,$(UCFEAT)),$(findstring ;graphics;,$(UCFEAT))),)
 +TARGETS = $(GFXTESTS) $(EVTESTS) $(OWNTESTS)
  TEST_ENV = $(TIMEOUT)
  endif
@@ -1706,7 +2483,7 @@ index 0b0d08bb..74f435af 100644
     f := open("binary.tmp") | stop("cannot read binary.tmp")
 diff --git a/tests/posix/crlf.icn b/tests/posix/crlf.icn
 new file mode 100644
-index 00000000..e2c519c8
+index 00000000..234ba239
 --- /dev/null
 +++ b/tests/posix/crlf.icn
 @@ -0,0 +1,106 @@
@@ -1763,7 +2540,7 @@ index 00000000..e2c519c8
 +   f := open(name(), "ru") | stop("cannot read ", name())
 +   all := reads(f, 1000000)
 +   close(f)
-+   if mode == "r" & &features == "MS Windows" then
++   if mode == "r" & &features == "MS Windows NT" then
 +      trans := 1
 +   want := upto_pos(all, 0, trans)
 +
@@ -1818,7 +2595,7 @@ index 00000000..e2c519c8
 +end
 diff --git a/tests/posix/selectcmd.icn b/tests/posix/selectcmd.icn
 new file mode 100644
-index 00000000..663e89b4
+index 00000000..f949b9d0
 --- /dev/null
 +++ b/tests/posix/selectcmd.icn
 @@ -0,0 +1,25 @@
@@ -1828,7 +2605,7 @@ index 00000000..663e89b4
 +#
 +procedure main()
 +   local cmd, mode
-+   cmd := if &features == "MS Windows NT" then "cmd /c echo hello"
++   cmd := if &features == "MS Windows NT" then "cmd.exe /c echo hello"
 +          else "echo hello"
 +   every mode := "pr" | "prw" do {
 +      try(cmd, mode, "no timeout")

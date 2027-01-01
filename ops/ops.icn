@@ -114,12 +114,18 @@ procedure delay1(n); every 1 to n do delay(1); return; end
 procedure udps(n); local f; f := open("127.0.0.1:29999", "nu") | fail; every 1 to n do writes(f, "x"); close(f); return; end
 procedure udpo(n); every 1 to n do close(open("127.0.0.1:29999", "nu")); return; end
 procedure tcpl(n); every 1 to n do close(open("127.0.0.1:" || 20000 + ?10000, "nl")); return; end
+procedure accepts(a, n)
+   every 1 to n do close(open(a, "na"))
+end
 procedure tcpo(n)
-   local l, t, port
-   port := 20000 + ?10000
-   l := open("127.0.0.1:" || port, "nl") | fail
-   every 1 to n do close(open("127.0.0.1:" || port, "n", 5000) | break)
-   close(l)
+   local a, t, f, i
+   a := "127.0.0.1:" || 20000 + ?10000
+   t := thread accepts(a, n)
+   every 1 to n do {
+      every i := 1 to 200 do { if f := open(a, "n", 5000) then break; delay(1) }
+      close(f)
+      }
+   wait(t)
    return
 end
 procedure wlineb(n); local f; f := open(scratch, "wu") | fail; every 1 to n do write(f, "hello, world"); close(f); return; end
