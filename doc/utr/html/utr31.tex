@@ -1909,6 +1909,70 @@ Message & Cause \\
 \texttt{file:\uscribettsp{}the\uscribettsp{}C\uscribettsp{}in\uscribettsp{}\$C\uscribettsp{}did\uscribettsp{}not\uscribettsp{}compile} & the C compiler or linker reported an error \\
 \end{longtable}
 
+\subsection*{7.10 Useful tips}
+\phantomsection
+\addcontentsline{toc}{subsection}{7.10 Useful tips}
+\label{utr31-sec-tips}
+
+\textbf{The C preprocessor does not reach a declaration.} A declaration such as \texttt{"c"\uscribettsp{}\{\uscribettsp{}.\allowbreak{}.\allowbreak{}.\allowbreak{}\uscribettsp{}\}} is read by the translator and passed to \texttt{loadfunc(\allowbreak{})} as text. A name defined by \texttt{\#define}, in the block or in a header, is not expanded in it, and neither is one defined by \texttt{\$define}. A type that a header defines, such as \texttt{clockid\_\allowbreak{}t}, is unknown to it. Error 205, \texttt{unknown\uscribettsp{}type}, is the usual symptom; the declaration must give the underlying type, here \texttt{int}.
+
+
+\textbf{A constant from a system header needs a C function.} \texttt{\$include} of a header reads only that file, and skips conditional sections and computed values (\hyperref[utr31-sec-cfiles]{section 7.4}). The C compiler sees every definition, so a function in the block can return the value:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+$C
+#include <time.h>
+int clock_monotonic(void) \{ return CLOCK_MONOTONIC; \}
+$Cend
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+\textbf{Conditional compilation.} \texttt{\#ifdef} and the other C conditionals inside a block apply to C code only. Every declaration in the block is bound, whichever branch it stands in. \texttt{\$ifdef} is not recognized inside a block. To select declarations, place \texttt{\$ifdef} around whole blocks:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+$ifdef _MS_WINDOWS
+$C
+"ucrtbase" \{ int _getpid(void) as processid \}
+$Cend
+$else
+$C
+"c" \{ int getpid(void) as processid \}
+$Cend
+$endif
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+\textbf{A C header can rename a function.} A declaration binds the symbol with exactly the name it gives. A header may direct compiled C to a different symbol, by a macro or by an assembler name attached to the prototype. In the GNU C library on 32-bit systems, functions whose arguments involve \texttt{time\_\allowbreak{}t} or \texttt{off\_\allowbreak{}t} exist in two versions. When C is compiled with a 64-bit \texttt{time\_\allowbreak{}t}, a call of \texttt{clock\_\allowbreak{}getres(\allowbreak{})} refers to \texttt{\_\allowbreak{}\_\allowbreak{}clock\_\allowbreak{}getres64(\allowbreak{})}, whereas a declaration of \texttt{clock\_\allowbreak{}getres} binds the version with a 32-bit \texttt{time\_\allowbreak{}t}. A struct line takes its layout from the header, so it describes the 64-bit version, and the fields hold wrong values after the call. \texttt{stat(\allowbreak{})}, \texttt{time(\allowbreak{})} and \texttt{select(\allowbreak{})} are affected in the same way.
+
+
+The following function returns 1 when the compiled name and the symbol are the same function, and 0 when the header has renamed it:
+
+\begin{uscribeshaded}
+\begin{Verbatim}[fontsize=\small,frame=none,resetmargins=true,commandchars=\\\{\}]
+procedure main()
+   if same_getres() = 0 then
+      write("time.h renames clock_getres()")
+end
+
+$C
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <time.h>
+int same_getres(void)
+\{
+   return (void *)clock_getres == dlsym(RTLD_DEFAULT, "clock_getres");
+\}
+$Cend
+\end{Verbatim}
+\end{uscribeshaded}
+
+
+When they differ, a C function in the block that calls the library function avoids the problem, because the compiler then chooses both the function and the layout. This is the safer form for any function that takes a struct containing a time or a file offset.
+
 \section*{8. Worked examples}
 \phantomsection
 \addcontentsline{toc}{section}{8. Worked examples}
