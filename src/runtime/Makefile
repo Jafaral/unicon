@@ -81,8 +81,8 @@ ifneq ($(DLLTOOL),)
 DELAYGL = libopengl32d.a
 IXWGLIBS = $(DELAYGL) $(filter-out -lopengl32,$(WGLIBS))
 
-$(DELAYGL): $(OBJS)
-	(echo EXPORTS; $(NM) -u $(OBJS) | \
+$(DELAYGL): $(OBJS) ../../rt/lib/libucommon.a
+	(echo EXPORTS; $(NM) -u $(OBJS) ../../rt/lib/libucommon.a | \
 	   sed -n 's/^ *U \(__imp_\)\{0,1\}\(w\{0,1\}gl[A-Z][A-Za-z0-9]*\).*/\2/p' | \
 	   sort -u) > opengl32.def
 	$(DLLTOOL) -d opengl32.def -D opengl32.dll -y $@
