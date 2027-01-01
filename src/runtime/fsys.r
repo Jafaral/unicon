@@ -1364,6 +1364,8 @@ Deliberate Syntax Error
          mode[1] = '+';
          mode[2] = ((status & Fs_Untrans) != 0) ? 'b' : 't';
          }
+      else if ((status & (Fs_Read|Fs_Write|Fs_Pipe|Fs_Unbuf)) == Fs_Read)
+         mode[1] = 'b';                 /* as nt_read_binary() does */
       else mode[1] = ((status & Fs_Untrans) != 0) ? 'b' : 't';
 #endif                                  /* MSDOS */
 
@@ -3763,7 +3765,8 @@ function{0,1} reads(f,i)
                runerr(0);
             for (;;) {
                DEC_NARTHREADS;
-               got = longread(rbuf + rlen, sizeof(char), rcap - rlen, fp);
+               got = longread(rbuf + rlen, sizeof(char), rcap - rlen, fp,
+                              !(status & Fs_Untrans));
                INC_NARTHREADS_CONTROLLED;
                if (got == 0)
                   break;
@@ -3933,7 +3936,7 @@ function{0,1} reads(f,i)
       else {
 #endif                                  /* Graphics */
       DEC_NARTHREADS;
-      tally = longread(StrLoc(s),sizeof(char),i,fp);
+      tally = longread(StrLoc(s),sizeof(char),i,fp, !(status & Fs_Untrans));
       INC_NARTHREADS_CONTROLLED;
 #ifdef Graphics
       }
