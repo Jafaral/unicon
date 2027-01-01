@@ -1,95 +1,28 @@
-From 7e503a3e25df13cfb8ecea42a5eff1f2683c4391 Mon Sep 17 00:00:00 2001
+From 2cffde906ab9b4fde19cfdfacfd2f2f3ac8b03d1 Mon Sep 17 00:00:00 2001
 From: Jafar Al-Gharaibeh <to.jafar@gmail.com>
 Date: Fri, 1 Jan 2027 11:29:53 -0600
-Subject: [PATCH] runtime: create co-expressions faster on Windows
-
-Use a semaphore made of a lock and a condition variable. Each sem_t of
-winpthreads holds kernel objects, and every co-expression has one.
+Subject: [PATCH] runtime: reuse co-expression stacks on Windows
 
 Keep the stacks that a collection frees for the next co-expressions, and
-give back those that are still unused at the collection after it.
+give back those that are still unused at the collection after it. malloc()
+on Windows returns a block of this size to the system at once, so each new
+stack cost page faults.
 
 Signed-off-by: Jafar Al-Gharaibeh <to.jafar@gmail.com>
 ---
- src/h/sys.h           | 54 +++++++++++++++++++++++++++++++++++++++++++
- src/runtime/ralc.r    | 27 ++++++++++++++++++----
- src/runtime/rmemmgt.r | 28 ++++++++++++++++++++++
- 3 files changed, 105 insertions(+), 4 deletions(-)
+ src/runtime/ralc.r    | 27 +++++++++++++++++++++++----
+ src/runtime/rmemmgt.r | 28 ++++++++++++++++++++++++++++
+ 2 files changed, 51 insertions(+), 4 deletions(-)
 
-diff --git a/src/h/sys.h b/src/h/sys.h
-index 314ceb5b..d23190bc 100644
---- a/src/h/sys.h
-+++ b/src/h/sys.h
-@@ -219,6 +219,60 @@
- #include <pthread.h>
- #endif                                  /* PthreadCoswitch & ! Audio */
- #include <semaphore.h>
-+#if NT
-+   #include <windows.h>
-+   /*
-+    * Every co-expression has a semaphore, though only one that runs in a
-+    * thread of its own waits on it.  A sem_t of winpthreads holds kernel
-+    * objects, which cost more to make and close than the rest of a
-+    * co-expression.  This one is plain memory.
-+    */
-+   typedef struct nt_sem {
-+      SRWLOCK lock;
-+      CONDITION_VARIABLE posted;
-+      long count;
-+      } nt_sem_t;
-+
-+   static inline int nt_sem_init(nt_sem_t *s, int shared, unsigned int value)
-+   {
-+      (void)shared;
-+      InitializeSRWLock(&s->lock);
-+      InitializeConditionVariable(&s->posted);
-+      s->count = value;
-+      return 0;
-+   }
-+
-+   static inline int nt_sem_post(nt_sem_t *s)
-+   {
-+      AcquireSRWLockExclusive(&s->lock);
-+      s->count++;
-+      WakeConditionVariable(&s->posted);
-+      ReleaseSRWLockExclusive(&s->lock);
-+      return 0;
-+   }
-+
-+   static inline int nt_sem_wait(nt_sem_t *s)
-+   {
-+      AcquireSRWLockExclusive(&s->lock);
-+      while (s->count == 0)
-+         SleepConditionVariableSRW(&s->posted, &s->lock, INFINITE, 0);
-+      s->count--;
-+      ReleaseSRWLockExclusive(&s->lock);
-+      return 0;
-+   }
-+
-+   static inline int nt_sem_destroy(nt_sem_t *s)
-+   {
-+      (void)s;
-+      return 0;
-+   }
-+
-+   #define sem_t nt_sem_t
-+   #define sem_init nt_sem_init
-+   #define sem_post nt_sem_post
-+   #define sem_wait nt_sem_wait
-+   #define sem_destroy nt_sem_destroy
-+#endif                                  /* NT */
- #endif                                  /* HAVE_LIBPTHREAD */
- 
- #if VMS
 diff --git a/src/runtime/ralc.r b/src/runtime/ralc.r
-index 42d8d775..5b211265 100644
+index 42d8d775..31e2a07c 100644
 --- a/src/runtime/ralc.r
 +++ b/src/runtime/ralc.r
 @@ -30,6 +30,25 @@ static struct region *findgap   (struct region *curr, word nbytes);
  #endif                                  /* Concurrent */
  
  extern word alcnum;
-+#if NT
++#if NT && defined(NativeCoswitch)
 +extern struct b_coexpr *stkspare;
 +
 +/*
@@ -105,9 +38,9 @@ index 42d8d775..5b211265 100644
 +   stkspare = ep->nextstk;
 +   return ep;
 +   }
-+#else                                   /* NT */
++#else                                   /* NT && NativeCoswitch */
 +#define newstack() (struct b_coexpr *)malloc((msize)stksize)
-+#endif                                  /* NT */
++#endif                                  /* NT && NativeCoswitch */
  extern word alcmax;
  #ifdef Concurrent
  extern unsigned long long coexp_avail;
@@ -147,16 +80,16 @@ index 42d8d775..5b211265 100644
     if (ep == NULL){
        MUTEX_UNLOCKID(MTX_ALCNUM);
 diff --git a/src/runtime/rmemmgt.r b/src/runtime/rmemmgt.r
-index a2bc236a..24aaef38 100644
+index a2bc236a..9f74653d 100644
 --- a/src/runtime/rmemmgt.r
 +++ b/src/runtime/rmemmgt.r
 @@ -95,6 +95,9 @@ static AtomicWord gcthreads = 1;        /* threads at the last collection */
  #endif                                  /* Concurrent */
  static AtomicWord livebytes = 0; /* in all regions after the last collection */
  word alcnum = 0;                /* co-expressions allocated since g.c. */
-+#if NT
++#if NT && defined(NativeCoswitch)
 +struct b_coexpr *stkspare = NULL;       /* stacks freed by the last g.c. */
-+#endif                                  /* NT */
++#endif                                  /* NT && NativeCoswitch */
  word alcmax = AlcMax;           /* co-expressions allowed before a g.c. */
  #ifdef Concurrent
  unsigned long long coexp_avail = 0;  /* available memory, read since last g.c. */
@@ -164,7 +97,7 @@ index a2bc236a..24aaef38 100644
      *  The list is traversed and each stack that was not marked
      *  is freed.
      */
-+#if NT
++#if NT && defined(NativeCoswitch)
 +   /*
 +    * Give up the spare stacks that nothing took since the last collection.
 +    */
@@ -172,7 +105,7 @@ index a2bc236a..24aaef38 100644
 +      stkspare = xep->nextstk;
 +      free((pointer)xep);
 +      }
-+#endif                                  /* NT */
++#endif                                  /* NT && NativeCoswitch */
     ep = &stklist;
     while (*ep != NULL) {
  
@@ -180,7 +113,7 @@ index a2bc236a..24aaef38 100644
              coclean(xep);
           #endif                         /* CoClean */
  
-+#if NT
++#if NT && defined(NativeCoswitch)
 +         /*
 +          * Windows takes a freed block of this size back at once, and a
 +          * new one costs a page fault for every page touched.  Keep the
@@ -194,7 +127,7 @@ index a2bc236a..24aaef38 100644
 +            stkspare = xep;
 +            continue;
 +            }
-+#endif                                  /* NT */
++#endif                                  /* NT && NativeCoswitch */
 +
  #ifdef MultiProgram
           if (xep + 1 == (struct b_coexpr *)xep->program)

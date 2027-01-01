@@ -25,10 +25,59 @@ jobs:
       matrix:
         cfg:
         -  { name: file reads,       patches: windows-file-reads }
-        -  { name: co-expressions,   patches: windows-coexpr-create }
-        -  { name: profile-guided,   patches: windows-pgo, opts: --enable-pgo }
-        -  { name: all three,        patches: windows-file-reads windows-coexpr-create windows-pgo, opts: --enable-pgo }
-        -  { name: co-expressions as threads, patches: windows-coexpr-create, opts: --disable-native-coswitch, base: --disable-native-coswitch }
+        -  { name: co-expressions,   patches: windows-coexpr-create, time: yes }
+    env:
+      CC: gcc
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+    - uses: msys2/setup-msys2@v2
+      with:
+        msystem: UCRT64
+        update: true
+        install: >-
+          mingw-w64-ucrt-x86_64-gcc
+          mingw-w64-ucrt-x86_64-diffutils
+          mingw-w64-ucrt-x86_64-openssl
+          mingw-w64-ucrt-x86_64-libpng
+          mingw-w64-ucrt-x86_64-libjpeg-turbo
+          mingw-w64-ucrt-x86_64-libffi
+          mingw-w64-ucrt-x86_64-pkgconf
+          mingw-w64-ucrt-x86_64-freetype
+          make
+          git
+    - run: git config --global core.autocrlf input
+      shell: bash
+    - uses: actions/checkout@v6
+    - uses: actions/checkout@v6
+      with: { repository: uniconproject/unicon, ref: '${{ env.MASTER }}', path: old }
+    - uses: actions/checkout@v6
+      with: { repository: uniconproject/unicon, ref: '${{ env.MASTER }}', path: new }
+    - name: Apply the change
+      run: for p in ${{ matrix.cfg.patches }}; do git -C new apply -v ../patches/$p.patch || exit 1; done
+    - name: Build master
+      if: ${{ matrix.cfg.time }}
+      run: sh build.sh old
+    - name: Build the change
+      if: ${{ matrix.cfg.time }}
+      run: cp -r new timed && sh build.sh timed
+    - name: Time them
+      if: ${{ matrix.cfg.time }}
+      run: sh run.sh old timed results
+    # The graphics tests need a build with graphics.
+    - name: Build the change with graphics
+      if: ${{ !cancelled() }}
+      run: cd new && ./configure --disable-sdl-graphics --enable-ffi && make -j4
+    - name: Test the change
+      if: ${{ !cancelled() }}
+      run: sh test.sh new
+
+  # Which tests fail on master in a build without graphics.
+  Plain:
+    name: master without graphics
+    runs-on: windows-latest
+    timeout-minutes: 60
     env:
       CC: gcc
     defaults:
@@ -50,19 +99,13 @@ jobs:
     - uses: actions/checkout@v6
     - uses: actions/checkout@v6
       with: { repository: uniconproject/unicon, ref: '${{ env.MASTER }}', path: old }
-    - uses: actions/checkout@v6
-      with: { repository: uniconproject/unicon, ref: '${{ env.MASTER }}', path: new }
-    - name: Apply the change
-      run: for p in ${{ matrix.cfg.patches }}; do git -C new apply -v ../patches/$p.patch || exit 1; done
-    - name: Build master
-      run: OPTS="${{ matrix.cfg.base }}" sh build.sh old
-    - name: Build the change
-      run: OPTS="${{ matrix.cfg.opts }}" sh build.sh new
-    - name: The profile's training
-      if: ${{ contains(matrix.cfg.opts, 'pgo') }}
-      run: ls new/pgo-profile | head; ls new/pgo-profile | wc -l; grep Result new/pgo-profile/train.log || tail -30 new/pgo-profile/train.log
-    - name: Time them
-      run: sh run.sh old new results
-    - name: Test the change
-      if: ${{ !cancelled() }}
-      run: sh test.sh new
+    - run: sh build.sh old
+    - name: TLS tests
+      run: |
+        cd old/tests/crypto
+        for t in tlsplain tlsproto dtlsecho; do
+           make $t || true
+           ../../bin/unicon -s $t.icn -o $t.exe && ./$t.exe </dev/null 2>&1 | head -20
+        done
+    - name: udb
+      run: cd old/tests/udb && (timeout 300 make running || true); cat running.diff local/running.out | head -40

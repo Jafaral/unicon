@@ -9,4 +9,4 @@ for d in $(find tests -name '*.diff' -size +0c 2>/dev/null | head -12); do
    echo "== $d"
    head -40 "$d"
 done
-grep -q 'Result: PASS' test.log
+grep -q 'Result: pass' test.log
