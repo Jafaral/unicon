@@ -1,0 +1,47 @@
+# Build Unicon for Windows without graphics and run the test suite.
+name: Windows without graphics
+
+on:
+  push:
+    branches: [windows-installers-ci]
+    paths: ['.github/workflows/windows-nographics.yml']
+
+permissions:
+  contents: read
+
+env:
+  RTT_JOBS: "8"
+
+jobs:
+  Windows:
+    name: Windows without graphics
+    runs-on: windows-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+    - uses: msys2/setup-msys2@v2
+      with:
+        msystem: UCRT64
+        update: true
+        install: >-
+          mingw-w64-ucrt-x86_64-gcc
+          mingw-w64-ucrt-x86_64-diffutils
+          mingw-w64-ucrt-x86_64-openssl
+          mingw-w64-ucrt-x86_64-libssh
+          mingw-w64-ucrt-x86_64-libffi
+          mingw-w64-ucrt-x86_64-pkgconf
+          make
+          git
+    - run: git config --global core.autocrlf input
+      shell: bash
+    - uses: actions/checkout@v6
+    - name: Configure
+      run: sh configure --enable-werror --disable-graphics --disable-audio --enable-ffi
+    - name: Build
+      run: make -j4
+    - name: Test
+      run: |
+        r=0; timeout 3000 make Test TEST_JOBS=4 > test.log 2>&1 < /dev/null || r=$?
+        cat test.log; exit $r
