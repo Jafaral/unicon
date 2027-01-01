@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="basic"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Touch, Screens and Sensors in Unicon</title>
+<script>
+(function(){try{var t=localStorage.getItem('uscribe-theme');
+if(t==='basic'||t==='classic'||t==='dark')
+document.documentElement.setAttribute('data-theme',t);
+else t='basic';
+document.write('<link id="theme-css" rel="stylesheet" href="_static/theme-'+t+'.css">');
+}catch(e){document.write('<link id="theme-css" rel="stylesheet" href="_static/theme-basic.css">');}})();
+</script>
+<noscript><link id="theme-css" rel="stylesheet" href="_static/theme-basic.css"></noscript>
+<link rel="stylesheet" href="_static/highlight.css">
+<script defer src="_static/search.js"></script>
+<script defer src="_static/highlight-unicon.js"></script>
+<script defer src="_static/theme-switcher.js"></script>
+</head><body>
+<div class="layout">
+<nav class="sidebar" aria-label="Report contents">
+<div class="book-title"><a href="index.html">Unicon Technical Reports</a></div>
+<label class="search-hint" for="theme-select">Theme</label>
+<select class="search-box" id="theme-select" aria-label="Color theme">
+<option value="basic">basic</option>
+<option value="classic">classic</option>
+<option value="dark">dark</option>
+</select>
+<p class="search-hint">Filter sections; Enter for full search</p>
+<input class="search-box" id="nav-search" type="search" 
+placeholder="Search..." aria-label="Filter section list">
+<ol id="nav-toc">
+<li class="toc-l1"><a href="#sec-intro">1. Introduction
+</a></li>
+<li class="toc-l2"><a href="#sec-summary">1.1 Summary of Language Changes
+</a></li>
+<li class="toc-l1"><a href="#sec-touch">2. Fingers and Keys
+</a></li>
+<li class="toc-l2"><a href="#sec-fingers">2.1 Fingers
+</a></li>
+<li class="toc-l2"><a href="#sec-touch-record">2.2 What is Known of a Finger
+</a></li>
+<li class="toc-l2"><a href="#sec-gestures">2.3 Gestures
+</a></li>
+<li class="toc-l2"><a href="#sec-state">2.4 What is Down Now
+</a></li>
+<li class="toc-l1"><a href="#sec-screen">3. The Screen
+</a></li>
+<li class="toc-l2"><a href="#sec-dpi">3.1 The Size of an Inch
+</a></li>
+<li class="toc-l2"><a href="#sec-safearea">3.2 Notches and System Bars
+</a></li>
+<li class="toc-l1"><a href="#sec-sensors">4. Sensors
+</a></li>
+<li class="toc-l1"><a href="#sec-compat">5. Compatibility
+</a></li>
+<li class="toc-l1"><a href="#sec-tests">6. Tests
+</a></li>
+<li class="toc-l1"><a href="#license">License
+</a></li>
+<li class="toc-l1"><a href="#references">References
+</a></li>
+</ol>
+<p class="search-hint"><a href="search.html">Search page</a></p>
+</nav>
+<div class="main">
+<header class="report-masthead">
+<h1 class="report-title">Touch, Screens and Sensors in Unicon</h1>
+<p class="report-authors">Jafar Al-Gharaibeh</p>
+<p class="report-tr">Unicon Technical Report: 37</p>
+<p class="report-date">December 2026</p>
+<p class="report-pdf"><a href="utr37.pdf">pdf</a> | <a href="_sources/utr37.rst.txt">txt</a></p>
+<div class="report-abstract">
+<p class="report-abstract-label">Abstract</p>
+<p>This report describes what Unicon programs can use of touch screens, dense screens and the sensors of a device. A window reports each finger, and gestures such as a tap or a pinch, as events. The keyword &amp;touch is a record of what is known of the finger or the gesture that made the last event. The functions Touches() and KeyPressed() generate the fingers and the keys that are down at the time of the call. Window attributes tell how large an inch is and which part of a window is clear of notches and system bars. The function getsensor() reads how a device is held and moved, and its battery. The same program runs with a mouse on a desktop.</p>
+<p class="report-keywords"><span class="report-keywords-label">Keywords:</span> Unicon, touch screen, multi-touch, gestures, pen, keyboard, dpi, safe area, sensors, technical report.</p>
+</div>
+<p class="report-organization">Unicon Project<br><a href="http://unicon.org">http://unicon.org</a></p>
+</header>
+<h2 id="sec-intro">
+1. Introduction
+</h2>
+<p>
+The graphics facilities of Unicon were designed for a mouse, a keyboard and a screen of about a hundred pixels to the inch, and for programs that wait for the next event. Many laptops and tablets have a screen that several fingers touch at once, several hundred pixels to the inch, and sensors that tell how the device is held. Games and other programs that draw continuously need to know what is held down now, and not only what happened last.
+</p>
+<p>
+The facilities of this report follow three rules:
+</p>
+<ul>
+<li>
+<p>
+A program without them behaves as before. A touch screen is a mouse to it.
+</p>
+</li>
+<li>
+<p>
+A program that uses them runs on a desktop too, where the mouse is one finger and makes the same gestures.
+</p>
+</li>
+<li>
+<p>
+What a device does not tell is the null value, and never a made-up number.
+</p>
+</li>
+</ul>
+<p>
+UTR 34 describes the controls for games that the package 
+<code>game</code>
+ builds from these facilities 
+[<a class="cite" href="#cite-utr34">1</a>].
+</p>
+<h3 id="sec-summary">
+1.1 Summary of Language Changes
+</h3>
+<table>
+<caption>New keywords and functions</caption>
+<thead>
+<tr>
+<th>
+Name
+</th>
+<th>
+What it is
+</th>
+<th>
+Section
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>&amp;touch</code>
+</td>
+<td>
+A record of what is known of the finger or the gesture that made the last event: 
+<code>finger</code>
+, 
+<code>x</code>
+, 
+<code>y</code>
+, 
+<code>pressure</code>
+, 
+<code>size</code>
+, 
+<code>angle</code>
+, 
+<code>fingers</code>
+, 
+<code>dx</code>
+, 
+<code>dy</code>
+, 
+<code>scale</code>
+, 
+<code>turn</code>
+, 
+<code>speed</code>
+ and 
+<code>taps</code>
+. It fails after a key
+</td>
+<td>
+<a href="utr37.html#sec-touch-record">2.2</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>&amp;tap</code>
+, 
+<code>&amp;hold</code>
+, 
+<code>&amp;swipe</code>
+, 
+<code>&amp;pinch</code>
+</td>
+<td>
+Integers, the events of the gestures
+</td>
+<td>
+<a href="utr37.html#sec-gestures">2.3</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>Touches(w)</code>
+</td>
+<td>
+Generates the fingers that are down in 
+<code>w</code>
+ now, as records like 
+<code>&amp;touch</code>
+</td>
+<td>
+<a href="utr37.html#sec-state">2.4</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>KeyPressed(w, k)</code>
+</td>
+<td>
+Succeeds with 
+<code>k</code>
+ if the key 
+<code>k</code>
+ is held down now, and fails if it is not. Without 
+<code>k</code>
+ it generates the names of all keys that are held
+</td>
+<td>
+<a href="utr37.html#sec-state">2.4</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>getsensor(s)</code>
+</td>
+<td>
+The last values of the sensor 
+<code>s</code>
+, 
+<code>&quot;tilt&quot;</code>
+, 
+<code>&quot;acceleration&quot;</code>
+, 
+<code>&quot;rotation&quot;</code>
+ or 
+<code>&quot;battery&quot;</code>
+, as a list of reals. Without 
+<code>s</code>
+ it generates the names of the sensors that the device has
+</td>
+<td>
+<a href="utr37.html#sec-sensors">4</a>
+</td>
+</tr>
+</tbody>
+</table>
+<table>
+<caption>New window attributes and letters</caption>
+<thead>
+<tr>
+<th>
+Name
+</th>
+<th>
+What it is
+</th>
+<th>
+Section
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>t</code>
+ in 
+<code>inputmask</code>
+</td>
+<td>
+Every finger is reported, as a left mouse button of its own
+</td>
+<td>
+<a href="utr37.html#sec-fingers">2.1</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>g</code>
+ in 
+<code>inputmask</code>
+</td>
+<td>
+Gestures are reported
+</td>
+<td>
+<a href="utr37.html#sec-gestures">2.3</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>dpi</code>
+</td>
+<td>
+Read-only: the pixels of the window in an inch, an integer
+</td>
+<td>
+<a href="utr37.html#sec-dpi">3.1</a>
+</td>
+</tr>
+<tr>
+<td>
+<code>safearea</code>
+</td>
+<td>
+Read-only: the part of the window that is clear of notches, rounded corners and system bars, as 
+<code>WxH+X+Y</code>
+</td>
+<td>
+<a href="utr37.html#sec-safearea">3.2</a>
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+There is no new syntax. The record type of 
+<code>&amp;touch</code>
+ is built in: a program that declares a record or a procedure 
+<code>touch</code>
+ of its own is not affected.
+</p>
+<h2 id="sec-touch">
+2. Fingers and Keys
+</h2>
+<h3 id="sec-fingers">
+2.1 Fingers
+</h3>
+<p>
+Without any change in a program the first finger on the screen is the mouse: it presses, drags and releases the left button, and is finger 0 as a mouse is. The other fingers are ignored.
+</p>
+<p>
+A window whose 
+<code>inputmask</code>
+ attribute has the letter 
+<code>t</code>
+ reports every finger as a pointer of its own: 
+<code>&amp;lpress</code>
+ when it goes down, 
+<code>&amp;ldrag</code>
+ when it moves and 
+<code>&amp;lrelease</code>
+ when it lifts, with 
+<code>&amp;x</code>
+, 
+<code>&amp;y</code>
+ and 
+<code>&amp;interval</code>
+. 
+<code>&amp;touch.finger</code>
+ tells the fingers apart. A finger has the lowest number from 1 that is free when it goes down, and keeps it until it lifts. A mouse is finger 0, so that a program written for fingers also works with a mouse. Up to 255 fingers are told apart. A program that draws a line under each finger is:
+</p>
+<pre><code class="language-text">WAttrib(w, &quot;inputmask=t&quot;)
+at := table()
+repeat case Event(w) of {
+   &amp;lpress: at[&amp;touch.finger] := [&amp;x, &amp;y]
+   &amp;ldrag: {
+      DrawLine ! ([w] ||| at[&amp;touch.finger] ||| [&amp;x, &amp;y])
+      at[&amp;touch.finger] := [&amp;x, &amp;y]
+      }
+   &amp;lrelease: delete(at, &amp;touch.finger)
+   }
+</code></pre>
+<p>
+A finger that rests without moving makes no events. A touch that the system takes away, as when a notification is pulled down or the window loses the input focus, is released at 
+<code>&amp;x</code>
+ and 
+<code>&amp;y</code>
+ of -1, where no finger can be, so that no finger is left down. A window and its subwindows should all have the 
+<code>t</code>
+ or all lack it.
+</p>
+<h3 id="sec-touch-record">
+2.2 What is Known of a Finger
+</h3>
+<p>
+<code>&amp;touch</code>
+ is a record of the finger, the mouse or the gesture that made the last event. Its fields are read with a dot, and should not be assigned to. A program should read them by name, since later versions may add fields. 
+<code>&amp;touch</code>
+ fails if the last event was a key or anything else that no pointer makes.
+</p>
+<table>
+<caption>Fields of a finger</caption>
+<thead>
+<tr>
+<th>
+Field
+</th>
+<th>
+Value
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>finger</code>
+</td>
+<td>
+Its number: from 1, or 0 for a mouse
+</td>
+</tr>
+<tr>
+<td>
+<code>x</code>
+, 
+<code>y</code>
+</td>
+<td>
+Its place, as 
+<code>&amp;x</code>
+ and 
+<code>&amp;y</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>pressure</code>
+</td>
+<td>
+A real from 0.0 to 1.0
+</td>
+</tr>
+<tr>
+<td>
+<code>size</code>
+</td>
+<td>
+The longest diameter of the contact in pixels of the window, a real
+</td>
+</tr>
+<tr>
+<td>
+<code>angle</code>
+</td>
+<td>
+Where the finger points, in degrees clockwise from up, a real
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+A field that the device does not report is null. A program gives a value of its own for that case, and needs no other test:
+</p>
+<pre><code class="language-text">WAttrib(w, &quot;linewidth=&quot; || integer(\&amp;touch.size | 10))
+</code></pre>
+<p>
+What a finger tells depends on the screen and the system. With SDL graphics 
+<code>size</code>
+ is reported on Windows, where the screen measures it, and 
+<code>pressure</code>
+ for a pen on every system that has it. The other fields are null on the desktop systems.
+</p>
+<p>
+<code>size</code>
+ is a measure of the contact and not of the finger: a light touch is small, and a flat finger large. Screens are not exact, and a program should compare a touch with others of the same screen, rather than with a fixed number. A screen that reports less than two millimetres for a finger does not measure it, and 
+<code>size</code>
+ is null then.
+</p>
+<p>
+A pen counts as a finger. One that is held above the screen without touching it is a mouse that moves, reported to a window that has an 
+<code>m</code>
+ in its 
+<code>inputmask</code>
+.
+</p>
+<h3 id="sec-gestures">
+2.3 Gestures
+</h3>
+<p>
+A window whose 
+<code>inputmask</code>
+ has the letter 
+<code>g</code>
+ reports gestures, as events of their own.
+</p>
+<table>
+<caption>Gestures</caption>
+<thead>
+<tr>
+<th>
+Event
+</th>
+<th>
+What it is
+</th>
+<th>
+Fields of 
+<code>&amp;touch</code>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>&amp;tap</code>
+</td>
+<td>
+A touch or a click of at most 0.3 seconds that moves less than 2 millimetres
+</td>
+<td>
+those of the finger, and 
+<code>taps</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>&amp;hold</code>
+</td>
+<td>
+A finger or the left button that stays in its place for half a second. It is reported while the finger is still down
+</td>
+<td>
+those of the finger
+</td>
+</tr>
+<tr>
+<td>
+<code>&amp;swipe</code>
+</td>
+<td>
+A stroke of more than 8 millimetres that ends within half a second
+</td>
+<td>
+those of the finger, 
+<code>dx</code>
+, 
+<code>dy</code>
+ and 
+<code>speed</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>&amp;pinch</code>
+</td>
+<td>
+Two or more fingers that move, turn or spread
+</td>
+<td>
+<code>fingers</code>
+, 
+<code>x</code>
+, 
+<code>y</code>
+, 
+<code>dx</code>
+, 
+<code>dy</code>
+, 
+<code>scale</code>
+ and 
+<code>turn</code>
+</td>
+</tr>
+</tbody>
+</table>
+<table>
+<caption>Fields of a gesture</caption>
+<thead>
+<tr>
+<th>
+Field
+</th>
+<th>
+Value
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>fingers</code>
+</td>
+<td>
+How many fingers make it. The last 
+<code>&amp;pinch</code>
+ of a gesture has 0 and none of the measures below
+</td>
+</tr>
+<tr>
+<td>
+<code>taps</code>
+</td>
+<td>
+How many taps came one after the other in the same place, each within 0.3 seconds: 2 for a double tap
+</td>
+</tr>
+<tr>
+<td>
+<code>dx</code>
+, 
+<code>dy</code>
+</td>
+<td>
+The way in pixels, of a swipe from its start, of a pinch since the 
+<code>&amp;pinch</code>
+ before
+</td>
+</tr>
+<tr>
+<td>
+<code>speed</code>
+</td>
+<td>
+The speed of a swipe as the finger lifts, in pixels a second. It is 0.0 if the finger stopped first
+</td>
+</tr>
+<tr>
+<td>
+<code>scale</code>
+</td>
+<td>
+How many times farther apart the fingers are than at the 
+<code>&amp;pinch</code>
+ before
+</td>
+</tr>
+<tr>
+<td>
+<code>turn</code>
+</td>
+<td>
+How far they turned since then, in degrees clockwise
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+<code>&amp;x</code>
+ and 
+<code>&amp;y</code>
+ are the place of the gesture, for a pinch the middle of the fingers. The 
+<code>pressure</code>
+ of a tap or a swipe is the greatest of the touch. A double tap is reported as two taps: a program that acts on both kinds acts on the first at once, and need not wait whether a second one comes.
+</p>
+<p>
+A pinch is the move, turn and scale that fits the places of all its fingers best, so it is the same for two fingers and for five. Fingers that move at the same time make one 
+<code>&amp;pinch</code>
+ and not one each. A pinch that a system reports for a touchpad is one too, with 2 fingers.
+</p>
+<p>
+Presses, drags and releases are still reported, so the first finger still drags. A drag that is under way when a hold or a pinch begins ends there, with an 
+<code>&amp;lrelease</code>
+ at -1, -1, and the same finger does not both drag and pinch. With a 
+<code>t</code>
+ beside the 
+<code>g</code>
+ every finger is reported to its end.
+</p>
+<table>
+<caption>The letters t and g</caption>
+<thead>
+<tr>
+<th>
+<code>inputmask</code>
+</th>
+<th>
+Fingers
+</th>
+<th>
+Gestures
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+neither
+</td>
+<td>
+the first one, as the mouse
+</td>
+<td>
+none
+</td>
+</tr>
+<tr>
+<td>
+<code>t</code>
+</td>
+<td>
+every one
+</td>
+<td>
+none
+</td>
+</tr>
+<tr>
+<td>
+<code>g</code>
+</td>
+<td>
+the first one, until a hold or a pinch begins
+</td>
+<td>
+reported
+</td>
+</tr>
+<tr>
+<td>
+<code>gt</code>
+</td>
+<td>
+every one, to its end
+</td>
+<td>
+reported
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+The gestures of the mouse are reported by all graphics systems, those of fingers by SDL graphics. X11 and native Windows graphics accept the 
+<code>t</code>
+, and a touch screen there is a mouse.
+</p>
+<p>
+The following program shows a map that is moved, scaled and turned.
+</p>
+<pre><code class="language-unicon"># map.icn - a map for fingers or for the mouse.  One finger moves it, two
+# move, scale and turn it, a double tap puts it back, and a finger that is
+# held marks a place.
+#
+global w, x, y, zoom, angle             # the map's middle, scale and turn
+global coast, marks
+
+procedure main()
+   local at, t, i
+
+   w := open(&quot;Map&quot;, &quot;g&quot;, &quot;size=480,640&quot;, &quot;resize=on&quot;,
+      &quot;bg=light blue&quot;, &quot;fillstyle=solid&quot;, &quot;inputmask=g&quot;) | stop(&quot;no window&quot;)
+   coast := []
+   every i := 0 to 350 by 10 do
+      put(coast, polar(100 + 20 * sin(dtor(3 * i)) + 9 * cos(dtor(7 * i)), i))
+   marks := []
+   put_back()
+   repeat {
+      show()
+      case Event(w) of {
+         &amp;lpress: at := [&amp;x, &amp;y]
+         &amp;ldrag:
+            if \at then {
+               x +:= &amp;x - at[1]
+               y +:= &amp;y - at[2]
+               at := [&amp;x, &amp;y]
+               }
+         &amp;lrelease: at := &amp;null
+         &amp;tap: if &amp;touch.taps = 2 then put_back()
+         &amp;hold: put(marks, on_map(&amp;x, &amp;y))
+         &amp;pinch:
+            if (t := &amp;touch).fingers &gt; 0 then {
+               at := polar(t.scale, t.turn)
+               turn_about(t, at[1], at[2])
+               zoom *:= t.scale
+               angle +:= t.turn
+               at := &amp;null
+               }
+         &amp;resize: put_back()
+         &quot;q&quot; | &quot;\e&quot;: break
+         }
+      }
+end
+
+# the middle goes where the fingers t take it
+procedure turn_about(t, c, s)
+   local dx, dy
+   dx := x + t.dx - t.x
+   dy := y + t.dy - t.y
+   x := t.x + dx * c - dy * s
+   y := t.y + dx * s + dy * c
+end
+
+procedure put_back()
+   x := WAttrib(w, &quot;width&quot;) / 2.0
+   y := WAttrib(w, &quot;height&quot;) / 2.0
+   zoom := (if x &lt; y then x else y) / 150
+   angle := 0.0
+end
+
+procedure polar(r, degrees)
+   return [r * cos(dtor(degrees)), r * sin(dtor(degrees))]
+end
+
+# a place of the map, p, on the screen, and the other way round
+procedure on_screen(p)
+   local c
+   c := polar(zoom, angle)
+   return [x + p[1] * c[1] - p[2] * c[2], y + p[1] * c[2] + p[2] * c[1]]
+end
+
+procedure on_map(px, py)
+   local c
+   c := polar(1 / zoom, -angle)
+   px -:= x
+   py -:= y
+   return [px * c[1] - py * c[2], px * c[2] + py * c[1]]
+end
+
+procedure show()
+   local shape, p, r
+   EraseArea(w)
+   shape := [w]
+   every p := on_screen(!coast) do every put(shape, integer(!p))
+   Fg(w, &quot;dark green&quot;)
+   FillPolygon ! shape
+   Fg(w, &quot;red&quot;)
+   r := WAttrib(w, &quot;dpi&quot;) / 16
+   every p := on_screen(!marks) do FillCircle(w, p[1], p[2], r)
+end
+</code></pre>
+<h3 id="sec-state">
+2.4 What is Down Now
+</h3>
+<p>
+Events tell what happened, one after the other. A program that draws continuously asks at every picture what is down at that time. Two functions answer that, as 
+<code>QueryPointer(w)</code>
+ does for the place of the mouse. They take no event off the queue and need no letter in 
+<code>inputmask</code>
+.
+</p>
+<p>
+<code>Touches(w)</code>
+ generates a record like 
+<code>&amp;touch</code>
+ for each finger that is down in the window, the oldest first, and for the mouse while its left button is down. It fails if there is none. A circle under every finger is:
+</p>
+<pre><code class="language-unicon">repeat {
+   EraseArea(w)
+   every t := Touches(w) do FillCircle(w, t.x, t.y, 40)
+   WSync(w)
+   while *Pending(w) &gt; 0 do if Event(w) === &quot;q&quot; then stop()
+   delay(15)
+   }
+</code></pre>
+<p>
+<code>KeyPressed(w, k)</code>
+ succeeds with the name of the key 
+<code>k</code>
+ if that key is held down, and fails if it is not. Without 
+<code>k</code>
+ it generates the names of all the keys that are held. Goal-directed evaluation does the rest:
+</p>
+<pre><code class="language-text">if KeyPressed(w, &quot;a&quot; | &quot;left&quot;) then turn(-1)             # either one
+if KeyPressed(w, &quot;shift&quot;) &amp; KeyPressed(w, &quot;w&quot;) then run() # both
+every write(KeyPressed(w))                               # all of them
+</code></pre>
+<p>
+A key has one name on every system: the character that it types without Shift, or one of the names below. 
+<code>k</code>
+ may be in upper or lower case.
+</p>
+<table>
+<caption>Names of keys that type no character</caption>
+<thead>
+<tr>
+<th>
+Group
+</th>
+<th>
+Names
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+Modifiers
+</td>
+<td>
+<code>shift</code>
+, 
+<code>control</code>
+, 
+<code>meta</code>
+, which is Alt or Command
+</td>
+</tr>
+<tr>
+<td>
+Arrows
+</td>
+<td>
+<code>left</code>
+, 
+<code>right</code>
+, 
+<code>up</code>
+, 
+<code>down</code>
+</td>
+</tr>
+<tr>
+<td>
+Editing
+</td>
+<td>
+<code>space</code>
+, 
+<code>enter</code>
+, 
+<code>tab</code>
+, 
+<code>escape</code>
+, 
+<code>backspace</code>
+, 
+<code>delete</code>
+, 
+<code>insert</code>
+, 
+<code>home</code>
+, 
+<code>end</code>
+, 
+<code>pageup</code>
+, 
+<code>pagedown</code>
+</td>
+</tr>
+<tr>
+<td>
+Function keys
+</td>
+<td>
+<code>f1</code>
+ to 
+<code>f12</code>
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+A name that no key has, such as 
+<code>&quot;ab&quot;</code>
+, is run-time error 205, so that a misspelled name is found, and a value that is not a string is error 103.
+</p>
+<p>
+No key is held in a window that does not have the keyboard focus. With SDL graphics a key that was held when the window lost the focus is held again once it is pressed again.
+</p>
+<p>
+A key that is pressed and let go between two calls is not seen, so what has to happen once for each press, such as a shot, belongs to an event. A key that a program makes with 
+<code>Enqueue()</code>
+ is an event and holds nothing down.
+</p>
+<h2 id="sec-screen">
+3. The Screen
+</h2>
+<h3 id="sec-dpi">
+3.1 The Size of an Inch
+</h3>
+<p>
+What a finger is to press must have the size of a finger on every screen. 
+<code>WAttrib(w, &quot;dpi&quot;)</code>
+ is the number of the window's pixels in an inch, an integer, so that a button of half an inch is 
+<code>WAttrib(w, &quot;dpi&quot;) / 2</code>
+ pixels wide.
+</p>
+<p>
+The number is nominal: the size at which the system wants things to appear, and not a measure of the glass. With SDL graphics it is 96 times the display's scale, with X11 the resource 
+<code>Xft.dpi</code>
+ or else 96, and with native Windows graphics the setting of the display.
+</p>
+<h3 id="sec-safearea">
+3.2 Notches and System Bars
+</h3>
+<p>
+<code>WAttrib(w, &quot;safearea&quot;)</code>
+ is the part of the window that is clear of notches, rounded corners and system bars, as 
+<code>WxH+X+Y</code>
+, the form of 
+<code>geometry</code>
+. Where nothing covers a window, as on most desktops, it is the whole window.
+</p>
+<p>
+A program that fills the screen puts what must be seen and touched there:
+</p>
+<pre><code class="language-text">WAttrib(w, &quot;safearea&quot;) ? {
+   wide := integer(tab(many(&amp;digits))); move(1)
+   high := integer(tab(many(&amp;digits))); move(1)
+   left := integer(tab(many(&amp;digits))); move(1)
+   top := integer(tab(0))
+   }
+</code></pre>
+<p>
+<code>dpi</code>
+ and 
+<code>safearea</code>
+ can only be read. To set one is run-time error 147, as for 
+<code>displaywidth</code>
+, and error 145 in 
+<code>open()</code>
+.
+</p>
+<h2 id="sec-sensors">
+4. Sensors
+</h2>
+<p>
+<code>getsensor(s)</code>
+ returns the last values of a sensor as a list of reals.
+</p>
+<table>
+<caption>Sensors</caption>
+<thead>
+<tr>
+<th>
+Name
+</th>
+<th>
+Values
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>&quot;tilt&quot;</code>
+</td>
+<td>
+How the device is held, two angles in degrees. The first, from -90 to 90, is 0 when the left and right side of the screen are at one height, and grows as the right side goes down. The second is 0 when the device lies on its back, 90 when it stands upright, and beyond that when it leans over the user
+</td>
+</tr>
+<tr>
+<td>
+<code>&quot;acceleration&quot;</code>
+</td>
+<td>
+Meters per second squared along x, y and z. It includes gravity: a device that lies on its back has 9.8 along z
+</td>
+</tr>
+<tr>
+<td>
+<code>&quot;rotation&quot;</code>
+</td>
+<td>
+The speed at which the device turns about x, y and z, in degrees per second, positive when counter-clockwise as seen from the positive end of the axis
+</td>
+</tr>
+<tr>
+<td>
+<code>&quot;battery&quot;</code>
+</td>
+<td>
+The charge in percent, then 1.0 if the device is plugged in and 0.0 if it is not
+</td>
+</tr>
+</tbody>
+</table>
+<p>
+The axes are those of the screen as the user sees it, x to the right, y up and z toward the user, and turn with the picture when the system turns it. 
+<code>tilt</code>
+ follows a change within a tenth of a second, so that a shake does not count as tilt. A spirit level is:
+</p>
+<pre><code class="language-text">if t := getsensor(&quot;tilt&quot;) then
+   FillCircle(w, middle + 4 * t[1], y, r)
+</code></pre>
+<p>
+<code>getsensor()</code>
+ generates the names of the sensors that the device has. 
+<code>getsensor(s)</code>
+ fails if it does not have 
+<code>s</code>
+, or has no value yet. A sensor starts at its first use, which waits up to a quarter of a second for a value; a program asks again in each round of its loop. A value that is not a string is run-time error 103.
+</p>
+<p>
+Sensors are read with SDL graphics, where SDL finds them, which on a desktop system is Windows. Other systems have none, and there the function fails. The battery is that of a laptop too, and the system is asked for it at most once in a second. Location, camera and microphone are not sensors in this sense.
+</p>
+<h2 id="sec-compat">
+5. Compatibility
+</h2>
+<p>
+The letters 
+<code>t</code>
+ and 
+<code>g</code>
+ are new values of 
+<code>inputmask</code>
+, and a window that has neither gets the events that it always got. The gesture events are negative integers like those of the mouse, and are queued with two integers like every event, so a program that reads 
+<code>Pending()</code>
+ itself takes them off as it does any other. 
+<code>&amp;touch</code>
+ then tells of the event that 
+<code>Event()</code>
+ returned last.
+</p>
+<p>
+The compiler 
+<code>iconc</code>
+ supports all of these facilities, except that 
+<code>keyword(&quot;touch&quot;)</code>
+ is run-time error 205 there.
+</p>
+<h2 id="sec-tests">
+6. Tests
+</h2>
+<p>
+The programs 
+<code>touchq</code>
+ and 
+<code>touchsdl</code>
+ in 
+<code>tests/graphics</code>
+ check the events, the fields and the gestures, the latter with touches that it gives to SDL. 
+<code>keypressed</code>
+ and 
+<code>keysdown</code>
+ check the names of the keys and which of them are held. 
+<code>getsensor</code>
+ in 
+<code>tests/general</code>
+ checks the sensors, and 
+<code>screenattr</code>
+ the attributes 
+<code>dpi</code>
+ and 
+<code>safearea</code>
+.
+</p>
+<h2 id="license">
+License
+</h2>
+<p>
+Permission is granted to copy, distribute and/or modify this document under the terms of the GNU Free Documentation License, Version 1.2 or any later version published by the Free Software Foundation; with no Invariant Sections, no Front-Cover Texts, and no Back-Cover Texts. The license is available at 
+<a href="https://www.gnu.org/licenses/fdl-1.2.html" rel="noopener">https://www.gnu.org/licenses/fdl-1.2.html</a>
+.
+</p>
+<h2 id="references">
+References
+</h2>
+<div class="bibliography">
+<ol class="bibliography-list">
+<li id="cite-utr34" value="1">
+Jafar Al-Gharaibeh. &quot;Building Games with the 3D Graphics Package&quot;. doc/utr/utr34.rst. 2026.
+</li>
+</ol></div>
+<footer class="footer" role="contentinfo">
+&copy; 2026, Jafar Al-Gharaibeh. | Powered by uscribe | <a href="utr37.pdf">pdf</a> | <a href="_sources/utr37.rst.txt" rel="nofollow">source</a>
+</footer>
+</div></div>
+</body></html>
