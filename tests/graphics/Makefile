@@ -93,10 +93,11 @@ endif
 endif
 endif
 
-# MS Windows graphics draws on the desktop.  Only the thread that opened a
+# MS Windows graphics draws on the desktop.  "MS Windows" is a feature of a
+# build without graphics too.  Only the thread that opened a
 # window there gets its events and can close it, so threads cannot share
 # windows as gfxthreads does.
-ifneq ($(findstring ;MS Windows;,$(UCFEAT)),)
+ifneq ($(and $(findstring ;MS Windows;,$(UCFEAT)),$(findstring ;graphics;,$(UCFEAT))),)
 TARGETS = $(GFXTESTS) $(EVTESTS) $(OWNTESTS)
 TEST_ENV = $(TIMEOUT)
 endif

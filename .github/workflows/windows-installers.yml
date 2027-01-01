@@ -59,14 +59,13 @@ jobs:
     - name: Graphics installer
       run: |
         set -e
-        sh configure --enable-uniconx ${{ matrix.cfg.opt }}
+        sh configure --enable-pgo --enable-uniconx ${{ matrix.cfg.opt }}
         make -j8
         make WinInstaller
         mkdir -p win-pkg
         cp Output/setup-unicon*.exe win-pkg/
 
     - name: Check the graphics installer
-      continue-on-error: true
       run: sh config/scripts/ci-check-win-installer.sh win-pkg/setup-unicon*.exe graphics
 
     - name: Publish
@@ -81,7 +80,7 @@ jobs:
         set -e
         make distclean
         rm -f Output/setup-unicon*.exe
-        sh configure --disable-graphics --disable-audio --enable-uniconx ${{ matrix.cfg.opt }}
+        sh configure --enable-pgo --disable-graphics --disable-audio --enable-uniconx ${{ matrix.cfg.opt }}
         make -j8
         make WinInstaller
         mkdir -p win-pkg-nographics
