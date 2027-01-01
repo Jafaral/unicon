@@ -63,8 +63,12 @@ jobs:
     - run: git config --global core.autocrlf input
       shell: bash
 
+    # Full history: the revision in &features and the Windows installer's name
+    # counts the commits.
     - name: Checkout
       uses: actions/checkout@v6
+      with:
+        fetch-depth: 0
 
     # Two full installers, graphics and no-graphics. Each one is a single
     # setup program; the deb/rpm package split is not applied here.
@@ -141,6 +145,8 @@ jobs:
 
     - name: Checkout
       uses: actions/checkout@v6
+      with:
+        fetch-depth: 0
 
     # The directory does not exist until apt runs, so a restore tar exits 2.
     - name: Prepare apt cache directory
@@ -349,6 +355,8 @@ jobs:
 
     - name: Checkout
       uses: actions/checkout@v6
+      with:
+        fetch-depth: 0
 
     - name: Install dependencies
       # unixODBC-devel, openal-soft-devel, libvorbis-devel and opus-devel are
@@ -510,6 +518,8 @@ jobs:
 
     - name: Checkout
       uses: actions/checkout@v6
+      with:
+        fetch-depth: 0
 
     - name: Package
       run: |
@@ -610,6 +620,8 @@ jobs:
     steps:
     - name: Checkout
       uses: actions/checkout@v6
+      with:
+        fetch-depth: 0
 
     - name: Start FreeBSD VM
       # pkg builds the 15 packages on 15.1, and some need libc symbol
@@ -1001,7 +1013,10 @@ jobs:
             echo ".sha256 file next to it. SHA256SUMS covers every file. Each"
             echo "platform's packages are in one .tar."
           } > "${RUNNER_TEMP}/notes.md"
-          gh release create "$tag" release-assets/* --draft --verify-tag \
+          # A release candidate must not become the latest release.
+          pre=
+          case "$UNICON_RELEASE_VERSION" in *~*) pre=--prerelease ;; esac
+          gh release create "$tag" release-assets/* --draft --verify-tag $pre \
             --title "Unicon $UNICON_RELEASE_VERSION" --notes-file "${RUNNER_TEMP}/notes.md"
         fi
         {
