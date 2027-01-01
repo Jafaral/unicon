@@ -271,7 +271,7 @@ not a configure option, and a build with it defined does not compile.
 There are two possibilities depending on the choice of the C runtime library.  You can choose
 the legacy Microsoft Visual C++ Runtime (MSVCRT), which runs on all versions of Windows, or the
 newer Universal C Runtime (UCRT64), which is used by Visual Studio but is only available by default
-on Windows 10 and newer. Starting from version 13.3, binary distributions of Unicon for Windows
+on Windows 10 and newer. Starting from version 14.0, binary distributions of Unicon for Windows
 will be built with UCRT64. See msys2 [environments](https://www.msys2.org/docs/environments/)
 for more details about available environments and their C Library options.
 
