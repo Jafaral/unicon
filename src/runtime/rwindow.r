@@ -302,22 +302,13 @@ int wgetche(wbp w, dptr res)
 wsp getactivewindow()
    {
    static LONG next = 0;
-   LONG i, j, nwindows = 0;
+   LONG i, j, nwindows;
    wsp ptr, ws, stdws = NULL;
    extern FILE *ConsoleBinding;
    CURTSTATE();
 
    if (wstates == NULL) return NULL;
-   for(ws = wstates; ws; ws=ws->next) nwindows++;
    if (ConsoleBinding) stdws = ((wbp)ConsoleBinding)->window;
-   /*
-    * make sure we are still in bounds
-    */
-   next %= nwindows;
-   /*
-    * position ptr on the next window to get events from
-    */
-   for (ptr = wstates, i = 0; i < next; i++, ptr = ptr->next);
    /*
     * Infinite loop, checking for an event somewhere, sleeping awhile
     * each iteration.
@@ -331,14 +322,28 @@ wsp getactivewindow()
       case 0: return NULL;
          }
       /*
+       * position ptr on the next window to get events from; other threads
+       * add and drop windows
+       */
+      winrsc_lock();
+      for (nwindows = 0, ws = wstates; ws; ws = ws->next) nwindows++;
+      if (nwindows == 0) {
+         winrsc_unlock();
+         return NULL;
+         }
+      next %= nwindows;
+      for (ptr = wstates, i = 0; i < next; i++, ptr = ptr->next);
+      /*
        * go through windows, looking for one with an event pending
        */
       for (ws = ptr, i = 0, j = next + 1; i < nwindows;
            (ws = (ws->next) ? ws->next : wstates), i++, j++)
          if (ws != stdws && BlkD(ws->listp,List)->size > 0) {
             next = j;
+            winrsc_unlock();
             return ws;
             }
+      winrsc_unlock();
 #if UNIX || VMS
       /*
        * couldn't find a pending event - wait awhile
