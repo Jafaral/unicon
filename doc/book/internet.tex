@@ -658,8 +658,9 @@ end with \texttt{return req.redirect("/login")}.
 \texttt{index.html} when there is one, a listing when there is not,
 and \texttt{304 Not Modified} for a file the client already has.
 Paths that climb out of the directory are refused, and only regular
-files are sent; a symbolic link inside the directory is followed
-wherever it leads. \texttt{tls()}
+files are sent. A symbolic link to a directory is followed on the way
+to a file, wherever it leads; a link that is itself what the request
+names gets \texttt{403 Forbidden}. \texttt{tls()}
 takes the same attributes as a TLS socket and serves HTTPS:
 
 \iconcode{
@@ -669,7 +670,8 @@ takes the same attributes as a TLS socket and serves HTTPS:
 On a runtime with concurrent threads each connection gets a thread
 of its own and connections stay open for further requests;
 otherwise connections are served one at a time, each for one request,
-and a client that sends nothing for 2 seconds is dropped. Four threads wait for
+and a client that sends nothing for 2 seconds is dropped; one that
+sends its request slowly still holds up the others. Four threads wait for
 clients; \texttt{acceptors(n)} changes the number. \texttt{stop()},
 called from a handler or from another thread, makes \texttt{serve()}
 finish the requests it is answering, close the port and return.
@@ -746,7 +748,9 @@ or replaces one, \texttt{POST} makes a new file and answers
 \texttt{409 Conflict} when the name is taken, and \texttt{DELETE}
 removes a file. Other types get \texttt{403 Forbidden}, and so do the
 password file and the private key, whatever the request, and requests
-to change a file that a page from another site has a browser send.
+to change a file that a page from another site has a browser send. Windows does not number files, so there userve
+cannot tell these two files from others, and warns to keep them out of
+the directory.
 
 \iconcode{
 \>   userve -a users -u txt,png -r txt \\
