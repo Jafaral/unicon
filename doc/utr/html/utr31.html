@@ -98,8 +98,6 @@ placeholder="Search..." aria-label="Filter section list">
 </a></li>
 <li class="toc-l2"><a href="#7-9-translator-diagnostics">7.9 Translator diagnostics
 </a></li>
-<li class="toc-l2"><a href="#sec-tips">7.10 Useful tips
-</a></li>
 <li class="toc-l1"><a href="#sec-examples">8. Worked examples
 </a></li>
 <li class="toc-l2"><a href="#8-1-sysinfo-c-library-calls-nothing-compiled">8.1 sysinfo: C library calls, nothing compiled
@@ -193,7 +191,7 @@ Programming with Unicon
 , 
 <code>$include</code>
  and run-time error 220. This report adds the rationale, the full semantics and worked examples. 
-<a href="utr34.html#sec-summary">Section 1.1</a>
+<a href="utr37.html#sec-summary">Section 1.1</a>
  lists the changes to the language. 
 <a href="utr31.html#sec-oldnew">Section 2.1</a>
  compares the interface with the earlier mechanisms and states when a C compiler is required. The test suite is in 
@@ -3630,113 +3628,6 @@ the C compiler or linker reported an error
 </tr>
 </tbody>
 </table>
-<h3 id="sec-tips">
-7.10 Useful tips
-</h3>
-<p>
-<strong>
-The C preprocessor does not reach a declaration.
-</strong>
- A declaration such as 
-<code>&quot;c&quot; { ... }</code>
- is read by the translator and passed to 
-<code>loadfunc()</code>
- as text. A name defined by 
-<code>#define</code>
-, in the block or in a header, is not expanded in it, and neither is one defined by 
-<code>$define</code>
-. A type that a header defines, such as 
-<code>clockid_t</code>
-, is unknown to it. Error 205, 
-<code>unknown type</code>
-, is the usual symptom; the declaration must give the underlying type, here 
-<code>int</code>
-.
-</p>
-<p>
-<strong>
-A constant from a system header needs a C function.
-</strong>
- 
-<code>$include</code>
- of a header reads only that file, and skips conditional sections and computed values (
-<a href="utr31.html#sec-cfiles">section 7.4</a>
-). The C compiler sees every definition, so a function in the block can return the value:
-</p>
-<pre><code class="language-unicon">$C
-#include &lt;time.h&gt;
-int clock_monotonic(void) { return CLOCK_MONOTONIC; }
-$Cend
-</code></pre>
-<p>
-<strong>
-Conditional compilation.
-</strong>
- 
-<code>#ifdef</code>
- and the other C conditionals inside a block apply to C code only. Every declaration in the block is bound, whichever branch it stands in. 
-<code>$ifdef</code>
- is not recognized inside a block. To select declarations, place 
-<code>$ifdef</code>
- around whole blocks:
-</p>
-<pre><code class="language-unicon">$ifdef _MS_WINDOWS
-$C
-&quot;ucrtbase&quot; { int _getpid(void) as processid }
-$Cend
-$else
-$C
-&quot;c&quot; { int getpid(void) as processid }
-$Cend
-$endif
-</code></pre>
-<p>
-<strong>
-A C header can rename a function.
-</strong>
- A declaration binds the symbol with exactly the name it gives. A header may direct compiled C to a different symbol, by a macro or by an assembler name attached to the prototype. In the GNU C library on 32-bit systems, functions whose arguments involve 
-<code>time_t</code>
- or 
-<code>off_t</code>
- exist in two versions. When C is compiled with a 64-bit 
-<code>time_t</code>
-, a call of 
-<code>clock_getres()</code>
- refers to 
-<code>__clock_getres64()</code>
-, whereas a declaration of 
-<code>clock_getres</code>
- binds the version with a 32-bit 
-<code>time_t</code>
-. A struct line takes its layout from the header, so it describes the 64-bit version, and the fields hold wrong values after the call. 
-<code>stat()</code>
-, 
-<code>time()</code>
- and 
-<code>select()</code>
- are affected in the same way.
-</p>
-<p>
-The following function returns 1 when the compiled name and the symbol are the same function, and 0 when the header has renamed it:
-</p>
-<pre><code class="language-unicon">procedure main()
-   if same_getres() = 0 then
-      write(&quot;time.h renames clock_getres()&quot;)
-end
-
-$C
-#define _GNU_SOURCE
-#include &lt;dlfcn.h&gt;
-#include &lt;time.h&gt;
-int same_getres(void)
-{
-   return (void *)clock_getres == dlsym(RTLD_DEFAULT, &quot;clock_getres&quot;);
-}
-$Cend
-</code></pre>
-<p>
-When they differ, a C function in the block that calls the library function avoids the problem, because the compiler then chooses both the function and the layout. This is the safer form for any function that takes a struct containing a time or a file offset.
-</p>
 <h2 id="sec-examples">
 8. Worked examples
 </h2>

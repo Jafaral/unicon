@@ -470,11 +470,12 @@ The compiler ``iconc`` supports all of these facilities, except that
 6. Tests
 ========
 
-The programs ``touchq`` and ``touchsdl`` in ``tests/graphics`` check the
-events, the fields and the gestures, the latter with touches that it gives
-to SDL. ``keypressed`` and ``keysdown`` check
-the names of the keys and which of them are held. ``getsensor`` in ``tests/general`` checks the sensors, and
-``screenattr`` the attributes ``dpi`` and ``safearea``.
+The programs ``touchq``, ``touchsdl`` and ``touchpad`` in
+``tests/graphics`` check the events, the fields and the gestures, the last
+two with events that they give to SDL. ``keypressed`` and ``keysdown`` check
+the names of the keys and which of them are held. ``getsensor`` in
+``tests/general`` checks the sensors, and ``screenattr`` the attributes
+``dpi`` and ``safearea``.
 
 License
 =======
