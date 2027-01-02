@@ -365,6 +365,7 @@ word            longread        (char *s,int width, word len,FILE *fname,
                                  int trans);
 #if NT
 void            nt_read_binary  (FILE *fd);
+word            nt_fd_drop_cr   (char *s, word n, int fd);
 void            nt_file_mode    (struct b_file *f, int reading);
 void            nt_child_stdin  (int start);
 #endif                                  /* NT */
@@ -396,6 +397,9 @@ void            outimage        (FILE *f,dptr dp,int noimage);
 
 union block     *pattern_make_pelem     (int stck_size, struct b_pelem * pe);
 #endif                                  /* PatternType */
+#ifdef MultiProgram
+struct b_coexpr *parentce       (struct progstate *ps);
+#endif                                  /* MultiProgram */
 struct b_coexpr *popact         (struct b_coexpr *ce);
 unsigned long long memorysize(int);
 unsigned long long physicalmemorysize();
