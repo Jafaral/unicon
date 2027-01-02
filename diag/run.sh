@@ -1,5 +1,7 @@
-cd "$(dirname "$0")"; PATH=$PWD/../bin:$PATH; gcc -O1 -o earlyc early.c -lnetwork || exit 1
-p=6300
-for m in 0 0 0 0 1 1 1 1; do p=$((p+1)); echo "=== C, mode $m"; timeout 60 ./earlyc $p 2000 $m; done
-unicon -s ../tests/posix/msgearly.icn -o msgearly
-for k in 1 2 3 4 5; do echo "=== msgearly"; timeout 25 ./msgearly > log.$k 2>&1; echo "exit $?"; tail -5 log.$k; done
+cd "$(dirname "$0")"; PATH=$PWD/../bin:$PATH
+for t in msgearly msghttp msgpost msgchunk msgnohost msgpop msgsmtp; do
+   unicon -s ../tests/posix/$t.icn -o $t
+   k=12; [ $t = msgearly ] && k=40
+   ok=0; i=0; while [ $i -lt $k ]; do i=$((i+1)); timeout 30 ./$t > log 2>&1; r=$?; if cmp -s log ../tests/posix/stand/$t.std; then ok=$((ok+1)); else echo "$t $i: exit $r"; tail -3 log; fi; [ $((i-ok)) -gt 4 ] && break; done
+   echo "=== $t: $ok of $i pass"
+done

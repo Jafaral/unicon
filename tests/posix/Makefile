@@ -20,8 +20,8 @@ ifeq ($(findstring secure shell,$(UCFEAT)),)
 SKIP += ssh
 endif
 # badport, msghttp, msgpost, msgchunk, msgearly, msgnohost, msgpop and msgsmtp
-# need the "messaging" feature (open() mode "m"), and msgearly, msgpop and msgsmtp
-# run their servers in a thread.
+# need the "messaging" feature (open() mode "m"), and msgearly, msgpop and
+# msgsmtp run their servers in a thread.
 ifeq ($(findstring messaging,$(UCFEAT)),)
 SKIP += badport msghttp msgpost msgchunk msgearly msgnohost msgpop msgsmtp
 else

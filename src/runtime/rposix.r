@@ -1040,11 +1040,9 @@ static int sock_save_dest(int fd, struct addrinfo *sa)
  * a handler set with SA_RESTART; Haiku returns EINTR.  Messaging files
  * use this too.  The caller counts itself out.
  */
-void dbg_at(char *s);
 int sock_connect_blocking(int s, struct sockaddr *sa, int len)
 {
-   int rc;
-   dbg_at("connect"); rc = connect(s, sa, len); dbg_at("connected");
+   int rc = connect(s, sa, len);
 
 #if !NT
    if (rc < 0 && errno == EINTR) {
@@ -1057,7 +1055,6 @@ int sock_connect_blocking(int s, struct sockaddr *sa, int len)
          pfd.fd = s;
          pfd.events = POLLOUT;
          pfd.revents = 0;
-         dbg_at("connect, poll");
          if (poll(&pfd, 1, -1) < 0) {
             if (errno == EINTR)
                continue;
@@ -1076,7 +1073,6 @@ int sock_connect_blocking(int s, struct sockaddr *sa, int len)
             return 0;
          if (errno != ENOTCONN)
             return -1;
-         dbg_at("connect, no peer");
          usleep(1000);
          }
       }
