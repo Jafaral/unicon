@@ -365,6 +365,8 @@ word            longread        (char *s,int width, word len,FILE *fname,
                                  int trans);
 #if NT
 void            nt_read_binary  (FILE *fd);
+void            nt_file_mode    (struct b_file *f, int reading);
+void            nt_child_stdin  (int start);
 #endif                                  /* NT */
 #if HAVE_LIBZ
 word            gzlongread      (char *s,int width, word len,FILE *fd);

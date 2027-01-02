@@ -4322,6 +4322,7 @@ function{*} Attrib(argv[argc])
                      if (!(BlkD(argv[0], File)->status &
                            (Fs_Write | Fs_Pipe | Fs_Unbuf)))
                         nt_read_binary(fp);
+                     BlkD(argv[0], File)->status &= ~Fs_Reading;
 #endif                                  /* NT */
                      if (bin)
                         BlkD(argv[0], File)->status |= Fs_Untrans;

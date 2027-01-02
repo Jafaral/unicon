@@ -740,7 +740,6 @@ dnl opengl32.dll at the first call of an OpenGL function: loading it takes
 dnl most of the time a program needs to start.  The makefile of the runtime
 dnl library keeps to -lopengl32 when DLLTOOL is empty.
 dnl
-DLLTOOL=
 if test "x$NT" = "xNT" && test "x$ARCHBITS" = "x64"; then
   AC_CHECK_TOOL([DLLTOOL], [dlltool])
   AC_CHECK_TOOL([NM], [nm], [nm])
@@ -761,6 +760,8 @@ if test "x$NT" = "xNT" && test "x$ARCHBITS" = "x64"; then
   if test "x$ac_cv_delayload" != "xyes"; then
     DLLTOOL=
   fi
+else
+  DLLTOOL=
 fi
 
 if test x"$asan" = x"yes" ; then

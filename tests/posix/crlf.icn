@@ -8,8 +8,9 @@ procedure main()
 
    every eol := "\n" | "\r\n" do {
       make(eol)
-      every mode := "r" | "ru" do
+      every mode := "r" | "ru" | "rw" do
          check(eol, mode)
+      update(eol)
       }
    ctrlz()
    remove(name())
@@ -51,7 +52,7 @@ procedure check(eol, mode)
    f := open(name(), "ru") | stop("cannot read ", name())
    all := reads(f, 1000000)
    close(f)
-   if mode == "r" & &features == "MS Windows NT" then
+   if mode ~== "ru" & &features == "MS Windows NT" then
       trans := 1
    want := upto_pos(all, 0, trans)
 
@@ -90,6 +91,38 @@ procedure check(eol, mode)
    again := read(f) || reads(f, 11)
    line == again | write(what, image(again), " for ", image(line))
    close(f)
+end
+
+#
+# Read a line, write after it, go back, and write at the end.
+#
+procedure update(eol)
+   local f, s, own
+
+   f := open(name(), "wu")
+   writes(f, "one", eol, "two", eol, "three", eol)
+   close(f)
+   f := open(name(), "rw")
+   read(f)
+   seek(f, where(f))
+   writes(f, "TWO")
+   seek(f, 1)
+   every s := "one" | "TWO" | "three" do
+      read(f) == s | write(image(eol), " update: no ", s)
+   seek(f, 0)
+   write(f, "four")
+   seek(f, 1)
+   every s := "one" | "TWO" | "three" | "four" do
+      read(f) == s | write(image(eol), " update: no ", s)
+   close(f)
+
+   # what write() ends a line with in a file that is not opened with "u"
+   own := if &features == "MS Windows NT" then "\r\n" else "\n"
+   f := open(name(), "ru")
+   s := reads(f, 1000)
+   close(f)
+   s == "one" || eol || "TWO" || eol || "three" || eol || "four" || own |
+      write(image(eol), " update: ", image(s))
 end
 
 #

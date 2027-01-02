@@ -43,13 +43,22 @@ jobs:
     - name: Test ptys
       run: |
         cd tests/posix
-        for t in selectcmd binary; do
+        for t in selectcmd binary crlf; do
           ../../bin/unicon -s $t.icn
           /usr/bin/timeout 60 ./$t.exe < /dev/null > $t.out 2>&1 || echo "$t: exit $?"
           tr -d '\r' < $t.out > $t.txt; cmp $t.txt stand/$t.std && echo "$t ok" || { cat $t.out; bad=1; }
           sleep 5
           ps -W | grep -i "[\\/]cat" && { echo "cat still runs"; bad=1; }
         done
+        mkdir ../../child && cd ../../child
+        printf '#include <stdio.h>\nint main(void){ int c; while((c=getchar())!=EOF) printf(" %%02x", c); return 0; }\n' > child.c
+        gcc -o child.exe child.c
+        printf 'procedure main()\n   system("child.exe")\n   system(["child.exe"])\nend\n' > p.icn
+        ../bin/unicon -s p.icn
+        printf 'ab\r\ncd\r\n' > in.txt
+        /usr/bin/timeout 60 ./p.exe < in.txt > got.txt || bad=1
+        cat got.txt; echo; grep -q '^ 61 62 0a 63 64 0a' got.txt || { echo "a child's input has changed"; bad=1; }
+        cd ..; rm -rf child; cd tests/posix
         rm -f *.exe *.out *.txt; exit ${bad:-0}
     - name: Test
       run: |

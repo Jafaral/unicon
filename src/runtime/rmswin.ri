@@ -263,8 +263,10 @@ FILE *wopen(char *name, struct b_list *lp, dptr attr, int n, int *err_idx, int i
       return NULL;
       }
 
-   ws->listp.dword = D_List;
+   winrsc_lock();                       /* threads look at every window */
    BlkLoc(ws->listp) = (union block *) tlp;
+   ws->listp.dword = D_List;
+   winrsc_unlock();
    ws->width = ws->height = 0;
 
 #ifdef Graphics3D

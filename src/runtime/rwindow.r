@@ -338,18 +338,25 @@ wsp getactivewindow()
        */
       for (ws = ptr, i = 0, j = next + 1; i < nwindows;
            (ws = (ws->next) ? ws->next : wstates), i++, j++)
-         if (ws != stdws && BlkD(ws->listp,List)->size > 0) {
+         /* a window that is being opened has no list yet */
+         if (ws != stdws && is:list(ws->listp) &&
+             BlkD(ws->listp,List)->size > 0) {
             next = j;
             winrsc_unlock();
             return ws;
             }
       winrsc_unlock();
-#if UNIX || VMS
       /*
        * couldn't find a pending event - wait awhile
        */
+#ifdef MSWindows
+      /* not longer than until a message for this thread's windows comes */
+      DEC_NARTHREADS;
+      MsgWaitForMultipleObjects(0, NULL, FALSE, XICONSLEEP, QS_ALLINPUT);
+      INC_NARTHREADS_CONTROLLED;
+#else                                   /* MSWindows */
       idelay(XICONSLEEP);
-#endif                                  /* UNIX || VMS */
+#endif                                  /* MSWindows */
       }
    }
 
@@ -6088,6 +6095,7 @@ char child_window_generic(wbp w, wbp wp, int child_window)
 {
    wsp ws;
    wcp wc;
+   struct b_list *lp;
    struct wbind_list *curr;
    wdp wd = wp->window->display;
 #ifdef Graphics3D
@@ -6108,8 +6116,11 @@ char child_window_generic(wbp w, wbp wp, int child_window)
 
    GRFX_INCREF(wd);
 
+   Protect(lp = alclist(0, MinListSlots), { free_binding(w); return 0; });
+   winrsc_lock();                       /* threads look at every window */
+   BlkLoc(ws->listp) = (union block *)lp;
    ws->listp.dword = D_List;
-   BlkLoc(ws->listp) = (union block *) alclist(0, MinListSlots);
+   winrsc_unlock();
    ws->width = ws->height = 0;
 
    ws->children=NULL;

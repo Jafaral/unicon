@@ -1,8 +1,8 @@
 #
 # Graphics from several threads at once, where each thread uses windows of
 # its own: opening the first windows, reading and writing GIF files,
-# allocating colors, and opening, cloning, coupling and closing windows,
-# hidden or on the screen.  The runtime keeps lists of all windows.
+# allocating colors, opening, cloning, coupling and closing windows,
+# hidden or on the screen, and looking for a window with an event.  The runtime keeps lists of all windows.
 #
 
 global problems, seen
@@ -14,6 +14,7 @@ procedure main()
    gifs()
    colors()
    windows()
+   active()
    every write(!problems)
 end
 
@@ -175,4 +176,41 @@ end
 # The directory of this test's files: TEST_SRCDIR in an out-of-tree build.
 procedure test_srcdir()
    return (getenv("TEST_SRCDIR") || "/") | ""
+end
+
+#
+# Active() looks at every window while threads open and close windows.
+#
+global busy
+
+procedure active()
+   local w, T, k
+   w := open("active", "g", "canvas=hidden", "size=40,30") | stop("no window")
+   put(Pending(w), "a", 0, 0)
+   busy := mutex([])
+   T := []
+   every k := 1 to 3 do {
+      put(busy, k)
+      put(T, thread openclose(k, 200))
+      }
+   while *busy > 0 do
+      Active() === w | {
+         put(problems, "active: not the window with the event")
+         break
+         }
+   every wait(!T)
+   close(w)
+   report("active", [])
+end
+
+procedure openclose(k, n)
+   local w
+   every 1 to n do {
+      w := open("openclose" || k, "g", "canvas=hidden", "size=20,20") | {
+         put(problems, "active thread " || k || ": no window")
+         break
+         }
+      close(w)
+      }
+   pop(busy)
 end
