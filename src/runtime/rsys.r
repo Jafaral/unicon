@@ -1529,9 +1529,13 @@ int ptgetstrt(char *buffer, const int bufsiz, struct ptstruct *ptStruct,
 #endif                                  /* NT */
 
 #if NT
-   /* clear the buffer */
+   /*
+    * Clear the buffer.  ReadFile() waits for input.  The handle of a pipe
+    * is no object to wait on: it isn't signaled when input arrives, nor
+    * when the command ends.
+    */
    ZeroMemory(buffer,bufsiz);
-   if(WaitForSingleObject(ptStruct->master_read,waittime) != WAIT_FAILED) {
+   {
 #else                                   /* NT */
 
    /*
@@ -1612,7 +1616,6 @@ int ptgetstrt(char *buffer, const int bufsiz, struct ptstruct *ptStruct,
          } /* while */
          } /* if we had input before timeout */
 #if NT
-      else ret = -1;
       if (ret == 0)
          ret = -1;
 #else                                   /* NT */

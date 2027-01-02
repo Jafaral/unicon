@@ -40,6 +40,16 @@ jobs:
       run: sh configure --enable-werror --disable-graphics --disable-audio --enable-ffi
     - name: Build
       run: make -j4
+    - name: Test ptys
+      run: |
+        cd tests/posix
+        for t in selectcmd binary; do
+          ../../bin/unicon -s $t.icn
+          /usr/bin/timeout 60 ./$t.exe < /dev/null > $t.out 2>&1 || echo "$t: exit $?"
+          tr -d '\r' < $t.out | diff - stand/$t.std && echo "$t ok" || { cat $t.out; bad=1; }
+          ps -W | grep -i "[\\/]cat" && { echo "cat still runs"; bad=1; }
+        done
+        rm -f *.exe *.out; exit ${bad:-0}
     - name: Test
       run: |
         r=0; timeout 3000 make Test TEST_JOBS=4 > test.log 2>&1 < /dev/null || r=$?
