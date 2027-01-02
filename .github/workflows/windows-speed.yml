@@ -15,20 +15,16 @@ env:
   RTT_JOBS: "8"
 
 jobs:
-  macOS:
+  Test:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, macos-latest, macos-14, macos-26]
+        os: [macos-latest, macos-26, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
     - uses: actions/checkout@v6
     - uses: actions/checkout@v6
       with: { repository: uniconproject/unicon, ref: '${{ env.MASTER }}', path: base }
-    - name: Build the branch and the co-expression change
-      run: sh ops/steps.sh base --disable-graphics CC=clang CXX=clang++
-    - name: Time the operations
-      run: sh ops/ops.sh branch coexpr stacks
-      env:
-        NAMES: cocreate t.cocreate coswitch thread
+    - run: cd base && git apply ../patches/whole-branch.patch && ./configure --disable-graphics --enable-werror CC=clang CXX=clang++ && make -j3
+    - run: cd base && make Test
