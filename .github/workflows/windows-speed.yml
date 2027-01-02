@@ -15,42 +15,12 @@ env:
   RTT_JOBS: "8"
 
 jobs:
-  Windows:
-    runs-on: windows-latest
-    timeout-minutes: 60
-    defaults:
-      run:
-        shell: msys2 {0}
-    steps:
-    - uses: msys2/setup-msys2@v2
-      with:
-        msystem: UCRT64
-        update: true
-        install: >-
-          mingw-w64-ucrt-x86_64-gcc
-          mingw-w64-ucrt-x86_64-diffutils
-          mingw-w64-ucrt-x86_64-openssl
-          mingw-w64-ucrt-x86_64-libpng
-          mingw-w64-ucrt-x86_64-libjpeg-turbo
-          mingw-w64-ucrt-x86_64-libffi
-          mingw-w64-ucrt-x86_64-pkgconf
-          mingw-w64-ucrt-x86_64-freetype
-          make
-          git
-    - run: git config --global core.autocrlf input
-      shell: bash
-    - uses: actions/checkout@v6
-    - uses: actions/checkout@v6
-      with: { repository: uniconproject/unicon, ref: '${{ env.MASTER }}', path: base }
-    - name: Build the branch, then each change on top of the one before
-      run: sh ops/steps.sh base --disable-sdl-graphics --enable-ffi
-    - name: Time the operations
-      run: sh ops/ops.sh branch coexpr writes writes4k
-      env:
-        NAMES: cocreate t.cocreate coswitch thread writeline writeargs write8k write16k write64k write1m lines8k lines16k lines32k lines64k write64kbin lines16kbin lines64kbin
-
   macOS:
-    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-latest, macos-14, macos-26]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
     - uses: actions/checkout@v6
