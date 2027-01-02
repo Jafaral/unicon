@@ -11,9 +11,15 @@ git apply $p/windows-improvements.patch
 ./configure "$@"
 make -j4
 keep branch
-next() { make -j4 -C src/runtime interp_all; keep $1; }
+next() { make -C src/runtime pgo-clean; make -j4 -C src/runtime interp_all; keep $1; }
 git apply $p/coexpr-semaphores.patch; next coexpr
-[ -n "${MSYSTEM:-}" ] || exit 0
+if [ -z "${MSYSTEM:-}" ]; then
+   # reuse the stacks of collected co-expressions, as on Windows
+   sed 's/^#if NT && defined(NativeCoswitch)/#if defined(NativeCoswitch)/' src/runtime/ralc.r > r.tmp && cat r.tmp > src/runtime/ralc.r
+   sed 's/^#if NT && defined(NativeCoswitch)/#if defined(NativeCoswitch)/' src/runtime/rmemmgt.r > r.tmp && cat r.tmp > src/runtime/rmemmgt.r
+   next stacks
+   exit 0
+fi
 git apply $p/long-writes.patch; next writes
 sed -i 's/^#define MinTextBlock 16384/#define MinTextBlock 4096/' src/runtime/rsys.r
 next writes4k
