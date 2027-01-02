@@ -1,0 +1,74 @@
+name: Haiku, early close
+on:
+  push:
+    branches: [windows-improvements-ci]
+permissions:
+  contents: read
+env:
+  RTT_JOBS: "16"
+jobs:
+  Haiku:
+   runs-on: ubuntu-latest
+   name: Haiku
+   # The suite compiles every program inside the VM, which is slow.
+   timeout-minutes: 180
+
+   steps:
+   - uses: actions/checkout@v6
+   - name: Start Haiku VM
+     id: vm
+     uses: vmactions/haiku-vm@v1.1.6
+     with:
+      # r1beta5's HaikuPorts index is retired, so pkgman install only works on beta6.
+      release: r1beta6
+      prepare: |
+        pkgman refresh
+        pkgman install -y cmd:gcc cmd:make cmd:autoconf cmd:git cmd:diff \
+          devel:libz devel:libssl devel:libcrypto devel:libssh devel:libffi \
+          devel:libopenal devel:libopus
+
+   # Haiku does not receive GITHUB_* over ssh. The action injects them only
+   # for its prepare/run scripts, rewriting the runner path to
+   # /boot/home/<user>/work. A custom shell therefore sees an empty
+   # GITHUB_WORKSPACE: cd goes home, and git config is invoked with no
+   # directory. The checkout is rsynced to $HOME/work/<repo>/<repo>, and
+   # the shell wrapper copies that tree back to the runner after each step.
+   - name: Configure
+     shell: haiku {0}
+     run: |
+      set -e
+      root=$HOME/work
+      if [ ! -d "$root" ]; then
+        root=/boot/home/runner/work
+      fi
+      set -- "$root"/*/*/configure
+      if [ ! -f "$1" ]; then
+        echo "configure not found under $root" >&2
+        ls -la "$root" >&2 || true
+        exit 1
+      fi
+      cd "$(dirname "$1")"
+      git config --global --add safe.directory "$(pwd)"
+      ./configure --enable-ffi
+
+   - name: Make
+     id: build
+     shell: haiku {0}
+     run: |
+      set -e
+      root=$HOME/work
+      if [ ! -d "$root" ]; then
+        root=/boot/home/runner/work
+      fi
+      set -- "$root"/*/*/configure
+      cd "$(dirname "$1")"
+      make -j$(nproc 2>/dev/null || echo 2)
+
+   - name: Where it waits
+     shell: haiku {0}
+     run: |
+      root=$HOME/work
+      [ -d "$root" ] || root=/boot/home/runner/work
+      set -- "$root"/*/*/configure
+      cd "$(dirname "$1")"
+      sh diag/run.sh

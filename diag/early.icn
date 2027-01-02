@@ -1,0 +1,45 @@
+# early.icn -- where does a request to a server that closes at once wait?
+global t0
+procedure now()
+   local g
+   g := gettimeofday(); return (g.sec - 1798000000) * 1000 + g.usec / 1000
+end
+procedure say(s[])
+   local l
+   l := (now() - t0) || " ms: "; every l ||:= !s; write(&errout, l)
+end
+procedure serve(port, header)
+   local f, n
+   n := 0
+   repeat {
+      f := open(":" || port, "na4") | { say("listener ", port, ": ", &errortext); return }
+      n +:= 1
+      if \header then while *trim(read(f), '\r') > 0
+      close(f)
+      say("   server ", port, " closed ", n)
+      }
+end
+procedure main(a)
+   local f, n, t, kind, port
+   t0 := 0; t0 := now()
+   kind := a[1]; port := integer(a[2])
+   thread serve(port, if kind == "header" then 1 else &null)
+   delay(300)
+   every n := 1 to 40 do {
+      t := now()
+      if kind == "tcp" then {
+         f := open("127.0.0.1:" || port, "n") | { say(n, " open fails: ", &errortext); next }
+         say(n, " connected after ", now() - t)
+         writes(f, "GET / HTTP/1.0\r\n" || repl("y", n * 150) || "\r\n\r\n") | say(n, " write fails: ", &errortext)
+         read(f); say(n, " read done after ", now() - t)
+         close(f)
+         }
+      else {
+         f := open("http://127.0.0.1:" || port || "/", "m", "X-Long: " || repl("y", n * 150)) |
+            { say(n, " open fails after ", now() - t, ": ", &errortext); next }
+         say(n, " open after ", now() - t)
+         read(f); close(f); say(n, " closed after ", now() - t)
+         }
+      }
+   say("done")
+end
