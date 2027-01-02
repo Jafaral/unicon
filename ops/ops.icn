@@ -129,6 +129,16 @@ procedure tcpo(n)
    return
 end
 procedure wlineb(n); local f; f := open(scratch, "wu") | fail; every 1 to n do write(f, "hello, world"); close(f); return; end
+procedure wlong(n, s, mode); local f; f := open(scratch, mode) | fail; every 1 to n do { writes(f, s); if ?100 = 1 then seek(f, 1) }; close(f); return; end
+procedure wl8(n); return wlong(n, repl("a line of text\n", 546), "w"); end
+procedure wl16(n); return wlong(n, repl("a line of text\n", 1093), "w"); end
+procedure wl32(n); return wlong(n, repl("a line of text\n", 2185), "w"); end
+procedure wl64(n); return wlong(n, repl("a line of text\n", 4370), "w"); end
+procedure wx8(n); return wlong(n, repl("x", 8190), "w"); end
+procedure wx16(n); return wlong(n, repl("x", 16400), "w"); end
+procedure wx1m(n); return wlong(n, repl("x", 1000000), "w"); end
+procedure wl16b(n); return wlong(n, repl("a line of text\n", 1093), "wu"); end
+procedure wl64b(n); return wlong(n, repl("a line of text\n", 4370), "wu"); end
 procedure wblockb(n); local f, s; s := repl("x", 65536); f := open(scratch, "wu") | fail; every 1 to n do { writes(f, s); if ?100 = 1 then seek(f, 1) }; close(f); return; end
 procedure img(n); local L; L := [1, "a", 2.5]; every 1 to n do image(L); return; end
 
@@ -166,6 +176,9 @@ procedure main(av)
    bench("socket", sockping, 2000); bench("udpsend", udps, 5000)
    bench("udpopen", udpo); bench("tcplisten", tcpl); bench("tcpopen", tcpo, 50)
    bench("write64kbin", wblockb); bench("writelinebin", wlineb)
+   bench("lines8k", wl8); bench("lines16k", wl16); bench("lines32k", wl32)
+   bench("lines64k", wl64); bench("write8k", wx8); bench("write16k", wx16)
+   bench("write1m", wx1m); bench("lines16kbin", wl16b); bench("lines64kbin", wl64b)
    bench("delay1", delay1)
    # the same again in a program that has had threads
    every i := 1 to 2 do wait(thread nothing())

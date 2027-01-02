@@ -1,6 +1,6 @@
-# Time single operations of the run-time system (ops/ops.icn) on Windows,
-# with master of December 31, 2026 and with the changes in
-# patches/windows-improvements.patch, and with master on Linux.
+# Time single operations of the run-time system (ops/ops.icn) on Windows and
+# macOS with the branch windows-improvements (patches/windows-improvements.patch
+# on master of December 31, 2026), and with each change on top of it.
 name: Speed on Windows
 
 on:
@@ -41,29 +41,24 @@ jobs:
       shell: bash
     - uses: actions/checkout@v6
     - uses: actions/checkout@v6
-      with: { repository: uniconproject/unicon, ref: '${{ env.MASTER }}', path: old }
-    - uses: actions/checkout@v6
-      with: { repository: uniconproject/unicon, ref: '${{ env.MASTER }}', path: new }
-    - run: git -C new apply -v ../patches/windows-improvements.patch
-    - name: Build master
-      run: cd old && ./configure --disable-sdl-graphics --enable-ffi && make -j4
-    - name: Build the changes
-      run: cd new && ./configure --disable-sdl-graphics --enable-ffi && make -j4
+      with: { repository: uniconproject/unicon, ref: '${{ env.MASTER }}', path: base }
+    - name: Build the branch, then each change on top of the one before
+      run: sh ops/steps.sh base --disable-sdl-graphics --enable-ffi
     - name: Time the operations
-      run: sh ops/ops.sh old new
-    - name: Time starting a program
-      if: ${{ !cancelled() }}
-      run: sh ops/start.sh old new
+      run: sh ops/ops.sh branch coexpr writes writes4k
+      env:
+        NAMES: cocreate t.cocreate coswitch thread writeline writeargs write8k write16k write64k write1m lines8k lines16k lines32k lines64k write64kbin lines16kbin lines64kbin
 
-  Linux:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+  macOS:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
     steps:
     - uses: actions/checkout@v6
     - uses: actions/checkout@v6
-      with: { repository: uniconproject/unicon, ref: '${{ env.MASTER }}', path: old }
-    - run: sudo apt-get update -q && sudo apt-get install -q -y libx11-dev libssl-dev libffi-dev libpng-dev libjpeg-dev libfreetype-dev
-    - name: Build master
-      run: cd old && ./configure --disable-sdl-graphics --enable-ffi && make -j4
+      with: { repository: uniconproject/unicon, ref: '${{ env.MASTER }}', path: base }
+    - name: Build the branch and the co-expression change
+      run: sh ops/steps.sh base --disable-graphics CC=clang CXX=clang++
     - name: Time the operations
-      run: sh ops/ops.sh old
+      run: sh ops/ops.sh branch coexpr
+      env:
+        NAMES: cocreate t.cocreate coswitch thread

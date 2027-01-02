@@ -1,0 +1,92 @@
+diff --git a/src/h/rmacros.h b/src/h/rmacros.h
+index a4d01ce2..b2558f3c 100644
+--- a/src/h/rmacros.h
++++ b/src/h/rmacros.h
+@@ -2135,6 +2135,7 @@ static inline word uq_char_key(const unsigned char *p, int w)
+       } while (0)
+ 
+ #define CREATE_CE_THREAD(cp, t_stksize, msg) do {                       \
++        needsem(cp);                                                    \
+         THREAD_CREATE(cp, t_stksize, msg);                              \
+         cp->alive = 1;                                                  \
+         cp->have_thread = 1;                                            \
+diff --git a/src/h/rproto.h b/src/h/rproto.h
+index a9a72d1e..8459ed91 100644
+--- a/src/h/rproto.h
++++ b/src/h/rproto.h
+@@ -1567,6 +1567,7 @@ int arr_native(dptr dp);
+ 
+ #ifdef PthreadCoswitch
+ void makesem(struct b_coexpr *cp);
++void needsem(struct b_coexpr *cp);
+ void *nctramp(void *arg);
+ void handle_thread_error(int val, int func, char* msg);
+ #endif                                  /* PthreadCoswitch */
+diff --git a/src/runtime/ralc.r b/src/runtime/ralc.r
+index 31e2a07c..892ed4cf 100644
+--- a/src/runtime/ralc.r
++++ b/src/runtime/ralc.r
+@@ -402,7 +402,7 @@ struct b_coexpr *alccoexp()
+ 
+ #ifdef PthreadCoswitch
+ {
+-   makesem(ep);
++   ep->semp = NULL;                     /* needsem() makes it */
+    ep->tmplevel = 0;
+    ep->have_thread = 0;
+    ep->alive = 0;
+@@ -564,7 +564,7 @@ MUTEX_LOCKID_CONTROLLED(MTX_ALCNUM);
+ 
+ #ifdef PthreadCoswitch
+ {
+-   makesem(ep);
++   ep->semp = NULL;                     /* needsem() makes it */
+    ep->tmplevel = 0;
+    ep->have_thread = 0;
+    ep->alive = 0;
+diff --git a/src/runtime/rcoexpr.r b/src/runtime/rcoexpr.r
+index 74aa0e55..e061f7cf 100644
+--- a/src/runtime/rcoexpr.r
++++ b/src/runtime/rcoexpr.r
+@@ -590,6 +590,9 @@ int co_chng(struct b_coexpr *ncp,
+          to->K_patindex = from->K_patindex;
+ #endif                                  /* PatternType */
+          }
++#else                                   /* NativeCoswitch */
++      needsem(ccp);
++      needsem(ncp);
+ #endif                                  /* NativeCoswitch */
+       pthreadcoswitch(ccp, ncp, ccp->status, ncp->status );
+       }
+@@ -936,6 +939,19 @@ void makesem(struct b_coexpr *cp) {
+    #endif                               /* NamedSemaphores */
+    }
+ 
++/*
++ * needsem(cp) -- make the semaphore of co-expression cp unless it has one.
++ *  Only a thread waits on one, so a co-expression gets it with its thread,
++ *  or when it has to wait or be woken as a thread is.
++ */
++void needsem(struct b_coexpr *cp)
++{
++   MUTEX_LOCKBLK(cp, "needsem(): co-expression mutex");
++   if (cp->semp == NULL)
++      makesem(cp);
++   MUTEX_UNLOCKBLK(cp, "needsem(): co-expression mutex");
++}
++
+ #ifdef Concurrent
+ pthread_key_t tstate_key;
+ struct threadstate * alloc_tstate()
+diff --git a/src/runtime/rsys.r b/src/runtime/rsys.r
+index c23b2404..3cfd725d 100644
+--- a/src/runtime/rsys.r
++++ b/src/runtime/rsys.r
+@@ -756,6 +756,7 @@ int idelay(int n)
+ #ifdef Concurrent
+    if (n < 0){  /* delay < 0 = block the current thread */
+       CURTSTATE();
++      needsem(curtstate->c);
+       DEC_NARTHREADS;
+       SEM_WAIT(curtstate->c->semp);     /* block this thread */
+       INC_NARTHREADS_CONTROLLED;
