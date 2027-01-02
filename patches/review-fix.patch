@@ -1,0 +1,197 @@
+diff --git a/src/h/rproto.h b/src/h/rproto.h
+index 8459ed91..b64a8178 100644
+--- a/src/h/rproto.h
++++ b/src/h/rproto.h
+@@ -365,6 +365,7 @@ word            longread        (char *s,int width, word len,FILE *fname,
+                                  int trans);
+ #if NT
+ void            nt_read_binary  (FILE *fd);
++word            nt_fd_drop_cr   (char *s, word n, int fd);
+ void            nt_file_mode    (struct b_file *f, int reading);
+ void            nt_child_stdin  (int start);
+ #endif                                  /* NT */
+diff --git a/src/runtime/fmisc.r b/src/runtime/fmisc.r
+index d9af094c..14203ca7 100644
+--- a/src/runtime/fmisc.r
++++ b/src/runtime/fmisc.r
+@@ -4320,7 +4320,7 @@ function{*} Attrib(argv[argc])
+                         fail;
+                         }
+                      if (!(BlkD(argv[0], File)->status &
+-                           (Fs_Write | Fs_Pipe | Fs_Unbuf)))
++                           (Fs_Write | Fs_Pipe)))
+                         nt_read_binary(fp);
+                      BlkD(argv[0], File)->status &= ~Fs_Reading;
+ #endif                                  /* NT */
+diff --git a/src/runtime/rposix.r b/src/runtime/rposix.r
+index f2e46b83..8888a62e 100644
+--- a/src/runtime/rposix.r
++++ b/src/runtime/rposix.r
+@@ -8688,6 +8688,10 @@ static dptr u_read_file(dptr f, int n, int fstatus, dptr d)
+            tally = read(fd, buf, n);
+            err = errno;
+            } while (tally < 0 && err == EINTR);
++#if NT
++        if (tally > 0 && !(fstatus & Fs_Untrans))
++           tally = nt_fd_drop_cr(buf, tally, fd);
++#endif                                  /* NT */
+         INC_NARTHREADS_CONTROLLED;
+         errno = err;
+         }
+diff --git a/src/runtime/rsys.r b/src/runtime/rsys.r
+index 9def4f13..32073af2 100644
+--- a/src/runtime/rsys.r
++++ b/src/runtime/rsys.r
+@@ -484,16 +484,28 @@ void iconhost(char *hostname)
+    }
+ 
+ #if NT
++/*
++ * Is C file descriptor n a file on disk?
++ */
++static int on_disk(int n)
++{
++   HANDLE h;
++
++   return n >= 0 && (h = (HANDLE)_get_osfhandle(n)) != INVALID_HANDLE_VALUE &&
++      (GetFileType(h) & ~FILE_TYPE_REMOTE) == FILE_TYPE_DISK;
++}
++
+ /*
+  * Turn "\r\n" into "\n" in the n characters at s, which were just read
+- * from fd, and return how many are left.
++ * from fd, and return how many are left.  Only a file on disk is read
++ * untranslated; the C library has done it for others.
+  */
+ static word drop_cr(char *s, word n, FILE *fd)
+ {
+    char *p, *q, *end = s + n;
+    int c;
+ 
+-   if ((p = q = memchr(s, '\r', n)) == NULL)
++   if ((p = q = memchr(s, '\r', n)) == NULL || !on_disk(_fileno(fd)))
+       return n;
+    for (; p < end; p++) {
+       if (*p == '\r') {
+@@ -513,6 +525,34 @@ static word drop_cr(char *s, word n, FILE *fd)
+    return q - s;
+ }
+ 
++/*
++ * nt_fd_drop_cr(s, n, fd) - the same for characters that read() got.
++ */
++word nt_fd_drop_cr(char *s, word n, int fd)
++{
++   char *p, *q, *end = s + n;
++   char c;
++
++   if ((p = q = memchr(s, '\r', n)) == NULL || !on_disk(fd))
++      return n;
++   for (; p < end; p++) {
++      if (*p == '\r') {
++         if (p + 1 < end) {
++            if (p[1] == '\n')
++               continue;
++            }
++         else if (read(fd, &c, 1) == 1) {       /* the next one in the file */
++            if (c == '\n')
++               *p = '\n';
++            else
++               _lseeki64(fd, -1, SEEK_CUR);
++            }
++         }
++      *q++ = *p;
++      }
++   return q - s;
++}
++
+ /*
+  * If fd is a file on disk, have the C library read it untranslated.
+  * read() and reads() turn "\r\n" into "\n" themselves, and ftell() is
+@@ -521,13 +561,8 @@ static word drop_cr(char *s, word n, FILE *fd)
+  */
+ void nt_read_binary(FILE *fd)
+ {
+-   int n = _fileno(fd);
+-   HANDLE h;
+-
+-   if (n < 0 || (h = (HANDLE)_get_osfhandle(n)) == INVALID_HANDLE_VALUE)
+-      return;
+-   if ((GetFileType(h) & ~FILE_TYPE_REMOTE) == FILE_TYPE_DISK)
+-      _setmode(n, _O_BINARY);
++   if (on_disk(_fileno(fd)))
++      _setmode(_fileno(fd), _O_BINARY);
+ }
+ 
+ /*
+@@ -678,8 +713,7 @@ static int text_write(FILE *f, char *s, word n)
+    word len, used, size;
+    char *buf, *nl;
+ 
+-   if (fd < 0 || (GetFileType((HANDLE)_get_osfhandle(fd)) & ~FILE_TYPE_REMOTE)
+-                 != FILE_TYPE_DISK)
++   if (!on_disk(fd))
+       return -1;
+ #ifdef Concurrent
+    /* a program started by another thread takes over the mode of these */
+diff --git a/tests/posix/crlf.icn b/tests/posix/crlf.icn
+index c2f3c97c..1e295757 100644
+--- a/tests/posix/crlf.icn
++++ b/tests/posix/crlf.icn
+@@ -3,9 +3,11 @@
+ # either line end.  Windows turns "\r\n" into "\n" in a file that is not opened with "u",
+ # and where() is the position in the file all the same.
+ #
+-procedure main()
++procedure main(args)
+    local eol, mode
+ 
++   if args[1] == "child" then
++      return writes("one\r\ntwo\n")
+    every eol := "\n" | "\r\n" do {
+       make(eol)
+       every mode := "r" | "ru" | "rw" do
+@@ -13,6 +15,7 @@ procedure main()
+       update(eol)
+       }
+    blocks()
++   pipe()
+    ctrlz()
+    remove(name())
+    write("done")
+@@ -69,6 +72,16 @@ procedure check(eol, mode)
+       got == want | write(what, "reads ", n, ": ", *got, " for ", *want)
+       }
+ 
++   # the same after select(), which has reads() go past the buffer
++   every n := 1 | 7 | 4096 | 1000000 do {
++      f := open(name(), mode)
++      select(f)
++      got := ""
++      while got ||:= reads(f, n)
++      got == want | write(what, "select, reads ", n, ": ", *got, " for ", *want)
++      close(f)
++      }
++
+    # where() after read() is the start of the next line
+    f := open(name(), mode)
+    p := 1
+@@ -180,6 +193,18 @@ procedure lines(s, own)
+       }
+ end
+ 
++#
++# What a command writes arrives unchanged.
++#
++procedure pipe()
++   local p, s
++   p := open(&progname || " child", "p") | stop("cannot run ", &progname)
++   s := ""
++   while s ||:= reads(p, 100)
++   close(p)
++   s == "one\r\ntwo\n" | write("pipe: ", image(s))
++end
++
+ #
+ # A control-Z is a character like others.
+ #

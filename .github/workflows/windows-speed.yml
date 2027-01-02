@@ -15,16 +15,46 @@ env:
   RTT_JOBS: "8"
 
 jobs:
-  Test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, macos-26, macos-15]
-    runs-on: ${{ matrix.os }}
+  Windows:
+    runs-on: windows-latest
     timeout-minutes: 60
+    defaults:
+      run:
+        shell: msys2 {0}
     steps:
+    - uses: msys2/setup-msys2@v2
+      with:
+        msystem: UCRT64
+        update: true
+        install: >-
+          mingw-w64-ucrt-x86_64-gcc
+          mingw-w64-ucrt-x86_64-diffutils
+          mingw-w64-ucrt-x86_64-openssl
+          mingw-w64-ucrt-x86_64-libpng
+          mingw-w64-ucrt-x86_64-libjpeg-turbo
+          mingw-w64-ucrt-x86_64-libffi
+          mingw-w64-ucrt-x86_64-pkgconf
+          mingw-w64-ucrt-x86_64-freetype
+          make
+          git
+    - run: git config --global core.autocrlf input
+      shell: bash
     - uses: actions/checkout@v6
     - uses: actions/checkout@v6
       with: { repository: uniconproject/unicon, ref: '${{ env.MASTER }}', path: base }
-    - run: cd base && git apply ../patches/whole-branch.patch && ./configure --disable-graphics --enable-werror CC=clang CXX=clang++ && make -j3
-    - run: cd base && make Test
+    - name: Build the branch before and after the review fix
+      run: |
+        cd base; git apply ../patches/whole-branch.patch
+        ./configure --disable-graphics && make -j4
+        cp bin/iconx.exe ../old-iconx.exe
+        git apply ../patches/review-fix.patch
+        make -C src/runtime pgo-clean; make -j4 -C src/runtime interp_all
+        cp bin/iconx.exe ../new-iconx.exe
+    - name: Run the new test with both
+      run: |
+        cd base/tests/posix; export PATH=$PWD/../../bin:$PATH
+        unicon -s -o crlf.exe crlf.icn
+        for v in old new; do
+          cp ../../../$v-iconx.exe ../../bin/iconx.exe
+          echo "== $v"; timeout 120 ./crlf.exe < /dev/null || echo "rc $?"
+        done
