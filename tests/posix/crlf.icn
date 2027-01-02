@@ -3,9 +3,11 @@
 # either line end.  Windows turns "\r\n" into "\n" in a file that is not opened with "u",
 # and where() is the position in the file all the same.
 #
-procedure main()
+procedure main(args)
    local eol, mode
 
+   if args[1] == "child" then
+      return writes("one\r\ntwo\n")
    every eol := "\n" | "\r\n" do {
       make(eol)
       every mode := "r" | "ru" | "rw" do
@@ -13,6 +15,7 @@ procedure main()
       update(eol)
       }
    blocks()
+   pipe()
    ctrlz()
    remove(name())
    write("done")
@@ -67,6 +70,16 @@ procedure check(eol, mode)
                write(what, "reads ", n, ": where ", where(f), " after ", *got)
       close(f)
       got == want | write(what, "reads ", n, ": ", *got, " for ", *want)
+      }
+
+   # the same after select(), which has reads() go past the buffer
+   every n := 1 | 7 | 4096 | 1000000 do {
+      f := open(name(), mode)
+      select(f)
+      got := ""
+      while got ||:= reads(f, n)
+      got == want | write(what, "select, reads ", n, ": ", *got, " for ", *want)
+      close(f)
       }
 
    # where() after read() is the start of the next line
@@ -178,6 +191,18 @@ procedure lines(s, own)
          }
       return t || tab(0)
       }
+end
+
+#
+# What a command writes arrives unchanged.
+#
+procedure pipe()
+   local p, s
+   p := open(&progname || " child", "p") | stop("cannot run ", &progname)
+   s := ""
+   while s ||:= reads(p, 100)
+   close(p)
+   s == "one\r\ntwo\n" | write("pipe: ", image(s))
 end
 
 #

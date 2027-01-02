@@ -4320,7 +4320,7 @@ function{*} Attrib(argv[argc])
                         fail;
                         }
                      if (!(BlkD(argv[0], File)->status &
-                           (Fs_Write | Fs_Pipe | Fs_Unbuf)))
+                           (Fs_Write | Fs_Pipe)))
                         nt_read_binary(fp);
                      BlkD(argv[0], File)->status &= ~Fs_Reading;
 #endif                                  /* NT */

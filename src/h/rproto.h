@@ -365,6 +365,7 @@ word            longread        (char *s,int width, word len,FILE *fname,
                                  int trans);
 #if NT
 void            nt_read_binary  (FILE *fd);
+word            nt_fd_drop_cr   (char *s, word n, int fd);
 void            nt_file_mode    (struct b_file *f, int reading);
 void            nt_child_stdin  (int start);
 #endif                                  /* NT */

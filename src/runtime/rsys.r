@@ -485,15 +485,27 @@ void iconhost(char *hostname)
 
 #if NT
 /*
+ * Is C file descriptor n a file on disk?
+ */
+static int on_disk(int n)
+{
+   HANDLE h;
+
+   return n >= 0 && (h = (HANDLE)_get_osfhandle(n)) != INVALID_HANDLE_VALUE &&
+      (GetFileType(h) & ~FILE_TYPE_REMOTE) == FILE_TYPE_DISK;
+}
+
+/*
  * Turn "\r\n" into "\n" in the n characters at s, which were just read
- * from fd, and return how many are left.
+ * from fd, and return how many are left.  Only a file on disk is read
+ * untranslated; the C library has done it for others.
  */
 static word drop_cr(char *s, word n, FILE *fd)
 {
    char *p, *q, *end = s + n;
    int c;
 
-   if ((p = q = memchr(s, '\r', n)) == NULL)
+   if ((p = q = memchr(s, '\r', n)) == NULL || !on_disk(_fileno(fd)))
       return n;
    for (; p < end; p++) {
       if (*p == '\r') {
@@ -514,6 +526,34 @@ static word drop_cr(char *s, word n, FILE *fd)
 }
 
 /*
+ * nt_fd_drop_cr(s, n, fd) - the same for characters that read() got.
+ */
+word nt_fd_drop_cr(char *s, word n, int fd)
+{
+   char *p, *q, *end = s + n;
+   char c;
+
+   if ((p = q = memchr(s, '\r', n)) == NULL || !on_disk(fd))
+      return n;
+   for (; p < end; p++) {
+      if (*p == '\r') {
+         if (p + 1 < end) {
+            if (p[1] == '\n')
+               continue;
+            }
+         else if (read(fd, &c, 1) == 1) {       /* the next one in the file */
+            if (c == '\n')
+               *p = '\n';
+            else
+               _lseeki64(fd, -1, SEEK_CUR);
+            }
+         }
+      *q++ = *p;
+      }
+   return q - s;
+}
+
+/*
  * If fd is a file on disk, have the C library read it untranslated.
  * read() and reads() turn "\r\n" into "\n" themselves, and ftell() is
  * right only for such a stream: it takes a "\n" of a translated one for
@@ -521,13 +561,8 @@ static word drop_cr(char *s, word n, FILE *fd)
  */
 void nt_read_binary(FILE *fd)
 {
-   int n = _fileno(fd);
-   HANDLE h;
-
-   if (n < 0 || (h = (HANDLE)_get_osfhandle(n)) == INVALID_HANDLE_VALUE)
-      return;
-   if ((GetFileType(h) & ~FILE_TYPE_REMOTE) == FILE_TYPE_DISK)
-      _setmode(n, _O_BINARY);
+   if (on_disk(_fileno(fd)))
+      _setmode(_fileno(fd), _O_BINARY);
 }
 
 /*
@@ -678,8 +713,7 @@ static int text_write(FILE *f, char *s, word n)
    word len, used, size;
    char *buf, *nl;
 
-   if (fd < 0 || (GetFileType((HANDLE)_get_osfhandle(fd)) & ~FILE_TYPE_REMOTE)
-                 != FILE_TYPE_DISK)
+   if (!on_disk(fd))
       return -1;
 #ifdef Concurrent
    /* a program started by another thread takes over the mode of these */
