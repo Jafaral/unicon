@@ -298,6 +298,13 @@ int unixexcept(int type, void *obj, Tpdisc_t* tpdisc)
 #endif
 
 /* Similar to readn() from [RS98] */
+#include <pthread.h>
+static volatile const char *dbg_stage = "none"; static volatile long dbg_n; static int dbg_on;
+static void *dbg_watch(void *x) { long last = -1; for (;;) { sleep(8); if (last == dbg_n || dbg_n > last + 1000) fprintf(stderr, "AT %s, %ld calls\n", (char *)dbg_stage, dbg_n); last = dbg_n; } return 0; }
+void dbg_at(char *s) { pthread_t t; dbg_stage = s; dbg_n++; if (!dbg_on) { dbg_on = 1; pthread_create(&t, 0, dbg_watch, 0); } }
+#define recv(a,b,c,d) (dbg_at("recv"), recv(a,b,c,d))
+#define send(a,b,c,d) (dbg_at("send"), send(a,b,c,d))
+
 ssize_t unixread(void* buf, size_t n, Tpdisc_t* tpdisc)
 {
   Tpunixdisc_t* disc = (Tpunixdisc_t*)tpdisc;
